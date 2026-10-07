@@ -22,7 +22,7 @@ extern uint16_t screen_height;
 #define NO_UNCONN_RED     // DO_UNCONN_RED
 
 #ifdef DO_FASTNESS_TEST
-#define LINES_AT_A_TIME 4
+#define LINES_AT_A_TIME 8
 static uint8_t* fastness_buf=0;
 #endif
 
