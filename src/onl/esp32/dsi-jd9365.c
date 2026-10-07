@@ -181,32 +181,6 @@ void dsi_loop(){
   }
 }
 
-#define BPP 3
-
-void dsi_draw_right_on_fbs(){
-
-  uint8_t* fbs[2];
-  esp_lcd_dpi_panel_get_frame_buffer(panel, 2, (void**)&fbs[0], (void**)&fbs[1]);
-
-  for(int i=0; i < 8; i++) {
-    int x = rand() % 700;
-    int y = rand() % 700;
-    uint8_t r = rand() & 0xff;
-    uint8_t g = rand() & 0xff;
-    uint8_t b = rand() & 0xff;
-    for (int j = y; j < y + 100; j++) {
-      for (int k = x; k < x + 100; k++) {
-        uint32_t p = (j * 800 + k) * BPP;
-        fbs[i % 2][p + 0] = b;
-        fbs[i % 2][p + 1] = g;
-        fbs[i % 2][p + 2] = r;
-      }
-    }
-    esp_lcd_panel_draw_bitmap(panel, 2, y, x+100, y+100, fbs[i % 2]);
-    time_delay_ms(100);
-  }
-}
-
 uint8_t* dsi_get_fb(uint8_t i){
   uint8_t* fbs[2];
   esp_lcd_dpi_panel_get_frame_buffer(panel, 2, (void**)&fbs[0], (void**)&fbs[1]);

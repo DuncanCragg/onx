@@ -158,7 +158,30 @@ IRAM_ATTR static void draw_test_animation() {
 }
 #endif
 
-void dsi_draw_right_on_fbs();
+static void draw_right_on_fbs(){
+
+  uint32_t fb_size = screen_width * screen_height * BPP;
+
+  uint8_t* an_fb = dsi_get_fb(0);
+
+  for(int i=0; i < 8; i++) {
+    int x = i*100;
+    int y = 0;
+    uint8_t r = rand() & 0xff;
+    uint8_t g = rand() & 0xff;
+    uint8_t b = rand() & 0xff;
+    for (int j = y; j < y + 1280; j++) {
+      for (int k = x; k < x + 100; k++) {
+        uint32_t p = (j * 800 + k) * BPP;
+        an_fb[p + 0] = b;
+        an_fb[p + 1] = g;
+        an_fb[p + 2] = r;
+      }
+    }
+ // esp_lcd_panel_draw_bitmap(panel, x, y, x+100, y+1280, an_fb);
+  }
+  esp_cache_msync(an_fb, fb_size, ESP_CACHE_MSYNC_FLAG_DIR_C2M | ESP_CACHE_MSYNC_FLAG_UNALIGNED);
+}
 
 IRAM_ATTR void startup_core0_loop(){
 
@@ -221,14 +244,18 @@ IRAM_ATTR void startup_core0_loop(){
     was_connected=true;
     was_alternate=true;
 
+    log_write("draw_right_on_fbs\n");
+
     s=time_us();
-    dsi_draw_right_on_fbs(); // draw_image_from_psram(1);
+    draw_right_on_fbs(); // draw_image_from_psram(1);
   }
   else
   if(connected && !alternate_image && was_alternate) {
 
     was_connected=true;
     was_alternate=false;
+
+    log_write("draw_image_from_psram\n");
 
     s=time_us();
     draw_image_from_psram(2);
