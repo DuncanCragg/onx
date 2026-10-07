@@ -84,19 +84,7 @@ static void draw_image_from_psram(uint8_t im){
   uint16_t sh=screen_height;
   uint16_t sw=screen_width;
 
-  log_write("redraw %d\n", im);
-
-  for(uint32_t b = 0; b < NUM_BANDS; b++) {
-
-    uint32_t off = b * PIX_PER_BAND;
-
-    uint16_t x=0;
-    uint16_t w=sh;
-    uint16_t y=LINES_PER_BAND * b;
-    uint16_t h=LINES_PER_BAND;
-
-    dsi_draw_bitmap((im==1? image_1: image_2)+(off * BPP), x, y, w, h, 300);
-  }
+  dsi_draw_bitmap((im==1? image_1: image_2), 0, 0, sh, sw, 300 * 128);
 }
 
 IRAM_ATTR void startup_core0_init(){
