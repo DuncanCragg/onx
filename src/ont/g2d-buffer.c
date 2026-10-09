@@ -4,10 +4,6 @@
 #include <stdbool.h>
 #include <stdarg.h>
 
-// on ESP32 instead of mem_alloc, do:
-// #include <esp_heap_caps.h>
-// heap_caps_calloc(1, SEG_BYTES, MALLOC_CAP_DMA);
-
 #include <mathlib.h>
 #include <g2d.h>
 #include <g2d-internal.h>
@@ -56,6 +52,9 @@ void g2d_init() {
   g2d_buf_fb[0]=dsi_get_fb(0);
   g2d_buf_fb[1]=dsi_get_fb(1);
 #endif
+// on ESP32 instead of mem_alloc, do:
+// #include <esp_heap_caps.h>
+// heap_caps_calloc(1, SEG_BYTES, MALLOC_CAP_DMA);
 #ifdef DO_G2D_BUF_MALLOCD
   g2d_buf = (uint8_t*)mem_alloc(SEG_BYTES);
   if(!g2d_buf) log_write("couldn't alloc g2d_buf %d bytes\n", SEG_BYTES);

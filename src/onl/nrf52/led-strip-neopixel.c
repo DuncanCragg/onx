@@ -78,6 +78,6 @@ void led_strip_show(){
   NRF_PWM0->ENABLE = PWM_ENABLE_ENABLE_Disabled;
   NRF_PWM0->PSEL.OUT[0] = 0xFFFFFFFFUL;
 
-  time_delay_us(70);
+  time_delay_us(70); // REVISIT
 }
 
