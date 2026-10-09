@@ -76,17 +76,21 @@ void g2d_internal_text(int16_t ox, int16_t oy,
       uint8_t line = i<5? font57[c * 5 + i]: 0;
 
       int16_t rx=xx + i * size;
-      if(rx<cxtl || rx>=cxbr) continue;
+
+    ; if(rx<cxtl || rx>=cxbr) continue;
 
       for(uint8_t j = 0; j < 8; j++, line >>= 1){
 
         int16_t ry=oy + j * size;
-        if(ry<cytl || ry>=cybr) continue;
 
-        if(!(line & 1)) continue;
+      ; if(ry<cytl || ry>=cybr) continue;
+
+      ; if(!(line & 1)) continue;
+
         uint16_t col=colour;
         uint16_t yh=ry+size;
         uint16_t xw=rx+size;
+
         if(yh > cybr) yh=cybr;
         if(xw > cxbr) xw=cxbr;
 
@@ -101,8 +105,9 @@ void g2d_internal_text(int16_t ox, int16_t oy,
 }
 
 uint16_t g2d_text_width(char* text, uint8_t size){
+  if(!text) return 0;
   uint16_t n=strlen(text);
-  return n*6*size;
+  return n * 6 * size;
 }
 
 // ---------------------------------------------------
