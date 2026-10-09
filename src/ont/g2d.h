@@ -4,7 +4,7 @@
 #include <stdint.h>
 #include <stdbool.h>
 
-extern uint16_t g2d_width;     // from g2d-buffer
+extern uint16_t g2d_width;
 extern uint16_t g2d_height;
 
 #define RGB565_TO_R(c) ((uint8_t)(((c) & 0xf800) >>  8))

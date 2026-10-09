@@ -339,8 +339,8 @@ void onx_u_init(){
   user_in_init(user_in_cb);
 
   g2d_init();
-  g2d_x_pos=10;
-  g2d_y_pos=10;
+  g2d_x_pos=0;
+  g2d_y_pos=0;
 
   init_onx();
 

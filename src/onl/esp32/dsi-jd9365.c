@@ -81,6 +81,26 @@ void dsi_init(){
   esp_lcd_new_panel_io_dbi(mipi_dsi_bus, &dbi_config, &mipi_dbi_io);
 
   esp_lcd_dpi_panel_config_t dpi_config = JD9365_800_1280_PANEL_60HZ_DPI_CONFIG(MIPI_DPI_PX_FORMAT);
+
+/*
+        .dpi_clk_src = MIPI_DSI_DPI_CLK_SRC_DEFAULT,     \
+        .dpi_clock_freq_mhz = 80,                        \
+        .virtual_channel = 0,                            \
+        .pixel_format = px_format,                       \
+        .num_fbs = 1,                                    \
+        .video_timing = {                                \
+            .h_size = 800,                               \
+            .v_size = 1280,                              \
+            .hsync_back_porch = 20,                      \
+            .hsync_pulse_width = 20,                     \
+            .hsync_front_porch = 40,                     \
+            .vsync_back_porch = 10,                      \
+            .vsync_pulse_width = 4,                      \
+            .vsync_front_porch = 30,                     \
+        },                                               \
+        .flags.use_dma2d = true,                         \
+*/
+
   dpi_config.num_fbs = 2;
 
   jd9365_vendor_config_t vendor_config = {

@@ -24,15 +24,15 @@ extern uint16_t screen_height;
 extern uint16_t g2d_x_pos;
 extern uint16_t g2d_y_pos;
 
-uint16_t g2d_width =240; // 780;
-uint16_t g2d_height=320; // 1260;
+uint16_t g2d_width =800;
+uint16_t g2d_height=1280;
 
 #define BPP 3
-#define SEG_BYTES 8192
+#define SEG_BYTES (8192*6)
 
 #define NO_G2D_BUF_FB
-#define DO_G2D_BUF_MALLOCD
-#define NO_G2D_BUF_STATIC
+#define NO_G2D_BUF_MALLOCD
+#define DO_G2D_BUF_STATIC
 
 #ifdef DO_G2D_BUF_FB
 static uint8_t* g2d_buf_fb[2];
