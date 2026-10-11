@@ -4,6 +4,15 @@
 #include <stdint.h>
 #include <stdbool.h>
 
+#define TIME_BLOCK_START \
+  uint64_t time_block_start=time_us();
+
+#define TIME_BLOCK_END \
+  uint64_t time_block_end=time_us(); \
+  uint64_t time_block_us=(time_block_end - time_block_start); \
+  float time_block_fps = 1000000.0f / time_block_us; \
+  log_write("%lldms %.1ffps\n", time_block_us/1000, time_block_fps);
+
 void     time_init();
 void     time_init_set(uint64_t es);
 

@@ -124,6 +124,7 @@ IRAM_ATTR static void draw_test_animation() {
   g += gi; if(g==0) gi = -gi;
   b += bi; if(b==0) bi = -bi;
 
+  TIME_BLOCK_START
   for(uint32_t l = 0; l< sw; l+=LINES_AT_A_TIME){
     for(uint32_t p = 0; p< sh * LINES_AT_A_TIME; p++){
       fastness_buf[p*BPP+0] = r + (l * 255 / sw);
@@ -132,6 +133,7 @@ IRAM_ATTR static void draw_test_animation() {
     }
     dsi_draw_bitmap(fastness_buf, 0, l, sh, LINES_AT_A_TIME, 0);
   }
+  TIME_BLOCK_END
 }
 #endif
 
