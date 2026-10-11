@@ -26,6 +26,8 @@ extern uint16_t screen_height; //  800
 #define FULL_WH    640
 #define FULL_HW    131
 
+#define G2D_DUPES    3
+
 uint16_t g2d_width = FULL_WH;
 uint16_t g2d_height= FULL_HW;
 
@@ -46,11 +48,15 @@ void g2d_clear_screen() {
 }
 
 void g2d_render() {
-
-  for(uint16_t ch=0; ch<NUM_CHUNKS; ch++){
-    uint32_t off = FULL_WH * BPP * LINES_PER_CHUNK * ch;
-    dsi_draw_bitmap(g2d_buf + off, 0, LINES_PER_CHUNK * ch, FULL_WH, LINES_PER_CHUNK, 300 * 128);
+  TIME_BLOCK_START
+  uint16_t chch=0;
+  for(uint16_t g2d_dupes=0; g2d_dupes < G2D_DUPES; g2d_dupes++){
+    for(uint16_t ch=0; ch<NUM_CHUNKS; ch++, chch++){
+      uint32_t off = FULL_WH * BPP * LINES_PER_CHUNK * ch;
+      dsi_draw_bitmap(g2d_buf + off, 0, LINES_PER_CHUNK * chch, FULL_WH, LINES_PER_CHUNK, 300 * 128);
+    }
   }
+  TIME_BLOCK_END
 }
 
 static void set_pixel(uint16_t x, uint16_t y, uint8_t r, uint8_t g, uint8_t b){
