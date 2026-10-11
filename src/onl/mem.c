@@ -105,6 +105,10 @@ void mem_show_allocated(bool clear){
   log_write("\nmemgrind_top=%d tot=%ld\n", memgrind_top, memgrind_tot);
 #endif
   log_write("mem used %ld\n", mem_used());
+
+//uint32_t lfb = heap_caps_get_largest_free_block(MALLOC_CAP_DMA);
+//uint32_t fsz = heap_caps_get_free_size(MALLOC_CAP_DMA);
+//log_write("DMA SRAM: largest free block %ld; free size %ld\n", lfb, fsz);
 }
 
 // --------------------
