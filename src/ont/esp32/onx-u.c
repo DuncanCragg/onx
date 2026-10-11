@@ -19,15 +19,18 @@ extern uint16_t screen_width;
 extern uint16_t screen_height;
 
 #define NO_FASTNESS_TEST  // DO_FASTNESS_TEST
+
+#define CACHE_LINE_ALIGN_BY 64
+
 #define BPP 3
 
 #ifdef DO_FASTNESS_TEST
-#define LINES_AT_A_TIME 8
-static uint8_t* fastness_buf=0;
+
+#define LINES_AT_A_TIME 10
+
+DMA_ATTR static uint8_t fastness_buf[LINES_AT_A_TIME * 800 * BPP] __attribute__((aligned(CACHE_LINE_ALIGN_BY)));
+
 #endif
-
-
-
 
 extern void onx_u_init();
 extern void onx_u_loop();
@@ -91,11 +94,6 @@ IRAM_ATTR void startup_core0_init(){
 
   uint16_t sh=screen_height;
   uint16_t sw=screen_width;
-
-#ifdef DO_FASTNESS_TEST
-  fastness_buf = (uint8_t*)heap_caps_calloc(1, LINES_AT_A_TIME * sh * BPP, MALLOC_CAP_DMA);
-  if(!fastness_buf) log_write("couldn't heap_caps_calloc(fastness buflen=%d)\n", LINES_AT_A_TIME * sh * BPP);
-#endif
 
   create_and_fill_two_images_in_psram();
 
