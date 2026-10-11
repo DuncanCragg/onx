@@ -20,9 +20,10 @@ extern uint16_t screen_height;
 
 #define NO_FASTNESS_TEST  // DO_FASTNESS_TEST
 
+#define BPP 3
+
 #define CACHE_LINE_ALIGN_BY 64
 
-#define BPP 3
 
 #ifdef DO_FASTNESS_TEST
 
@@ -83,9 +84,6 @@ IRAM_ATTR void startup_core0_init(){
   gpio_init();
 
   dsi_init();
-
-  uint16_t sh=screen_height;
-  uint16_t sw=screen_width;
 
   create_and_fill_two_images_in_psram();
 
@@ -164,6 +162,7 @@ void log_user_key_cb(){
 IRAM_ATTR void startup_core0_loop(){
 
 #ifdef DO_FASTNESS_TEST
+
   static int64_t ct = 0;
   static int64_t lt = 0;
   static int64_t frames = 0;
@@ -187,9 +186,6 @@ IRAM_ATTR void startup_core0_loop(){
   onx_u_loop();
 
   dsi_loop();
-
-  uint16_t sh=screen_height;
-  uint16_t sw=screen_width;
 
   static bool was_connected=true;
   static bool was_alternate=true;

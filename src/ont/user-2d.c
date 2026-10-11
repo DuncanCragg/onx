@@ -1265,7 +1265,8 @@ static void draw_about(char* path, uint8_t g2d_node) {
                        G2D_CYAN/6);
     uint8_t s=g2d_node_height(g2d_node) < 60? 2: 3;
     uint8_t m=(g2d_node_height(g2d_node)-8*s)/2;
-    g2d_node_text(g2d_node, m,m, G2D_WHITE, s, "%dfps %ldms", fps, loop_time);
+    g2d_node_text(g2d_node, m,m, G2D_WHITE, s,   "%dfps %ldms",     fps, loop_time);
+ // g2d_node_text(g2d_node, m,m, G2D_WHITE, s, "%.0ffps %ldms", max_fps, loop_time);
     return;
   }
 
