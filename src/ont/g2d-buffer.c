@@ -24,8 +24,11 @@ extern uint16_t screen_height;
 extern uint16_t g2d_x_pos;
 extern uint16_t g2d_y_pos;
 
-uint16_t g2d_width =800;
-uint16_t g2d_height=1280;
+#define FULL_WH 640 //  800
+#define FULL_HW 360 // 1280
+
+uint16_t g2d_width =FULL_WH;
+uint16_t g2d_height=FULL_HW;
 
 #define BPP 3
 #define SEG_BYTES (8192*6)

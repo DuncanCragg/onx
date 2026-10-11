@@ -24,12 +24,16 @@ extern uint16_t screen_height;
 
 #define CACHE_LINE_ALIGN_BY 64
 
+#define FULL_WH 640 //  800
+#define FULL_HW 360 // 1280
 
 #ifdef DO_FASTNESS_TEST
 
 #define LINES_AT_A_TIME 16
 
-DMA_ATTR static uint8_t fastness_buf[LINES_AT_A_TIME * 800 * BPP] __attribute__((aligned(CACHE_LINE_ALIGN_BY)));
+DMA_ATTR
+static uint8_t fastness_buf[LINES_AT_A_TIME * FULL_WH * BPP]
+__attribute__((aligned(CACHE_LINE_ALIGN_BY)));
 
 #endif
 
@@ -44,8 +48,8 @@ static uint8_t* image_2;
 
 static bool create_and_fill_two_images_in_psram(){
 
-  uint16_t sh=screen_height;
-  uint16_t sw=screen_width;
+  uint16_t sh=FULL_WH; // screen_height;
+  uint16_t sw=FULL_HW; // screen_width;
 
   uint32_t alignment = cache_hal_get_cache_line_size(CACHE_LL_LEVEL_EXT_MEM, CACHE_TYPE_DATA);
   uint32_t fb_size = sw * sh * BPP;
@@ -101,8 +105,8 @@ static int8_t bi = +4;
 
 IRAM_ATTR static void draw_test_animation() {
 
-  uint16_t sh=screen_height;
-  uint16_t sw=screen_width; // triple the speed when you read from the stack!?
+  uint16_t sh=FULL_WH; // screen_height;
+  uint16_t sw=FULL_HW; // screen_width; // triple the speed when you read from the stack!?
 
   r += ri; if(r==0) ri = -ri;
   g += gi; if(g==0) gi = -gi;
@@ -128,7 +132,6 @@ static void draw_right_on_fbs(){
 
   uint16_t sh = screen_height;
   uint16_t sw = screen_width;
-  uint32_t fb_size = screen_width * screen_height * BPP;
 
   uint8_t* an_fb = dsi_get_fb(0);
 
@@ -147,15 +150,12 @@ static void draw_right_on_fbs(){
       }
     }
   }
-  esp_cache_msync(an_fb, fb_size, ESP_CACHE_MSYNC_FLAG_DIR_C2M | ESP_CACHE_MSYNC_FLAG_UNALIGNED);
+  esp_cache_msync(an_fb, sh * FULL_HW * BPP, ESP_CACHE_MSYNC_FLAG_DIR_C2M | ESP_CACHE_MSYNC_FLAG_UNALIGNED);
 }
 
 static void draw_image_from_psram(uint8_t im){
 
-  uint16_t sh=screen_height;
-  uint16_t sw=screen_width;
-
-  dsi_draw_bitmap((im==1? image_1: image_2), 0, 0, sh, sw, 300 * 128);
+  dsi_draw_bitmap((im==1? image_1: image_2), 0, 0, FULL_WH, FULL_HW, 300 * 128);
 }
 
 static volatile bool alternate_image=false;

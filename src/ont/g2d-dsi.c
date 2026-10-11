@@ -23,17 +23,17 @@
 extern uint16_t screen_width;  // 1280
 extern uint16_t screen_height; //  800
 
-#define SCREEN_WIDTH   104
-#define SCREEN_HEIGHT  800
+#define FULL_WH    640
+#define FULL_HW    131
 
-uint16_t g2d_width = SCREEN_HEIGHT;
-uint16_t g2d_height= SCREEN_WIDTH;
+uint16_t g2d_width = FULL_WH;
+uint16_t g2d_height= FULL_HW;
 
 #define LINES_PER_CHUNK 16
-#define NUM_CHUNKS  (SCREEN_WIDTH/LINES_PER_CHUNK)
+#define NUM_CHUNKS  (FULL_HW / LINES_PER_CHUNK)
 
 #define BPP 3
-#define BUFFER_SIZE (SCREEN_WIDTH * SCREEN_HEIGHT * BPP)
+#define BUFFER_SIZE (FULL_HW * FULL_WH * BPP)
 
 DMA_ATTR static uint8_t g2d_buf[247 * 1024] __attribute__((aligned(CACHE_LINE_ALIGN_BY)));
 
@@ -48,16 +48,14 @@ void g2d_clear_screen() {
 void g2d_render() {
 
   for(uint16_t ch=0; ch<NUM_CHUNKS; ch++){
-
-    uint32_t off = SCREEN_HEIGHT * BPP * LINES_PER_CHUNK * ch;
-
-    dsi_draw_bitmap(g2d_buf + off, 0, LINES_PER_CHUNK * ch, SCREEN_HEIGHT, LINES_PER_CHUNK, 300 * 128);
+    uint32_t off = FULL_WH * BPP * LINES_PER_CHUNK * ch;
+    dsi_draw_bitmap(g2d_buf + off, 0, LINES_PER_CHUNK * ch, FULL_WH, LINES_PER_CHUNK, 300 * 128);
   }
 }
 
 static void set_pixel(uint16_t x, uint16_t y, uint8_t r, uint8_t g, uint8_t b){
 
-  uint32_t i = (x + (y * SCREEN_HEIGHT)) * BPP;
+  uint32_t i = (x + (y * FULL_WH)) * BPP;
 
   if(i + 2 >= BUFFER_SIZE) return;
 
