@@ -33,14 +33,12 @@ uint16_t g2d_height= SCREEN_WIDTH;
 #define BPP 3
 #define BUFFER_SIZE (SCREEN_WIDTH * SCREEN_HEIGHT * BPP)
 
-static uint8_t* g2d_buf=0;
+DMA_ATTR static uint8_t g2d_buf[247 * 1024] __attribute__((aligned(CACHE_LINE_ALIGN_BY)));
 
 void g2d_init() {
 
   // call dsi init from here!
 
-  g2d_buf = (uint8_t*)mem_alloc(BUFFER_SIZE + 6);
-  if(!g2d_buf) log_write("couldn't alloc g2d_buf %d bytes\n", BUFFER_SIZE + 6);
 }
 
 void g2d_clear_screen() {
