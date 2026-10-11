@@ -335,6 +335,7 @@ static void reset_viewing_state_variables(){
 }
 
 static uint8_t fps = 111;
+static float   max_fps = 111;
 
 static void draw_by_type(char* path, uint8_t g2d_node);
 static void draw_list(char* path, uint8_t g2d_node);
@@ -565,6 +566,8 @@ static bool do_evaluate_user_2d(object* usr, uint8_t user_event){
 
   // -------------------------------------------------
 
+  uint64_t pre_render_time=time_ms();
+
   uint8_t root_g2d_node = g2d_node_create(0, 0,0, g2d_width, g2d_height, 0,0,0);
 
   g2d_clear_screen();
@@ -585,6 +588,7 @@ static bool do_evaluate_user_2d(object* usr, uint8_t user_event){
   uint64_t time_since_last = post_render_time - last_render_time;
   if(time_since_last > 1000){
      fps = renders * 1000 / time_since_last;
+     max_fps = 1000.0f / ( post_render_time - pre_render_time );
      renders = 0;
      last_render_time = post_render_time;
   }
@@ -1281,8 +1285,8 @@ static void draw_about(char* path, uint8_t g2d_node) {
                                                view_ev,0,0);
   if(container_g2d_node){
 
-  g2d_node_text(container_g2d_node, 20,  40, G2D_BLUE, 2, "fps: %d (%d,%d)",
-                                   fps, user_in.touch_x, user_in.touch_y); // REVISIT: assumptions about "user_in"
+  g2d_node_text(container_g2d_node, 20,  40, G2D_BLUE, 2, "%d/%.1ffps (%d,%d)",
+                          fps, max_fps, user_in.touch_x, user_in.touch_y); // REVISIT: assumptions about "user_in"
   g2d_node_text(container_g2d_node, 10, 110, G2D_BLUE, 3, "cpu: %s",   object_pathpair(user, path, "cpu"));
   g2d_node_text(container_g2d_node, 10, 140, G2D_BLUE, 2, "mem: %s",   object_pathpair(user, path, "mem"));
   g2d_node_text(container_g2d_node, 10, 190, G2D_BLUE, 1, "build: %s", object_pathpair(user, path, "build-info"));
