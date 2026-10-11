@@ -10,6 +10,8 @@
 
 #include <font57.h>
 
+#include <esp_heap_caps.h> // esp!!!
+
 #include <onx/log.h>
 #include <onx/mem.h>
 #include <onx/dsi.h>
@@ -21,14 +23,14 @@
 extern uint16_t screen_width;  // 1280
 extern uint16_t screen_height; //  800
 
-#define SCREEN_WIDTH  1280
+#define SCREEN_WIDTH   104
 #define SCREEN_HEIGHT  800
 
 uint16_t g2d_width = SCREEN_HEIGHT;
 uint16_t g2d_height= SCREEN_WIDTH;
 
-#define NUM_CHUNKS 16
-#define LINES_PER_CHUNK (SCREEN_WIDTH/NUM_CHUNKS)
+#define LINES_PER_CHUNK 16
+#define NUM_CHUNKS  (SCREEN_WIDTH/LINES_PER_CHUNK)
 
 #define BPP 3
 #define BUFFER_SIZE (SCREEN_WIDTH * SCREEN_HEIGHT * BPP)
