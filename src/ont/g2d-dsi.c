@@ -38,9 +38,7 @@ uint16_t g2d_height= SCREEN_WIDTH;
 DMA_ATTR static uint8_t g2d_buf[247 * 1024] __attribute__((aligned(CACHE_LINE_ALIGN_BY)));
 
 void g2d_init() {
-
-  // call dsi init from here!
-
+  // call dsi init from here! REVISIT
 }
 
 void g2d_clear_screen() {

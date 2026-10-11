@@ -78,14 +78,6 @@ static bool create_and_fill_two_images_in_psram(){
   return true;
 }
 
-static void draw_image_from_psram(uint8_t im){
-
-  uint16_t sh=screen_height;
-  uint16_t sw=screen_width;
-
-  dsi_draw_bitmap((im==1? image_1: image_2), 0, 0, sh, sw, 300 * 128);
-}
-
 IRAM_ATTR void startup_core0_init(){
 
   gpio_init();
@@ -98,12 +90,6 @@ IRAM_ATTR void startup_core0_init(){
   create_and_fill_two_images_in_psram();
 
   onx_u_init();
-}
-
-static volatile bool alternate_image=false;
-
-void log_user_key_cb(){
-  alternate_image=!alternate_image;
 }
 
 #ifdef DO_FASTNESS_TEST
@@ -159,6 +145,20 @@ static void draw_right_on_fbs(){
     }
   }
   esp_cache_msync(an_fb, fb_size, ESP_CACHE_MSYNC_FLAG_DIR_C2M | ESP_CACHE_MSYNC_FLAG_UNALIGNED);
+}
+
+static void draw_image_from_psram(uint8_t im){
+
+  uint16_t sh=screen_height;
+  uint16_t sw=screen_width;
+
+  dsi_draw_bitmap((im==1? image_1: image_2), 0, 0, sh, sw, 300 * 128);
+}
+
+static volatile bool alternate_image=false;
+
+void log_user_key_cb(){
+  alternate_image=!alternate_image;
 }
 
 IRAM_ATTR void startup_core0_loop(){
