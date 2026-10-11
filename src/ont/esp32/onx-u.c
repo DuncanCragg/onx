@@ -125,17 +125,17 @@ IRAM_ATTR static void draw_test_animation() {
 }
 #endif
 
-#define NUM_BANDS    8
-#define BAND_WIDTH 100
+#define NUM_STRIPS   8
+#define BAND_WIDTH  80
 
 static void draw_right_on_fbs(){
 
   uint16_t sh = screen_height;
-  uint16_t sw = screen_width;
+  uint16_t sw = FULL_HW;
 
   uint8_t* an_fb = dsi_get_fb(0);
 
-  for(int i=0; i < NUM_BANDS; i++) {
+  for(int i=0; i < NUM_STRIPS; i++) {
     int x = i * BAND_WIDTH;
     int y = 0;
     uint8_t r = rand() & 0xff;
