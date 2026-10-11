@@ -121,21 +121,26 @@ IRAM_ATTR static void draw_test_animation() {
 }
 #endif
 
+#define NUM_BANDS    8
+#define BAND_WIDTH 100
+
 static void draw_right_on_fbs(){
 
+  uint16_t sh = screen_height;
+  uint16_t sw = screen_width;
   uint32_t fb_size = screen_width * screen_height * BPP;
 
   uint8_t* an_fb = dsi_get_fb(0);
 
-  for(int i=0; i < 8; i++) {
-    int x = i*100;
+  for(int i=0; i < NUM_BANDS; i++) {
+    int x = i * BAND_WIDTH;
     int y = 0;
     uint8_t r = rand() & 0xff;
     uint8_t g = rand() & 0xff;
     uint8_t b = rand() & 0xff;
-    for (int j = y; j < y + 1280; j++) {
-      for (int k = x; k < x + 100; k++) {
-        uint32_t p = (j * 800 + k) * BPP;
+    for (int j = y; j < y + sw; j++) {
+      for (int k = x; k < x + BAND_WIDTH; k++) {
+        uint32_t p = (j * sh + k) * BPP;
         an_fb[p + 0] = b;
         an_fb[p + 1] = g;
         an_fb[p + 2] = r;
