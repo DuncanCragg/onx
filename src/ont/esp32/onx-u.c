@@ -26,7 +26,7 @@ extern uint16_t screen_height;
 
 #ifdef DO_FASTNESS_TEST
 
-#define LINES_AT_A_TIME 10
+#define LINES_AT_A_TIME 16
 
 DMA_ATTR static uint8_t fastness_buf[LINES_AT_A_TIME * 800 * BPP] __attribute__((aligned(CACHE_LINE_ALIGN_BY)));
 
