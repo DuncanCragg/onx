@@ -19,28 +19,24 @@ extern uint16_t screen_width;
 extern uint16_t screen_height;
 
 #define NO_FASTNESS_TEST  // DO_FASTNESS_TEST
-#define NO_UNCONN_RED     // DO_UNCONN_RED
+#define BPP 3
 
 #ifdef DO_FASTNESS_TEST
 #define LINES_AT_A_TIME 8
 static uint8_t* fastness_buf=0;
 #endif
 
-#ifdef DO_UNCONN_RED
-static uint8_t* unconn_buf=0;
-#endif
 
-#define BPP 3
 
-#define NUM_BANDS 128
-#define LINES_PER_BAND (sw / NUM_BANDS)
-#define PIX_PER_BAND   (sw * sh / NUM_BANDS)
 
 extern void onx_u_init();
 extern void onx_u_loop();
 
 static uint8_t* image_1;
 static uint8_t* image_2;
+
+#define NUM_BANDS 128
+#define PIX_PER_BAND   (sw * sh / NUM_BANDS)
 
 static bool create_and_fill_two_images_in_psram(){
 
@@ -99,11 +95,6 @@ IRAM_ATTR void startup_core0_init(){
 #ifdef DO_FASTNESS_TEST
   fastness_buf = (uint8_t*)heap_caps_calloc(1, LINES_AT_A_TIME * sh * BPP, MALLOC_CAP_DMA);
   if(!fastness_buf) log_write("couldn't heap_caps_calloc(fastness buflen=%d)\n", LINES_AT_A_TIME * sh * BPP);
-#endif
-
-#ifdef DO_UNCONN_RED
-  unconn_buf = (uint8_t *)heap_caps_calloc(1, LINES_PER_BAND * sh * BPP, MALLOC_CAP_DMA);
-  if(!unconn_buf) log_write("couldn't heap_caps_calloc(red flash buflen=%d)\n", LINES_PER_BAND * sh * BPP);
 #endif
 
   create_and_fill_two_images_in_psram();
@@ -166,7 +157,6 @@ static void draw_right_on_fbs(){
         an_fb[p + 2] = r;
       }
     }
- // esp_lcd_panel_draw_bitmap(panel, x, y, x+100, y+1280, an_fb);
   }
   esp_cache_msync(an_fb, fb_size, ESP_CACHE_MSYNC_FLAG_DIR_C2M | ESP_CACHE_MSYNC_FLAG_UNALIGNED);
 }
@@ -189,7 +179,9 @@ IRAM_ATTR void startup_core0_loop(){
     log_write("%.1ffps\n", frames / secs);
     frames=0;
   }
+
   return;
+
 #endif
 
   onx_u_loop();
@@ -207,24 +199,7 @@ IRAM_ATTR void startup_core0_loop(){
   uint64_t s=0;
 
   if(!connected && was_connected){
-
-    s=time_us();
-
     was_connected=false;
-    was_alternate=!alternate_image;
-
-    log_write("redraw #\n");
-
-#ifdef DO_UNCONN_RED
-    for(uint32_t b = 0; b < NUM_BANDS; b++) {
-       for(uint32_t p = 0; p < LINES_PER_BAND * sh; p++) {
-           unconn_buf[p * BPP + 0] = 0;
-           unconn_buf[p * BPP + 1] = 0;
-           unconn_buf[p * BPP + 2] = (b%3==0)? b*10+15: 0;
-       }
-       dsi_draw_bitmap(unconn_buf, 0, b * LINES_PER_BAND, sh, LINES_PER_BAND, 0);
-    }
-#endif
   }
   else
   if(connected && alternate_image && !was_alternate){

@@ -61,10 +61,11 @@ static void set_pixel(uint16_t x, uint16_t y, uint8_t r, uint8_t g, uint8_t b){
 
   uint32_t i = (x + (y * SCREEN_HEIGHT)) * BPP;
 
+  if(i + 2 >= BUFFER_SIZE) return;
+
   g2d_buf[i + 0] = b;
   g2d_buf[i + 1] = g;
   g2d_buf[i + 2] = r;
-
 }
 
 // rect up to but not including cxbr / cybr
