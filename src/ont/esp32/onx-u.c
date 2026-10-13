@@ -29,11 +29,14 @@ extern uint16_t screen_height;
 
 #ifdef DO_FASTNESS_TEST
 
-#define LINES_AT_A_TIME 16
+#define LINES_AT_A_TIME 20
 
 DMA_ATTR
 static uint8_t fastness_buf[LINES_AT_A_TIME * FULL_WH * BPP]
 __attribute__((aligned(CACHE_LINE_ALIGN_BY)));
+
+static uint8_t* fastness_buf_fb[2];
+static uint8_t  draw_buf=1;
 
 #endif
 
@@ -91,6 +94,9 @@ IRAM_ATTR void startup_core0_init(){
 
   create_and_fill_two_images_in_psram();
 
+  fastness_buf_fb[0]=dsi_get_fb(0);
+  fastness_buf_fb[1]=dsi_get_fb(1);
+
   onx_u_init();
 }
 
@@ -111,6 +117,9 @@ IRAM_ATTR static void draw_test_animation() {
 
   TIME_BLOCK_START
 
+#define DO_FB_FASTNESS_TEST
+#ifndef DO_FB_FASTNESS_TEST
+
   for(uint32_t l = 0; l< FULL_HW; l+=LINES_AT_A_TIME){
     for(uint32_t p = 0; p< FULL_WH * LINES_AT_A_TIME; p++){
       fastness_buf[p*BPP+0] = r + (l * 255 / FULL_HW);
@@ -119,6 +128,53 @@ IRAM_ATTR static void draw_test_animation() {
     }
     dsi_draw_bitmap(fastness_buf, 0, l, FULL_WH, LINES_AT_A_TIME, 0);
   }
+
+#else
+
+  uint16_t sh=screen_height; // triple the speed when you read from the stack!?
+
+  static uint64_t tll = 0;
+
+  uint8_t* fbfb = fastness_buf_fb[draw_buf];
+
+  for(uint32_t l = 0; l< FULL_HW; l++){
+
+    uint32_t offpix = (l * sh) * BPP;
+
+    uint64_t s1=time_us();
+
+    uint8_t rr = r + (l * 255 / FULL_HW);
+    uint8_t gg = g + (l * 255 / FULL_HW);
+    uint8_t bb = b + (l * 255 / FULL_HW);
+
+    uint64_t s2=time_us();
+
+    for(uint32_t p = offpix; p < offpix + FULL_WH * BPP; p+=BPP){
+      fbfb[p+0] = rr;
+      fbfb[p+1] = gg;
+      fbfb[p+2] = bb;
+    }
+    uint64_t s3=time_us();
+
+    time_delay_us(55);
+
+    uint64_t s4=time_us();
+
+    if(s4 - tll > 500*1000){
+      #define CPU_CLOCK_MHZ 360
+      uint64_t dcl = s2-s1;
+      uint64_t dfb = s3-s2;
+      uint64_t dtt = s4-s1;
+      log_write("one line: dcl=%lldus dfb=%lldus dtt=%lldus cyc-pp=%.0f\n",
+                           dcl,       dfb,       dtt,       ((dtt-dfb)/(FULL_WH*(1.0f/CPU_CLOCK_MHZ))));
+              // one line: dcl=1us    dfb=27us   dtt=84us   cyc-pp=32
+      tll = s4;
+    }
+  }
+  dsi_draw_bitmap(fastness_buf_fb[draw_buf], 0, 0, FULL_HW, screen_height, 0);
+  draw_buf = draw_buf==0? 1: 0;
+
+#endif
 
   TIME_BLOCK_END("draw_test_animation")
 }
