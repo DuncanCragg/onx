@@ -105,28 +105,27 @@ static int8_t bi = +4;
 
 IRAM_ATTR static void draw_test_animation() {
 
-  uint16_t sh=FULL_WH; // screen_height;
-  uint16_t sw=FULL_HW; // screen_width; // triple the speed when you read from the stack!?
-
   r += ri; if(r==0) ri = -ri;
   g += gi; if(g==0) gi = -gi;
   b += bi; if(b==0) bi = -bi;
 
   TIME_BLOCK_START
-  for(uint32_t l = 0; l< sw; l+=LINES_AT_A_TIME){
-    for(uint32_t p = 0; p< sh * LINES_AT_A_TIME; p++){
-      fastness_buf[p*BPP+0] = r + (l * 255 / sw);
-      fastness_buf[p*BPP+1] = g + (l * 255 / sw);
-      fastness_buf[p*BPP+2] = b + (l * 255 / sw);
+
+  for(uint32_t l = 0; l< FULL_HW; l+=LINES_AT_A_TIME){
+    for(uint32_t p = 0; p< FULL_WH * LINES_AT_A_TIME; p++){
+      fastness_buf[p*BPP+0] = r + (l * 255 / FULL_HW);
+      fastness_buf[p*BPP+1] = g + (l * 255 / FULL_HW);
+      fastness_buf[p*BPP+2] = b + (l * 255 / FULL_HW);
     }
-    dsi_draw_bitmap(fastness_buf, 0, l, sh, LINES_AT_A_TIME, 0);
+    dsi_draw_bitmap(fastness_buf, 0, l, FULL_WH, LINES_AT_A_TIME, 0);
   }
+
   TIME_BLOCK_END
 }
 #endif
 
 #define NUM_STRIPS   8
-#define BAND_WIDTH  80
+#define BAND_WIDTH  (FULL_WH / NUM_STRIPS)
 
 static void draw_right_on_fbs(){
 
@@ -137,20 +136,19 @@ static void draw_right_on_fbs(){
 
   for(int i=0; i < NUM_STRIPS; i++) {
     int x = i * BAND_WIDTH;
-    int y = 0;
     uint8_t r = rand() & 0xff;
     uint8_t g = rand() & 0xff;
     uint8_t b = rand() & 0xff;
-    for (int j = y; j < y + sw; j++) {
+    for (int y = 0; y < sw; y++) {
       for (int k = x; k < x + BAND_WIDTH; k++) {
-        uint32_t p = (j * sh + k) * BPP;
+        uint32_t p = (y * sh + k) * BPP;
         an_fb[p + 0] = b;
         an_fb[p + 1] = g;
         an_fb[p + 2] = r;
       }
     }
   }
-  esp_cache_msync(an_fb, sh * FULL_HW * BPP, ESP_CACHE_MSYNC_FLAG_DIR_C2M | ESP_CACHE_MSYNC_FLAG_UNALIGNED);
+  esp_cache_msync(an_fb, sh * sw * BPP, ESP_CACHE_MSYNC_FLAG_DIR_C2M | ESP_CACHE_MSYNC_FLAG_UNALIGNED);
 }
 
 static void draw_image_from_psram(uint8_t im){
