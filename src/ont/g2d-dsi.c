@@ -56,7 +56,7 @@ void g2d_render() {
       dsi_draw_bitmap(g2d_buf + off, 0, LINES_PER_CHUNK * chch, FULL_WH, LINES_PER_CHUNK, 300 * 128);
     }
   }
-  TIME_BLOCK_END
+  TIME_BLOCK_END("g2d_render")
 }
 
 static void set_pixel(uint16_t x, uint16_t y, uint8_t r, uint8_t g, uint8_t b){

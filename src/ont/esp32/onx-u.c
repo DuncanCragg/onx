@@ -120,8 +120,9 @@ IRAM_ATTR static void draw_test_animation() {
     dsi_draw_bitmap(fastness_buf, 0, l, FULL_WH, LINES_AT_A_TIME, 0);
   }
 
-  TIME_BLOCK_END
+  TIME_BLOCK_END("draw_test_animation")
 }
+
 #endif
 
 #define NUM_STRIPS   8
@@ -178,7 +179,7 @@ IRAM_ATTR void startup_core0_loop(){
   if((ct-lt) > 1000*1000){
     float secs = (float)(ct-lt) / (1000*1000);
     lt=ct;
-    log_write("%.1ffps\n", frames / secs);
+    log_write("fastness: %.1ffps\n", frames / secs);
     frames=0;
   }
 
@@ -227,7 +228,7 @@ IRAM_ATTR void startup_core0_loop(){
     uint64_t e=time_us();
     uint64_t d=(e-s);
     float fps = 1000000.0f / d;
-    log_write("%lldms %.1ffps\n", d/1000, fps);
+    log_write("draw equiv: %lldms %.1ffps\n", d/1000, fps);
   }
 }
 
