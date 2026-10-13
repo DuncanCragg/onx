@@ -109,6 +109,25 @@ static int8_t ri = +1;
 static int8_t gi = -2;
 static int8_t bi = +4;
 
+extern void draw_frame(
+    uint8_t *framebuffer,
+    int stride,
+    float angle
+);
+
+IRAM_ATTR static void draw_test_animation_sdf(){
+
+  uint8_t* fbfb = fastness_buf_fb[draw_buf];
+
+  static float angle = 0.0;
+  draw_frame(fbfb, screen_height * 3, angle);
+  angle += 0.06f;
+
+  dsi_draw_bitmap(fbfb, 0, 0, FULL_HW, screen_height, 0);
+
+  draw_buf = draw_buf==0? 1: 0;
+}
+
 IRAM_ATTR static void draw_test_animation() {
 
   r += ri; if(r==0) ri = -ri;
