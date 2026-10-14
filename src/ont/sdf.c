@@ -123,20 +123,150 @@ static vec3 scene_normal(vec3 p, float c, float s)
     );
 }
 
-static inline uint32_t pack_rgb(float r, float g, float b)
-{
-    uint32_t ri = (uint32_t)(fminf(fmaxf(r, 0.0f), 1.0f) * 255.0f);
-    uint32_t gi = (uint32_t)(fminf(fmaxf(g, 0.0f), 1.0f) * 255.0f);
-    uint32_t bi = (uint32_t)(fminf(fmaxf(b, 0.0f), 1.0f) * 255.0f);
-
-    return (ri << 16) | (gi << 8) | bi;
-}
-
 typedef enum {
     PIXEL_RGB,
     PIXEL_BGR
 } pixel_order_t;
 
+
+static inline bool raycast_cuboid(
+    vec3 ro,
+    vec3 rd,
+    float centre_x,
+    float c,
+    float s,
+    float *t_hit,
+    vec3 *normal_world
+) {
+    /* Transform ray into box-local coordinates. */
+    float px = ro.x - centre_x;
+    float pz = ro.z + 3.0f;
+
+    float ox = c * px - s * pz;
+    float oy = ro.y;
+    float oz = s * px + c * pz;
+
+    float dx = c * rd.x - s * rd.z;
+    float dy = rd.y;
+    float dz = s * rd.x + c * rd.z;
+
+    const float half = 0.8f;
+    const float eps = 1e-8f;
+
+    float tmin = -1e30f;
+    float tmax =  1e30f;
+    vec3 nmin = {0, 0, 0};
+    vec3 nmax = {0, 0, 0};
+
+    /* X slab. */
+    if (fabsf(dx) < eps) {
+        if (ox < -half || ox > half) return false;
+    } else {
+
+        float inv_dx = 1.0f / dx;
+        float t1 = (-half - ox) * inv_dx;
+        float t2 = ( half - ox) * inv_dx;
+        float near_t, far_t;
+        float near_n, far_n;
+
+        if (t1 < t2) {
+            near_t = t1; far_t = t2;
+            near_n = -1.0f; far_n = 1.0f;
+        } else {
+            near_t = t2; far_t = t1;
+            near_n = 1.0f; far_n = -1.0f;
+        }
+
+        if (near_t > tmin) {
+            tmin = near_t;
+            nmin = v3(near_n, 0, 0);
+        }
+        if (far_t < tmax) {
+            tmax = far_t;
+            nmax = v3(far_n, 0, 0);
+        }
+        if (tmin > tmax) return false;
+    }
+
+    /* Y slab. */
+    if (fabsf(dy) < eps) {
+        if (oy < -half || oy > half) return false;
+    } else {
+        float inv_dy = 1.0f / dy;
+        float t1 = (-half - oy) * inv_dy;
+        float t2 = ( half - oy) * inv_dy;
+        float near_t, far_t;
+        float near_n, far_n;
+
+        if (t1 < t2) {
+            near_t = t1; far_t = t2;
+            near_n = -1.0f; far_n = 1.0f;
+        } else {
+            near_t = t2; far_t = t1;
+            near_n = 1.0f; far_n = -1.0f;
+        }
+
+        if (near_t > tmin) {
+            tmin = near_t;
+            nmin = v3(0, near_n, 0);
+        }
+        if (far_t < tmax) {
+            tmax = far_t;
+            nmax = v3(0, far_n, 0);
+        }
+        if (tmin > tmax) return false;
+    }
+
+    /* Z slab. */
+    if (fabsf(dz) < eps) {
+        if (oz < -half || oz > half) return false;
+    } else {
+        float inv_dz = 1.0f / dz;
+        float t1 = (-half - oz) * inv_dz;
+        float t2 = ( half - oz) * inv_dz;
+        float near_t, far_t;
+        float near_n, far_n;
+
+        if (t1 < t2) {
+            near_t = t1; far_t = t2;
+            near_n = -1.0f; far_n = 1.0f;
+        } else {
+            near_t = t2; far_t = t1;
+            near_n = 1.0f; far_n = -1.0f;
+        }
+
+        if (near_t > tmin) {
+            tmin = near_t;
+            nmin = v3(0, 0, near_n);
+        }
+        if (far_t < tmax) {
+            tmax = far_t;
+            nmax = v3(0, 0, far_n);
+        }
+        if (tmin > tmax) return false;
+    }
+
+    if (tmax < 0.0f) return false;
+
+    vec3 n;
+
+    if (tmin >= 0.0f) {
+        *t_hit = tmin;
+        n = nmin;
+    } else {
+        *t_hit = tmax;
+        n = nmax;
+    }
+
+    /* Rotate normal back into world coordinates. */
+    *normal_world = v3(
+        c * n.x + s * n.z,
+        n.y,
+        -s * n.x + c * n.z
+    );
+
+    return true;
+}
 
 void draw_frame(
     uint8_t *framebuffer,
@@ -167,7 +297,10 @@ void draw_frame(
     const float sphere_radius = 1.386f;
     const float sphere_radius_sq =
         sphere_radius * sphere_radius;
-    const float sphere_c = 9.0f - sphere_radius_sq;
+
+    /* Sphere radius squared subtracted from distance squared
+       to either cube's centre. */
+    const float sphere_c = 10.0f - sphere_radius_sq;
 
     const float dx =
         2.0f * aspect / ((float)WIDTH * scale);
@@ -190,55 +323,89 @@ void draw_frame(
             uint8_t b = bg_b;
 
             float a = rx * rx + ry * ry + 1.0f;
-            float h = 9.0f - a * sphere_c;
 
-            if (h >= 0.0f) {
-                float inv_len =
-                    1.0f / sqrtf(rx * rx + ry * ry + 1.0f);
+#define NO_SDF_CUBE
+#ifdef  DO_SDF_CUBE
+            {
+                float sphere_b = rx - 3.0f;
+                float h = sphere_b * sphere_b - a * sphere_c;
 
-                vec3 rd = v3(
-                    rx * inv_len,
-                    ry * inv_len,
-                    -inv_len
-                );
+                if (h >= 0.0f) {
+                    float inv_len = 1.0f / sqrtf(a);
 
-                /*
-                 * Start at the near intersection with the
-                 * bounding sphere, with a small safety margin.
-                 */
-                float t = 0.0f;
+                    vec3 rd = v3(
+                        rx * inv_len,
+                        ry * inv_len,
+                        -inv_len
+                    );
 
-                bool hit = false;
-                vec3 p = mul(rd, t);
+                    float t = 0.0f;
+                    bool hit = false;
+                    vec3 p = mul(rd, t);
 
-                for (int i = 0; i < MAX_STEPS; ++i) {
-                    p = mul(rd, t);
+                    for (int i = 0; i < MAX_STEPS; ++i) {
+                        p = mul(rd, t);
 
-                    float d = scene_sdf(p, c, s);
+                        vec3 local_p = v3(
+                            p.x + 1.0f,
+                            p.y,
+                            p.z
+                        );
 
-                    if (d < EPSILON) {
-                        hit = true;
-                        break;
+                        float d = scene_sdf(local_p, c, s);
+
+                        if (d < EPSILON) {
+                            hit = true;
+                            break;
+                        }
+
+                        t += d;
+
+                        if (t > MAX_DIST)
+                            break;
                     }
 
-                    t += d;
+                    if (hit) {
+                        vec3 local_p = v3(
+                            p.x + 1.0f,
+                            p.y,
+                            p.z
+                        );
 
-                    if (t > MAX_DIST)
-                        break;
+                        vec3 n = scene_normal(local_p, c, s);
+
+                        float ndotl =
+                            fmaxf(dot(n, light_dir), 0.0f);
+                        float intensity =
+                            ambient + diffuse * ndotl;
+
+                        uint8_t shade = (uint8_t)(
+                            fminf(fmaxf(intensity, 0.0f), 1.0f)
+                            * 255.0f
+                        );
+
+                        r = g = b = shade;
+                    }
                 }
+            }
+#endif
 
-                if (hit) {
-                    vec3 n = scene_normal(p, c, s);
+            float sphere_b = -rx - 3.0f;
+            float h = sphere_b * sphere_b - a * sphere_c;
 
-                    float ndotl =
-                        fmaxf(dot(n, light_dir), 0.0f);
-                    float intensity =
-                        ambient + diffuse * ndotl;
+            if (h >= 0.0f) {
 
-                    uint8_t shade = (uint8_t)(
-                        fminf(fmaxf(intensity, 0.0f), 1.0f)
-                        * 255.0f
-                    );
+                vec3 rd = v3(rx, ry, -1.0f);
+
+                float t_hit;
+                vec3 n;
+
+                if (raycast_cuboid( camera, rd, 1.0f, c, s, &t_hit, &n)) {
+
+                    float ndotl = fmaxf(dot(n, light_dir), 0.0f);
+                    float intensity = ambient + diffuse * ndotl;
+
+                    uint8_t shade = (uint8_t)(fminf(fmaxf(intensity, 0.0f), 1.0f) * 255.0f);
 
                     r = g = b = shade;
                 }
