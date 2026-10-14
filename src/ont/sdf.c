@@ -118,28 +118,19 @@ static vec3 scene_normal(vec3 p, float c, float s)
 }
 
 static inline bool raycast_cuboid(
-    vec3 ro,
-    vec3 rd,
-    float centre_x,
+    float ox,
+    float oy,
+    float oz,
+    float inv_local_dx,
+    float inv_ry,
+    bool y_parallel,
+    float inv_local_dz,
     float c,
     float s,
     float *t_hit,
     vec3 *normal_world
 ) {
-
-    float px = ro.x - centre_x;
-    float pz = ro.z + 3.0f;
-
-    float ox = c * px - s * pz;
-    float oy = ro.y;
-    float oz = s * px + c * pz;
-
-    float dx = c * rd.x - s * rd.z;
-    float dy = rd.y;
-    float dz = s * rd.x + c * rd.z;
-
     const float half = 0.8f;
-    const float eps = 1e-8f;
 
     float tmin = -1e30f;
     float tmax =  1e30f;
@@ -147,13 +138,12 @@ static inline bool raycast_cuboid(
     vec3 nmin = {0, 0, 0};
     vec3 nmax = {0, 0, 0};
 
-    if (fabsf(dx) < eps) {
+    if (inv_local_dx == 0.0f) {
         if (ox < -half || ox > half) return false;
     } else {
+        float t1 = (-half - ox) * inv_local_dx;
+        float t2 = ( half - ox) * inv_local_dx;
 
-        float inv_dx = 1.0f / dx;
-        float t1 = (-half - ox) * inv_dx;
-        float t2 = ( half - ox) * inv_dx;
         float near_t, far_t;
         float near_n, far_n;
 
@@ -176,12 +166,12 @@ static inline bool raycast_cuboid(
         if (tmin > tmax) return false;
     }
 
-    if (fabsf(dy) < eps) {
+    if (y_parallel) {
         if (oy < -half || oy > half) return false;
     } else {
-        float inv_dy = 1.0f / dy;
-        float t1 = (-half - oy) * inv_dy;
-        float t2 = ( half - oy) * inv_dy;
+        float t1 = (-half - oy) * inv_ry;
+        float t2 = ( half - oy) * inv_ry;
+
         float near_t, far_t;
         float near_n, far_n;
 
@@ -204,12 +194,12 @@ static inline bool raycast_cuboid(
         if (tmin > tmax) return false;
     }
 
-    if (fabsf(dz) < eps) {
+    if (inv_local_dz == 0.0f) {
         if (oz < -half || oz > half) return false;
     } else {
-        float inv_dz = 1.0f / dz;
-        float t1 = (-half - oz) * inv_dz;
-        float t2 = ( half - oz) * inv_dz;
+        float t1 = (-half - oz) * inv_local_dz;
+        float t2 = ( half - oz) * inv_local_dz;
+
         float near_t, far_t;
         float near_n, far_n;
 
@@ -277,23 +267,58 @@ void draw_frame(
     const float c = cosf(angle);
     const float s = sinf(angle);
 
+    const float cube_centre_x = 1.0f;
+    const float cube_centre_y = 0.0f;
+    const float cube_centre_z = -3.0f;
+
+    const float cube_px = camera.x - cube_centre_x;
+    const float cube_py = camera.y - cube_centre_y;
+    const float cube_pz = camera.z - cube_centre_z;
+
+    const float cube_ox = c * cube_px - s * cube_pz;
+    const float cube_oy = cube_py;
+    const float cube_oz = s * cube_px + c * cube_pz;
+
     const float sphere_radius = 1.386f;
     const float sphere_radius_sq = sphere_radius * sphere_radius;
-
     const float sphere_c = 10.0f - sphere_radius_sq;
 
     const float dx = 2.0f * aspect / ((float)WIDTH * scale);
+
+    const float sphere_A = 1.0f - sphere_c;
+    const float sphere_h_second_diff = 2.0f * sphere_A * dx * dx;
+
     const float sx0 = 1.0f / (float)WIDTH - 1.0f;
     const float rx0 = sx0 * aspect / scale;
 
-    for (int y = 0; y < HEIGHT; ++y) {
+    static float inv_local_dx_col[WIDTH];
+    static float inv_local_dz_col[WIDTH];
 
+    float rx_col = rx0;
+
+    for (int x = 0; x < WIDTH; ++x) {
+        const float local_dx = c * rx_col + s;
+        const float local_dz = s * rx_col - c;
+
+        inv_local_dx_col[x] = fabsf(local_dx) < 1e-8f ? 0.0f : 1.0f / local_dx;
+        inv_local_dz_col[x] = fabsf(local_dz) < 1e-8f ? 0.0f : 1.0f / local_dz;
+
+        rx_col += dx;
+    }
+
+    for (int y = 0; y < HEIGHT; ++y) {
         uint8_t *row = framebuffer + (size_t)y * stride;
 
-        float sy = 1.0f - 2.0f * ((float)y + 0.5f) / HEIGHT;
-        float ry = sy / scale;
+        const float sy = 1.0f - 2.0f * ((float)y + 0.5f) / HEIGHT;
+        const float ry = sy / scale;
+
+        const bool y_parallel = fabsf(ry) < 1e-8f;
+        const float inv_ry = y_parallel ? 0.0f : 1.0f / ry;
 
         float rx = rx0;
+
+        float sphere_h = (rx + 3.0f) * (rx + 3.0f) - (rx * rx + ry * ry + 1.0f) * sphere_c;
+        float sphere_dh = sphere_A * (2.0f * rx * dx + dx * dx) + 6.0f * dx;
 
         for (int x = 0; x < WIDTH; ++x) {
 
@@ -301,11 +326,11 @@ void draw_frame(
             uint8_t g = bg_g;
             uint8_t b = bg_b;
 
-            float a = rx * rx + ry * ry + 1.0f;
-
 #define NO_SDF_CUBE
 #ifdef  DO_SDF_CUBE
             {
+                float a = rx * rx + ry * ry + 1.0f;
+
                 float sphere_b = rx - 3.0f;
                 float h = sphere_b * sphere_b - a * sphere_c;
 
@@ -367,22 +392,21 @@ void draw_frame(
             }
 #endif
 
-            float sphere_b = -rx - 3.0f;
-            float h = sphere_b * sphere_b - a * sphere_c;
-
-            if (h >= 0.0f) {
-
-                vec3 rd = v3(rx, ry, -1.0f);
-
+            if (sphere_h >= 0.0f) {
                 float t_hit;
                 vec3 n;
 
-                if (raycast_cuboid( camera, rd, 1.0f, c, s, &t_hit, &n)) {
+              if (raycast_cuboid(
+                      cube_ox, cube_oy, cube_oz,
+                      inv_local_dx_col[x],
+                      inv_ry, y_parallel,
+                      inv_local_dz_col[x],
+                      c, s,
+                      &t_hit, &n)) {
 
-                    float ndotl = fmaxf(dot(n, light_dir), 0.0f);
-                    float intensity = ambient + diffuse * ndotl;
-
-                    uint8_t shade = (uint8_t)(fminf(fmaxf(intensity, 0.0f), 1.0f) * 255.0f);
+                    const float ndotl = fmaxf(dot(n, light_dir), 0.0f);
+                    const float intensity = ambient + diffuse * ndotl;
+                    const uint8_t shade = (uint8_t)(fminf(fmaxf(intensity, 0.0f), 1.0f) * 255.0f);
 
                     r = g = b = shade;
                 }
@@ -393,6 +417,9 @@ void draw_frame(
             pixel[0] = b;
             pixel[1] = g;
             pixel[2] = r;
+
+            sphere_h += sphere_dh;
+            sphere_dh += sphere_h_second_diff;
 
             rx += dx;
         }
