@@ -118,13 +118,13 @@ static vec3 scene_normal(vec3 p, float c, float s)
 }
 
 static inline bool raycast_cuboid(
-    float ox,
     float oy,
-    float oz,
-    float inv_local_dx,
     float inv_ry,
     bool y_parallel,
-    float inv_local_dz,
+    float tmin,
+    float tmax,
+    vec3 nmin,
+    vec3 nmax,
     float c,
     float s,
     float *t_hit,
@@ -132,45 +132,13 @@ static inline bool raycast_cuboid(
 ) {
     const float half = 0.8f;
 
-    float tmin = -1e30f;
-    float tmax =  1e30f;
-
-    vec3 nmin = {0, 0, 0};
-    vec3 nmax = {0, 0, 0};
-
-    if (inv_local_dx == 0.0f) {
-        if (ox < -half || ox > half) return false;
-    } else {
-        float t1 = (-half - ox) * inv_local_dx;
-        float t2 = ( half - ox) * inv_local_dx;
-
-        float near_t, far_t;
-        float near_n, far_n;
-
-        if (t1 < t2) {
-            near_t = t1; far_t = t2;
-            near_n = -1.0f; far_n = 1.0f;
-        } else {
-            near_t = t2; far_t = t1;
-            near_n = 1.0f; far_n = -1.0f;
-        }
-
-        if (near_t > tmin) {
-            tmin = near_t;
-            nmin = v3(near_n, 0, 0);
-        }
-        if (far_t < tmax) {
-            tmax = far_t;
-            nmax = v3(far_n, 0, 0);
-        }
-        if (tmin > tmax) return false;
-    }
-
+    /* Intersect the cached X/Z interval with the Y slab. */
     if (y_parallel) {
-        if (oy < -half || oy > half) return false;
+        if (oy < -half || oy > half)
+            return false;
     } else {
-        float t1 = (-half - oy) * inv_ry;
-        float t2 = ( half - oy) * inv_ry;
+        const float t1 = (-half - oy) * inv_ry;
+        const float t2 = ( half - oy) * inv_ry;
 
         float near_t, far_t;
         float near_n, far_n;
@@ -187,42 +155,18 @@ static inline bool raycast_cuboid(
             tmin = near_t;
             nmin = v3(0, near_n, 0);
         }
+
         if (far_t < tmax) {
             tmax = far_t;
             nmax = v3(0, far_n, 0);
         }
-        if (tmin > tmax) return false;
+
+        if (tmin > tmax)
+            return false;
     }
 
-    if (inv_local_dz == 0.0f) {
-        if (oz < -half || oz > half) return false;
-    } else {
-        float t1 = (-half - oz) * inv_local_dz;
-        float t2 = ( half - oz) * inv_local_dz;
-
-        float near_t, far_t;
-        float near_n, far_n;
-
-        if (t1 < t2) {
-            near_t = t1; far_t = t2;
-            near_n = -1.0f; far_n = 1.0f;
-        } else {
-            near_t = t2; far_t = t1;
-            near_n = 1.0f; far_n = -1.0f;
-        }
-
-        if (near_t > tmin) {
-            tmin = near_t;
-            nmin = v3(0, 0, near_n);
-        }
-        if (far_t < tmax) {
-            tmax = far_t;
-            nmax = v3(0, 0, far_n);
-        }
-        if (tmin > tmax) return false;
-    }
-
-    if (tmax < 0.0f) return false;
+    if (tmax < 0.0f)
+        return false;
 
     vec3 n;
 
@@ -291,17 +235,103 @@ void draw_frame(
     const float sx0 = 1.0f / (float)WIDTH - 1.0f;
     const float rx0 = sx0 * aspect / scale;
 
-    static float inv_local_dx_col[WIDTH];
-    static float inv_local_dz_col[WIDTH];
+    static float xz_tmin_col[WIDTH];
+    static float xz_tmax_col[WIDTH];
+    static vec3 xz_nmin_col[WIDTH];
+    static vec3 xz_nmax_col[WIDTH];
+    static bool xz_valid_col[WIDTH];
+
+    const float half = 0.8f;
+    const float eps = 1e-8f;
 
     float rx_col = rx0;
 
     for (int x = 0; x < WIDTH; ++x) {
+
         const float local_dx = c * rx_col + s;
         const float local_dz = s * rx_col - c;
 
-        inv_local_dx_col[x] = fabsf(local_dx) < 1e-8f ? 0.0f : 1.0f / local_dx;
-        inv_local_dz_col[x] = fabsf(local_dz) < 1e-8f ? 0.0f : 1.0f / local_dz;
+        float tmin = -1e30f;
+        float tmax =  1e30f;
+
+        vec3 nmin = {0, 0, 0};
+        vec3 nmax = {0, 0, 0};
+
+        bool valid = true;
+
+        if (fabsf(local_dx) < eps) {
+            if (cube_ox < -half || cube_ox > half)
+                valid = false;
+        } else {
+            const float inv = 1.0f / local_dx;
+            const float t1 = (-half - cube_ox) * inv;
+            const float t2 = ( half - cube_ox) * inv;
+
+            float near_t, far_t;
+            float near_n, far_n;
+
+            if (t1 < t2) {
+                near_t = t1; far_t = t2;
+                near_n = -1.0f; far_n = 1.0f;
+            } else {
+                near_t = t2; far_t = t1;
+                near_n = 1.0f; far_n = -1.0f;
+            }
+
+            if (near_t > tmin) {
+                tmin = near_t;
+                nmin = v3(near_n, 0, 0);
+            }
+
+            if (far_t < tmax) {
+                tmax = far_t;
+                nmax = v3(far_n, 0, 0);
+            }
+
+            if (tmin > tmax)
+                valid = false;
+        }
+
+        if (valid) {
+            if (fabsf(local_dz) < eps) {
+                if (cube_oz < -half || cube_oz > half)
+                    valid = false;
+            } else {
+                const float inv = 1.0f / local_dz;
+                const float t1 = (-half - cube_oz) * inv;
+                const float t2 = ( half - cube_oz) * inv;
+
+                float near_t, far_t;
+                float near_n, far_n;
+
+                if (t1 < t2) {
+                    near_t = t1; far_t = t2;
+                    near_n = -1.0f; far_n = 1.0f;
+                } else {
+                    near_t = t2; far_t = t1;
+                    near_n = 1.0f; far_n = -1.0f;
+                }
+
+                if (near_t > tmin) {
+                    tmin = near_t;
+                    nmin = v3(0, 0, near_n);
+                }
+
+                if (far_t < tmax) {
+                    tmax = far_t;
+                    nmax = v3(0, 0, far_n);
+                }
+
+                if (tmin > tmax)
+                    valid = false;
+            }
+        }
+
+        xz_valid_col[x] = valid;
+        xz_tmin_col[x] = tmin;
+        xz_tmax_col[x] = tmax;
+        xz_nmin_col[x] = nmin;
+        xz_nmax_col[x] = nmax;
 
         rx_col += dx;
     }
@@ -392,21 +422,27 @@ void draw_frame(
             }
 #endif
 
-            if (sphere_h >= 0.0f) {
+            if (sphere_h >= 0.0f && xz_valid_col[x]) {
                 float t_hit;
                 vec3 n;
 
-              if (raycast_cuboid(
-                      cube_ox, cube_oy, cube_oz,
-                      inv_local_dx_col[x],
-                      inv_ry, y_parallel,
-                      inv_local_dz_col[x],
-                      c, s,
-                      &t_hit, &n)) {
+                if (raycast_cuboid(
+                        cube_oy,
+                        inv_ry,
+                        y_parallel,
+                        xz_tmin_col[x],
+                        xz_tmax_col[x],
+                        xz_nmin_col[x],
+                        xz_nmax_col[x],
+                        c, s,
+                        &t_hit, &n)) {
 
-                    const float ndotl = fmaxf(dot(n, light_dir), 0.0f);
-                    const float intensity = ambient + diffuse * ndotl;
-                    const uint8_t shade = (uint8_t)(fminf(fmaxf(intensity, 0.0f), 1.0f) * 255.0f);
+                    float ndotl = fmaxf(dot(n, light_dir), 0.0f);
+                    float intensity = ambient + diffuse * ndotl;
+
+                    uint8_t shade = (uint8_t)(
+                        fminf(fmaxf(intensity, 0.0f), 1.0f) * 255.0f
+                    );
 
                     r = g = b = shade;
                 }
