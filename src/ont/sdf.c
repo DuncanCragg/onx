@@ -521,17 +521,17 @@ void draw_frame(
     const Cuboid objects[CUBE_COUNT] = {
         {
             { 1.5f, -0.5f, -3.0f },
-            { 0.8f,  0.8f,  0.8f },
+            { 0.2f,  0.8f,  0.8f },
             angle
         },
         {
             { 0.8f, 1.0f, -5.0f },
-            { 0.8f, 0.8f, 0.8f },
+            { 0.8f, 0.2f, 0.8f },
             angle
         },
         {
             {-0.8f,-1.0f, -5.0f },
-            { 0.8f, 0.8f, 0.8f },
+            { 0.8f, 0.8f, 0.2f },
             angle
         },
         {
