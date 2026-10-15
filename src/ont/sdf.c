@@ -118,58 +118,32 @@ static vec3 scene_normal(vec3 p, float c, float s)
 }
 
 static inline bool raycast_cuboid(
-    float oy,
-    float inv_ry,
-    bool y_parallel,
+    bool y_valid,
+    float y_near_t,
+    float y_far_t,
+    float y_near_n,
+    float y_far_n,
     float tmin,
     float tmax,
     vec3 nmin,
     vec3 nmax,
-    float c,
-    float s,
     float *t_hit,
-    vec3 *normal_world
+    vec3 *normal_local
 ) {
-    const float half = 0.8f;
+    if (!y_valid)
+        return false;
 
-    /* Intersect the cached X/Z interval with the Y slab. */
-    if (y_parallel) {
-        if (oy < -half || oy > half)
-            return false;
-    } else {
-        const float t1 = (-half - oy) * inv_ry;
-        const float t2 = ( half - oy) * inv_ry;
-
-        float near_t, far_t;
-        float near_n, far_n;
-
-        if (t1 < t2) {
-            near_t = t1;
-            far_t = t2;
-            near_n = -1.0f;
-            far_n = 1.0f;
-        } else {
-            near_t = t2;
-            far_t = t1;
-            near_n = 1.0f;
-            far_n = -1.0f;
-        }
-
-        if (near_t > tmin) {
-            tmin = near_t;
-            nmin = v3(0, near_n, 0);
-        }
-
-        if (far_t < tmax) {
-            tmax = far_t;
-            nmax = v3(0, far_n, 0);
-        }
-
-        if (tmin > tmax)
-            return false;
+    if (y_near_t > tmin) {
+        tmin = y_near_t;
+        nmin = v3(0, y_near_n, 0);
     }
 
-    if (tmax < 0.0f)
+    if (y_far_t < tmax) {
+        tmax = y_far_t;
+        nmax = v3(0, y_far_n, 0);
+    }
+
+    if (tmin > tmax || tmax < 0.0f)
         return false;
 
     vec3 n;
@@ -182,11 +156,7 @@ static inline bool raycast_cuboid(
         n = nmax;
     }
 
-    *normal_world = v3(
-        c * n.x + s * n.z,
-        n.y,
-        -s * n.x + c * n.z
-    );
+    *normal_local = n;
 
     return true;
 }
@@ -196,7 +166,7 @@ void draw_frame(
     int stride,
     float angle
 ) {
-    enum { CUBE_COUNT = 3 };
+    enum { CUBE_COUNT = 1 };
 
     const vec3 camera = {0.0f, 0.0f, 0.0f};
     const vec3 light = {-0.5f, 0.8f, 0.6f};
@@ -216,9 +186,35 @@ void draw_frame(
     const float c = cosf(angle);
     const float s = sinf(angle);
 
-    const float cube_centre_x[CUBE_COUNT] = { 1.0f,  0.0f, -1.0f};
-    const float cube_centre_y[CUBE_COUNT] = { 0.0f,  0.0f,  0.0f};
-    const float cube_centre_z[CUBE_COUNT] = {-3.0f, -3.0f, -3.0f};
+    const vec3 light_local = v3(
+        c * light_dir.x - s * light_dir.z,
+        light_dir.y,
+        s * light_dir.x + c * light_dir.z
+    );
+
+    const vec3 face_normals[6] = {
+        { 1.0f,  0.0f,  0.0f},
+        {-1.0f,  0.0f,  0.0f},
+        { 0.0f,  1.0f,  0.0f},
+        { 0.0f, -1.0f,  0.0f},
+        { 0.0f,  0.0f,  1.0f},
+        { 0.0f,  0.0f, -1.0f}
+    };
+
+    uint8_t face_shade[6];
+
+    for (int f = 0; f < 6; ++f) {
+        float ndotl = fmaxf(dot(face_normals[f], light_local), 0.0f);
+        float intensity = ambient + diffuse * ndotl;
+
+        face_shade[f] = (uint8_t)(
+            fminf(fmaxf(intensity, 0.0f), 1.0f) * 255.0f
+        );
+    }
+
+    const float cube_centre_x[CUBE_COUNT] = { 1.0f, -1.0f,  0.0f };
+    const float cube_centre_y[CUBE_COUNT] = { 0.0f,  0.0f,  0.0f };
+    const float cube_centre_z[CUBE_COUNT] = {-3.0f, -3.0f, -3.0f };
 
     const float half = 0.8f;
     const float eps = 1e-8f;
@@ -373,6 +369,42 @@ void draw_frame(
         const bool y_parallel = fabsf(ry) < 1e-8f;
         const float inv_ry = y_parallel ? 0.0f : 1.0f / ry;
 
+        float y_near_t[CUBE_COUNT];
+        float y_far_t[CUBE_COUNT];
+        float y_near_n[CUBE_COUNT];
+        float y_far_n[CUBE_COUNT];
+        bool y_valid[CUBE_COUNT];
+
+        for (int i = 0; i < CUBE_COUNT; ++i) {
+
+            y_near_n[i] = 0.0f;
+            y_far_n[i] = 0.0f;
+            y_near_t[i] = -1e30f;
+            y_far_t[i] = 1e30f;
+
+            if (y_parallel) {
+                y_valid[i] =
+                    cube_oy[i] >= -half && cube_oy[i] <= half;
+            } else {
+                y_valid[i] = true;
+
+                const float t1 = (-half - cube_oy[i]) * inv_ry;
+                const float t2 = ( half - cube_oy[i]) * inv_ry;
+
+                if (t1 < t2) {
+                    y_near_t[i] = t1;
+                    y_far_t[i] = t2;
+                    y_near_n[i] = -1.0f;
+                    y_far_n[i] = 1.0f;
+                } else {
+                    y_near_t[i] = t2;
+                    y_far_t[i] = t1;
+                    y_near_n[i] = 1.0f;
+                    y_far_n[i] = -1.0f;
+                }
+            }
+        }
+
         float rx = rx0;
 
         float sphere_h[CUBE_COUNT];
@@ -473,14 +505,15 @@ void draw_frame(
                     vec3 n;
 
                     if (raycast_cuboid(
-                            cube_oy[i],
-                            inv_ry,
-                            y_parallel,
+                            y_valid[i],
+                            y_near_t[i],
+                            y_far_t[i],
+                            y_near_n[i],
+                            y_far_n[i],
                             xz_tmin_col[i][x],
                             xz_tmax_col[i][x],
                             xz_nmin_col[i][x],
                             xz_nmax_col[i][x],
-                            c, s,
                             &t_hit, &n)) {
 
                         if (!hit_any || t_hit < nearest_t) {
@@ -496,11 +529,17 @@ void draw_frame(
             }
 
             if (hit_any) {
-                const float ndotl = fmaxf(dot(nearest_n, light_dir), 0.0f);
-                const float intensity = ambient + diffuse * ndotl;
-                const uint8_t shade = (uint8_t)( fminf(fmaxf(intensity, 0.0f), 1.0f) * 255.0f );
 
-                r = g = b = shade;
+                int face_id;
+
+                if      (nearest_n.x > 0.0f) face_id = 0;
+                else if (nearest_n.x < 0.0f) face_id = 1;
+                else if (nearest_n.y > 0.0f) face_id = 2;
+                else if (nearest_n.y < 0.0f) face_id = 3;
+                else if (nearest_n.z > 0.0f) face_id = 4;
+                else                 face_id = 5;
+
+                r = g = b = face_shade[face_id];
             }
 
             uint8_t *pixel = row + (size_t)x * 3;
