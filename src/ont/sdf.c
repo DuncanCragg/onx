@@ -499,7 +499,7 @@ void draw_frame(
     int stride,
     float angle
 ) {
-    enum { CUBE_COUNT = 1 };
+    enum { CUBE_COUNT = 3 };
 
     const vec3 camera = {0.0f, 0.0f, 0.0f};
     const vec3 light = {-0.5f, 0.8f, 0.6f};
@@ -529,12 +529,15 @@ void draw_frame(
 
     const Cuboid objects[CUBE_COUNT] = {
         {
-            { 1.0f, 0.0f, -3.0f },
+            { 1.5f,-0.5f, -3.0f },
             { 0.8f, 0.8f, 0.8f },
             angle
-        },
-        {
-            {-1.0f, 0.0f, -3.0f },
+        },{
+            { 0.0f, 1.0f, -5.0f },
+            { 0.8f, 0.8f, 0.8f },
+            angle
+        }, {
+            {-1.5f, 0.0f, -3.0f },
             { 0.8f, 0.8f, 0.8f },
             angle
         }
