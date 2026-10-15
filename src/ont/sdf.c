@@ -233,7 +233,11 @@ void draw_frame(
 
     float sphere_c[CUBE_COUNT];
     float sphere_A[CUBE_COUNT];
-    float sphere_h_second_diff[CUBE_COUNT];
+
+    int32_t sphere_h_second_diff_q[CUBE_COUNT];
+
+    const float sphere_fp_scale = 16777216.0f;
+    const int32_t sphere_fp_guard = 167772; /* Approximately 0.01 */
 
     static float xz_tmin_col[CUBE_COUNT][WIDTH];
     static float xz_tmax_col[CUBE_COUNT][WIDTH];
@@ -258,7 +262,8 @@ void draw_frame(
         sphere_c[i] = centre_dist_sq - sphere_radius_sq;
         sphere_A[i] = cube_centre_x[i] * cube_centre_x[i] - sphere_c[i];
 
-        sphere_h_second_diff[i] = 2.0f * sphere_A[i] * dx * dx;
+        const float second_diff = 2.0f * sphere_A[i] * dx * dx;
+        sphere_h_second_diff_q[i] = (int32_t)lrintf(second_diff * sphere_fp_scale);
     }
 
     for (int i = 0; i < CUBE_COUNT; ++i) {
@@ -407,20 +412,22 @@ void draw_frame(
 
         float rx = rx0;
 
-        float sphere_h[CUBE_COUNT];
-        float sphere_dh[CUBE_COUNT];
+        int32_t sphere_h_q[CUBE_COUNT];
+        int32_t sphere_dh_q[CUBE_COUNT];
 
         const float ray_a = ry * ry + 1.0f;
 
         for (int i = 0; i < CUBE_COUNT; ++i) {
-            const float b =
-                cube_centre_x[i] * rx -
-                cube_centre_z[i];
 
-            sphere_h[i] = b * b - (rx * rx + ray_a) * sphere_c[i];
+            const float b = cube_centre_x[i] * rx - cube_centre_z[i];
 
-            sphere_dh[i] =
-                sphere_A[i] * (2.0f * rx * dx + dx * dx) - 2.0f * cube_centre_x[i] * cube_centre_z[i] * dx;
+            const float h = b * b - (rx * rx + ray_a) * sphere_c[i];
+
+            const float dh = sphere_A[i] * (2.0f * rx * dx + dx * dx)
+                                 - 2.0f * cube_centre_x[i] * cube_centre_z[i] * dx;
+
+            sphere_h_q[i] = (int32_t)lrintf(h * sphere_fp_scale);
+            sphere_dh_q[i] = (int32_t)lrintf(dh * sphere_fp_scale);
         }
 
         for (int x = 0; x < WIDTH; ++x) {
@@ -499,7 +506,7 @@ void draw_frame(
             bool hit_any = false;
 
             for (int i = 0; i < CUBE_COUNT; ++i) {
-                if (sphere_h[i] >= 0.0f && xz_valid_col[i][x]) {
+                if (sphere_h_q[i] >= -sphere_fp_guard && xz_valid_col[i][x]) {
 
                     float t_hit;
                     vec3 n;
@@ -524,8 +531,8 @@ void draw_frame(
                     }
                 }
 
-                sphere_h[i] += sphere_dh[i];
-                sphere_dh[i] += sphere_h_second_diff[i];
+                sphere_h_q[i] += sphere_dh_q[i];
+                sphere_dh_q[i] += sphere_h_second_diff_q[i];
             }
 
             if (hit_any) {
