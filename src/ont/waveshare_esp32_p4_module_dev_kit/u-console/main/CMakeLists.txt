@@ -35,6 +35,7 @@ idf_component_register(
 
     "../../../../onl/esp32/dsi-jd9365.c"
 
+    "../../../../ont/sdf.c"
     "../../../../ont/g2d.c"
     "../../../../ont/g2d-dsi.c"
     "../../../../ont/user-2d.c"

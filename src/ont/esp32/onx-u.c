@@ -6,6 +6,7 @@
 
 #include <hal/cache_ll.h>
 #include <hal/cache_hal.h>
+
 #include <esp_cache.h>
 #include <esp_heap_caps_init.h>
 #include <esp_heap_caps.h>
@@ -19,6 +20,7 @@ extern uint16_t screen_width;
 extern uint16_t screen_height;
 
 #define NO_FASTNESS_TEST  // DO_FASTNESS_TEST
+#define NO_SDF_ANIMATION  // DO_SDF_ANIMATION
 
 #define BPP 3
 
@@ -94,8 +96,10 @@ IRAM_ATTR void startup_core0_init(){
 
   create_and_fill_two_images_in_psram();
 
+#ifdef DO_FASTNESS_TEST
   fastness_buf_fb[0]=dsi_get_fb(0);
   fastness_buf_fb[1]=dsi_get_fb(1);
+#endif
 
   onx_u_init();
 }
@@ -246,7 +250,11 @@ IRAM_ATTR void startup_core0_loop(){
   static int64_t lt = 0;
   static int64_t frames = 0;
 
+#ifdef DO_SDF_ANIMATION
+  draw_test_animation_sdf();
+#else
   draw_test_animation();
+#endif
 
   frames++;
 
