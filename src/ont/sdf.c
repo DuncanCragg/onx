@@ -144,11 +144,15 @@ static inline bool raycast_cuboid(
         float near_n, far_n;
 
         if (t1 < t2) {
-            near_t = t1; far_t = t2;
-            near_n = -1.0f; far_n = 1.0f;
+            near_t = t1;
+            far_t = t2;
+            near_n = -1.0f;
+            far_n = 1.0f;
         } else {
-            near_t = t2; far_t = t1;
-            near_n = 1.0f; far_n = -1.0f;
+            near_t = t2;
+            far_t = t1;
+            near_n = 1.0f;
+            far_n = -1.0f;
         }
 
         if (near_t > tmin) {
@@ -192,6 +196,7 @@ void draw_frame(
     int stride,
     float angle
 ) {
+    enum { CUBE_COUNT = 3 };
 
     const vec3 camera = {0.0f, 0.0f, 0.0f};
     const vec3 light = {-0.5f, 0.8f, 0.6f};
@@ -211,95 +216,80 @@ void draw_frame(
     const float c = cosf(angle);
     const float s = sinf(angle);
 
-    const float cube_centre_x = 1.0f;
-    const float cube_centre_y = 0.0f;
-    const float cube_centre_z = -3.0f;
-
-    const float cube_px = camera.x - cube_centre_x;
-    const float cube_py = camera.y - cube_centre_y;
-    const float cube_pz = camera.z - cube_centre_z;
-
-    const float cube_ox = c * cube_px - s * cube_pz;
-    const float cube_oy = cube_py;
-    const float cube_oz = s * cube_px + c * cube_pz;
-
-    const float sphere_radius = 1.386f;
-    const float sphere_radius_sq = sphere_radius * sphere_radius;
-    const float sphere_c = 10.0f - sphere_radius_sq;
-
-    const float dx = 2.0f * aspect / ((float)WIDTH * scale);
-
-    const float sphere_A = 1.0f - sphere_c;
-    const float sphere_h_second_diff = 2.0f * sphere_A * dx * dx;
-
-    const float sx0 = 1.0f / (float)WIDTH - 1.0f;
-    const float rx0 = sx0 * aspect / scale;
-
-    static float xz_tmin_col[WIDTH];
-    static float xz_tmax_col[WIDTH];
-    static vec3 xz_nmin_col[WIDTH];
-    static vec3 xz_nmax_col[WIDTH];
-    static bool xz_valid_col[WIDTH];
+    const float cube_centre_x[CUBE_COUNT] = { 1.0f,  0.0f, -1.0f};
+    const float cube_centre_y[CUBE_COUNT] = { 0.0f,  0.0f,  0.0f};
+    const float cube_centre_z[CUBE_COUNT] = {-3.0f, -3.0f, -3.0f};
 
     const float half = 0.8f;
     const float eps = 1e-8f;
 
-    float rx_col = rx0;
+    const float sphere_radius = 1.386f;
+    const float sphere_radius_sq = sphere_radius * sphere_radius;
 
-    for (int x = 0; x < WIDTH; ++x) {
+    const float dx = 2.0f * aspect / ((float)WIDTH * scale);
 
-        const float local_dx = c * rx_col + s;
-        const float local_dz = s * rx_col - c;
+    const float sx0 = 1.0f / (float)WIDTH - 1.0f;
+    const float rx0 = sx0 * aspect / scale;
 
-        float tmin = -1e30f;
-        float tmax =  1e30f;
+    float cube_ox[CUBE_COUNT];
+    float cube_oy[CUBE_COUNT];
+    float cube_oz[CUBE_COUNT];
 
-        vec3 nmin = {0, 0, 0};
-        vec3 nmax = {0, 0, 0};
+    float sphere_c[CUBE_COUNT];
+    float sphere_A[CUBE_COUNT];
+    float sphere_h_second_diff[CUBE_COUNT];
 
-        bool valid = true;
+    static float xz_tmin_col[CUBE_COUNT][WIDTH];
+    static float xz_tmax_col[CUBE_COUNT][WIDTH];
+    static vec3 xz_nmin_col[CUBE_COUNT][WIDTH];
+    static vec3 xz_nmax_col[CUBE_COUNT][WIDTH];
+    static bool xz_valid_col[CUBE_COUNT][WIDTH];
 
-        if (fabsf(local_dx) < eps) {
-            if (cube_ox < -half || cube_ox > half)
-                valid = false;
-        } else {
-            const float inv = 1.0f / local_dx;
-            const float t1 = (-half - cube_ox) * inv;
-            const float t2 = ( half - cube_ox) * inv;
+    for (int i = 0; i < CUBE_COUNT; ++i) {
+        const float px = camera.x - cube_centre_x[i];
+        const float py = camera.y - cube_centre_y[i];
+        const float pz = camera.z - cube_centre_z[i];
 
-            float near_t, far_t;
-            float near_n, far_n;
+        cube_ox[i] = c * px - s * pz;
+        cube_oy[i] = py;
+        cube_oz[i] = s * px + c * pz;
 
-            if (t1 < t2) {
-                near_t = t1; far_t = t2;
-                near_n = -1.0f; far_n = 1.0f;
-            } else {
-                near_t = t2; far_t = t1;
-                near_n = 1.0f; far_n = -1.0f;
-            }
+        const float centre_dist_sq =
+            cube_centre_x[i] * cube_centre_x[i] +
+            cube_centre_y[i] * cube_centre_y[i] +
+            cube_centre_z[i] * cube_centre_z[i];
 
-            if (near_t > tmin) {
-                tmin = near_t;
-                nmin = v3(near_n, 0, 0);
-            }
+        sphere_c[i] = centre_dist_sq - sphere_radius_sq;
+        sphere_A[i] = cube_centre_x[i] * cube_centre_x[i] - sphere_c[i];
 
-            if (far_t < tmax) {
-                tmax = far_t;
-                nmax = v3(far_n, 0, 0);
-            }
+        sphere_h_second_diff[i] = 2.0f * sphere_A[i] * dx * dx;
+    }
 
-            if (tmin > tmax)
-                valid = false;
-        }
+    for (int i = 0; i < CUBE_COUNT; ++i) {
 
-        if (valid) {
-            if (fabsf(local_dz) < eps) {
-                if (cube_oz < -half || cube_oz > half)
+        float rx_col = rx0;
+
+        for (int x = 0; x < WIDTH; ++x) {
+            const float local_dx = c * rx_col + s;
+            const float local_dz = s * rx_col - c;
+
+            float tmin = -1e30f;
+            float tmax =  1e30f;
+
+            vec3 nmin = {0, 0, 0};
+            vec3 nmax = {0, 0, 0};
+
+            bool valid = true;
+
+            if (fabsf(local_dx) < eps) {
+                if (cube_ox[i] < -half ||
+                    cube_ox[i] > half) {
                     valid = false;
+                }
             } else {
-                const float inv = 1.0f / local_dz;
-                const float t1 = (-half - cube_oz) * inv;
-                const float t2 = ( half - cube_oz) * inv;
+                const float inv = 1.0f / local_dx;
+                const float t1 = (-half - cube_ox[i]) * inv;
+                const float t2 = ( half - cube_ox[i]) * inv;
 
                 float near_t, far_t;
                 float near_n, far_n;
@@ -314,29 +304,67 @@ void draw_frame(
 
                 if (near_t > tmin) {
                     tmin = near_t;
-                    nmin = v3(0, 0, near_n);
+                    nmin = v3(near_n, 0, 0);
                 }
 
                 if (far_t < tmax) {
                     tmax = far_t;
-                    nmax = v3(0, 0, far_n);
+                    nmax = v3(far_n, 0, 0);
                 }
 
                 if (tmin > tmax)
                     valid = false;
             }
+
+            if (valid) {
+                if (fabsf(local_dz) < eps) {
+                    if (cube_oz[i] < -half ||
+                        cube_oz[i] > half) {
+                        valid = false;
+                    }
+                } else {
+                    const float inv = 1.0f / local_dz;
+                    const float t1 = (-half - cube_oz[i]) * inv;
+                    const float t2 = ( half - cube_oz[i]) * inv;
+
+                    float near_t, far_t;
+                    float near_n, far_n;
+
+                    if (t1 < t2) {
+                        near_t = t1; far_t = t2;
+                        near_n = -1.0f; far_n = 1.0f;
+                    } else {
+                        near_t = t2; far_t = t1;
+                        near_n = 1.0f; far_n = -1.0f;
+                    }
+
+                    if (near_t > tmin) {
+                        tmin = near_t;
+                        nmin = v3(0, 0, near_n);
+                    }
+
+                    if (far_t < tmax) {
+                        tmax = far_t;
+                        nmax = v3(0, 0, far_n);
+                    }
+
+                    if (tmin > tmax)
+                        valid = false;
+                }
+            }
+
+            xz_valid_col[i][x] = valid;
+            xz_tmin_col[i][x] = tmin;
+            xz_tmax_col[i][x] = tmax;
+            xz_nmin_col[i][x] = nmin;
+            xz_nmax_col[i][x] = nmax;
+
+            rx_col += dx;
         }
-
-        xz_valid_col[x] = valid;
-        xz_tmin_col[x] = tmin;
-        xz_tmax_col[x] = tmax;
-        xz_nmin_col[x] = nmin;
-        xz_nmax_col[x] = nmax;
-
-        rx_col += dx;
     }
 
     for (int y = 0; y < HEIGHT; ++y) {
+
         uint8_t *row = framebuffer + (size_t)y * stride;
 
         const float sy = 1.0f - 2.0f * ((float)y + 0.5f) / HEIGHT;
@@ -347,11 +375,23 @@ void draw_frame(
 
         float rx = rx0;
 
-        float sphere_h = (rx + 3.0f) * (rx + 3.0f) - (rx * rx + ry * ry + 1.0f) * sphere_c;
-        float sphere_dh = sphere_A * (2.0f * rx * dx + dx * dx) + 6.0f * dx;
+        float sphere_h[CUBE_COUNT];
+        float sphere_dh[CUBE_COUNT];
+
+        const float ray_a = ry * ry + 1.0f;
+
+        for (int i = 0; i < CUBE_COUNT; ++i) {
+            const float b =
+                cube_centre_x[i] * rx -
+                cube_centre_z[i];
+
+            sphere_h[i] = b * b - (rx * rx + ray_a) * sphere_c[i];
+
+            sphere_dh[i] =
+                sphere_A[i] * (2.0f * rx * dx + dx * dx) - 2.0f * cube_centre_x[i] * cube_centre_z[i] * dx;
+        }
 
         for (int x = 0; x < WIDTH; ++x) {
-
             uint8_t r = bg_r;
             uint8_t g = bg_g;
             uint8_t b = bg_b;
@@ -422,30 +462,45 @@ void draw_frame(
             }
 #endif
 
-            if (sphere_h >= 0.0f && xz_valid_col[x]) {
-                float t_hit;
-                vec3 n;
+            float nearest_t = 1e30f;
+            vec3 nearest_n = {0, 0, 0};
+            bool hit_any = false;
 
-                if (raycast_cuboid(
-                        cube_oy,
-                        inv_ry,
-                        y_parallel,
-                        xz_tmin_col[x],
-                        xz_tmax_col[x],
-                        xz_nmin_col[x],
-                        xz_nmax_col[x],
-                        c, s,
-                        &t_hit, &n)) {
+            for (int i = 0; i < CUBE_COUNT; ++i) {
+                if (sphere_h[i] >= 0.0f && xz_valid_col[i][x]) {
 
-                    float ndotl = fmaxf(dot(n, light_dir), 0.0f);
-                    float intensity = ambient + diffuse * ndotl;
+                    float t_hit;
+                    vec3 n;
 
-                    uint8_t shade = (uint8_t)(
-                        fminf(fmaxf(intensity, 0.0f), 1.0f) * 255.0f
-                    );
+                    if (raycast_cuboid(
+                            cube_oy[i],
+                            inv_ry,
+                            y_parallel,
+                            xz_tmin_col[i][x],
+                            xz_tmax_col[i][x],
+                            xz_nmin_col[i][x],
+                            xz_nmax_col[i][x],
+                            c, s,
+                            &t_hit, &n)) {
 
-                    r = g = b = shade;
+                        if (!hit_any || t_hit < nearest_t) {
+                            nearest_t = t_hit;
+                            nearest_n = n;
+                            hit_any = true;
+                        }
+                    }
                 }
+
+                sphere_h[i] += sphere_dh[i];
+                sphere_dh[i] += sphere_h_second_diff[i];
+            }
+
+            if (hit_any) {
+                const float ndotl = fmaxf(dot(nearest_n, light_dir), 0.0f);
+                const float intensity = ambient + diffuse * ndotl;
+                const uint8_t shade = (uint8_t)( fminf(fmaxf(intensity, 0.0f), 1.0f) * 255.0f );
+
+                r = g = b = shade;
             }
 
             uint8_t *pixel = row + (size_t)x * 3;
@@ -453,9 +508,6 @@ void draw_frame(
             pixel[0] = b;
             pixel[1] = g;
             pixel[2] = r;
-
-            sphere_h += sphere_dh;
-            sphere_dh += sphere_h_second_diff;
 
             rx += dx;
         }
