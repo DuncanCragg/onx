@@ -13,8 +13,15 @@
 
 // ------------
 
-typedef struct g2d_node {
+#define G2D_TEXT_POOL_SIZE 8192
 
+typedef enum {
+  G2D_NODE_CONTAINER = 0,
+  G2D_NODE_RECTANGLE,
+  G2D_NODE_TEXT
+} g2d_node_type;
+
+typedef struct g2d_node {
   int16_t xtl;
   int16_t ytl;
   int16_t xbr;
@@ -26,190 +33,441 @@ typedef struct g2d_node {
   uint16_t clip_ybr;
 
   g2d_node_ev cb;
-  uint16_t    cb_control;
-  uint16_t    cb_data;
+  uint16_t cb_control;
+  uint16_t cb_data;
 
   uint8_t parent;
+  uint8_t type;
+
+  uint16_t colour;
+  uint8_t text_size;
+  uint8_t text_length;
+  uint16_t text_offset;
 
 } g2d_node;
 
-static g2d_node scenegraph[256]; // 1..255
 
-static volatile uint8_t next_node=1; // index is same as node id, 0th not used
+/* Node IDs remain 1..255; zero means failure/no node. */
+static g2d_node scenegraph[256];
 
-uint8_t g2d_node_create(uint8_t parent_id,
-                        int16_t x, int16_t y,
-                        uint16_t w, uint16_t h,
-                        g2d_node_ev cb,
-                        uint16_t cb_control, uint16_t cb_data){
+static volatile uint8_t next_node = 1;
 
-  if(!parent_id) next_node=1;
+/*
+ * Text is copied into this arena because g2d_node_text() receives
+ * a temporary formatted string. Nodes store offsets into the arena.
+ * The arena is reset whenever a new root is created.
+ */
+static char text_pool[G2D_TEXT_POOL_SIZE];
+static size_t text_pool_used = 0;
 
-  if(!next_node) return 0; // wrapped over 255 to 0
+static volatile bool event_pending = false;
 
-  int16_t  parent_xtl=0;
-  int16_t  parent_ytl=0;
-  uint16_t parent_clip_xtl=0;
-  uint16_t parent_clip_ytl=0;
-  uint16_t parent_clip_xbr=32000;
-  uint16_t parent_clip_ybr=32000;
-  if(parent_id){
-    parent_xtl=scenegraph[parent_id].xtl;
-    parent_ytl=scenegraph[parent_id].ytl;
-    parent_clip_xtl=scenegraph[parent_id].clip_xtl;
-    parent_clip_ytl=scenegraph[parent_id].clip_ytl;
-    parent_clip_xbr=scenegraph[parent_id].clip_xbr;
-    parent_clip_ybr=scenegraph[parent_id].clip_ybr;
+
+static int32_t g2d_min_i32(int32_t a, int32_t b)
+{
+  return a < b ? a : b;
+}
+
+static int32_t g2d_max_i32(int32_t a, int32_t b)
+{
+  return a > b ? a : b;
+}
+
+
+static uint16_t g2d_last_node_id(void)
+{
+  return next_node ? (uint16_t)(next_node - 1u) : 255u;
+}
+
+
+/*
+ * Internal allocator shared by containers and drawable nodes.
+ * Coordinates are relative to the parent's top-left.
+ * Stored coordinates and clipping rectangles are absolute.
+ */
+static uint8_t g2d_node_allocate(
+  uint8_t parent_id,
+  int16_t x,
+  int16_t y,
+  uint16_t w,
+  uint16_t h,
+  g2d_node_ev cb,
+  uint16_t cb_control,
+  uint16_t cb_data,
+  g2d_node_type type
+) {
+  if (parent_id == 0) {
+    /* Starting a new tree invalidates its previous node contents. */
+    next_node = 1;
+    text_pool_used = 0;
   }
-  int16_t xtl=parent_xtl+x;
-  int16_t ytl=parent_ytl+y;
-  int16_t xbr=parent_xtl+x+w;
-  int16_t ybr=parent_ytl+y+h;
 
-  if(xtl > parent_clip_xbr) return 0;
-  if(ytl > parent_clip_ybr) return 0;
-  if(xbr < parent_clip_xtl) return 0;
-  if(ybr < parent_clip_ytl) return 0;
+  if (next_node == 0)
+    return 0;
 
-  scenegraph[next_node].xtl=xtl;
-  scenegraph[next_node].ytl=ytl;
-  scenegraph[next_node].xbr=xbr;
-  scenegraph[next_node].ybr=ybr;
+  int32_t parent_xtl = 0;
+  int32_t parent_ytl = 0;
 
-  scenegraph[next_node].clip_xtl=max(parent_clip_xtl, max(xtl,0));
-  scenegraph[next_node].clip_ytl=max(parent_clip_ytl, max(ytl,0));
-  scenegraph[next_node].clip_xbr=min(parent_clip_xbr, max(xbr,0));
-  scenegraph[next_node].clip_ybr=min(parent_clip_ybr, max(ybr,0));
+  int32_t parent_clip_xtl = 0;
+  int32_t parent_clip_ytl = 0;
+  int32_t parent_clip_xbr = 32000;
+  int32_t parent_clip_ybr = 32000;
 
-  scenegraph[next_node].cb=cb;
-  scenegraph[next_node].cb_control=cb_control;
-  scenegraph[next_node].cb_data=cb_data;
-  scenegraph[next_node].parent=parent_id;
+  if (parent_id != 0) {
+    if (parent_id >= next_node)
+      return 0;
 
-  return next_node++;
+    const g2d_node *parent = &scenegraph[parent_id];
+
+    parent_xtl = parent->xtl;
+    parent_ytl = parent->ytl;
+
+    parent_clip_xtl = parent->clip_xtl;
+    parent_clip_ytl = parent->clip_ytl;
+    parent_clip_xbr = parent->clip_xbr;
+    parent_clip_ybr = parent->clip_ybr;
+  }
+
+  const int32_t xtl = parent_xtl + x;
+  const int32_t ytl = parent_ytl + y;
+  const int32_t xbr = xtl + w;
+  const int32_t ybr = ytl + h;
+
+  /* Node geometry is half-open: [left,right) and [top,bottom). */
+  if (xtl >= parent_clip_xbr ||
+    ytl >= parent_clip_ybr ||
+    xbr <= parent_clip_xtl ||
+    ybr <= parent_clip_ytl) {
+    return 0;
+  }
+
+  /* Node coordinates are stored as signed 16-bit values. */
+  if (xtl < -32768 || xtl > 32767 ||
+    ytl < -32768 || ytl > 32767 ||
+    xbr < -32768 || xbr > 32767 ||
+    ybr < -32768 || ybr > 32767) {
+    return 0;
+  }
+
+  const int32_t clip_xtl =
+    g2d_max_i32(parent_clip_xtl, g2d_max_i32(xtl, 0));
+
+  const int32_t clip_ytl =
+    g2d_max_i32(parent_clip_ytl, g2d_max_i32(ytl, 0));
+
+  const int32_t clip_xbr =
+    g2d_min_i32(parent_clip_xbr, g2d_max_i32(xbr, 0));
+
+  const int32_t clip_ybr =
+    g2d_min_i32(parent_clip_ybr, g2d_max_i32(ybr, 0));
+
+  if (clip_xtl >= clip_xbr || clip_ytl >= clip_ybr)
+    return 0;
+
+  const uint8_t id = next_node;
+  g2d_node *node = &scenegraph[id];
+
+  node->xtl = (int16_t)xtl;
+  node->ytl = (int16_t)ytl;
+  node->xbr = (int16_t)xbr;
+  node->ybr = (int16_t)ybr;
+
+  node->clip_xtl = (uint16_t)clip_xtl;
+  node->clip_ytl = (uint16_t)clip_ytl;
+  node->clip_xbr = (uint16_t)clip_xbr;
+  node->clip_ybr = (uint16_t)clip_ybr;
+
+  node->cb = cb;
+  node->cb_control = cb_control;
+  node->cb_data = cb_data;
+  node->parent = parent_id;
+
+  node->type = (uint8_t)type;
+  node->colour = 0;
+  node->text_size = 0;
+  node->text_length = 0;
+  node->text_offset = 0;
+
+  next_node = (id == 255) ? 0 : (uint8_t)(id + 1u);
+
+  return id;
 }
 
-// ------------- geometry
 
-void g2d_node_rectangle(uint8_t node_id,
-                        int16_t x, int16_t y,
-                        uint16_t w, uint16_t h,
-                        uint16_t colour) {
-  if(!node_id) return;
+/* ------------ Layout containers ------------ */
 
-  uint16_t xtlx=max(scenegraph[node_id].xtl+x,0);
-  uint16_t ytly=max(scenegraph[node_id].ytl+y,0);
-  uint16_t xbrw=max(xtlx+w,0);
-  uint16_t ybrh=max(ytly+h,0);
-  uint16_t cxtl=max(xtlx, scenegraph[node_id].clip_xtl);
-  uint16_t cytl=max(ytly, scenegraph[node_id].clip_ytl);
-  uint16_t cxbr=min(xbrw, scenegraph[node_id].clip_xbr);
-  uint16_t cybr=min(ybrh, scenegraph[node_id].clip_ybr);
-
-  g2d_internal_rectangle(cxtl, cytl, cxbr, cybr, colour);
+uint8_t g2d_node_create(
+  uint8_t parent_id,
+  int16_t x,
+  int16_t y,
+  uint16_t w,
+  uint16_t h,
+  g2d_node_ev cb,
+  uint16_t cb_control,
+  uint16_t cb_data
+) {
+  return g2d_node_allocate(
+    parent_id, x, y, w, h,
+    cb, cb_control, cb_data,
+    G2D_NODE_CONTAINER
+  );
 }
 
-// ------------- text
 
-void g2d_node_text(uint8_t node_id, int16_t x, int16_t y,
-                   uint16_t colour, uint8_t size, char* fmt, ...){
+/* ------------ Deferred rectangle nodes ------------ */
 
-  char text[128]; // XXX
+void g2d_node_rectangle(
+  uint8_t node_id,
+  int16_t x,
+  int16_t y,
+  uint16_t w,
+  uint16_t h,
+  uint16_t colour
+) {
+  if (node_id == 0)
+    return;
+
+  const uint8_t id = g2d_node_allocate(
+    node_id, x, y, w, h,
+    NULL, 0, 0,
+    G2D_NODE_RECTANGLE
+  );
+
+  if (id == 0)
+    return;
+
+  scenegraph[id].colour = colour;
+}
+
+
+/* ------------ Deferred text nodes ------------ */
+
+void g2d_node_text(
+  uint8_t node_id,
+  int16_t x,
+  int16_t y,
+  uint16_t colour,
+  uint8_t size,
+  char *fmt,
+  ...
+) {
+  if (node_id == 0 || fmt == NULL || size == 0)
+    return;
+
+  char text[128];
+
   va_list args;
   va_start(args, fmt);
-  vsnprintf(text, 128, fmt, args);
+  const int format_result = vsnprintf(text, sizeof(text), fmt, args);
   va_end(args);
 
-  if(!node_id) return;
+  if (format_result < 0)
+    return;
 
-  int16_t ox=scenegraph[node_id].xtl+x;
-  int16_t oy=scenegraph[node_id].ytl+y;
+  text[sizeof(text) - 1] = '\0';
 
-  uint16_t cxtl=scenegraph[node_id].clip_xtl;
-  uint16_t cytl=scenegraph[node_id].clip_ytl;
-  uint16_t cxbr=scenegraph[node_id].clip_xbr;
-  uint16_t cybr=scenegraph[node_id].clip_ybr;
+  const size_t length = strlen(text);
 
-  g2d_internal_text(ox, oy, cxtl, cytl, cxbr, cybr, text, colour, size);
+  if (length == 0 || length > 127)
+    return;
+
+  if (length + 1 > G2D_TEXT_POOL_SIZE - text_pool_used)
+    return;
+
+  const uint32_t width = (uint32_t)length * 6u * size;
+  const uint32_t height = (uint32_t)8u * size;
+
+  if (width > 65535u || height > 65535u)
+    return;
+
+  const uint8_t id = g2d_node_allocate(
+    node_id,
+    x,
+    y,
+    (uint16_t)width,
+    (uint16_t)height,
+    NULL, 0, 0,
+    G2D_NODE_TEXT
+  );
+
+  if (id == 0)
+    return;
+
+  g2d_node *node = &scenegraph[id];
+
+  node->colour = colour;
+  node->text_size = size;
+  node->text_length = (uint8_t)length;
+  node->text_offset = (uint16_t)text_pool_used;
+
+  memcpy(&text_pool[text_pool_used], text, length + 1);
+  text_pool_used += length + 1;
 }
 
-// ---------------------------------------------------
 
-uint16_t g2d_node_width(uint8_t node_id){
-  if(!node_id) return 0;
-  return scenegraph[node_id].xbr - scenegraph[node_id].xtl;
+/* ------------ Deferred scene rasterisation ------------ */
+
+/*
+ * Draw commands are processed in node-creation order, preserving the
+ * previous behaviour: later rectangles and text appear over earlier ones.
+ * The existing backend functions still perform the actual pixel writes.
+ */
+void g2d_rasterize_scene(void)
+{
+  const uint16_t last = g2d_last_node_id();
+
+  for (uint16_t id = 1; id <= last; ++id) {
+    const g2d_node *node = &scenegraph[id];
+
+    switch ((g2d_node_type)node->type) {
+    case G2D_NODE_RECTANGLE:
+      g2d_internal_rectangle(
+        node->clip_xtl,
+        node->clip_ytl,
+        node->clip_xbr,
+        node->clip_ybr,
+        node->colour
+      );
+      break;
+
+    case G2D_NODE_TEXT:
+      if (node->text_length != 0) {
+        g2d_internal_text(
+          node->xtl,
+          node->ytl,
+          node->clip_xtl,
+          node->clip_ytl,
+          node->clip_xbr,
+          node->clip_ybr,
+          &text_pool[node->text_offset],
+          node->colour,
+          node->text_size
+        );
+      }
+      break;
+
+    case G2D_NODE_CONTAINER:
+    default:
+      /* Containers define layout, clipping and event handling. */
+      break;
+    }
+  }
 }
 
-uint16_t g2d_node_height(uint8_t node_id){
-  if(!node_id) return 0;
-  return scenegraph[node_id].ybr - scenegraph[node_id].ytl;
+
+/* ------------ Node dimensions ------------ */
+
+uint16_t g2d_node_width(uint8_t node_id)
+{
+  if (node_id == 0)
+    return 0;
+
+  return (uint16_t)(
+    scenegraph[node_id].xbr - scenegraph[node_id].xtl
+  );
 }
 
-// ---------------------------------------------------
+uint16_t g2d_node_height(uint8_t node_id)
+{
+  if (node_id == 0)
+    return 0;
 
-static bool is_inside(uint8_t n, int16_t x, int16_t y){
-  if(x<scenegraph[n].clip_xtl || x>scenegraph[n].clip_xbr) return false;
-  if(y<scenegraph[n].clip_ytl || y>scenegraph[n].clip_ybr) return false;
+  return (uint16_t)(
+    scenegraph[node_id].ybr - scenegraph[node_id].ytl
+  );
+}
+
+
+/* ------------ Hit testing and events ------------ */
+
+static bool is_inside(uint8_t n, int16_t x, int16_t y)
+{
+  const g2d_node *node = &scenegraph[n];
+
+  /* Match the same half-open bounds used for drawing. */
+  if (x < node->clip_xtl || x >= node->clip_xbr)
+    return false;
+
+  if (y < node->clip_ytl || y >= node->clip_ybr)
+    return false;
+
   return true;
 }
 
-static volatile bool event_pending=false;
 
-void g2d_touch_event(bool down, uint16_t tx, uint16_t ty){
+void g2d_touch_event(bool down, uint16_t tx, uint16_t ty)
+{
+  static uint16_t last_tx = 0;
+  static uint16_t last_ty = 0;
 
-  static uint16_t last_tx=0;
-  static uint16_t last_ty=0;
+  int16_t dx = 0;
+  int16_t dy = 0;
 
-  int16_t dx=0;
-  int16_t dy=0;
-
-  if(down){
-    if(last_tx + last_ty){
-      dx = (tx - last_tx);
-      dy = (ty - last_ty);
+  if (down) {
+    if (last_tx + last_ty) {
+      dx = (int16_t)((int32_t)tx - last_tx);
+      dy = (int16_t)((int32_t)ty - last_ty);
     }
-    last_tx=tx;
-    last_ty=ty;
-  }
-  else{
-    last_tx=0;
-    last_ty=0;
-  }
 
-  static uint8_t     cb_node=0;
-  static g2d_node_ev drag_cb=0;
-  static uint16_t    drag_cb_control=0;
-  static uint16_t    drag_cb_data=0;
-
-  if(down) for(uint8_t n=next_node-1; n && !cb_node; n--){
-
-    if(!is_inside(n, tx, ty)) continue;
-
-    cb_node=n;
-    while(cb_node && !scenegraph[cb_node].cb) cb_node=scenegraph[cb_node].parent;
+    last_tx = tx;
+    last_ty = ty;
+  } else {
+    last_tx = 0;
+    last_ty = 0;
   }
 
-  if(cb_node){
-    if(!drag_cb){
-      drag_cb=scenegraph[cb_node].cb;
-      drag_cb_control=scenegraph[cb_node].cb_control;
-      drag_cb_data=scenegraph[cb_node].cb_data;
+  static uint8_t cb_node = 0;
+  static g2d_node_ev drag_cb = NULL;
+  static uint16_t drag_cb_control = 0;
+  static uint16_t drag_cb_data = 0;
+
+  if (down && cb_node == 0) {
+    const uint16_t last = g2d_last_node_id();
+
+    for (uint16_t nn = last; nn > 0 && cb_node == 0; --nn) {
+      const uint8_t n = (uint8_t)nn;
+
+      if (!is_inside(n, (int16_t)tx, (int16_t)ty))
+        continue;
+
+      cb_node = n;
+
+      while (cb_node && scenegraph[cb_node].cb == NULL)
+        cb_node = scenegraph[cb_node].parent;
     }
-    drag_cb(down, dx, dy, drag_cb_control, drag_cb_data);
-    event_pending=true;
   }
 
-  if(!down){
-    cb_node=0;
-    drag_cb=0;
-    drag_cb_control=0;
-    drag_cb_data=0;
+  if (cb_node) {
+    if (drag_cb == NULL) {
+      drag_cb = scenegraph[cb_node].cb;
+      drag_cb_control = scenegraph[cb_node].cb_control;
+      drag_cb_data = scenegraph[cb_node].cb_data;
+    }
+
+    drag_cb(
+      down, dx, dy,
+      drag_cb_control,
+      drag_cb_data
+    );
+
+    event_pending = true;
+  }
+
+  if (!down) {
+    cb_node = 0;
+    drag_cb = NULL;
+    drag_cb_control = 0;
+    drag_cb_data = 0;
   }
 }
 
-bool g2d_pending(){
-  if(!event_pending) return false;
-  event_pending=false;
+
+bool g2d_pending(void)
+{
+  if (!event_pending)
+    return false;
+
+  event_pending = false;
   return true;
 }
 

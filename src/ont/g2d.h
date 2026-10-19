@@ -66,6 +66,8 @@ void g2d_node_rectangle(uint8_t node_id, int16_t x, int16_t y,
 void g2d_node_text(uint8_t node_id, int16_t x, int16_t y,
                    uint16_t colour, uint8_t size, char* fmt, ...);
 
+void g2d_rasterize_scene(void);
+
 uint16_t g2d_text_width(char* text, uint8_t size);
 
 uint16_t g2d_node_width(uint8_t node_id);

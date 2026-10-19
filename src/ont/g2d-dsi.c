@@ -16,8 +16,6 @@
 #include <onx/mem.h>
 #include <onx/dsi.h>
 
-#define CACHE_LINE_ALIGN_BY 64
-
 // ---------------------------------
 
 extern uint16_t screen_width;  // 1280
@@ -35,7 +33,7 @@ uint16_t g2d_height= FULL_HW;
 #define BPP 3
 #define BUFFER_SIZE (FULL_HW * FULL_WH * BPP)
 
-DMA_ATTR static uint8_t g2d_buf[FULL_WH * FULL_HW * BPP] __attribute__((aligned(CACHE_LINE_ALIGN_BY)));
+DMA_ATTR static uint8_t g2d_buf[FULL_WH * FULL_HW * BPP] __attribute__((aligned(64)));
 
 void g2d_init() {
   // call dsi init from here! REVISIT
@@ -46,7 +44,11 @@ void g2d_clear_screen() {
 }
 
 void g2d_render() {
+
   TIME_BLOCK_START
+
+  g2d_rasterize_scene();
+
   for(uint16_t ch=0; ch<NUM_CHUNKS; ch++){
     uint32_t off = FULL_WH * BPP * LINES_PER_CHUNK * ch;
     dsi_draw_bitmap(g2d_buf + off, 0, LINES_PER_CHUNK * ch, FULL_WH, LINES_PER_CHUNK, 300 * 128);
@@ -133,8 +135,10 @@ void g2d_internal_text(int16_t ox, int16_t oy,
 
 uint16_t g2d_text_width(char* text, uint8_t size){
   if(!text) return 0;
-  uint16_t n=strlen(text);
-  return n * 6 * size;
+  uint32_t n=strlen(text);
+  const uint32_t w = n * 6 * size;
+  return w > 65535? 65535: (uint16_t)w;
 }
+
 
 // ---------------------------------------------------
