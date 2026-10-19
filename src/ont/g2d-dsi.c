@@ -23,7 +23,7 @@ extern uint16_t screen_height; //  800
 
 #define G2D_WIDTH            640
 #define G2D_HEIGHT           360
-#define G2D_LINES_PER_CHUNK  10
+#define G2D_LINES_PER_CHUNK  20
 #define G2D_BPP              3
 #define G2D_STRIDE_BYTES    (G2D_WIDTH * G2D_BPP)
 #define G2D_CHUNK_BYTES     (G2D_STRIDE_BYTES * G2D_LINES_PER_CHUNK)
@@ -134,54 +134,77 @@ void g2d_internal_rectangle(uint16_t cxtl, uint16_t cytl,
   }
 }
 
-void g2d_internal_text(int16_t ox, int16_t oy,
-                       uint16_t cxtl, uint16_t cytl,
-                       uint16_t cxbr, uint16_t cybr,
-                       char* text,
-                       uint16_t colour, uint8_t size){
+void g2d_internal_text(
+    int16_t ox,
+    int16_t oy,
+    uint16_t cxtl,
+    uint16_t cytl,
+    uint16_t cxbr,
+    uint16_t cybr,
+    char *text,
+    uint16_t colour,
+    uint8_t size
+) {
+    if (text == NULL || size == 0)
+        return;
 
-  uint8_t r = RGB565_TO_R(colour);
-  uint8_t g = RGB565_TO_G(colour);
-  uint8_t b = RGB565_TO_B(colour);
+    uint8_t r = RGB565_TO_R(colour);
+    uint8_t g = RGB565_TO_G(colour);
+    uint8_t b = RGB565_TO_B(colour);
 
-  for(uint16_t p = 0; p < strlen(text); p++){      // each char/glyph
+    const size_t text_length = strlen(text);
 
-    int16_t xx = ox + (p * 6 * size);
+    for (size_t p = 0; p < text_length; p++) {
+        int32_t xx = (int32_t)ox + (int32_t)p * 6 * size;
 
-    unsigned char c=text[p];
+        unsigned char c = (unsigned char)text[p];
 
-    if(c < 32 || c >= 127) c=' ';
+        if (c < 32 || c >= 127)
+            c = ' ';
 
-    for(uint8_t i = 0; i < 6; i++) {               // each vert line of char
+        for (uint8_t i = 0; i < 6; i++) {
+            uint8_t line = (i < 5) ? font57[c * 5 + i] : 0;
 
-      uint8_t line = i<5? font57[c * 5 + i]: 0;
+            int32_t rx = xx + (int32_t)i * size;
+            int32_t rx_end = rx + size;
 
-      int16_t rx=xx + i * size;
+            /* Skip only if the scaled pixel is completely clipped. */
+            if (rx_end <= cxtl || rx >= cxbr)
+                continue;
 
-    ; if(rx<cxtl || rx>=cxbr) continue;
+            int32_t px_start = (rx < cxtl) ? cxtl : rx;
+            int32_t px_end = (rx_end > cxbr) ? cxbr : rx_end;
 
-      for(uint8_t j = 0; j < 8; j++, line >>= 1){  // each pixel in line
+            for (uint8_t j = 0; j < 8; j++, line >>= 1) {
+                if (!(line & 1))
+                    continue;
 
-        int16_t ry=oy + j * size;
+                int32_t ry = (int32_t)oy + (int32_t)j * size;
+                int32_t ry_end = ry + size;
 
-      ; if(ry<cytl || ry>=cybr) continue;
+                /*
+                 * Crucial for chunked rendering:
+                 * preserve any part of the scaled font pixel that
+                 * intersects this chunk, even if it starts above it.
+                 */
+                if (ry_end <= cytl || ry >= cybr)
+                    continue;
 
-      ; if(!(line & 1)) continue;
+                int32_t py_start = (ry < cytl) ? cytl : ry;
+                int32_t py_end = (ry_end > cybr) ? cybr : ry_end;
 
-        uint16_t yh=ry+size;
-        uint16_t xw=rx+size;
-
-        if(yh > cybr) yh=cybr;
-        if(xw > cxbr) xw=cxbr;
-
-        for(uint16_t py = ry; py < yh; py++){
-          for(uint16_t px = rx; px < xw; px++){
-            set_pixel(px, py, r,g,b);
-          }
+                for (int32_t py = py_start; py < py_end; py++) {
+                    for (int32_t px = px_start; px < px_end; px++) {
+                        set_pixel(
+                            (uint16_t)px,
+                            (uint16_t)py,
+                            r, g, b
+                        );
+                    }
+                }
+            }
         }
-      }
     }
-  }
 }
 
 void g2d_internal_set_target(
