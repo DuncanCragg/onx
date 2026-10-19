@@ -307,38 +307,102 @@ void g2d_node_text(
 
 /* ------------ Deferred scene rasterisation ------------ */
 
+/* ------------ Scanline-chunk scene rasterisation ------------ */
+
 /*
- * Draw commands are processed in node-creation order, preserving the
- * previous behaviour: later rectangles and text appear over earlier ones.
- * The existing backend functions still perform the actual pixel writes.
+ * Render a vertical slice of the deferred scene into dst.
+ *
+ * first_y:     Y coordinate of the first screen row in dst.
+ * rows:        Number of screen rows available in dst.
+ * dst:         Caller-owned RGB888 output buffer.
+ * stride_bytes: Bytes between the starts of successive rows.
+ *
+ * The display backend must configure its pixel writer to use dst as
+ * the current target before the rectangle and text functions are called.
  */
-void g2d_rasterize_scene(void)
-{
+void g2d_render_rows(
+  uint16_t first_y,
+  uint16_t rows,
+  uint8_t *dst,
+  uint32_t stride_bytes
+) {
+  if (dst == NULL || rows == 0 || first_y >= g2d_height)
+    return;
+
+  /* Clamp the final chunk to the screen height. */
+  if (rows > (uint16_t)(g2d_height - first_y))
+    rows = (uint16_t)(g2d_height - first_y);
+
+  /* This backend uses three bytes per pixel (RGB888). */
+  if (stride_bytes < (uint32_t)g2d_width * 3u)
+    return;
+
+  const uint32_t chunk_ybr = (uint32_t)first_y + rows;
+
+  /*
+   * Start with a black background. Each scene node will then paint
+   * over the appropriate pixels in creation order.
+   */
+  memset(dst, 0, (size_t)stride_bytes * rows);
+
+  /*
+   * New backend hook: configure set_pixel() and the internal drawing
+   * functions to write into this slice rather than a full framebuffer.
+   */
+  g2d_internal_set_target(dst, first_y, rows, stride_bytes);
+
   const uint16_t last = g2d_last_node_id();
 
   for (uint16_t id = 1; id <= last; ++id) {
     const g2d_node *node = &scenegraph[id];
 
+    /*
+     * Intersect the node's existing screen clipping rectangle with
+     * this chunk and the physical screen bounds.
+     */
+    const uint16_t clip_xtl = node->clip_xtl;
+    const uint16_t clip_xbr =
+      (node->clip_xbr < g2d_width) ? node->clip_xbr : g2d_width;
+
+    const uint16_t clip_ytl =
+      (node->clip_ytl > first_y) ? node->clip_ytl : first_y;
+
+    uint16_t clip_ybr = node->clip_ybr;
+
+    if ((uint32_t)clip_ybr > chunk_ybr)
+      clip_ybr = (uint16_t)chunk_ybr;
+
+    if (clip_xtl >= clip_xbr || clip_ytl >= clip_ybr)
+      continue;
+
     switch ((g2d_node_type)node->type) {
     case G2D_NODE_RECTANGLE:
+      /*
+       * Draw only the part of this rectangle that intersects
+       * the current chunk.
+       */
       g2d_internal_rectangle(
-        node->clip_xtl,
-        node->clip_ytl,
-        node->clip_xbr,
-        node->clip_ybr,
+        clip_xtl,
+        clip_ytl,
+        clip_xbr,
+        clip_ybr,
         node->colour
       );
       break;
 
     case G2D_NODE_TEXT:
       if (node->text_length != 0) {
+        /*
+         * Preserve the text's original screen position, but constrain
+         * its drawing clip to this chunk.
+         */
         g2d_internal_text(
           node->xtl,
           node->ytl,
-          node->clip_xtl,
-          node->clip_ytl,
-          node->clip_xbr,
-          node->clip_ybr,
+          clip_xtl,
+          clip_ytl,
+          clip_xbr,
+          clip_ybr,
           &text_pool[node->text_offset],
           node->colour,
           node->text_size
@@ -348,12 +412,11 @@ void g2d_rasterize_scene(void)
 
     case G2D_NODE_CONTAINER:
     default:
-      /* Containers define layout, clipping and event handling. */
+      /* Containers hold layout, clipping and event information only. */
       break;
     }
   }
 }
-
 
 /* ------------ Node dimensions ------------ */
 

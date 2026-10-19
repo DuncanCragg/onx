@@ -11,4 +11,11 @@ void g2d_internal_text(int16_t ox, int16_t oy,
                        char* text,
                        uint16_t colour, uint8_t size);
 
+void g2d_internal_set_target(
+  uint8_t *dst,
+  uint16_t first_y,
+  uint16_t rows,
+  uint32_t stride_bytes
+);
+
 #endif

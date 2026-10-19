@@ -66,7 +66,20 @@ void g2d_node_rectangle(uint8_t node_id, int16_t x, int16_t y,
 void g2d_node_text(uint8_t node_id, int16_t x, int16_t y,
                    uint16_t colour, uint8_t size, char* fmt, ...);
 
-void g2d_rasterize_scene(void);
+/*
+ Render a vertical slice of the screen.
+
+ first_y:      Y coordinate of the first screen row represented by dst
+ rows:         number of rows to render
+ dst:          reusable buffer supplied by the caller
+ stride_bytes: number of bytes between successive buffer rows
+*/
+void g2d_render_rows(
+  uint16_t first_y,
+  uint16_t rows,
+  uint8_t* dst,
+  uint32_t stride_bytes
+);
 
 uint16_t g2d_text_width(char* text, uint8_t size);
 

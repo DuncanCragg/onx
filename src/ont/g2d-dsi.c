@@ -21,50 +21,101 @@
 extern uint16_t screen_width;  // 1280
 extern uint16_t screen_height; //  800
 
-#define FULL_WH    240
-#define FULL_HW    320
+#define G2D_WIDTH            640
+#define G2D_HEIGHT           360
+#define G2D_LINES_PER_CHUNK  10
+#define G2D_BPP              3
+#define G2D_STRIDE_BYTES    (G2D_WIDTH * G2D_BPP)
+#define G2D_CHUNK_BYTES     (G2D_STRIDE_BYTES * G2D_LINES_PER_CHUNK)
 
-uint16_t g2d_width = FULL_WH;
-uint16_t g2d_height= FULL_HW;
+uint16_t g2d_width  = G2D_WIDTH;
+uint16_t g2d_height = G2D_HEIGHT;
 
-#define LINES_PER_CHUNK 16
-#define NUM_CHUNKS  (FULL_HW / LINES_PER_CHUNK)
+DMA_ATTR static uint8_t g2d_buf[G2D_CHUNK_BYTES] __attribute__((aligned(64)));
 
-#define BPP 3
-#define BUFFER_SIZE (FULL_HW * FULL_WH * BPP)
-
-DMA_ATTR static uint8_t g2d_buf[FULL_WH * FULL_HW * BPP] __attribute__((aligned(64)));
+/* Current rasterisation target, configured for each chunk. */
+static uint8_t *g2d_target = NULL;
+static uint16_t g2d_target_first_y = 0;
+static uint16_t g2d_target_rows = 0;
+static uint32_t g2d_target_stride_bytes = 0;
 
 void g2d_init() {
   // call dsi init from here! REVISIT
 }
 
 void g2d_clear_screen() {
-  memset(g2d_buf, 0x00, BUFFER_SIZE);
+  memset(g2d_buf, 0x00, G2D_CHUNK_BYTES);
 }
 
 void g2d_render() {
 
   TIME_BLOCK_START
 
-  g2d_rasterize_scene();
+  for (uint16_t y = 0; y < g2d_height; y += G2D_LINES_PER_CHUNK)
+  {
+      uint16_t rows = g2d_height - y;
 
-  for(uint16_t ch=0; ch<NUM_CHUNKS; ch++){
-    uint32_t off = FULL_WH * BPP * LINES_PER_CHUNK * ch;
-    dsi_draw_bitmap(g2d_buf + off, 0, LINES_PER_CHUNK * ch, FULL_WH, LINES_PER_CHUNK, 300 * 128);
+      if (rows > G2D_LINES_PER_CHUNK)
+          rows = G2D_LINES_PER_CHUNK;
+
+      /*
+       * Rasterise this section of the screen into the reusable buffer.
+       * The scene coordinates remain in full-screen coordinates.
+       */
+      g2d_render_rows(
+          y,
+          rows,
+          g2d_buf,
+          G2D_STRIDE_BYTES
+      );
+
+      /*
+       * Send this chunk to the display.
+       * Retain the final argument from your existing DSI call.
+       */
+      dsi_draw_bitmap(
+          g2d_buf,
+          0,
+          y,
+          g2d_width,
+          rows,
+          300 * 128
+      );
+
   }
+
   TIME_BLOCK_END("g2d_render")
 }
 
 static void set_pixel(uint16_t x, uint16_t y, uint8_t r, uint8_t g, uint8_t b){
 
-  uint32_t i = (x + (y * FULL_WH)) * BPP;
+    if (g2d_target == NULL) return;
 
-  if(i + 2 >= BUFFER_SIZE) return;
+    /* Reject pixels outside the screen. */
+    if (x >= g2d_width || y >= g2d_height)
+        return;
 
-  g2d_buf[i + 0] = b;
-  g2d_buf[i + 1] = g;
-  g2d_buf[i + 2] = r;
+    /* y is a screen coordinate; the buffer uses chunk-local rows. */
+    if (y < g2d_target_first_y)
+        return;
+
+    if ((uint32_t)y >=
+        (uint32_t)g2d_target_first_y + g2d_target_rows)
+        return;
+
+    const uint32_t local_y = (uint32_t)y - g2d_target_first_y;
+
+    const size_t i =
+        (size_t)local_y * g2d_target_stride_bytes +
+        (size_t)x * G2D_BPP;
+
+    /* Preserve the BGR byte ordering of your existing backend. */
+    if ((size_t)x * G2D_BPP + 2 >= g2d_target_stride_bytes)
+        return;
+
+    g2d_target[i + 0] = b;
+    g2d_target[i + 1] = g;
+    g2d_target[i + 2] = r;
 }
 
 // rect up to but not including cxbr / cybr
@@ -131,6 +182,34 @@ void g2d_internal_text(int16_t ox, int16_t oy,
       }
     }
   }
+}
+
+void g2d_internal_set_target(
+    uint8_t *dst,
+    uint16_t first_y,
+    uint16_t rows,
+    uint32_t stride_bytes
+)
+{
+    if (dst == NULL ||
+        rows == 0 ||
+        first_y >= g2d_height ||
+        stride_bytes < (uint32_t)g2d_width * G2D_BPP)
+    {
+        g2d_target = NULL;
+        g2d_target_first_y = 0;
+        g2d_target_rows = 0;
+        g2d_target_stride_bytes = 0;
+        return;
+    }
+
+    if (rows > (uint16_t)(g2d_height - first_y))
+        rows = (uint16_t)(g2d_height - first_y);
+
+    g2d_target = dst;
+    g2d_target_first_y = first_y;
+    g2d_target_rows = rows;
+    g2d_target_stride_bytes = stride_bytes;
 }
 
 uint16_t g2d_text_width(char* text, uint8_t size){
