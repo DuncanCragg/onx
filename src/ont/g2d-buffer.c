@@ -5,6 +5,9 @@
 #include <stdarg.h>
 
 #include <mathlib.h>
+
+#include <esp_cache.h>
+
 #include <g2d.h>
 #include <g2d-internal.h>
 
@@ -33,9 +36,9 @@ uint16_t g2d_height=FULL_HW;
 #define BPP 3
 #define SEG_BYTES (8192*6)
 
-#define NO_G2D_BUF_FB
+#define DO_G2D_BUF_FB
 #define NO_G2D_BUF_MALLOCD
-#define DO_G2D_BUF_STATIC
+#define NO_G2D_BUF_STATIC
 
 #ifdef DO_G2D_BUF_FB
 static uint8_t* g2d_buf_fb[2];
@@ -186,7 +189,9 @@ void g2d_clear_screen() {
 
 void g2d_render() {
 #ifdef DO_G2D_BUF_FB
-  dsi_draw_bitmap(g2d_buf_fb[draw_buf], g2d_x_pos, g2d_y_pos, g2d_width, g2d_height, 300);
+//uint32_t fb_size = screen_width * screen_height * BPP;
+//esp_cache_msync(g2d_buf_fb[draw_buf], fb_size, ESP_CACHE_MSYNC_FLAG_DIR_C2M | ESP_CACHE_MSYNC_FLAG_UNALIGNED);
+  dsi_draw_bitmap(g2d_buf_fb[draw_buf], 0, 0, screen_width, screen_height, 3000000);
   draw_buf = draw_buf==0? 1: 0;
 #endif
 }
