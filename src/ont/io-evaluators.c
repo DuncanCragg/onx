@@ -322,7 +322,7 @@ bool evaluate_backlight_out(object* blt, void* d) {
 
     gpio_set(LCD_BACKLIGHT, !LEDS_ACTIVE_STATE);
 
-    g2d_clear_screen(0x00);
+    g2d_clear_screen();
     g2d_render();
 
     display_sleep(DISPLAY_SLEEP_HARD);

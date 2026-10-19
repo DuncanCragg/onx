@@ -81,6 +81,12 @@ void g2d_render_rows(
   uint32_t stride_bytes
 );
 
+bool g2d_scene_sample(
+  uint16_t x,
+  uint16_t y,
+  uint16_t *colour
+);
+
 uint16_t g2d_text_width(char* text, uint8_t size);
 
 uint16_t g2d_node_width(uint8_t node_id);

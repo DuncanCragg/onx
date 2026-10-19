@@ -1,9 +1,19 @@
 
 #include <stdint.h>
+#include <stddef.h>
 #include <math.h>
 #include <stdbool.h>
 
+#include <g2d.h>
+
 // --------------------------------------------------------------
+
+#ifndef WIDTH
+#define WIDTH       640
+#endif
+#ifndef HEIGHT
+#define HEIGHT      360
+#endif
 
 typedef struct {
     float x, y, z;
@@ -47,13 +57,11 @@ static inline vec3 normalise(vec3 a)
 
 // --------------------------------------------------------------
 
-#define WIDTH       640
-#define HEIGHT      360
-
 typedef struct {
     vec3 position;
     vec3 half_size;
     float rotation_y;
+    bool ui_panel;
 } Cuboid;
 
 enum {
@@ -418,12 +426,29 @@ static inline bool raycast_cuboid(
     return true;
 }
 
-void draw_frame(
+/*
+ * Render a screen-row range into a chunk buffer.
+ * The ray calculations use absolute screen coordinates; only the
+ * destination row is local to the supplied buffer.
+ */
+void draw_frame_rows(
     uint8_t *framebuffer,
     int stride,
-    float angle
+    float angle,
+    uint16_t first_y,
+    uint16_t rows
 ) {
-    enum { CUBE_COUNT = 4 };
+    if (framebuffer == NULL || stride < WIDTH * 3 ||
+        rows == 0 || first_y >= HEIGHT) {
+        return;
+    }
+
+    if (rows > HEIGHT - first_y)
+        rows = (uint16_t)(HEIGHT - first_y);
+
+    const int last_y = (int)first_y + rows;
+
+    enum { CUBE_COUNT = 2 };
 
     const vec3 camera = {0.0f, 0.0f, 0.0f};
     const vec3 light = {-0.5f, 0.8f, 0.6f};
@@ -452,25 +477,19 @@ void draw_frame(
     const int32_t sphere_fp_guard = 167772;
 
     const Cuboid objects[CUBE_COUNT] = {
+        /* Left panel: blank surface. */
         {
-            { 1.5f, -0.5f, -3.0f },
-            { 0.2f,  0.8f,  0.8f },
-            angle
+            { -1.75f, 0.0f, -2.0f },
+            {  1.25f, 0.703125f, 0.04f },
+            angle + 0.52359878f,
+            false
         },
+        /* Right panel: samples the g2d UI scene. */
         {
-            { 0.8f, 1.0f, -5.0f },
-            { 0.8f, 0.2f, 0.8f },
-            angle
-        },
-        {
-            {-0.8f,-1.0f, -5.0f },
-            { 0.8f, 0.8f, 0.2f },
-            angle
-        },
-        {
-            {-1.5f, 0.0f, -3.0f },
-            { 0.8f, 0.8f, 0.8f },
-            angle
+            {  1.00f, 0.0f, -2.0f },
+            {  1.25f, 0.703125f, 0.04f },
+            angle - 0.52359878f,
+            true
         }
     };
 
@@ -521,8 +540,8 @@ void draw_frame(
         }
     }
 
-    for (int y = 0; y < HEIGHT; ++y) {
-        uint8_t *row = framebuffer + (size_t)y * stride;
+    for (int y = (int)first_y; y < last_y; ++y) {
+        uint8_t *row = framebuffer + (size_t)(y - first_y) * (size_t)stride;
 
         const float sy =
             1.0f - 2.0f * ((float)y + 0.5f) / HEIGHT;
@@ -610,8 +629,7 @@ void draw_frame(
 
             const float h =
                 b * b -
-                (rx_start * rx_start + ray_a) *
-                frames[i].sphere_c;
+                (rx_start * rx_start + ray_a) * frames[i].sphere_c;
 
             const float dh =
                 frames[i].sphere_A *
@@ -686,6 +704,8 @@ void draw_frame(
 
                 float nearest_t = 1e30f;
                 uint8_t nearest_shade = 0;
+                uint8_t nearest_face = FACE_POS_X;
+                int nearest_object = -1;
                 bool hit_any = false;
 
                 for (int a = 0; a < active_count; ++a) {
@@ -709,6 +729,8 @@ void draw_frame(
                             if (!hit_any || t_hit < nearest_t) {
                                 nearest_t = t_hit;
                                 nearest_shade = face_shade[i][hit_face];
+                                nearest_face = hit_face;
+                                nearest_object = i;
                                 hit_any = true;
                             }
                         }
@@ -719,11 +741,71 @@ void draw_frame(
                         frames[i].sphere_h_second_diff_q;
                 }
 
-                if (hit_any)
-                    r = g = b = nearest_shade;
+                if (hit_any) {
+                    bool ui_pixel = false;
 
-                uint8_t *pixel = row + (size_t)x * 3;
+                    /* Only the panel's local +Z/front face shows the UI. */
+                    if (nearest_object >= 0 &&
+                        objects[nearest_object].ui_panel &&
+                        nearest_face == FACE_POS_Z) {
 
+                        const Cuboid *object = &objects[nearest_object];
+                        const CuboidFrame *frame = &frames[nearest_object];
+
+                        const float rx = rx0 + (float)x * dx;
+                        const float local_ray_x = frame->c * rx + frame->s;
+
+                        const float local_x =
+                            frame->origin_x + nearest_t * local_ray_x;
+
+                        const float local_y =
+                            frame->origin_y + nearest_t * ry;
+
+                        const float u =
+                            (local_x / object->half_size.x + 1.0f) *
+                            0.5f * (float)g2d_width;
+
+                        const float v =
+                            (1.0f - local_y / object->half_size.y) *
+                            0.5f * (float)g2d_height;
+
+                        const int32_t ui_x = (int32_t)floorf(u);
+                        const int32_t ui_y = (int32_t)floorf(v);
+
+                        if (ui_x >= 0 && ui_y >= 0 &&
+                            ui_x < g2d_width && ui_y < g2d_height) {
+                            uint16_t ui_colour;
+
+                            if (g2d_scene_sample(
+                                    (uint16_t)ui_x,
+                                    (uint16_t)ui_y,
+                                    &ui_colour)) {
+
+                                /* Expand RGB565 to RGB888. */
+                                uint32_t cr = (ui_colour >> 11) & 0x1Fu;
+                                uint32_t cg = (ui_colour >> 5) & 0x3Fu;
+                                uint32_t cb = ui_colour & 0x1Fu;
+
+                                cr = (cr * 255u + 15u) / 31u;
+                                cg = (cg * 255u + 31u) / 63u;
+                                cb = (cb * 255u + 15u) / 31u;
+
+                                /* Apply the same face shade as the panel. */
+                                r = (uint8_t)((cr * nearest_shade + 127u) / 255u);
+                                g = (uint8_t)((cg * nearest_shade + 127u) / 255u);
+                                b = (uint8_t)((cb * nearest_shade + 127u) / 255u);
+
+                                ui_pixel = true;
+                            }
+                        }
+                    }
+
+                    /* Uncovered UI points and blank panel surfaces stay shaded. */
+                    if (!ui_pixel)
+                        r = g = b = nearest_shade;
+                }
+
+                uint8_t *pixel = row + (size_t)x * 3u;
                 pixel[0] = b;
                 pixel[1] = g;
                 pixel[2] = r;
@@ -732,5 +814,13 @@ void draw_frame(
     }
 }
 
+/* Compatibility entry point for callers with a full framebuffer. */
+void draw_frame(
+    uint8_t *framebuffer,
+    int stride,
+    float angle
+) {
+    draw_frame_rows(framebuffer, stride, angle, 0, HEIGHT);
+}
 
 

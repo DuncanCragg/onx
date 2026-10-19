@@ -113,6 +113,8 @@ static int8_t ri = +1;
 static int8_t gi = -2;
 static int8_t bi = +4;
 
+#ifdef DO_SDF_ANIMATION
+
 extern void draw_frame(
     uint8_t *framebuffer,
     int stride,
@@ -131,6 +133,8 @@ IRAM_ATTR static void draw_test_animation_sdf(){
 
   draw_buf = draw_buf==0? 1: 0;
 }
+
+#endif
 
 IRAM_ATTR static void draw_test_animation() {
 

@@ -23,7 +23,7 @@ extern uint16_t screen_height; //  800
 
 #define G2D_WIDTH            640
 #define G2D_HEIGHT           360
-#define G2D_LINES_PER_CHUNK  20
+#define G2D_LINES_PER_CHUNK  24
 #define G2D_BPP              3
 #define G2D_STRIDE_BYTES    (G2D_WIDTH * G2D_BPP)
 #define G2D_CHUNK_BYTES     (G2D_STRIDE_BYTES * G2D_LINES_PER_CHUNK)
@@ -47,6 +47,20 @@ void g2d_clear_screen() {
   memset(g2d_buf, 0x00, G2D_CHUNK_BYTES);
 }
 
+
+/* Render the complete 640x360 frame into a conventional full framebuffer. */
+void draw_frame(uint8_t *framebuffer, int stride, float angle);
+
+/* Render a screen-row chunk into a buffer whose row zero corresponds to first_y. */
+void draw_frame_rows(
+    uint8_t *framebuffer,
+    int stride,
+    float angle,
+    uint16_t first_y,
+    uint16_t rows
+);
+
+
 void g2d_render() {
 
   TIME_BLOCK_START
@@ -58,15 +72,12 @@ void g2d_render() {
       if (rows > G2D_LINES_PER_CHUNK)
           rows = G2D_LINES_PER_CHUNK;
 
-      /*
-       * Rasterise this section of the screen into the reusable buffer.
-       * The scene coordinates remain in full-screen coordinates.
-       */
-      g2d_render_rows(
-          y,
-          rows,
+      draw_frame_rows(
           g2d_buf,
-          G2D_STRIDE_BYTES
+          G2D_STRIDE_BYTES,
+          0.0f,
+          y,
+          rows
       );
 
       /*

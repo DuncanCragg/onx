@@ -5,6 +5,8 @@
 #include <stdio.h>
 #include <stdarg.h>
 
+#include <font57.h>
+
 #include <onx/log.h>
 
 #include <mathlib.h>
@@ -416,6 +418,109 @@ void g2d_render_rows(
       break;
     }
   }
+}
+
+/* ------------ UI scene sampling for 3D surfaces ------------ */
+
+/*
+ * Sample the topmost visible UI primitive at a panel-local pixel.
+ *
+ * x, y:
+ *   Coordinates in the UI's own 2D coordinate system.
+ *
+ * colour:
+ *   Receives the RGB565 colour if an opaque UI pixel is present.
+ *
+ * Returns:
+ *   true  - a UI primitive covers this pixel
+ *   false - the UI is transparent at this pixel
+ *
+ * Rectangles are opaque. Text is opaque only where a font glyph
+ * has a set pixel; the spaces between glyph pixels remain transparent.
+ *
+ * Nodes are checked in reverse creation order so the topmost primitive
+ * wins, matching the normal deferred renderer's draw ordering.
+ */
+bool g2d_scene_sample(
+  uint16_t x,
+  uint16_t y,
+  uint16_t *colour
+) {
+  if (colour == NULL || x >= g2d_width || y >= g2d_height)
+    return false;
+
+  const uint16_t last = g2d_last_node_id();
+
+  for (int32_t id = last; id >= 1; --id) {
+    const g2d_node *node = &scenegraph[id];
+
+    /* Ignore nodes whose clipped area does not contain this pixel. */
+    if (x < node->clip_xtl || x >= node->clip_xbr ||
+        y < node->clip_ytl || y >= node->clip_ybr)
+      continue;
+
+    switch ((g2d_node_type)node->type) {
+      case G2D_NODE_RECTANGLE:
+        *colour = node->colour;
+        return true;
+
+      case G2D_NODE_TEXT: {
+        if (node->text_length == 0 || node->text_size == 0)
+          break;
+
+        const int32_t dx = (int32_t)x - node->xtl;
+        const int32_t dy = (int32_t)y - node->ytl;
+
+        if (dx < 0 || dy < 0)
+          break;
+
+        const uint32_t size = node->text_size;
+        const uint32_t char_width = 6u * size;
+
+        const uint32_t char_index =
+          (uint32_t)dx / char_width;
+
+        const uint32_t glyph_column =
+          ((uint32_t)dx % char_width) / size;
+
+        const uint32_t glyph_row =
+          (uint32_t)dy / size;
+
+        if (char_index >= node->text_length ||
+            glyph_column >= 5u ||
+            glyph_row >= 8u)
+          break;
+
+        unsigned char c =
+          (unsigned char)text_pool[
+            node->text_offset + char_index
+          ];
+
+        if (c < 32 || c >= 127)
+          c = ' ';
+
+        const uint8_t glyph_column_bits =
+          font57[(uint32_t)c * 5u + glyph_column];
+
+        if (glyph_column_bits & (1u << glyph_row)) {
+          *colour = node->colour;
+          return true;
+        }
+
+        /*
+         * This point is within the text node, but is not a lit
+         * glyph pixel. Continue searching for content behind it.
+         */
+        break;
+      }
+
+      case G2D_NODE_CONTAINER:
+      default:
+        break;
+    }
+  }
+
+  return false;
 }
 
 /* ------------ Node dimensions ------------ */
