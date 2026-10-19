@@ -3,12 +3,7 @@
 #include <math.h>
 #include <stdbool.h>
 
-#define WIDTH       640
-#define HEIGHT      360
-
-#define MAX_STEPS   48
-#define MAX_DIST    20.0f
-#define EPSILON     0.001f
+// --------------------------------------------------------------
 
 typedef struct {
     float x, y, z;
@@ -50,72 +45,10 @@ static inline vec3 normalise(vec3 a)
     return len > 0.0f ? mul(a, 1.0f / len) : v3(0, 0, 1);
 }
 
-static float sdf_box(vec3 p, vec3 half_size)
-{
-    vec3 q = v3(
-        fabsf(p.x) - half_size.x,
-        fabsf(p.y) - half_size.y,
-        fabsf(p.z) - half_size.z
-    );
+// --------------------------------------------------------------
 
-    vec3 outside = v3(
-        fmaxf(q.x, 0.0f),
-        fmaxf(q.y, 0.0f),
-        fmaxf(q.z, 0.0f)
-    );
-
-    float inside = fminf(
-        fmaxf(q.x, fmaxf(q.y, q.z)), 0.0f
-    );
-
-    return length3(outside) + inside;
-}
-
-static float scene_sdf(vec3 p, float c, float s)
-{
-    float x = p.x;
-    float y = p.y;
-    float z = p.z + 3.0f;
-
-    vec3 local = v3(
-        c * x - s * z,
-        y,
-        s * x + c * z
-    );
-
-    return sdf_box(local, v3(0.8f, 0.8f, 0.8f));
-}
-
-static vec3 scene_normal(vec3 p, float c, float s)
-{
-    vec3 q = sub(p, v3(0.0f, 0.0f, -3.0f));
-
-    vec3 local = v3(
-        c * q.x - s * q.z,
-        q.y,
-        s * q.x + c * q.z
-    );
-
-    float dx = fabsf(fabsf(local.x) - 0.8f);
-    float dy = fabsf(fabsf(local.y) - 0.8f);
-    float dz = fabsf(fabsf(local.z) - 0.8f);
-
-    vec3 n;
-
-    if (dx < dy && dx < dz) {
-        n = v3(local.x >= 0.0f ? 1.0f : -1.0f, 0, 0);
-    } else if (dy < dz) {
-        n = v3(0, local.y >= 0.0f ? 1.0f : -1.0f, 0);
-    } else {
-        n = v3(0, 0, local.z >= 0.0f ? 1.0f : -1.0f);
-    }
-
-    return v3(
-        c * n.x + s * n.z,
-        n.y,
-        -s * n.x + c * n.z
-    );
-}
+#define WIDTH       640
+#define HEIGHT      360
 
 typedef struct {
     vec3 position;
