@@ -9,8 +9,6 @@
 
 #include <onx/log.h>
 
-#include <esp_heap_caps.h> // esp!!!
-
 #include <mathlib.h>
 #include <g2d.h>
 #include <g2d-internal.h>
@@ -311,10 +309,7 @@ void g2d_node_text(
 
 /* ------------ Deferred scene rasterisation ------------ */
 
-extern uint8_t g2d_buf[];
-
 void g2d_render(){
-  g2d_render_rows(0, g2d_height, g2d_width * 3, g2d_buf);
   g2d_internal_render();
 }
 
@@ -416,32 +411,9 @@ void g2d_render_rows(
   }
 }
 
-/* ------------ UI scene sampling for 3D surfaces ------------ */
+extern uint8_t g2d_buf[];
 
-/*
- * Sample the topmost visible UI primitive at a panel-local pixel.
- *
- * x, y:
- *   Coordinates in the UI's own 2D coordinate system.
- *
- * colour:
- *   Receives the RGB565 colour if an opaque UI pixel is present.
- *
- * Returns:
- *   true  - a UI primitive covers this pixel
- *   false - the UI is transparent at this pixel
- *
- * Rectangles are opaque. Text is opaque only where a font glyph
- * has a set pixel; the spaces between glyph pixels remain transparent.
- *
- * Nodes are checked in reverse creation order so the topmost primitive
- * wins, matching the normal deferred renderer's draw ordering.
- */
-bool g2d_scene_sample(
-  uint16_t x,
-  uint16_t y,
-  uint16_t *colour
-) {
+bool g2d_scene_sample(uint16_t x, uint16_t y, uint16_t *colour) {
 
   uint32_t p = (x % 240) + (y % 280) * 240;
 

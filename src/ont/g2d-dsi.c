@@ -62,6 +62,8 @@ void g2d_clear_screen() {
 
 void g2d_internal_render() {
 
+  g2d_render_rows(0, g2d_height, g2d_width * 3, g2d_buf);
+
   static float angle = 0.0; angle += 0.01f;
 
   TIME_BLOCK_START

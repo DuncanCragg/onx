@@ -23,7 +23,7 @@ uint16_t g2d_width =ST7789_WIDTH;
 uint16_t g2d_height=ST7789_HEIGHT;
 
 #define LCD_BUFFER_SIZE ((ST7789_WIDTH * ST7789_HEIGHT) * 2)
-static uint8_t lcd_buffer[LCD_BUFFER_SIZE + 4];
+uint8_t g2d_buf[LCD_BUFFER_SIZE + 4];
 
 // ---------------------------------
 
@@ -33,18 +33,22 @@ void g2d_init() {
 }
 
 void g2d_clear_screen() {
-  memset(lcd_buffer, 0x00, LCD_BUFFER_SIZE);
+  memset(g2d_buf, 0x00, LCD_BUFFER_SIZE);
 }
 
 void g2d_internal_render() {
+
   g2d_render_rows(0, g2d_height, 0, 0);
-  display_write_out_buffer(lcd_buffer, LCD_BUFFER_SIZE);
+
+  display_write_out_buffer(g2d_buf, LCD_BUFFER_SIZE);
 }
+
+void g2d_internal_set_target(uint8_t *dst, uint16_t first_y, uint16_t rows, uint32_t stride_bytes){}
 
 static void set_pixel(uint16_t x, uint16_t y, uint16_t colour) {
   uint32_t i = 2 * (x + (y * ST7789_WIDTH));
-  lcd_buffer[i]   = colour >> 8;
-  lcd_buffer[i+1] = colour & 0xff;
+  g2d_buf[i]   = colour >> 8;
+  g2d_buf[i+1] = colour & 0xff;
 }
 
 void g2d_internal_rectangle(uint16_t cxtl, uint16_t cytl,
