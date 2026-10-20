@@ -5,6 +5,7 @@
 #include <stdarg.h>
 
 #include <mathlib.h>
+#include <g3d.h>
 #include <g2d.h>
 #include <g2d-internal.h>
 
@@ -21,20 +22,32 @@
 extern uint16_t screen_width;  // 1280
 extern uint16_t screen_height; //  800
 
-#define G2D_WIDTH            640
-#define G2D_HEIGHT           360
-#define G2D_LINES_PER_CHUNK  24
+#define DO_SDF
+
 #define G2D_BPP              3
+
+#define G2D_WIDTH            240
+#define G2D_HEIGHT           280
+#define G2D_LINES_PER_CHUNK  56
 #define G2D_STRIDE_BYTES    (G2D_WIDTH * G2D_BPP)
-#define G2D_CHUNK_BYTES     (G2D_STRIDE_BYTES * G2D_LINES_PER_CHUNK)
+#define G2D_BUF_SIZE        (G2D_WIDTH * G2D_HEIGHT * G2D_BPP)
+
+#define G3D_WIDTH            640
+#define G3D_HEIGHT           360
+#define G3D_LINES_PER_CHUNK  24
+#define G3D_STRIDE_BYTES    (G3D_WIDTH * G2D_BPP)
+#define G3D_BUF_SIZE        (G3D_WIDTH * G3D_LINES_PER_CHUNK * G2D_BPP)
 
 uint16_t g2d_width  = G2D_WIDTH;
 uint16_t g2d_height = G2D_HEIGHT;
 
-DMA_ATTR static uint8_t g2d_buf[G2D_CHUNK_BYTES] __attribute__((aligned(64)));
+uint16_t g3d_width  = G3D_WIDTH;
+uint16_t g3d_height = G3D_HEIGHT;
 
-/* Current rasterisation target, configured for each chunk. */
-static uint8_t *g2d_target = NULL;
+DMA_ATTR        uint8_t g2d_buf[G2D_BUF_SIZE] __attribute__((aligned(64)));
+DMA_ATTR static uint8_t g3d_buf[G3D_BUF_SIZE] __attribute__((aligned(64)));
+
+static uint8_t* g2d_target = 0;
 static uint16_t g2d_target_first_y = 0;
 static uint16_t g2d_target_rows = 0;
 static uint32_t g2d_target_stride_bytes = 0;
@@ -44,56 +57,38 @@ void g2d_init() {
 }
 
 void g2d_clear_screen() {
-  memset(g2d_buf, 0x00, G2D_CHUNK_BYTES);
+  // memset(g3d_buf, 0x00, G3D_BUF_SIZE);
 }
-
-
-/* Render the complete 640x360 frame into a conventional full framebuffer. */
-void draw_frame(uint8_t *framebuffer, int stride, float angle);
-
-/* Render a screen-row chunk into a buffer whose row zero corresponds to first_y. */
-void draw_frame_rows(
-    uint8_t *framebuffer,
-    int stride,
-    float angle,
-    uint16_t first_y,
-    uint16_t rows
-);
-
 
 void g2d_internal_render() {
 
+  static float angle = 0.0; angle += 0.01f;
+
   TIME_BLOCK_START
 
-  for (uint16_t y = 0; y < g2d_height; y += G2D_LINES_PER_CHUNK)
-  {
+#ifdef DO_SDF
+  for (uint16_t y = 0; y < g3d_height; y += G3D_LINES_PER_CHUNK) {
+
+      uint16_t rows = g3d_height - y;
+
+      if (rows > G3D_LINES_PER_CHUNK)
+          rows = G3D_LINES_PER_CHUNK;
+
+      g3d_draw_frame_rows(g3d_buf, G3D_STRIDE_BYTES, angle, y, rows);
+
+      dsi_draw_bitmap(g3d_buf, 0, y, g3d_width, rows, 300 * 128);
+  }
+#else
+  for (uint16_t y = 0; y < g2d_height; y += G3D_LINES_PER_CHUNK) {
+
       uint16_t rows = g2d_height - y;
 
-      if (rows > G2D_LINES_PER_CHUNK)
-          rows = G2D_LINES_PER_CHUNK;
+      if (rows > G3D_LINES_PER_CHUNK)
+          rows = G3D_LINES_PER_CHUNK;
 
-      draw_frame_rows(
-          g2d_buf,
-          G2D_STRIDE_BYTES,
-          0.0f,
-          y,
-          rows
-      );
-
-      /*
-       * Send this chunk to the display.
-       * Retain the final argument from your existing DSI call.
-       */
-      dsi_draw_bitmap(
-          g2d_buf,
-          0,
-          y,
-          g2d_width,
-          rows,
-          300 * 128
-      );
-
+      dsi_draw_bitmap(g2d_buf + y * G2D_STRIDE_BYTES, 0, y, g2d_width, rows, 300 * 128);
   }
+#endif
 
   TIME_BLOCK_END("g2d_render")
 }
@@ -120,7 +115,6 @@ static void set_pixel(uint16_t x, uint16_t y, uint8_t r, uint8_t g, uint8_t b){
         (size_t)local_y * g2d_target_stride_bytes +
         (size_t)x * G2D_BPP;
 
-    /* Preserve the BGR byte ordering of your existing backend. */
     if ((size_t)x * G2D_BPP + 2 >= g2d_target_stride_bytes)
         return;
 

@@ -431,7 +431,7 @@ static inline bool raycast_cuboid(
  * The ray calculations use absolute screen coordinates; only the
  * destination row is local to the supplied buffer.
  */
-void draw_frame_rows(
+void g3d_draw_frame_rows(
     uint8_t *framebuffer,
     int stride,
     float angle,
@@ -448,7 +448,7 @@ void draw_frame_rows(
 
     const int last_y = (int)first_y + rows;
 
-    enum { CUBE_COUNT = 2 };
+    enum { CUBE_COUNT = 4 };
 
     const vec3 camera = {0.0f, 0.0f, 0.0f};
     const vec3 light = {-0.5f, 0.8f, 0.6f};
@@ -477,19 +477,30 @@ void draw_frame_rows(
     const int32_t sphere_fp_guard = 167772;
 
     const Cuboid objects[CUBE_COUNT] = {
-        /* Left panel: blank surface. */
         {
-            { -1.75f, 0.0f, -2.0f },
-            {  1.25f, 0.703125f, 0.04f },
-            angle + 0.52359878f,
+            { 1.5f, -0.5f, -3.0f },
+            { 0.2f,  0.8f,  0.8f },
+            angle,
             false
         },
-        /* Right panel: samples the g2d UI scene. */
+
         {
-            {  1.00f, 0.0f, -2.0f },
-            {  1.25f, 0.703125f, 0.04f },
-            angle - 0.52359878f,
+            { 0.8f, 1.0f, -5.0f },
+            { 0.8f, 0.2f, 0.8f },
+            angle,
+            false
+        },
+        {
+            {-1.3f, 0.1f, -2.2f },
+            { 1.0f, 1.17f, 0.02f },
+            0.0f,
             true
+        },
+        {
+            { 0.0f, 0.0f, -3.0f },
+            { 0.3f, 0.3f, 0.3f },
+            angle,
+            false
         }
     };
 
@@ -754,13 +765,13 @@ void draw_frame_rows(
 
                 if (hit_any) {
                     bool ui_pixel = false;
-
+#define DO_G2D
+#ifdef  DO_G2D
                     /* Only the panel's local +Z/front face shows the UI. */
                     if (nearest_object >= 0 &&
                         objects[nearest_object].ui_panel &&
                         nearest_face == FACE_POS_Z) {
 
-                        const Cuboid *object = &objects[nearest_object];
                         const CuboidFrame *frame = &frames[nearest_object];
 
                         const float rx = rx0 + (float)x * dx;
@@ -801,7 +812,7 @@ void draw_frame_rows(
                             }
                         }
                     }
-
+#endif
                     /* Uncovered UI points and blank panel surfaces stay shaded. */
                     if (!ui_pixel)
                         r = g = b = nearest_shade;
@@ -816,13 +827,8 @@ void draw_frame_rows(
     }
 }
 
-/* Compatibility entry point for callers with a full framebuffer. */
-void draw_frame(
-    uint8_t *framebuffer,
-    int stride,
-    float angle
-) {
-    draw_frame_rows(framebuffer, stride, angle, 0, HEIGHT);
+void g3d_draw_frame( uint8_t *framebuffer, int stride, float angle) {
+  g3d_draw_frame_rows(framebuffer, stride, angle, 0, HEIGHT);
 }
 
 

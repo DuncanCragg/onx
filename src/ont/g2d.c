@@ -9,6 +9,8 @@
 
 #include <onx/log.h>
 
+#include <esp_heap_caps.h> // esp!!!
+
 #include <mathlib.h>
 #include <g2d.h>
 #include <g2d-internal.h>
@@ -309,7 +311,10 @@ void g2d_node_text(
 
 /* ------------ Deferred scene rasterisation ------------ */
 
+extern uint8_t g2d_buf[];
+
 void g2d_render(){
+  g2d_render_rows(0, g2d_height, g2d_width * 3, g2d_buf);
   g2d_internal_render();
 }
 
@@ -339,17 +344,10 @@ void g2d_render_rows(
 
   const uint32_t chunk_ybr = (uint32_t)first_y + rows;
 
-  /*
-   * Start with a black background. Each scene node will then paint
-   * over the appropriate pixels in creation order.
-   */
-  // memset(dst, 0, (size_t)stride_bytes * rows);
-
-  /*
-   * New backend hook: configure set_pixel() and the internal drawing
-   * functions to write into this slice rather than a full framebuffer.
-   */
-  // g2d_internal_set_target(dst, first_y, rows, stride_bytes);
+  if(dst && stride_bytes){
+    memset(dst, 0, (size_t)stride_bytes * rows);
+    g2d_internal_set_target(dst, first_y, rows, stride_bytes);
+  }
 
   const uint16_t last = g2d_last_node_id();
 
@@ -444,6 +442,17 @@ bool g2d_scene_sample(
   uint16_t y,
   uint16_t *colour
 ) {
+
+  uint32_t p = (x % 240) + (y % 280) * 240;
+
+  uint8_t b = g2d_buf[p*3 + 0];
+  uint8_t g = g2d_buf[p*3 + 1];
+  uint8_t r = g2d_buf[p*3 + 2];
+
+  *colour = G2D_RGB256(r,g,b);
+
+  return true;
+
   if (colour == NULL || x >= g2d_width || y >= g2d_height)
     return false;
 
