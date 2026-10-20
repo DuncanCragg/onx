@@ -61,7 +61,7 @@ void draw_frame_rows(
 );
 
 
-void g2d_render() {
+void g2d_internal_render() {
 
   TIME_BLOCK_START
 
