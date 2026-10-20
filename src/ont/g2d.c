@@ -309,6 +309,10 @@ void g2d_node_text(
 
 /* ------------ Deferred scene rasterisation ------------ */
 
+void g2d_render(){
+  g2d_internal_render();
+}
+
 /* ------------ Scanline-chunk scene rasterisation ------------ */
 
 /*
@@ -325,19 +329,13 @@ void g2d_node_text(
 void g2d_render_rows(
   uint16_t first_y,
   uint16_t rows,
-  uint8_t *dst,
-  uint32_t stride_bytes
+  uint32_t stride_bytes,
+  uint8_t *dst
 ) {
-  if (dst == NULL || rows == 0 || first_y >= g2d_height)
-    return;
+  if (rows == 0 || first_y >= g2d_height) return;
 
-  /* Clamp the final chunk to the screen height. */
   if (rows > (uint16_t)(g2d_height - first_y))
-    rows = (uint16_t)(g2d_height - first_y);
-
-  /* This backend uses three bytes per pixel (RGB888). */
-  if (stride_bytes < (uint32_t)g2d_width * 3u)
-    return;
+      rows = (uint16_t)(g2d_height - first_y);
 
   const uint32_t chunk_ybr = (uint32_t)first_y + rows;
 
@@ -345,13 +343,13 @@ void g2d_render_rows(
    * Start with a black background. Each scene node will then paint
    * over the appropriate pixels in creation order.
    */
-  memset(dst, 0, (size_t)stride_bytes * rows);
+  // memset(dst, 0, (size_t)stride_bytes * rows);
 
   /*
    * New backend hook: configure set_pixel() and the internal drawing
    * functions to write into this slice rather than a full framebuffer.
    */
-  g2d_internal_set_target(dst, first_y, rows, stride_bytes);
+  // g2d_internal_set_target(dst, first_y, rows, stride_bytes);
 
   const uint16_t last = g2d_last_node_id();
 

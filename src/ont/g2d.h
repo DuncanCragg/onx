@@ -77,8 +77,8 @@ void g2d_node_text(uint8_t node_id, int16_t x, int16_t y,
 void g2d_render_rows(
   uint16_t first_y,
   uint16_t rows,
-  uint8_t* dst,
-  uint32_t stride_bytes
+  uint32_t stride_bytes,
+  uint8_t* dst
 );
 
 bool g2d_scene_sample(

@@ -36,7 +36,8 @@ void g2d_clear_screen() {
   memset(lcd_buffer, 0x00, LCD_BUFFER_SIZE);
 }
 
-void g2d_render() {
+void g2d_internal_render() {
+  g2d_render_rows(0, g2d_height, 0, 0);
   display_write_out_buffer(lcd_buffer, LCD_BUFFER_SIZE);
 }
 
