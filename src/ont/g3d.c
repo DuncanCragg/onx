@@ -493,6 +493,17 @@ void draw_frame_rows(
         }
     };
 
+    const float ui_bias_x = 0.5f * (float)g2d_width;
+    const float ui_bias_y = 0.5f * (float)g2d_height;
+
+    float ui_scale_x[CUBE_COUNT];
+    float ui_scale_y[CUBE_COUNT];
+
+    for (int i = 0; i < CUBE_COUNT; ++i) {
+        ui_scale_x[i] = ui_bias_x / objects[i].half_size.x;
+        ui_scale_y[i] = ui_bias_y / objects[i].half_size.y;
+    }
+
     static CuboidFrame frames[CUBE_COUNT];
 
     const vec3 face_normals[6] = {
@@ -755,31 +766,22 @@ void draw_frame_rows(
                         const float rx = rx0 + (float)x * dx;
                         const float local_ray_x = frame->c * rx + frame->s;
 
-                        const float local_x =
-                            frame->origin_x + nearest_t * local_ray_x;
+                        const float local_x = frame->origin_x + nearest_t * local_ray_x;
+                        const float local_y = frame->origin_y + nearest_t * ry;
 
-                        const float local_y =
-                            frame->origin_y + nearest_t * ry;
+                        const float u = ui_bias_x + local_x * ui_scale_x[nearest_object];
+                        const float v = ui_bias_y - local_y * ui_scale_y[nearest_object];
 
-                        const float u =
-                            (local_x / object->half_size.x + 1.0f) *
-                            0.5f * (float)g2d_width;
+                        if (u >= 0.0f && v >= 0.0f &&
+                            u < (float)g2d_width &&
+                            v < (float)g2d_height) {
 
-                        const float v =
-                            (1.0f - local_y / object->half_size.y) *
-                            0.5f * (float)g2d_height;
+                            const uint16_t ui_x = (uint16_t)u;
+                            const uint16_t ui_y = (uint16_t)v;
 
-                        const int32_t ui_x = (int32_t)floorf(u);
-                        const int32_t ui_y = (int32_t)floorf(v);
-
-                        if (ui_x >= 0 && ui_y >= 0 &&
-                            ui_x < g2d_width && ui_y < g2d_height) {
                             uint16_t ui_colour;
 
-                            if (g2d_scene_sample(
-                                    (uint16_t)ui_x,
-                                    (uint16_t)ui_y,
-                                    &ui_colour)) {
+                            if (g2d_scene_sample(ui_x, ui_y, &ui_colour)) {
 
                                 /* Expand RGB565 to RGB888. */
                                 uint32_t cr = (ui_colour >> 11) & 0x1Fu;
