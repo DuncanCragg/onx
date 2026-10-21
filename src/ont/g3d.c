@@ -1,3 +1,29 @@
+/*
+ * g3d.c - scanline cuboid ray-caster, tuned for ESP32-P4 (single core).
+ *
+ * Build notes
+ *   - Compile this file with:  -O2 -fno-math-errno -ffinite-math-only
+ *     (all sentinels are +/-1e30f, never inf/NaN, so finite-math is safe).
+ *   - Define G3D_RGB565 to emit RGB565 instead of BGR888 (half the bytes).
+ *   - Framebuffer pointer must be 4-byte aligned and stride a multiple of 4.
+ *
+ * Main changes vs. the original
+ *   1. Per-frame setup (slab column caches, lighting, UI constants) is done
+ *      ONCE per frame, not once per 24-line DMA strip. It is re-run lazily
+ *      when `angle` changes, or explicitly via g3d_begin_frame().
+ *   2. Column cache is one packed 12-byte struct per column, no xz_valid
+ *      (invalid columns hold tmin>tmax sentinels).
+ *   3. Fixed-point sphere pre-test removed (also removes overflow concerns).
+ *   4. Face colours are precomputed packed pixels: per-pixel colour maths gone.
+ *   5. UI panel: affine fast path when face-on, per-pixel hit-t path when rotated;
+ *      both use per-channel shade LUTs.
+ *   6. Background-only spans are filled with 32-bit stores.
+ *   7. Optional RGB565 output; hot function lives in IRAM.
+ *   8. rx is computed as RX0 + x*DX everywhere (no accumulated drift).
+ *
+ * Assumptions
+ *   - Not reentrant: one render context (state is static, internal SRAM).
+ */
 
 #include <stdint.h>
 #include <stddef.h>
@@ -5,6 +31,15 @@
 #include <stdbool.h>
 
 #include <g2d.h>
+
+#if defined(__has_include)
+#  if __has_include("esp_attr.h")
+#    include "esp_attr.h"
+#  endif
+#endif
+#ifndef IRAM_ATTR
+#  define IRAM_ATTR
+#endif
 
 // --------------------------------------------------------------
 
@@ -15,53 +50,136 @@
 #define HEIGHT      360
 #endif
 
-typedef struct {
-    float x, y, z;
-} vec3;
+#define CUBE_COUNT  4
 
-static inline vec3 v3(float x, float y, float z)
+/* 60 degree vertical FOV: 1 / tan(30 deg) */
+#define SCALE       1.7320508f
+#define ASPECT      ((float)WIDTH / (float)HEIGHT)
+#define DX          (2.0f * ASPECT / ((float)WIDTH * SCALE))
+#define RX0         ((1.0f / (float)WIDTH - 1.0f) * ASPECT / SCALE)
+#define INV_SCALE   (1.0f / SCALE)
+#define INV_HEIGHT  (1.0f / (float)HEIGHT)
+#define FACE_ON_TOLERANCE 1e-3f
+
+#define CAM_X       0.0f
+#define CAM_Y       0.0f
+#define CAM_Z       0.0f
+
+#define BIG         1e30f
+
+/* ui_row_y[]: >=0 face-on row, -1 no UI this row, UI_ROW_GENERAL rotated. */
+#define UI_ROW_GENERAL  (-2)
+
+typedef uint32_t __attribute__((may_alias)) u32a;
+typedef uint16_t __attribute__((may_alias)) u16a;
+
+// --------------------------------------------------------------
+// Pixel format
+
+#ifdef G3D_RGB565
+typedef uint16_t px_t;
+#define BPP 2
+
+static inline px_t pack_px(uint32_t r, uint32_t g, uint32_t b)
 {
-    return (vec3){x, y, z};
+    return (px_t)(((r & 0xF8u) << 8) | ((g & 0xFCu) << 3) | (b >> 3));
 }
 
-static inline vec3 add(vec3 a, vec3 b)
+static inline void store_px(uint8_t *p, px_t v)
 {
-    return v3(a.x+b.x, a.y+b.y, a.z+b.z);
+    *(u16a *)p = v;
 }
 
-static inline vec3 sub(vec3 a, vec3 b)
+static inline void fill_span(uint8_t *row, int x0, int x1, px_t px)
 {
-    return v3(a.x-b.x, a.y-b.y, a.z-b.z);
+    u16a *p = (u16a *)row + x0;
+    int n = x1 - x0;
+
+    if ((x0 & 1) && n > 0) {
+        *p++ = px;
+        --n;
+    }
+
+    u32a *q = (u32a *)p;
+    const uint32_t v = (uint32_t)px | ((uint32_t)px << 16);
+
+    for (; n >= 2; n -= 2)
+        *q++ = v;
+
+    if (n)
+        *(u16a *)q = px;
 }
 
-static inline vec3 mul(vec3 a, float s)
+#else /* BGR888, byte order in memory: B, G, R */
+typedef uint32_t px_t;
+#define BPP 3
+
+static inline px_t pack_px(uint32_t r, uint32_t g, uint32_t b)
 {
-    return v3(a.x*s, a.y*s, a.z*s);
+    return (r << 16) | (g << 8) | b;
 }
 
-static inline float dot(vec3 a, vec3 b)
+static inline void store_px(uint8_t *p, px_t v)
 {
-    return a.x*b.x + a.y*b.y + a.z*b.z;
+    p[0] = (uint8_t)v;
+    p[1] = (uint8_t)(v >> 8);
+    p[2] = (uint8_t)(v >> 16);
 }
 
-static inline float length3(vec3 a)
+static inline void fill_span(uint8_t *row, int x0, int x1, px_t px)
 {
-    return sqrtf(dot(a, a));
-}
+    uint8_t *p = row + (size_t)x0 * 3u;
+    int n = x1 - x0;
 
-static inline vec3 normalise(vec3 a)
-{
-    float len = length3(a);
-    return len > 0.0f ? mul(a, 1.0f / len) : v3(0, 0, 1);
+    /* Align to a 4-pixel (12-byte) boundary. */
+    while (n > 0 && (x0 & 3)) {
+        store_px(p, px);
+        p += 3;
+        ++x0;
+        --n;
+    }
+
+    if (n >= 4) {
+        const uint32_t b = px & 0xFFu;
+        const uint32_t g = (px >> 8) & 0xFFu;
+        const uint32_t r = (px >> 16) & 0xFFu;
+
+        /* Little-endian: bytes B G R B | G R B G | R B G R */
+        const uint32_t w0 = b | (g << 8) | (r << 16) | (b << 24);
+        const uint32_t w1 = g | (r << 8) | (b << 16) | (g << 24);
+        const uint32_t w2 = r | (b << 8) | (g << 16) | (r << 24);
+
+        u32a *q = (u32a *)p;
+
+        do {
+            q[0] = w0;
+            q[1] = w1;
+            q[2] = w2;
+            q += 3;
+            n -= 4;
+        } while (n >= 4);
+
+        p = (uint8_t *)q;
+    }
+
+    while (n-- > 0) {
+        store_px(p, px);
+        p += 3;
+    }
 }
+#endif
 
 // --------------------------------------------------------------
 
 typedef struct {
-    vec3 position;
-    vec3 half_size;
+    float x, y, z;
+} vec3;
+
+typedef struct {
+    vec3  position;
+    vec3  half_size;
     float rotation_y;
-    bool ui_panel;
+    bool  ui_panel;
 } Cuboid;
 
 enum {
@@ -73,162 +191,119 @@ enum {
     FACE_NEG_Z = 5
 };
 
+/* One entry per screen column, 12 bytes. Invalid columns: tmin > tmax. */
 typedef struct {
+    float   tmin, tmax;
+    uint8_t nmin, nmax;
+    uint16_t pad;
+} Col;
 
-    bool visible;
-    int x_min, x_max;
-    int y_min, y_max;
+typedef struct {
+    bool  visible;
+    bool  ui;                 /* affine UI texturing available */
+    int   x_min, x_max;
+    int   y_min, y_max;
 
     float c, s;
+    float origin_x, origin_y, origin_z;
+    float half_y;
 
-    float origin_x;
-    float origin_y;
-    float origin_z;
+    /*
+     * UI mapping, chosen once per frame:
+     *
+     * Face-on panel (ui_affine): depth is constant across the face, so
+     *   u = ui_u0 + x * ui_du ;  v = ui_v0 + ry * ui_dv   (v constant per row)
+     *
+     * Rotated panel (general): use the per-pixel hit distance t:
+     *   u = ui_a + t * (ui_b + x * ui_d) ;  v = ui_v0 + t * (-ry * ui_sy)
+     */
+    bool  ui_affine;
+    float ui_u0, ui_du, ui_dv;
+    float ui_a, ui_b, ui_d;
+    float ui_v0, ui_sy;
 
-    float centre_x;
-    float centre_y;
-    float centre_z;
-
-    float sphere_c;
-    float sphere_A;
-    int32_t sphere_h_second_diff_q;
-
-    float xz_tmin[WIDTH];
-    float xz_tmax[WIDTH];
-
-    uint8_t xz_nmin_face[WIDTH];
-    uint8_t xz_nmax_face[WIDTH];
-
-    bool xz_valid[WIDTH];
-
+    Col col[WIDTH] __attribute__((aligned(64)));
 } CuboidFrame;
 
-static void prepare_cuboid(
-    const Cuboid *object,
-    vec3 camera,
-    float rx0,
-    float dx,
-    float scale,
-    float aspect,
-    float sphere_fp_scale,
-    CuboidFrame *frame
-) {
-    const float eps = 1e-8f;
+/* Per-frame state. Lives in internal SRAM (.bss), ~31 KB. */
+static Cuboid      g_obj[CUBE_COUNT];
+static CuboidFrame g_frame[CUBE_COUNT];
+static px_t        g_face_px[CUBE_COUNT][6];
+static px_t        g_ui_lr[CUBE_COUNT][32];
+static px_t        g_ui_lg[CUBE_COUNT][64];
+static px_t        g_ui_lb[CUBE_COUNT][32];
+static px_t        g_bg_px;
+static float       g_ui_w, g_ui_h;
+static float       g_angle;
+static bool        g_ready;
+
+// --------------------------------------------------------------
+
+static void prepare_cuboid(const Cuboid *o, float c, float s, CuboidFrame *f)
+{
+    const float eps        = 1e-8f;
     const float near_plane = 0.05f;
 
-    frame->visible = false;
+    f->visible = false;
+    f->c = c;
+    f->s = s;
+    f->half_y = o->half_size.y;
 
-    frame->c = cosf(object->rotation_y);
-    frame->s = sinf(object->rotation_y);
+    const float px = CAM_X - o->position.x;
+    const float py = CAM_Y - o->position.y;
+    const float pz = CAM_Z - o->position.z;
 
-    const float c = frame->c;
-    const float s = frame->s;
+    f->origin_x = c * px - s * pz;
+    f->origin_y = py;
+    f->origin_z = s * px + c * pz;
 
-    frame->centre_x = object->position.x - camera.x;
-    frame->centre_y = object->position.y - camera.y;
-    frame->centre_z = object->position.z - camera.z;
-
-    const float px = -frame->centre_x;
-    const float py = -frame->centre_y;
-    const float pz = -frame->centre_z;
-
-    frame->origin_x = c * px - s * pz;
-    frame->origin_y = py;
-    frame->origin_z = s * px + c * pz;
-
-    const float radius_sq =
-        object->half_size.x * object->half_size.x +
-        object->half_size.y * object->half_size.y +
-        object->half_size.z * object->half_size.z;
-
-    frame->sphere_c =
-        frame->centre_x * frame->centre_x +
-        frame->centre_y * frame->centre_y +
-        frame->centre_z * frame->centre_z -
-        radius_sq;
-
-    frame->sphere_A =
-        frame->centre_x * frame->centre_x - frame->sphere_c;
-
-    const float second_diff =
-        2.0f * frame->sphere_A * dx * dx;
-
-    frame->sphere_h_second_diff_q =
-        (int32_t)lrintf(second_diff * sphere_fp_scale);
-
-    /* Project the eight corners to obtain conservative screen bounds. */
+    /* Project the eight corners for conservative screen bounds. */
     float vx[8], vy[8], depth[8];
-
-    float min_depth = 1e30f;
-    float max_depth = -1e30f;
-
+    float min_depth = BIG;
+    float max_depth = -BIG;
     int corner = 0;
 
     for (int ix = 0; ix < 2; ++ix) {
-        const float lx = ix
-            ? object->half_size.x
-            : -object->half_size.x;
-
+        const float lx = ix ? o->half_size.x : -o->half_size.x;
         for (int iy = 0; iy < 2; ++iy) {
-            const float ly = iy
-                ? object->half_size.y
-                : -object->half_size.y;
-
+            const float ly = iy ? o->half_size.y : -o->half_size.y;
             for (int iz = 0; iz < 2; ++iz) {
-                const float lz = iz
-                    ? object->half_size.z
-                    : -object->half_size.z;
+                const float lz = iz ? o->half_size.z : -o->half_size.z;
 
-                const float wx =
-                    object->position.x + c * lx + s * lz;
+                const float wx = o->position.x + c * lx + s * lz;
+                const float wy = o->position.y + ly;
+                const float wz = o->position.z - s * lx + c * lz;
 
-                const float wy =
-                    object->position.y + ly;
+                vx[corner]    = wx - CAM_X;
+                vy[corner]    = wy - CAM_Y;
+                depth[corner] = CAM_Z - wz;
 
-                const float wz =
-                    object->position.z - s * lx + c * lz;
-
-                vx[corner] = wx - camera.x;
-                vy[corner] = wy - camera.y;
-                depth[corner] = camera.z - wz;
-
-                if (depth[corner] < min_depth)
-                    min_depth = depth[corner];
-
-                if (depth[corner] > max_depth)
-                    max_depth = depth[corner];
-
+                if (depth[corner] < min_depth) min_depth = depth[corner];
+                if (depth[corner] > max_depth) max_depth = depth[corner];
                 ++corner;
             }
         }
     }
 
-    /* The whole cuboid is behind the camera. */
     if (max_depth <= 0.0f)
         return;
 
     if (min_depth <= near_plane) {
-        /* Conservative fallback for near-plane crossings. */
-        frame->x_min = 0;
-        frame->x_max = WIDTH - 1;
-        frame->y_min = 0;
-        frame->y_max = HEIGHT - 1;
+        f->x_min = 0;
+        f->x_max = WIDTH - 1;
+        f->y_min = 0;
+        f->y_max = HEIGHT - 1;
     } else {
-        float min_sx = 1e30f, max_sx = -1e30f;
-        float min_sy = 1e30f, max_sy = -1e30f;
+        float min_sx = BIG, max_sx = -BIG;
+        float min_sy = BIG, max_sy = -BIG;
 
         for (int k = 0; k < 8; ++k) {
-            const float sx =
-                (vx[k] / depth[k]) * scale / aspect;
+            const float inv = 1.0f / depth[k];
+            const float sx = vx[k] * inv * SCALE / ASPECT;
+            const float sy = vy[k] * inv * SCALE;
 
-            const float sy =
-                (vy[k] / depth[k]) * scale;
-
-            const float screen_x =
-                (sx + 1.0f) * (0.5f * WIDTH) - 0.5f;
-
-            const float screen_y =
-                (1.0f - sy) * (0.5f * HEIGHT) - 0.5f;
+            const float screen_x = (sx + 1.0f) * (0.5f * WIDTH) - 0.5f;
+            const float screen_y = (1.0f - sy) * (0.5f * HEIGHT) - 0.5f;
 
             if (screen_x < min_sx) min_sx = screen_x;
             if (screen_x > max_sx) max_sx = screen_x;
@@ -241,204 +316,240 @@ static void prepare_cuboid(
             return;
         }
 
-        frame->x_min = min_sx <= 1.0f
-            ? 0 : (int)floorf(min_sx) - 1;
+        f->x_min = min_sx <= 1.0f ? 0 : (int)floorf(min_sx) - 1;
+        f->x_max = max_sx >= (float)WIDTH - 2.0f ? WIDTH - 1 : (int)ceilf(max_sx) + 1;
+        f->y_min = min_sy <= 1.0f ? 0 : (int)floorf(min_sy) - 1;
+        f->y_max = max_sy >= (float)HEIGHT - 2.0f ? HEIGHT - 1 : (int)ceilf(max_sy) + 1;
 
-        frame->x_max = max_sx >= (float)WIDTH - 2.0f
-            ? WIDTH - 1 : (int)ceilf(max_sx) + 1;
-
-        frame->y_min = min_sy <= 1.0f
-            ? 0 : (int)floorf(min_sy) - 1;
-
-        frame->y_max = max_sy >= (float)HEIGHT - 2.0f
-            ? HEIGHT - 1 : (int)ceilf(max_sy) + 1;
-
-        if (frame->x_min < 0) frame->x_min = 0;
-        if (frame->x_max >= WIDTH) frame->x_max = WIDTH - 1;
-        if (frame->y_min < 0) frame->y_min = 0;
-        if (frame->y_max >= HEIGHT) frame->y_max = HEIGHT - 1;
+        if (f->x_min < 0) f->x_min = 0;
+        if (f->x_max >= WIDTH) f->x_max = WIDTH - 1;
+        if (f->y_min < 0) f->y_min = 0;
+        if (f->y_max >= HEIGHT) f->y_max = HEIGHT - 1;
     }
 
-    if (frame->x_min > frame->x_max ||
-        frame->y_min > frame->y_max) {
+    if (f->x_min > f->x_max || f->y_min > f->y_max)
         return;
-    }
 
-    frame->visible = true;
+    f->visible = true;
 
-    /* Cache the X/Z slab interval and face IDs for each visible column. */
-    float rx_col = rx0 + (float)frame->x_min * dx;
+    const float hx = o->half_size.x;
+    const float hz = o->half_size.z;
 
-    for (int x = frame->x_min; x <= frame->x_max; ++x) {
-        const float local_dx = c * rx_col + s;
-        const float local_dz = s * rx_col - c;
+    for (int x = f->x_min; x <= f->x_max; ++x) {
+        const float rx = RX0 + (float)x * DX;
+        const float local_dx = c * rx + s;
+        const float local_dz = s * rx - c;
 
-        float tmin = -1e30f;
-        float tmax = 1e30f;
-
+        float tmin = -BIG;
+        float tmax = BIG;
         uint8_t nmin_face = FACE_POS_X;
         uint8_t nmax_face = FACE_POS_X;
-
         bool valid = true;
 
         /* X slab */
         if (fabsf(local_dx) < eps) {
-            if (frame->origin_x < -object->half_size.x ||
-                frame->origin_x >  object->half_size.x) {
+            if (f->origin_x < -hx || f->origin_x > hx)
                 valid = false;
-            }
         } else {
             const float inv = 1.0f / local_dx;
-
-            const float t1 =
-                (-object->half_size.x - frame->origin_x) * inv;
-
-            const float t2 =
-                ( object->half_size.x - frame->origin_x) * inv;
-
+            const float t1 = (-hx - f->origin_x) * inv;
+            const float t2 = ( hx - f->origin_x) * inv;
             float near_t, far_t;
             uint8_t near_face, far_face;
 
             if (t1 < t2) {
-                near_t = t1;
-                far_t = t2;
-                near_face = FACE_NEG_X;
-                far_face = FACE_POS_X;
+                near_t = t1; far_t = t2;
+                near_face = FACE_NEG_X; far_face = FACE_POS_X;
             } else {
-                near_t = t2;
-                far_t = t1;
-                near_face = FACE_POS_X;
-                far_face = FACE_NEG_X;
+                near_t = t2; far_t = t1;
+                near_face = FACE_POS_X; far_face = FACE_NEG_X;
             }
 
-            if (near_t > tmin) {
-                tmin = near_t;
-                nmin_face = near_face;
-            }
-
-            if (far_t < tmax) {
-                tmax = far_t;
-                nmax_face = far_face;
-            }
-
-            if (tmin > tmax)
-                valid = false;
+            if (near_t > tmin) { tmin = near_t; nmin_face = near_face; }
+            if (far_t  < tmax) { tmax = far_t;  nmax_face = far_face; }
+            if (tmin > tmax) valid = false;
         }
 
         /* Z slab */
         if (valid) {
             if (fabsf(local_dz) < eps) {
-                if (frame->origin_z < -object->half_size.z ||
-                    frame->origin_z >  object->half_size.z) {
+                if (f->origin_z < -hz || f->origin_z > hz)
                     valid = false;
-                }
             } else {
                 const float inv = 1.0f / local_dz;
-
-                const float t1 =
-                    (-object->half_size.z - frame->origin_z) * inv;
-
-                const float t2 =
-                    ( object->half_size.z - frame->origin_z) * inv;
-
+                const float t1 = (-hz - f->origin_z) * inv;
+                const float t2 = ( hz - f->origin_z) * inv;
                 float near_t, far_t;
                 uint8_t near_face, far_face;
 
                 if (t1 < t2) {
-                    near_t = t1;
-                    far_t = t2;
-                    near_face = FACE_NEG_Z;
-                    far_face = FACE_POS_Z;
+                    near_t = t1; far_t = t2;
+                    near_face = FACE_NEG_Z; far_face = FACE_POS_Z;
                 } else {
-                    near_t = t2;
-                    far_t = t1;
-                    near_face = FACE_POS_Z;
-                    far_face = FACE_NEG_Z;
+                    near_t = t2; far_t = t1;
+                    near_face = FACE_POS_Z; far_face = FACE_NEG_Z;
                 }
 
-                if (near_t > tmin) {
-                    tmin = near_t;
-                    nmin_face = near_face;
-                }
-
-                if (far_t < tmax) {
-                    tmax = far_t;
-                    nmax_face = far_face;
-                }
-
-                if (tmin > tmax)
-                    valid = false;
+                if (near_t > tmin) { tmin = near_t; nmin_face = near_face; }
+                if (far_t  < tmax) { tmax = far_t;  nmax_face = far_face; }
+                if (tmin > tmax) valid = false;
             }
         }
 
-        frame->xz_valid[x] = valid;
-        frame->xz_tmin[x] = tmin;
-        frame->xz_tmax[x] = tmax;
+        Col *col = &f->col[x];
 
-        frame->xz_nmin_face[x] = nmin_face;
-        frame->xz_nmax_face[x] = nmax_face;
-
-        rx_col += dx;
+        if (valid) {
+            col->tmin = tmin;
+            col->tmax = tmax;
+            col->nmin = nmin_face;
+            col->nmax = nmax_face;
+        } else {
+            col->tmin = BIG;
+            col->tmax = -BIG;
+            col->nmin = FACE_POS_X;
+            col->nmax = FACE_POS_X;
+        }
     }
 }
 
-static inline bool raycast_cuboid(
-    const CuboidFrame *frame,
-    int x,
-    bool y_valid,
-    float y_near_t,
-    float y_far_t,
-    uint8_t y_near_face,
-    uint8_t y_far_face,
-    float *t_hit,
-    uint8_t *hit_face
-) {
-    if (!y_valid || !frame->xz_valid[x])
-        return false;
-
-    float tmin = frame->xz_tmin[x];
-    float tmax = frame->xz_tmax[x];
-
-    uint8_t nmin_face = frame->xz_nmin_face[x];
-    uint8_t nmax_face = frame->xz_nmax_face[x];
-
-    if (y_near_t > tmin) {
-        tmin = y_near_t;
-        nmin_face = y_near_face;
-    }
-
-    if (y_far_t < tmax) {
-        tmax = y_far_t;
-        nmax_face = y_far_face;
-    }
-
-    if (tmin > tmax || tmax < 0.0f)
-        return false;
-
-    if (tmin >= 0.0f) {
-        *t_hit = tmin;
-        *hit_face = nmin_face;
-    } else {
-        *t_hit = tmax;
-        *hit_face = nmax_face;
-    }
-
-    return true;
-}
+// --------------------------------------------------------------
 
 /*
- * Render a screen-row range into a chunk buffer.
- * The ray calculations use absolute screen coordinates; only the
- * destination row is local to the supplied buffer.
+ * Once-per-frame setup. Called lazily from g3d_draw_frame_rows() when the
+ * angle changes, but you can call it yourself (e.g. before kicking off the
+ * first DMA strip) so the cost is paid at a time of your choosing.
  */
-void g3d_draw_frame_rows(
+void g3d_begin_frame(float angle)
+{
+    const Cuboid scene[CUBE_COUNT] = {
+        { { 1.5f, -0.5f, -3.0f }, { 0.2f, 0.8f,  0.8f  }, angle, false },
+        { { 0.8f,  1.0f, -5.0f }, { 0.8f, 0.2f,  0.8f  }, angle, false },
+        { {-1.3f,  0.1f, -2.2f }, { 1.0f, 1.17f, 0.02f }, angle, true  },
+        { { 0.0f,  0.0f, -3.0f }, { 0.3f, 0.3f,  0.3f  }, angle, false },
+    };
+
+    const float ambient = 0.20f;
+    const float diffuse = 0.80f;
+
+    /* Normalised light direction. */
+    float lx = -0.5f, ly = 0.8f, lz = 0.6f;
+    {
+        const float len = sqrtf(lx * lx + ly * ly + lz * lz);
+        const float il = 1.0f / len;
+        lx *= il; ly *= il; lz *= il;
+    }
+
+    g_ui_w = (float)g2d_width;
+    g_ui_h = (float)g2d_height;
+    const float ui_bias_x = 0.5f * (float)g2d_width;
+    const float ui_bias_y = 0.5f * (float)g2d_height;
+
+    g_bg_px = pack_px(0x20, 0x60, 0xD0);
+
+    for (int i = 0; i < CUBE_COUNT; ++i) {
+        const Cuboid *o = &scene[i];
+        g_obj[i] = *o;
+
+        const float c = cosf(o->rotation_y);
+        const float s = sinf(o->rotation_y);
+
+        CuboidFrame *f = &g_frame[i];
+        prepare_cuboid(&g_obj[i], c, s, f);
+
+        /* Face lighting -> packed flat-colour pixels. */
+        const float llx = c * lx - s * lz;
+        const float lly = ly;
+        const float llz = s * lx + c * lz;
+        const float ln[6] = { llx, -llx, lly, -lly, llz, -llz };
+
+        uint8_t shade[6];
+
+        for (int k = 0; k < 6; ++k) {
+            const float ndotl = ln[k] > 0.0f ? ln[k] : 0.0f;
+            float intensity = ambient + diffuse * ndotl;
+            if (intensity > 1.0f) intensity = 1.0f;
+            shade[k] = (uint8_t)(intensity * 255.0f + 0.5f);
+            g_face_px[i][k] = pack_px(shade[k], shade[k], shade[k]);
+        }
+
+        /* UI panel: affine texture mapping + shade LUTs. */
+        f->ui = o->ui_panel;
+        f->ui_affine = false;
+
+        if (f->ui) {
+            const float sx = ui_bias_x / o->half_size.x;
+            const float sy = ui_bias_y / o->half_size.y;
+
+            /* local ray x = c*rx + s = (c*RX0 + s) + x*(c*DX) */
+            f->ui_a  = ui_bias_x + f->origin_x * sx;
+            f->ui_b  = sx * (c * RX0 + s);
+            f->ui_d  = sx * c * DX;
+            f->ui_v0 = ui_bias_y - f->origin_y * sy;
+            f->ui_sy = sy;
+
+            /* Face-on (Y rotation ~0, front towards camera): fast path. */
+            if (fabsf(s) < FACE_ON_TOLERANCE && c > 0.0f) {
+                const float t = f->origin_z - o->half_size.z; /* constant depth */
+                f->ui_affine = true;
+                f->ui_u0 = ui_bias_x + (f->origin_x + t * RX0) * sx;
+                f->ui_du = t * DX * sx;
+                f->ui_dv = -t * sy;
+            }
+
+            const uint32_t sh = shade[FACE_POS_Z];
+
+            for (uint32_t k = 0; k < 32; ++k) {
+#ifdef G3D_RGB565
+                const uint32_t v = (k * sh + 127u) / 255u;
+                g_ui_lr[i][k] = (px_t)(v << 11);
+                g_ui_lb[i][k] = (px_t)v;
+#else
+                const uint32_t e = (k * 255u + 15u) / 31u;
+                const uint32_t v = (e * sh + 127u) / 255u;
+                g_ui_lr[i][k] = (px_t)(v << 16);
+                g_ui_lb[i][k] = (px_t)v;
+#endif
+            }
+
+            for (uint32_t k = 0; k < 64; ++k) {
+#ifdef G3D_RGB565
+                const uint32_t v = (k * sh + 127u) / 255u;
+                g_ui_lg[i][k] = (px_t)(v << 5);
+#else
+                const uint32_t e = (k * 255u + 31u) / 63u;
+                const uint32_t v = (e * sh + 127u) / 255u;
+                g_ui_lg[i][k] = (px_t)(v << 8);
+#endif
+            }
+        }
+    }
+
+    g_angle = angle;
+    g_ready = true;
+}
+
+// --------------------------------------------------------------
+
+typedef struct {
+    const Col *col;
+    float   yn, yf;
+    uint8_t nf, ff;
+    uint8_t id;
+} Active;
+
+/*
+ * Render a screen-row range into a chunk buffer (row 0 of the buffer is
+ * screen row first_y). Per-frame state is cached across calls with the same
+ * angle, so 24-line DMA strips only pay the per-row cost.
+ */
+void IRAM_ATTR g3d_draw_frame_rows(
     uint8_t *framebuffer,
     int stride,
     float angle,
     uint16_t first_y,
     uint16_t rows
 ) {
-    if (framebuffer == NULL || stride < WIDTH * 3 ||
+    if (framebuffer == NULL || stride < WIDTH * BPP ||
         rows == 0 || first_y >= HEIGHT) {
         return;
     }
@@ -446,226 +557,78 @@ void g3d_draw_frame_rows(
     if (rows > HEIGHT - first_y)
         rows = (uint16_t)(HEIGHT - first_y);
 
+    if (!g_ready || angle != g_angle)
+        g3d_begin_frame(angle);
+
     const int last_y = (int)first_y + rows;
-
-    enum { CUBE_COUNT = 4 };
-
-    const vec3 camera = {0.0f, 0.0f, 0.0f};
-    const vec3 light = {-0.5f, 0.8f, 0.6f};
-
-    const float ambient = 0.20f;
-    const float diffuse = 0.80f;
-
-    const vec3 light_dir = normalise(light);
-
-    const float scale =
-        1.0f / tanf(60.0f * 0.5f * 0.01745329252f);
-
-    const float aspect = (float)WIDTH / (float)HEIGHT;
-
-    const uint8_t bg_r = 0x20;
-    const uint8_t bg_g = 0x60;
-    const uint8_t bg_b = 0xD0;
-
-    const float dx =
-        2.0f * aspect / ((float)WIDTH * scale);
-
-    const float sx0 = 1.0f / (float)WIDTH - 1.0f;
-    const float rx0 = sx0 * aspect / scale;
-
-    const float sphere_fp_scale = 16777216.0f;
-    const int32_t sphere_fp_guard = 167772;
-
-    const Cuboid objects[CUBE_COUNT] = {
-        {
-            { 1.5f, -0.5f, -3.0f },
-            { 0.2f,  0.8f,  0.8f },
-            angle,
-            false
-        },
-
-        {
-            { 0.8f, 1.0f, -5.0f },
-            { 0.8f, 0.2f, 0.8f },
-            angle,
-            false
-        },
-        {
-            {-1.3f, 0.1f, -2.2f },
-            { 1.0f, 1.17f, 0.02f },
-            0.0f,
-            true
-        },
-        {
-            { 0.0f, 0.0f, -3.0f },
-            { 0.3f, 0.3f, 0.3f },
-            angle,
-            false
-        }
-    };
-
-    const float ui_bias_x = 0.5f * (float)g2d_width;
-    const float ui_bias_y = 0.5f * (float)g2d_height;
-
-    float ui_scale_x[CUBE_COUNT];
-    float ui_scale_y[CUBE_COUNT];
-
-    for (int i = 0; i < CUBE_COUNT; ++i) {
-        ui_scale_x[i] = ui_bias_x / objects[i].half_size.x;
-        ui_scale_y[i] = ui_bias_y / objects[i].half_size.y;
-    }
-
-    static CuboidFrame frames[CUBE_COUNT];
-
-    const vec3 face_normals[6] = {
-        { 1.0f,  0.0f,  0.0f},
-        {-1.0f,  0.0f,  0.0f},
-        { 0.0f,  1.0f,  0.0f},
-        { 0.0f, -1.0f,  0.0f},
-        { 0.0f,  0.0f,  1.0f},
-        { 0.0f,  0.0f, -1.0f}
-    };
-
-    uint8_t face_shade[CUBE_COUNT][6];
-
-    /* Prepare per-object transforms, caches and face lighting. */
-    for (int i = 0; i < CUBE_COUNT; ++i) {
-        prepare_cuboid(
-            &objects[i],
-            camera,
-            rx0,
-            dx,
-            scale,
-            aspect,
-            sphere_fp_scale,
-            &frames[i]
-        );
-
-        const float c = frames[i].c;
-        const float s = frames[i].s;
-
-        const vec3 light_local = v3(
-            c * light_dir.x - s * light_dir.z,
-            light_dir.y,
-            s * light_dir.x + c * light_dir.z
-        );
-
-        for (int f = 0; f < 6; ++f) {
-            const float ndotl =
-                fmaxf(dot(face_normals[f], light_local), 0.0f);
-
-            const float intensity = ambient + diffuse * ndotl;
-
-            face_shade[i][f] = (uint8_t)(
-                fminf(fmaxf(intensity, 0.0f), 1.0f) * 255.0f
-            );
-        }
-    }
+    const px_t bg = g_bg_px;
+    const float ui_w = g_ui_w;
+    const float ui_h = g_ui_h;
 
     for (int y = (int)first_y; y < last_y; ++y) {
         uint8_t *row = framebuffer + (size_t)(y - first_y) * (size_t)stride;
 
-        const float sy =
-            1.0f - 2.0f * ((float)y + 0.5f) / HEIGHT;
-
-        const float ry = sy / scale;
-
+        const float ry = (1.0f - (2.0f * (float)y + 1.0f) * INV_HEIGHT) * INV_SCALE;
         const bool y_parallel = fabsf(ry) < 1e-8f;
         const float inv_ry = y_parallel ? 0.0f : 1.0f / ry;
 
-        float y_near_t[CUBE_COUNT];
-        float y_far_t[CUBE_COUNT];
-
+        float   y_near_t[CUBE_COUNT];
+        float   y_far_t[CUBE_COUNT];
         uint8_t y_near_face[CUBE_COUNT];
         uint8_t y_far_face[CUBE_COUNT];
+        bool    row_active[CUBE_COUNT];
+        float   ui_row_kv[CUBE_COUNT];
+        int     ui_row_y[CUBE_COUNT];
 
-        bool y_valid[CUBE_COUNT];
-        bool row_active[CUBE_COUNT];
-
-        int32_t sphere_h_q[CUBE_COUNT];
-        int32_t sphere_dh_q[CUBE_COUNT];
-
-        const float ray_a = ry * ry + 1.0f;
-
-        /* Prepare row-dependent values for each visible cuboid. */
         for (int i = 0; i < CUBE_COUNT; ++i) {
-            y_valid[i] = false;
+            const CuboidFrame *f = &g_frame[i];
+
             row_active[i] = false;
+            ui_row_y[i] = -1;
 
-            sphere_h_q[i] = 0;
-            sphere_dh_q[i] = 0;
-
-            y_near_t[i] = -1e30f;
-            y_far_t[i] = 1e30f;
-
-            y_near_face[i] = FACE_NEG_Y;
-            y_far_face[i] = FACE_POS_Y;
-
-            if (!frames[i].visible ||
-                y < frames[i].y_min ||
-                y > frames[i].y_max) {
+            if (!f->visible || y < f->y_min || y > f->y_max)
                 continue;
-            }
 
-            const float oy = frames[i].origin_y;
-            const float half_y = objects[i].half_size.y;
+            const float oy = f->origin_y;
+            const float half_y = f->half_y;
 
             if (y_parallel) {
-                y_valid[i] =
-                    oy >= -half_y && oy <= half_y;
+                if (oy < -half_y || oy > half_y)
+                    continue;
+                y_near_t[i] = -BIG;
+                y_far_t[i] = BIG;
+                y_near_face[i] = FACE_NEG_Y;
+                y_far_face[i] = FACE_POS_Y;
             } else {
-                y_valid[i] = true;
-
                 const float t1 = (-half_y - oy) * inv_ry;
                 const float t2 = ( half_y - oy) * inv_ry;
 
                 if (t1 < t2) {
-                    y_near_t[i] = t1;
-                    y_far_t[i] = t2;
-
+                    y_near_t[i] = t1;  y_far_t[i] = t2;
                     y_near_face[i] = FACE_NEG_Y;
                     y_far_face[i] = FACE_POS_Y;
                 } else {
-                    y_near_t[i] = t2;
-                    y_far_t[i] = t1;
-
+                    y_near_t[i] = t2;  y_far_t[i] = t1;
                     y_near_face[i] = FACE_POS_Y;
                     y_far_face[i] = FACE_NEG_Y;
                 }
             }
 
-            if (!y_valid[i])
-                continue;
-
             row_active[i] = true;
 
-            const float rx_start =
-                rx0 + (float)frames[i].x_min * dx;
-
-            const float cx = frames[i].centre_x;
-            const float cy = frames[i].centre_y;
-            const float cz = frames[i].centre_z;
-
-            const float k = cy * ry - cz;
-            const float b = cx * rx_start + k;
-
-            const float h =
-                b * b -
-                (rx_start * rx_start + ray_a) * frames[i].sphere_c;
-
-            const float dh =
-                frames[i].sphere_A *
-                    (2.0f * rx_start * dx + dx * dx)
-                + 2.0f * cx * k * dx;
-
-            sphere_h_q[i] =
-                (int32_t)lrintf(h * sphere_fp_scale);
-
-            sphere_dh_q[i] =
-                (int32_t)lrintf(dh * sphere_fp_scale);
+            if (f->ui) {
+                if (f->ui_affine) {
+                    const float v = f->ui_v0 + ry * f->ui_dv;
+                    if (v >= 0.0f && v < ui_h)
+                        ui_row_y[i] = (int)v;
+                } else {
+                    ui_row_kv[i] = -ry * f->ui_sy;
+                    ui_row_y[i] = UI_ROW_GENERAL;
+                }
+            }
         }
 
-        /* Segment this scanline at the projected rectangle edges. */
+        /* Segment the scanline at projected rectangle edges. */
         int boundaries[2 * CUBE_COUNT + 2];
         int boundary_count = 0;
 
@@ -675,25 +638,21 @@ void g3d_draw_frame_rows(
         for (int i = 0; i < CUBE_COUNT; ++i) {
             if (!row_active[i])
                 continue;
-
-            boundaries[boundary_count++] = frames[i].x_min;
-            boundaries[boundary_count++] = frames[i].x_max + 1;
+            boundaries[boundary_count++] = g_frame[i].x_min;
+            boundaries[boundary_count++] = g_frame[i].x_max + 1;
         }
 
         for (int i = 1; i < boundary_count; ++i) {
             const int value = boundaries[i];
             int j = i;
-
             while (j > 0 && boundaries[j - 1] > value) {
                 boundaries[j] = boundaries[j - 1];
                 --j;
             }
-
             boundaries[j] = value;
         }
 
         int unique_count = 0;
-
         for (int i = 0; i < boundary_count; ++i) {
             if (unique_count == 0 ||
                 boundaries[i] != boundaries[unique_count - 1]) {
@@ -708,127 +667,103 @@ void g3d_draw_frame_rows(
             if (x_start >= x_end)
                 continue;
 
-            int active_ids[CUBE_COUNT];
+            Active act[CUBE_COUNT];
             int active_count = 0;
 
             for (int i = 0; i < CUBE_COUNT; ++i) {
                 if (row_active[i] &&
-                    x_start >= frames[i].x_min &&
-                    x_start <= frames[i].x_max) {
-                    active_ids[active_count++] = i;
+                    x_start >= g_frame[i].x_min &&
+                    x_start <= g_frame[i].x_max) {
+                    Active *a = &act[active_count++];
+                    a->col = g_frame[i].col;
+                    a->yn = y_near_t[i];
+                    a->yf = y_far_t[i];
+                    a->nf = y_near_face[i];
+                    a->ff = y_far_face[i];
+                    a->id = (uint8_t)i;
                 }
             }
 
-            for (int x = x_start; x < x_end; ++x) {
-                uint8_t r = bg_r;
-                uint8_t g = bg_g;
-                uint8_t b = bg_b;
+            /* Fast path: nothing here but sky. */
+            if (active_count == 0) {
+                fill_span(row, x_start, x_end, bg);
+                continue;
+            }
 
-                float nearest_t = 1e30f;
-                uint8_t nearest_shade = 0;
-                uint8_t nearest_face = FACE_POS_X;
-                int nearest_object = -1;
-                bool hit_any = false;
+            for (int x = x_start; x < x_end; ++x) {
+                float   best_t = BIG;
+                int     best = -1;
+                uint8_t best_face = FACE_POS_X;
 
                 for (int a = 0; a < active_count; ++a) {
-                    const int i = active_ids[a];
+                    const Col *col = &act[a].col[x];
 
-                    if (sphere_h_q[i] >= -sphere_fp_guard) {
-                        float t_hit;
-                        uint8_t hit_face;
+                    float tmin = col->tmin;
+                    float tmax = col->tmax;
+                    uint8_t nf = col->nmin;
+                    uint8_t ff = col->nmax;
 
-                        if (raycast_cuboid(
-                                &frames[i],
-                                x,
-                                y_valid[i],
-                                y_near_t[i],
-                                y_far_t[i],
-                                y_near_face[i],
-                                y_far_face[i],
-                                &t_hit,
-                                &hit_face)) {
+                    if (act[a].yn > tmin) { tmin = act[a].yn; nf = act[a].nf; }
+                    if (act[a].yf < tmax) { tmax = act[a].yf; ff = act[a].ff; }
 
-                            if (!hit_any || t_hit < nearest_t) {
-                                nearest_t = t_hit;
-                                nearest_shade = face_shade[i][hit_face];
-                                nearest_face = hit_face;
-                                nearest_object = i;
-                                hit_any = true;
+                    if (tmin > tmax || tmax < 0.0f)
+                        continue;
+
+                    float t;
+                    uint8_t face;
+
+                    if (tmin >= 0.0f) { t = tmin; face = nf; }
+                    else              { t = tmax; face = ff; }
+
+                    if (t < best_t) {
+                        best_t = t;
+                        best = act[a].id;
+                        best_face = face;
+                    }
+                }
+
+                px_t px;
+
+                if (best < 0) {
+                    px = bg;
+                } else {
+                    px = g_face_px[best][best_face];
+
+                    if (best_face == FACE_POS_Z && ui_row_y[best] != -1) {
+                        const CuboidFrame *f = &g_frame[best];
+                        const int row_y = ui_row_y[best];
+                        float u;
+                        int vi;
+
+                        if (row_y >= 0) {
+                            /* Face-on: no t, no per-pixel v. */
+                            u  = f->ui_u0 + (float)x * f->ui_du;
+                            vi = row_y;
+                        } else {
+                            /* Rotated: perspective-correct via hit t. */
+                            u = f->ui_a + best_t * (f->ui_b + (float)x * f->ui_d);
+                            const float v = f->ui_v0 + best_t * ui_row_kv[best];
+                            vi = (v >= 0.0f && v < ui_h) ? (int)v : -1;
+                        }
+
+                        if (vi >= 0 && u >= 0.0f && u < ui_w) {
+                            uint16_t c;
+                            if (g2d_scene_sample((uint16_t)u, (uint16_t)vi, &c)) {
+                                px = g_ui_lr[best][c >> 11] |
+                                     g_ui_lg[best][(c >> 5) & 0x3Fu] |
+                                     g_ui_lb[best][c & 0x1Fu];
                             }
                         }
                     }
-
-                    sphere_h_q[i] += sphere_dh_q[i];
-                    sphere_dh_q[i] +=
-                        frames[i].sphere_h_second_diff_q;
                 }
 
-                if (hit_any) {
-                    bool ui_pixel = false;
-#define DO_G2D
-#ifdef  DO_G2D
-                    /* Only the panel's local +Z/front face shows the UI. */
-                    if (nearest_object >= 0 &&
-                        objects[nearest_object].ui_panel &&
-                        nearest_face == FACE_POS_Z) {
-
-                        const CuboidFrame *frame = &frames[nearest_object];
-
-                        const float rx = rx0 + (float)x * dx;
-                        const float local_ray_x = frame->c * rx + frame->s;
-
-                        const float local_x = frame->origin_x + nearest_t * local_ray_x;
-                        const float local_y = frame->origin_y + nearest_t * ry;
-
-                        const float u = ui_bias_x + local_x * ui_scale_x[nearest_object];
-                        const float v = ui_bias_y - local_y * ui_scale_y[nearest_object];
-
-                        if (u >= 0.0f && v >= 0.0f &&
-                            u < (float)g2d_width &&
-                            v < (float)g2d_height) {
-
-                            const uint16_t ui_x = (uint16_t)u;
-                            const uint16_t ui_y = (uint16_t)v;
-
-                            uint16_t ui_colour;
-
-                            if (g2d_scene_sample(ui_x, ui_y, &ui_colour)) {
-
-                                /* Expand RGB565 to RGB888. */
-                                uint32_t cr = (ui_colour >> 11) & 0x1Fu;
-                                uint32_t cg = (ui_colour >> 5) & 0x3Fu;
-                                uint32_t cb = ui_colour & 0x1Fu;
-
-                                cr = (cr * 255u + 15u) / 31u;
-                                cg = (cg * 255u + 31u) / 63u;
-                                cb = (cb * 255u + 15u) / 31u;
-
-                                /* Apply the same face shade as the panel. */
-                                r = (uint8_t)((cr * nearest_shade + 127u) / 255u);
-                                g = (uint8_t)((cg * nearest_shade + 127u) / 255u);
-                                b = (uint8_t)((cb * nearest_shade + 127u) / 255u);
-
-                                ui_pixel = true;
-                            }
-                        }
-                    }
-#endif
-                    /* Uncovered UI points and blank panel surfaces stay shaded. */
-                    if (!ui_pixel)
-                        r = g = b = nearest_shade;
-                }
-
-                uint8_t *pixel = row + (size_t)x * 3u;
-                pixel[0] = b;
-                pixel[1] = g;
-                pixel[2] = r;
+                store_px(row + (size_t)x * BPP, px);
             }
         }
     }
 }
 
-void g3d_draw_frame( uint8_t *framebuffer, int stride, float angle) {
-  g3d_draw_frame_rows(framebuffer, stride, angle, 0, HEIGHT);
+void g3d_draw_frame(uint8_t *framebuffer, int stride, float angle)
+{
+    g3d_draw_frame_rows(framebuffer, stride, angle, 0, HEIGHT);
 }
-
-

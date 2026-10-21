@@ -60,8 +60,9 @@ idf_component_register(
 idf_build_set_property(C_COMPILE_OPTIONS "-Wno-discarded-qualifiers"   APPEND)
 idf_build_set_property(C_COMPILE_OPTIONS "-Wno-pointer-sign"           APPEND)
 idf_build_set_property(C_COMPILE_OPTIONS "-Wno-misleading-indentation" APPEND)
-
-
+idf_build_set_property(C_COMPILE_OPTIONS "-O2"                         APPEND)
+idf_build_set_property(C_COMPILE_OPTIONS "-fno-math-errno"             APPEND)
+idf_build_set_property(C_COMPILE_OPTIONS "-ffinite-math-only"          APPEND)
 
 
 
