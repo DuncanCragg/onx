@@ -22,9 +22,11 @@
 extern uint16_t screen_width;  // 1280
 extern uint16_t screen_height; //  800
 
-#define DO_SDF
+#define DO_G3D
 
 #define G2D_BPP              3
+
+#ifdef DO_G3D
 
 #define G2D_WIDTH            240
 #define G2D_HEIGHT           280
@@ -38,14 +40,28 @@ extern uint16_t screen_height; //  800
 #define G3D_STRIDE_BYTES    (G3D_WIDTH * G2D_BPP)
 #define G3D_BUF_SIZE        (G3D_WIDTH * G3D_LINES_PER_CHUNK * G2D_BPP)
 
+#else
+
+#define G2D_WIDTH            640
+#define G2D_HEIGHT           360
+#define G2D_LINES_PER_CHUNK  24
+#define G2D_STRIDE_BYTES    (G2D_WIDTH * G2D_BPP)
+#define G2D_BUF_SIZE        (G2D_WIDTH * G2D_LINES_PER_CHUNK * G2D_BPP)
+
+#endif
+
 uint16_t g2d_width  = G2D_WIDTH;
 uint16_t g2d_height = G2D_HEIGHT;
 
+#ifdef DO_G3D
 uint16_t g3d_width  = G3D_WIDTH;
 uint16_t g3d_height = G3D_HEIGHT;
+#endif
 
 DMA_ATTR        uint8_t g2d_buf[G2D_BUF_SIZE] __attribute__((aligned(64)));
+#ifdef DO_G3D
 DMA_ATTR static uint8_t g3d_buf[G3D_BUF_SIZE] __attribute__((aligned(64)));
+#endif
 
 static uint8_t* g2d_target = 0;
 static uint16_t g2d_target_first_y = 0;
@@ -62,13 +78,14 @@ void g2d_clear_screen() {
 
 void g2d_internal_render() {
 
+  TIME_BLOCK_START
+
+#ifdef DO_G3D
+
   g2d_render_rows(0, g2d_height, g2d_width * 3, g2d_buf);
 
   static float angle = 0.0; angle += 0.01f;
 
-  TIME_BLOCK_START
-
-#ifdef DO_SDF
   for (uint16_t y = 0; y < g3d_height; y += G3D_LINES_PER_CHUNK) {
 
       uint16_t rows = g3d_height - y;
@@ -80,15 +97,19 @@ void g2d_internal_render() {
 
       dsi_draw_bitmap(g3d_buf, 0, y, g3d_width, rows, 300 * 128);
   }
+
 #else
-  for (uint16_t y = 0; y < g2d_height; y += G3D_LINES_PER_CHUNK) {
+
+  for (uint16_t y = 0; y < g2d_height; y += G2D_LINES_PER_CHUNK) {
 
       uint16_t rows = g2d_height - y;
 
-      if (rows > G3D_LINES_PER_CHUNK)
-          rows = G3D_LINES_PER_CHUNK;
+      if (rows > G2D_LINES_PER_CHUNK)
+          rows = G2D_LINES_PER_CHUNK;
 
-      dsi_draw_bitmap(g2d_buf + y * G2D_STRIDE_BYTES, 0, y, g2d_width, rows, 300 * 128);
+      g2d_render_rows(y, rows, g2d_width * 3, g2d_buf);
+
+      dsi_draw_bitmap(g2d_buf, 0, y, g2d_width, rows, 300 * 128);
   }
 #endif
 
