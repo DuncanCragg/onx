@@ -7,6 +7,12 @@
 extern uint16_t g2d_width;
 extern uint16_t g2d_height;
 
+#ifdef G2D_USE_PSRAM
+extern uint8_t* g2d_buf;
+#else
+extern uint8_t g2d_buf[];
+#endif
+
 #define RGB565_TO_R(c) ((uint8_t)(((c) & 0xf800) >>  8))
 #define RGB565_TO_G(c) ((uint8_t)(((c) & 0x07e0) >>  3))
 #define RGB565_TO_B(c) ((uint8_t)(((c) & 0x001f) <<  3))

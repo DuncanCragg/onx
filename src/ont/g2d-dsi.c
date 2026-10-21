@@ -11,6 +11,11 @@
 
 #include <font57.h>
 
+#include <hal/cache_ll.h>
+#include <hal/cache_hal.h>
+
+#include <esp_cache.h>
+#include <esp_heap_caps_init.h>
 #include <esp_heap_caps.h> // esp!!!
 
 #include <onx/log.h>
@@ -28,10 +33,13 @@ extern uint16_t screen_height; //  800
 
 #ifdef DO_G3D
 
+#ifdef G2D_USE_PSRAM
+#define G2D_WIDTH            640
+#define G2D_HEIGHT           360
+#else
 #define G2D_WIDTH            240
 #define G2D_HEIGHT           280
-#define G2D_LINES_PER_CHUNK  56
-#define G2D_STRIDE_BYTES    (G2D_WIDTH * G2D_BPP)
+#endif
 #define G2D_BUF_SIZE        (G2D_WIDTH * G2D_HEIGHT * G2D_BPP)
 
 #define G3D_WIDTH            640
@@ -45,7 +53,6 @@ extern uint16_t screen_height; //  800
 #define G2D_WIDTH            640
 #define G2D_HEIGHT           360
 #define G2D_LINES_PER_CHUNK  24
-#define G2D_STRIDE_BYTES    (G2D_WIDTH * G2D_BPP)
 #define G2D_BUF_SIZE        (G2D_WIDTH * G2D_LINES_PER_CHUNK * G2D_BPP)
 
 #endif
@@ -58,7 +65,11 @@ uint16_t g3d_width  = G3D_WIDTH;
 uint16_t g3d_height = G3D_HEIGHT;
 #endif
 
+#ifdef G2D_USE_PSRAM
+uint8_t* g2d_buf = 0;
+#else
 DMA_ATTR        uint8_t g2d_buf[G2D_BUF_SIZE] __attribute__((aligned(64)));
+#endif
 #ifdef DO_G3D
 DMA_ATTR static uint8_t g3d_buf[G3D_BUF_SIZE] __attribute__((aligned(64)));
 #endif
@@ -70,6 +81,11 @@ static uint32_t g2d_target_stride_bytes = 0;
 
 void g2d_init() {
   // call dsi init from here! REVISIT
+#ifdef G2D_USE_PSRAM
+  uint32_t alignment = cache_hal_get_cache_line_size(CACHE_LL_LEVEL_EXT_MEM, CACHE_TYPE_DATA);
+  g2d_buf = heap_caps_aligned_calloc(alignment, 1, G2D_BUF_SIZE, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
+  if(!g2d_buf) log_write("couldn't alloc g2d_buf of %d\n", G2D_BUF_SIZE);
+#endif
 }
 
 void g2d_clear_screen() {
