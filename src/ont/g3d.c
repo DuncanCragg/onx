@@ -59,7 +59,7 @@
 #define RX0         ((1.0f / (float)WIDTH - 1.0f) * ASPECT / SCALE)
 #define INV_SCALE   (1.0f / SCALE)
 #define INV_HEIGHT  (1.0f / (float)HEIGHT)
-#define FACE_ON_TOLERANCE 1e-3f
+#define FACE_ON_TOLERANCE 0.005f
 
 #define CAM_X       0.0f
 #define CAM_Y       0.0f
@@ -422,9 +422,9 @@ static void prepare_cuboid(const Cuboid *o, float c, float s, CuboidFrame *f)
 void g3d_begin_frame(float angle)
 {
     const Cuboid scene[CUBE_COUNT] = {
-        { { 1.5f, -0.5f, -3.0f }, { 0.2f, 0.8f,  0.8f  }, angle, false },
+        { { 1.5f, -0.5f, -3.0f }, { 1.0f, 1.17f, 0.02f }, angle, true },
         { { 0.8f,  1.0f, -5.0f }, { 0.8f, 0.2f,  0.8f  }, angle, false },
-        { {-1.3f,  0.1f, -2.2f }, { 1.0f, 1.17f, 0.02f }, angle, true  },
+        { {-1.3f,  0.1f, -2.2f }, { 1.0f, 1.17f, 0.02f }, 0.0f /* (angle-0.1)/40 */,  true  },
         { { 0.0f,  0.0f, -3.0f }, { 0.3f, 0.3f,  0.3f  }, angle, false },
     };
 
@@ -491,8 +491,8 @@ void g3d_begin_frame(float angle)
             if (fabsf(s) < FACE_ON_TOLERANCE && c > 0.0f) {
                 const float t = f->origin_z - o->half_size.z; /* constant depth */
                 f->ui_affine = true;
-                f->ui_u0 = ui_bias_x + (f->origin_x + t * RX0) * sx;
-                f->ui_du = t * DX * sx;
+                f->ui_u0 = ui_bias_x + (f->origin_x + t * (c * RX0 + s)) * sx;
+                f->ui_du = t * c * DX * sx;
                 f->ui_dv = -t * sy;
             }
 
