@@ -7,6 +7,7 @@
 extern uint16_t g2d_width;
 extern uint16_t g2d_height;
 
+#define G2D_USE_PSRAM // unset for Magic 3
 #ifdef G2D_USE_PSRAM
 extern uint8_t* g2d_buf;
 #else
