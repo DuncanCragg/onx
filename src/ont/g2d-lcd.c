@@ -38,12 +38,13 @@ void g2d_clear_screen() {
 
 void g2d_internal_render() {
 
-  g2d_render_rows(0, g2d_height, 0, 0);
+  g2d_render_rows(0, 0, g2d_height, 0);
 
   display_write_out_buffer(g2d_buf, LCD_BUFFER_SIZE);
 }
 
-void g2d_internal_set_target(uint8_t *dst, uint16_t first_y, uint16_t rows, uint32_t stride_bytes){}
+void g2d_internal_set_target(uint8_t* framebuffer, uint16_t first_y, uint16_t rows, uint32_t stride){
+}
 
 static void set_pixel(uint16_t x, uint16_t y, uint16_t colour) {
   uint32_t i = 2 * (x + (y * ST7789_WIDTH));

@@ -79,21 +79,16 @@ void g2d_node_text(uint8_t node_id, int16_t x, int16_t y,
 /*
  Render a vertical slice of the screen.
 
- first_y:      Y coordinate of the first screen row represented by dst
+ first_y:      Y coordinate of the first screen row represented by framebuffer
  rows:         number of rows to render
- dst:          reusable buffer supplied by the caller
- stride_bytes: number of bytes between successive buffer rows
+ stride:       number of bytes between successive buffer rows
+ framebuffer:  reusable buffer supplied by the caller
 */
-void g2d_render_rows(
-  uint16_t first_y,
-  uint16_t rows,
-  uint32_t stride_bytes,
-  uint8_t* dst
-);
+void g2d_render_rows(uint8_t* framebuffer, uint16_t first_y, uint16_t rows, uint32_t stride);
 
 bool g2d_scene_sample(uint16_t x, uint16_t y, uint8_t* r, uint8_t* g, uint8_t* b);
 
-bool           g2d_rowcache_init();
+bool g2d_rowcache_init();
 
 const uint8_t* g2d_rowcache_get(uint16_t y);
 

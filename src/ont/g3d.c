@@ -1,29 +1,3 @@
-/*
- * g3d.c - scanline cuboid ray-caster, tuned for ESP32-P4 (single core).
- *
- * Build notes
- *   - Compile this file with:  -O2 -fno-math-errno -ffinite-math-only
- *     (all sentinels are +/-1e30f, never inf/NaN, so finite-math is safe).
- *   - Define G3D_RGB565 to emit RGB565 instead of BGR888 (half the bytes).
- *   - Framebuffer pointer must be 4-byte aligned and stride a multiple of 4.
- *
- * Main changes vs. the original
- *   1. Per-frame setup (slab column caches, lighting, UI constants) is done
- *      ONCE per frame, not once per 24-line DMA strip. It is re-run lazily
- *      when `angle` changes, or explicitly via g3d_begin_frame().
- *   2. Column cache is one packed 12-byte struct per column, no xz_valid
- *      (invalid columns hold tmin>tmax sentinels).
- *   3. Fixed-point sphere pre-test removed (also removes overflow concerns).
- *   4. Face colours are precomputed packed pixels: per-pixel colour maths gone.
- *   5. UI panel: affine fast path when face-on, per-pixel hit-t path when rotated;
- *      both use per-channel shade LUTs.
- *   6. Background-only spans are filled with 32-bit stores.
- *   7. Optional RGB565 output; hot function lives in IRAM.
- *   8. rx is computed as RX0 + x*DX everywhere (no accumulated drift).
- *
- * Assumptions
- *   - Not reentrant: one render context (state is static, internal SRAM).
- */
 
 #include <stdint.h>
 #include <stddef.h>
@@ -73,9 +47,6 @@
 
 typedef uint32_t __attribute__((may_alias)) u32a;
 typedef uint16_t __attribute__((may_alias)) u16a;
-
-// --------------------------------------------------------------
-// Pixel format
 
 #ifdef G3D_RGB565
 typedef uint16_t px_t;
@@ -181,7 +152,7 @@ typedef struct {
     vec3  half_size;
     float rotation_y;
     bool  ui_panel;
-} Cuboid;
+} cuboid;
 
 enum {
     FACE_POS_X = 0,
@@ -197,7 +168,7 @@ typedef struct {
     float   tmin, tmax;
     uint8_t nmin, nmax;
     uint16_t pad;
-} Col;
+} column;
 
 typedef struct {
     bool  visible;
@@ -223,24 +194,24 @@ typedef struct {
     float ui_a, ui_b, ui_d;
     float ui_v0, ui_sy;
 
-    Col col[WIDTH] __attribute__((aligned(64)));
-} CuboidFrame;
+    column col[WIDTH] __attribute__((aligned(64)));
+} cuboid_frame;
 
 /* Per-frame state. Lives in internal SRAM (.bss), ~31 KB. */
-static Cuboid      g_obj[CUBE_COUNT];
-static CuboidFrame g_frame[CUBE_COUNT];
-static px_t        g_face_px[CUBE_COUNT][6];
-static px_t        g_ui_lr[CUBE_COUNT][32];
-static px_t        g_ui_lg[CUBE_COUNT][64];
-static px_t        g_ui_lb[CUBE_COUNT][32];
-static px_t        g_bg_px;
-static float       g_ui_w, g_ui_h;
-static float       g_angle;
-static bool        g_ready;
+static cuboid       g_obj[CUBE_COUNT];
+static cuboid_frame g_frame[CUBE_COUNT];
+static px_t         g_face_px[CUBE_COUNT][6];
+static px_t         g_ui_lr[CUBE_COUNT][32];
+static px_t         g_ui_lg[CUBE_COUNT][64];
+static px_t         g_ui_lb[CUBE_COUNT][32];
+static px_t         g_bg_px;
+static float        g_ui_w, g_ui_h;
+static float        g_angle;
+static bool         g_ready;
 
 // --------------------------------------------------------------
 
-static void prepare_cuboid(const Cuboid *o, float c, float s, CuboidFrame *f)
+static void prepare_cuboid(const cuboid *o, float c, float s, cuboid_frame *f)
 {
     const float eps        = 1e-8f;
     const float near_plane = 0.05f;
@@ -397,7 +368,7 @@ static void prepare_cuboid(const Cuboid *o, float c, float s, CuboidFrame *f)
             }
         }
 
-        Col *col = &f->col[x];
+        column *col = &f->col[x];
 
         if (valid) {
             col->tmin = tmin;
@@ -416,13 +387,13 @@ static void prepare_cuboid(const Cuboid *o, float c, float s, CuboidFrame *f)
 // --------------------------------------------------------------
 
 /*
- * Once-per-frame setup. Called lazily from g3d_draw_frame_rows() when the
+ * Once-per-frame setup. Called lazily from g3d_render_rows() when the
  * angle changes, but you can call it yourself (e.g. before kicking off the
  * first DMA strip) so the cost is paid at a time of your choosing.
  */
-void g3d_begin_frame(float angle)
+static void begin_frame(float angle)
 {
-    const Cuboid scene[CUBE_COUNT] = {
+    const cuboid scene[CUBE_COUNT] = {
         { {-0.75f,  0.33f, -2.5f }, { 1.78f, 1.0f,  0.02f }, 0.0f /* (angle-0.1)/40 */,  true  },
         { { 3.30f, -1.50f, -5.0f }, { 1.00f, 0.7f,  0.02f }, angle, true },
         { { 2.80f,  1.00f, -5.0f }, { 0.80f, 0.2f,  0.8f  }, angle, false },
@@ -448,13 +419,13 @@ void g3d_begin_frame(float angle)
     g_bg_px = pack_px(0x20, 0x60, 0xD0);
 
     for (int i = 0; i < CUBE_COUNT; ++i) {
-        const Cuboid *o = &scene[i];
+        const cuboid *o = &scene[i];
         g_obj[i] = *o;
 
         const float c = cosf(o->rotation_y);
         const float s = sinf(o->rotation_y);
 
-        CuboidFrame *f = &g_frame[i];
+        cuboid_frame *f = &g_frame[i];
         prepare_cuboid(&g_obj[i], c, s, f);
 
         /* Face lighting -> packed flat-colour pixels. */
@@ -534,23 +505,23 @@ void g3d_begin_frame(float angle)
 static uint8_t g_ui_affine_line[CUBE_COUNT][WIDTH * 3] __attribute__((aligned(64)));
 
 typedef struct {
-    const Col *col;
+    const column *col;
     float   yn, yf;
     uint8_t nf, ff;
     uint8_t id;
-} Active;
+} active;
 
 /*
  * Render a screen-row range into a chunk buffer (row 0 of the buffer is
  * screen row first_y). Per-frame state is cached across calls with the same
  * angle, so 24-line DMA strips only pay the per-row cost.
  */
-void IRAM_ATTR g3d_draw_frame_rows(
-    uint8_t *framebuffer,
-    int stride,
-    float angle,
+void IRAM_ATTR g3d_render_rows(
+    uint8_t* framebuffer,
     uint16_t first_y,
-    uint16_t rows
+    uint16_t rows,
+    uint32_t stride,
+    float angle
 ) {
     if (framebuffer == NULL || stride < WIDTH * BPP ||
         rows == 0 || first_y >= HEIGHT) {
@@ -561,7 +532,7 @@ void IRAM_ATTR g3d_draw_frame_rows(
         rows = (uint16_t)(HEIGHT - first_y);
 
     if (!g_ready || angle != g_angle)
-        g3d_begin_frame(angle);
+        begin_frame(angle);
 
     const int last_y = (int)first_y + rows;
     const px_t bg = g_bg_px;
@@ -584,7 +555,7 @@ void IRAM_ATTR g3d_draw_frame_rows(
         int     ui_row_y[CUBE_COUNT];
 
         for (int i = 0; i < CUBE_COUNT; ++i) {
-            const CuboidFrame *f = &g_frame[i];
+            const cuboid_frame *f = &g_frame[i];
 
             row_active[i] = false;
             ui_row_y[i] = -1;
@@ -686,14 +657,14 @@ void IRAM_ATTR g3d_draw_frame_rows(
             if (x_start >= x_end)
                 continue;
 
-            Active act[CUBE_COUNT];
+            active act[CUBE_COUNT];
             int active_count = 0;
 
             for (int i = 0; i < CUBE_COUNT; ++i) {
                 if (row_active[i] &&
                     x_start >= g_frame[i].x_min &&
                     x_start <= g_frame[i].x_max) {
-                    Active *a = &act[active_count++];
+                    active *a = &act[active_count++];
                     a->col = g_frame[i].col;
                     a->yn = y_near_t[i];
                     a->yf = y_far_t[i];
@@ -715,7 +686,7 @@ void IRAM_ATTR g3d_draw_frame_rows(
                 uint8_t best_face = FACE_POS_X;
 
                 for (int a = 0; a < active_count; ++a) {
-                    const Col *col = &act[a].col[x];
+                    const column *col = &act[a].col[x];
 
                     float tmin = col->tmin;
                     float tmax = col->tmax;
@@ -749,7 +720,7 @@ void IRAM_ATTR g3d_draw_frame_rows(
                     px = g_face_px[best][best_face];
 
                     if (best_face == FACE_POS_Z && ui_row_y[best] != -1) {
-                        const CuboidFrame *f = &g_frame[best];
+                        const cuboid_frame *f = &g_frame[best];
                         const int row_y = ui_row_y[best];
                         float u;
                         int vi;
@@ -797,7 +768,4 @@ void IRAM_ATTR g3d_draw_frame_rows(
     }
 }
 
-void g3d_draw_frame(uint8_t *framebuffer, int stride, float angle)
-{
-    g3d_draw_frame_rows(framebuffer, stride, angle, 0, HEIGHT);
-}
+

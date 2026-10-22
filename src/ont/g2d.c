@@ -11,6 +11,15 @@
 
 #include <mathlib.h>
 
+#if defined(__has_include)
+#  if __has_include("esp_attr.h")
+#    include "esp_attr.h"
+#  endif
+#endif
+#ifndef IRAM_ATTR
+#  define IRAM_ATTR
+#endif
+
 #ifdef ESP_PLATFORM        // REVISIT
 #include <esp_heap_caps.h>
 #endif
@@ -323,21 +332,21 @@ void g2d_render(){
 /* ------------ Scanline-chunk scene rasterisation ------------ */
 
 /*
- * Render a vertical slice of the deferred scene into dst.
+ * Render a vertical slice of the deferred scene into framebuffer.
  *
- * first_y:     Y coordinate of the first screen row in dst.
- * rows:        Number of screen rows available in dst.
- * dst:         Caller-owned RGB888 output buffer.
- * stride_bytes: Bytes between the starts of successive rows.
+ * framebuffer:  Caller-owned RGB888 output buffer.
+ * first_y:      Y coordinate of the first screen row in framebuffer.
+ * rows:         Number of screen rows available in framebuffer.
+ * stride:       Bytes between the starts of successive rows.
  *
- * The display backend must configure its pixel writer to use dst as
+ * The display backend must configure its pixel writer to use framebuffer as
  * the current target before the rectangle and text functions are called.
  */
-void g2d_render_rows(
+void IRAM_ATTR g2d_render_rows(
+  uint8_t* framebuffer,
   uint16_t first_y,
   uint16_t rows,
-  uint32_t stride_bytes,
-  uint8_t *dst
+  uint32_t stride
 ) {
   if (rows == 0 || first_y >= g2d_height) return;
 
@@ -346,9 +355,9 @@ void g2d_render_rows(
 
   const uint32_t chunk_ybr = (uint32_t)first_y + rows;
 
-  if(dst && stride_bytes){
-    memset(dst, 0, (size_t)stride_bytes * rows);
-    g2d_internal_set_target(dst, first_y, rows, stride_bytes);
+  if(framebuffer && stride){
+    memset(framebuffer, 0, (size_t)stride * rows);
+    g2d_internal_set_target(framebuffer, first_y, rows, stride);
   }
 
   const uint16_t last = g2d_last_node_id();
