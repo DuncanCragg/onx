@@ -136,13 +136,9 @@ static void set_pixel(uint16_t x, uint16_t y, uint8_t r, uint8_t g, uint8_t b){
 
     if (g2d_target == NULL) return;
 
-    /* Reject pixels outside the screen. */
-    if (x >= g2d_width || y >= g2d_height)
-        return;
+    if (x >= G2D_WIDTH || y >= G2D_HEIGHT) return;
 
-    /* y is a screen coordinate; the buffer uses chunk-local rows. */
-    if (y < g2d_target_first_y)
-        return;
+    if (y < g2d_target_first_y) return;
 
     if ((uint32_t)y >=
         (uint32_t)g2d_target_first_y + g2d_target_rows)

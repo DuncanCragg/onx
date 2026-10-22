@@ -411,7 +411,7 @@ void g2d_render_rows(
   }
 }
 
-bool g2d_scene_sample(uint16_t x, uint16_t y, uint16_t *colour) {
+bool g2d_scene_sample(uint16_t x, uint16_t y, uint16_t *colour){
 
   if(x >= g2d_width || y >= g2d_height) return false;
 

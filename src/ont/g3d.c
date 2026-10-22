@@ -619,8 +619,9 @@ void IRAM_ATTR g3d_draw_frame_rows(
             if (f->ui) {
                 if (f->ui_affine) {
                     const float v = f->ui_v0 + ry * f->ui_dv;
-                    if (v >= 0.0f && v < ui_h)
+                    if (v >= 0.0f && v < ui_h) {
                         ui_row_y[i] = (int)v;
+                    }
                 } else {
                     ui_row_kv[i] = -ry * f->ui_sy;
                     ui_row_y[i] = UI_ROW_GENERAL;
@@ -737,7 +738,7 @@ void IRAM_ATTR g3d_draw_frame_rows(
 
                         if (row_y >= 0) {
                             /* Face-on: no t, no per-pixel v. */
-                            u  = f->ui_u0 + (float)x * f->ui_du;
+                            u = f->ui_u0 + (float)x * f->ui_du;
                             vi = row_y;
                         } else {
                             /* Rotated: perspective-correct via hit t. */
