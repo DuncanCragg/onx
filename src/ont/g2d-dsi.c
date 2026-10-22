@@ -85,9 +85,9 @@ void g2d_init() {
   uint32_t alignment = cache_hal_get_cache_line_size(CACHE_LL_LEVEL_EXT_MEM, CACHE_TYPE_DATA);
   g2d_buf = heap_caps_aligned_calloc(alignment, 1, G2D_BUF_SIZE, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
   if(!g2d_buf) log_write("couldn't alloc g2d_buf of %d\n", G2D_BUF_SIZE);
+#endif
   bool ok = g2d_rowcache_init();
   if(!ok) log_write("g2d_rowcache_init() failed\n");
-#endif
 }
 
 void g2d_clear_screen() {
