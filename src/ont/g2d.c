@@ -11,7 +11,9 @@
 
 #include <mathlib.h>
 
-#include <esp_heap_caps.h> // esp!!!
+#ifdef ESP_PLATFORM        // REVISIT
+#include <esp_heap_caps.h>
+#endif
 
 #include <g2d.h>
 #include <g2d-internal.h>
@@ -429,6 +431,8 @@ bool g2d_scene_sample(uint16_t x, uint16_t y, uint8_t* r, uint8_t* g, uint8_t* b
   return true;
 }
 
+#ifdef ESP_PLATFORM
+
 static uint8_t* line_cache = 0;
 static int16_t  last_y = -1;
 
@@ -459,6 +463,8 @@ const uint8_t* g2d_rowcache_get(uint16_t y){
 
     return line_cache;
 }
+
+#endif
 
 /* ------------ Node dimensions ------------ */
 
