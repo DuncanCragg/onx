@@ -5,16 +5,18 @@
 #include <stdbool.h>
 
 #define TIME_BLOCK_START \
+  { \
   uint64_t time_block_start=time_us(); \
   static uint64_t time_block_last_logged = 0;
 
-#define TIME_BLOCK_END(s) \
+#define TIME_BLOCK_END(s,t) \
   uint64_t time_block_end=time_us(); \
-  if(time_block_end - time_block_last_logged > 500*1000){ \
+  if(time_block_end - time_block_last_logged > (t)){ \
     uint64_t time_block_us=(time_block_end - time_block_start); \
     float time_block_fps = 1000000.0f / time_block_us; \
-    log_write("time (%s): %lldms %.1ffps\n", s, time_block_us/1000, time_block_fps); \
+    log_write("time (%s): %lldms %.1ffps\n", (s), time_block_us/1000, time_block_fps); \
     time_block_last_logged = time_block_end; \
+  } \
   }
 
 void     time_init();

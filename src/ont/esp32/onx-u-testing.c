@@ -203,7 +203,7 @@ IRAM_ATTR static void draw_test_animation() {
 
 #endif
 
-  TIME_BLOCK_END("draw_test_animation")
+  TIME_BLOCK_END("draw_test_animation", 500*1000)
 }
 
 #endif

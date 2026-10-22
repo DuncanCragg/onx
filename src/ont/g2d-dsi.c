@@ -135,7 +135,7 @@ void g2d_internal_render() {
   }
 #endif
 
-  TIME_BLOCK_END("g2d_render")
+  TIME_BLOCK_END("g2d_render", 500*1000)
 }
 
 static void set_pixel(uint16_t x, uint16_t y, uint8_t r, uint8_t g, uint8_t b){
