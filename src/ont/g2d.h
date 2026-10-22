@@ -88,11 +88,7 @@ void g2d_render_rows(
   uint8_t* dst
 );
 
-bool g2d_scene_sample(
-  uint16_t x,
-  uint16_t y,
-  uint16_t *colour
-);
+bool g2d_scene_sample(uint16_t x, uint16_t y, uint8_t* r, uint8_t* g, uint8_t* b);
 
 bool           g2d_rowcache_init();
 

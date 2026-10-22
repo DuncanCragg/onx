@@ -779,11 +779,12 @@ void IRAM_ATTR g3d_draw_frame_rows(
                             vi = (v >= 0.0f && v < ui_h) ? (int)v : -1;
 
                             if (vi >= 0 && u >= 0.0f && u < ui_w) {
-                                uint16_t c;
-                                if(g2d_scene_sample((uint16_t)u, (uint16_t)vi, &c)) {
-                                    px = g_ui_lr[best][c >> 11] |
-                                         g_ui_lg[best][(c >> 5) & 0x3Fu] |
-                                         g_ui_lb[best][c & 0x1Fu];
+
+                                uint8_t r, g, b;
+                                if(g2d_scene_sample((uint16_t)u, (uint16_t)vi, &r, &g, &b)){
+                                    px = g_ui_lr[best][r >> 3] |
+                                         g_ui_lg[best][g >> 2] |
+                                         g_ui_lb[best][b >> 3];
                                 }
                             }
                         }

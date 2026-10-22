@@ -416,17 +416,15 @@ void g2d_render_rows(
   }
 }
 
-bool g2d_scene_sample(uint16_t x, uint16_t y, uint16_t *colour){
+bool g2d_scene_sample(uint16_t x, uint16_t y, uint8_t* r, uint8_t* g, uint8_t* b) {
 
   if(x >= g2d_width || y >= g2d_height) return false;
 
   uint32_t p = x + y * g2d_width;
 
-  uint8_t b = g2d_buf[p*3 + 0];
-  uint8_t g = g2d_buf[p*3 + 1];
-  uint8_t r = g2d_buf[p*3 + 2];
-
-  *colour = G2D_RGB256(r,g,b);
+  *b = g2d_buf[p * 3 + 0];
+  *g = g2d_buf[p * 3 + 1];
+  *r = g2d_buf[p * 3 + 2];
 
   return true;
 }
