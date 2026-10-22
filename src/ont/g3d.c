@@ -27,8 +27,11 @@
 
 #include <stdint.h>
 #include <stddef.h>
+#include <string.h>
 #include <math.h>
 #include <stdbool.h>
+
+#include "g2d-rowcache.h"
 
 #include <g2d.h>
 
@@ -530,6 +533,8 @@ void g3d_begin_frame(float angle)
 
 // --------------------------------------------------------------
 
+static uint8_t g_ui_affine_line[CUBE_COUNT][WIDTH * 3] __attribute__((aligned(64)));
+
 typedef struct {
     const Col *col;
     float   yn, yf;
@@ -619,8 +624,23 @@ void IRAM_ATTR g3d_draw_frame_rows(
             if (f->ui) {
                 if (f->ui_affine) {
                     const float v = f->ui_v0 + ry * f->ui_dv;
+
                     if (v >= 0.0f && v < ui_h) {
                         ui_row_y[i] = (int)v;
+
+                        if ((size_t)g2d_width * 3u <= sizeof(g_ui_affine_line[i])) {
+
+                            const uint8_t *src = g2d_rowcache_get((uint16_t)ui_row_y[i]);
+
+                            if (src != NULL) {
+                                memcpy(g_ui_affine_line[i], src, (size_t)g2d_width * 3u);
+                            } else {
+                                ui_row_y[i] = -1;
+                            }
+                        } else {
+                            ui_row_y[i] = UI_ROW_GENERAL;
+                            ui_row_kv[i] = -ry * f->ui_sy;
+                        }
                     }
                 } else {
                     ui_row_kv[i] = -ry * f->ui_sy;
@@ -737,22 +757,36 @@ void IRAM_ATTR g3d_draw_frame_rows(
                         int vi;
 
                         if (row_y >= 0) {
+
                             /* Face-on: no t, no per-pixel v. */
                             u = f->ui_u0 + (float)x * f->ui_du;
-                            vi = row_y;
+
+                            if (u >= 0.0f && u < ui_w) {
+                                const uint16_t ux = (uint16_t)u;
+
+                                const uint8_t *p = g_ui_affine_line[best] + (size_t)ux * 3u;
+
+                                const uint16_t c = G2D_RGB256(p[2], p[1], p[0]);
+
+                                px = g_ui_lr[best][c >> 11] |
+                                     g_ui_lg[best][(c >> 5) & 0x3Fu] |
+                                     g_ui_lb[best][c & 0x1Fu];
+                            }
+
                         } else {
+
                             /* Rotated: perspective-correct via hit t. */
                             u = f->ui_a + best_t * (f->ui_b + (float)x * f->ui_d);
                             const float v = f->ui_v0 + best_t * ui_row_kv[best];
                             vi = (v >= 0.0f && v < ui_h) ? (int)v : -1;
-                        }
 
-                        if (vi >= 0 && u >= 0.0f && u < ui_w) {
-                            uint16_t c;
-                            if (g2d_scene_sample((uint16_t)u, (uint16_t)vi, &c)) {
-                                px = g_ui_lr[best][c >> 11] |
-                                     g_ui_lg[best][(c >> 5) & 0x3Fu] |
-                                     g_ui_lb[best][c & 0x1Fu];
+                            if (vi >= 0 && u >= 0.0f && u < ui_w) {
+                                uint16_t c;
+                                if(g2d_scene_sample((uint16_t)u, (uint16_t)vi, &c)) {
+                                    px = g_ui_lr[best][c >> 11] |
+                                         g_ui_lg[best][(c >> 5) & 0x3Fu] |
+                                         g_ui_lb[best][c & 0x1Fu];
+                                }
                             }
                         }
                     }

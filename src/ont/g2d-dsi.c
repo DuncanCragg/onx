@@ -18,6 +18,8 @@
 #include <esp_heap_caps_init.h>
 #include <esp_heap_caps.h> // esp!!!
 
+#include "g2d-rowcache.h"
+
 #include <onx/log.h>
 #include <onx/mem.h>
 #include <onx/dsi.h>
@@ -85,6 +87,10 @@ void g2d_init() {
   uint32_t alignment = cache_hal_get_cache_line_size(CACHE_LL_LEVEL_EXT_MEM, CACHE_TYPE_DATA);
   g2d_buf = heap_caps_aligned_calloc(alignment, 1, G2D_BUF_SIZE, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
   if(!g2d_buf) log_write("couldn't alloc g2d_buf of %d\n", G2D_BUF_SIZE);
+  esp_err_t err = g2d_rowcache_init(g2d_buf, g2d_width, g2d_height, (size_t)g2d_width * 3u);
+  if (err != ESP_OK) {
+    log_write("g2d_rowcache_init() failed: %s\n", esp_err_to_name(err));
+  }
 #endif
 }
 
@@ -100,6 +106,11 @@ void g2d_internal_render() {
 
   g2d_render_rows(0, g2d_height, g2d_width * 3, g2d_buf);
 
+  esp_err_t err = g2d_rowcache_source_updated();
+  if (err != ESP_OK) {
+    log_write("g2d_rowcache_source_updated() failed: %s\n", esp_err_to_name(err));
+  }
+
   static float angle = 0.0; angle += 0.01f;
 
   for (uint16_t y = 0; y < g3d_height; y += G3D_LINES_PER_CHUNK) {
@@ -113,6 +124,10 @@ void g2d_internal_render() {
 
       dsi_draw_bitmap(g3d_buf, 0, y, g3d_width, rows, 300 * 128);
   }
+
+  uint32_t hits, misses;
+  g2d_rowcache_get_stats(&hits, &misses);
+  log_write("UI row cache: %lu hits, %lu misses\n", (unsigned long)hits, (unsigned long)misses);
 
 #else
 
