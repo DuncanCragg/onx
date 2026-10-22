@@ -31,8 +31,6 @@
 #include <math.h>
 #include <stdbool.h>
 
-#include "g2d-rowcache.h"
-
 #include <g2d.h>
 
 #if defined(__has_include)

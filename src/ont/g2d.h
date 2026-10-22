@@ -94,6 +94,10 @@ bool g2d_scene_sample(
   uint16_t *colour
 );
 
+bool           g2d_rowcache_init();
+
+const uint8_t* g2d_rowcache_get(uint16_t y);
+
 uint16_t g2d_text_width(char* text, uint8_t size);
 
 uint16_t g2d_node_width(uint8_t node_id);
