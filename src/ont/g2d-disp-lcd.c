@@ -21,6 +21,7 @@
 
 uint16_t g2d_width =ST7789_WIDTH;
 uint16_t g2d_height=ST7789_HEIGHT;
+uint8_t  g2d_bpp = 2;
 
 #define LCD_BUFFER_STRIDE  (ST7789_WIDTH * 2)
 #define LCD_BUFFER_SIZE    (ST7789_WIDTH * 2 * ST7789_HEIGHT)
@@ -28,9 +29,12 @@ uint8_t g2d_buf[LCD_BUFFER_SIZE + 4];
 
 // ---------------------------------
 
-void g2d_init() {
+void g2d_disp_init() {
 
   display_init();
+}
+
+void g2d_disp_loop(){
 }
 
 void g2d_disp_render() {

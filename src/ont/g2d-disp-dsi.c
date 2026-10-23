@@ -58,6 +58,7 @@
 
 uint16_t g2d_width  = G2D_WIDTH;
 uint16_t g2d_height = G2D_HEIGHT;
+uint8_t  g2d_bpp    = G2D_BPP;
 
 #ifdef DO_G3D
 uint16_t g3d_width  = G3D_WIDTH;
@@ -73,9 +74,9 @@ DMA_ATTR        uint8_t g2d_buf[G2D_BUF_SIZE] __attribute__((aligned(64)));
 DMA_ATTR static uint8_t g3d_buf[G3D_BUF_SIZE] __attribute__((aligned(64)));
 #endif
 
-void g2d_init() {
+void g2d_disp_init() {
 
-  // call dsi init from here! REVISIT
+  dsi_init();
 
 #ifdef G2D_USE_PSRAM
   uint32_t alignment = cache_hal_get_cache_line_size(CACHE_LL_LEVEL_EXT_MEM, CACHE_TYPE_DATA);
@@ -83,8 +84,10 @@ void g2d_init() {
   if(!g2d_buf) log_write("couldn't alloc g2d_buf of %d\n", G2D_BUF_SIZE);
 #endif
 
-  bool ok = g2d_rowcache_init();
-  if(!ok) log_write("g2d_rowcache_init() failed\n");
+}
+
+void g2d_disp_loop(){
+  dsi_loop();
 }
 
 void g2d_disp_render() {

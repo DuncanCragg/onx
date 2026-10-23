@@ -357,6 +357,8 @@ void onx_u_loop(){
   if(lt) loop_time=(uint32_t)(ct-lt);
   lt=ct;
 
+  g2d_loop();
+
   if(g2d_pending()){
     onn_run_evaluators(useruid, (void*)USER_EVENT_TOUCH);
   }

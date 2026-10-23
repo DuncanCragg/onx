@@ -1,6 +1,9 @@
 #ifndef G2D_DISP_H
 #define G2D_DISP_H
 
+void g2d_disp_init();
+void g2d_disp_loop();
+
 void g2d_disp_set_target(uint8_t* framebuffer, uint16_t first_y, uint16_t rows, uint32_t stride);
 
 void g2d_disp_rectangle(uint16_t cxtl, uint16_t cytl,

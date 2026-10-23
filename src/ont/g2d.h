@@ -6,6 +6,7 @@
 
 extern uint16_t g2d_width;
 extern uint16_t g2d_height;
+extern uint8_t  g2d_bpp;
 
 #ifdef ESP_PLATFORM // REVISIT
 #define G2D_USE_PSRAM
@@ -45,6 +46,7 @@ extern uint8_t g2d_buf[];
 #define G2D_RGB256(r,g,b) ((((uint16_t)(r)&0xf8)<<8)|(((uint16_t)(g)&0xfc)<<3)|((uint16_t)(b)>>3))
 
 void g2d_init();
+void g2d_loop();
 
 void g2d_render();
 
@@ -85,8 +87,6 @@ void g2d_node_text(uint8_t node_id, int16_t x, int16_t y,
 void g2d_render_rows(uint8_t* framebuffer, uint16_t first_y, uint16_t rows, uint32_t stride);
 
 bool g2d_scene_sample(uint16_t x, uint16_t y, uint8_t* r, uint8_t* g, uint8_t* b);
-
-bool g2d_rowcache_init();
 
 const uint8_t* g2d_rowcache_get(uint16_t y);
 

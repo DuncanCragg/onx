@@ -16,28 +16,13 @@
 #include <onx/log.h>
 #include <onx/dsi.h>
 
+void log_user_key_cb(){ }
+
 extern void onx_u_init();
 extern void onx_u_loop();
 
-void log_user_key_cb(){
-}
-
-IRAM_ATTR void startup_core0_init(){
-
-  gpio_init(); // ? REVISIT
-
-  dsi_init();
-
-  onx_u_init();
-}
-
-IRAM_ATTR void startup_core0_loop(){
-
-  dsi_loop();
-
-  onx_u_loop();
-}
-
+IRAM_ATTR void startup_core0_init(){ onx_u_init(); }
+IRAM_ATTR void startup_core0_loop(){ onx_u_loop(); }
 IRAM_ATTR void startup_core1_init(){}
 IRAM_ATTR void startup_core1_loop(){}
 

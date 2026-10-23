@@ -29,7 +29,7 @@
 
 // ------------
 
-#define G2D_CACHE_ALIGNMENT 64u
+#define CACHE_ALIGNMENT 64u
 
 #define G2D_TEXT_POOL_SIZE 8192
 
@@ -439,23 +439,26 @@ bool g2d_scene_sample(uint16_t x, uint16_t y, uint8_t* r, uint8_t* g, uint8_t* b
   return true;
 }
 
-#ifdef ESP_PLATFORM
-
 static uint8_t* line_cache = 0;
 static int16_t  last_y = -1;
 
-bool g2d_rowcache_init() {
+void g2d_init() {
 
-    if(line_cache) return false;
+    g2d_disp_init();
 
-    size_t row_len = g2d_width * 3;
+#ifdef ESP_PLATFORM
+    line_cache = heap_caps_aligned_calloc(CACHE_ALIGNMENT, 1, g2d_width * g2d_bpp,
+                                          MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT);
+#endif
 
-    line_cache = heap_caps_aligned_calloc(G2D_CACHE_ALIGNMENT, 1, row_len, MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT);
-
-    if(!line_cache) return false;
-
-    return true;
 }
+
+void g2d_loop(){
+
+  g2d_disp_loop();
+}
+
+#ifdef ESP_PLATFORM
 
 const uint8_t* g2d_rowcache_get(uint16_t y){
 
