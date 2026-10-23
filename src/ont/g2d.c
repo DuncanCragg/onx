@@ -25,7 +25,7 @@
 #endif
 
 #include <g2d.h>
-#include <g2d-internal.h>
+#include <g2d-disp.h>
 
 // ------------
 
@@ -326,7 +326,7 @@ void g2d_node_text(
 /* ------------ Deferred scene rasterisation ------------ */
 
 void g2d_render(){
-  g2d_internal_render();
+  g2d_disp_render();
 }
 
 /* ------------ Scanline-chunk scene rasterisation ------------ */
@@ -357,7 +357,7 @@ void IRAM_ATTR g2d_render_rows(
 
   memset(framebuffer, 0xff, stride * rows);
 
-  g2d_internal_set_target(framebuffer, first_y, rows, stride);
+  g2d_disp_set_target(framebuffer, first_y, rows, stride);
 
   const uint16_t last = g2d_last_node_id();
 
@@ -389,7 +389,7 @@ void IRAM_ATTR g2d_render_rows(
        * Draw only the part of this rectangle that intersects
        * the current chunk.
        */
-      g2d_internal_rectangle(
+      g2d_disp_rectangle(
         clip_xtl,
         clip_ytl,
         clip_xbr,
@@ -404,7 +404,7 @@ void IRAM_ATTR g2d_render_rows(
          * Preserve the text's original screen position, but constrain
          * its drawing clip to this chunk.
          */
-        g2d_internal_text(
+        g2d_disp_text(
           node->xtl,
           node->ytl,
           clip_xtl,

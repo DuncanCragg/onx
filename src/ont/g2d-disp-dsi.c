@@ -7,7 +7,7 @@
 #include <mathlib.h>
 #include <g3d.h>
 #include <g2d.h>
-#include <g2d-internal.h>
+#include <g2d-disp.h>
 
 #include <font57.h>
 
@@ -87,7 +87,7 @@ void g2d_init() {
   if(!ok) log_write("g2d_rowcache_init() failed\n");
 }
 
-void g2d_internal_render() {
+void g2d_disp_render() {
 
   TIME_BLOCK_START
 
@@ -132,7 +132,7 @@ static uint16_t g2d_target_first_y = 0;
 static uint16_t g2d_target_rows = 0;
 static uint32_t g2d_target_stride = 0;
 
-void g2d_internal_set_target(uint8_t* framebuffer, uint16_t first_y, uint16_t rows, uint32_t stride) {
+void g2d_disp_set_target(uint8_t* framebuffer, uint16_t first_y, uint16_t rows, uint32_t stride) {
 
     if (framebuffer == NULL ||
         rows == 0 ||
@@ -179,9 +179,9 @@ static void set_pixel(uint16_t x, uint16_t y, uint8_t r, uint8_t g, uint8_t b){
 }
 
 // rect up to but not including cxbr / cybr
-void g2d_internal_rectangle(uint16_t cxtl, uint16_t cytl,
-                            uint16_t cxbr, uint16_t cybr,
-                            uint16_t colour){
+void g2d_disp_rectangle(uint16_t cxtl, uint16_t cytl,
+                        uint16_t cxbr, uint16_t cybr,
+                        uint16_t colour){
 
   uint8_t r = RGB565_TO_R(colour);
   uint8_t g = RGB565_TO_G(colour);
@@ -194,7 +194,7 @@ void g2d_internal_rectangle(uint16_t cxtl, uint16_t cytl,
   }
 }
 
-void g2d_internal_text(
+void g2d_disp_text(
     int16_t ox,
     int16_t oy,
     uint16_t cxtl,
