@@ -27,6 +27,9 @@
 
 // -------------------- User --------------------------
 
+extern uint16_t g2d_width;
+extern uint16_t g2d_height;
+
 extern uint16_t word_index;
 extern bool     in_word;
 extern char     edit_word[];
@@ -211,8 +214,8 @@ static void show_g2d_log(uint8_t root_g2d_node){
 }
 
 static void show_touch_point(uint8_t g2d_node){ // REVISIT: assumptions about "user_in"
-  g2d_node_rectangle(g2d_node, 0,user_in.touch_y, 240,1, G2D_MAGENTA);
-  g2d_node_rectangle(g2d_node, user_in.touch_x,0, 1,280, G2D_MAGENTA);
+  g2d_node_rectangle(g2d_node, 0,user_in.touch_y, g2d_width,1, G2D_MAGENTA);
+  g2d_node_rectangle(g2d_node, user_in.touch_x,0, 1,g2d_height, G2D_MAGENTA);
 }
 
 static uint16_t inv_grab_control=0;
@@ -625,7 +628,7 @@ static void draw_by_type(char* path, uint8_t g2d_node) {
 }
 
 #define DELETE_SWIPE_DISTANCE -140
-#define GRAB_SWIPE_DISTANCE    -70
+#define GRAB_SWIPE_DISTANCE   (DELETE_SWIPE_DISTANCE/2)
 #define DROP_SWIPE_DISTANCE     90
 
 #define SLIDE_DWELL 20
@@ -717,31 +720,31 @@ static void view_ev(bool down, int16_t dx, int16_t dy, uint16_t control, uint16_
 
   if(view_sliding_direction < VIEW_SLID_IN_PLACE){
 
-    if(abs(view_offset_x) <= 120 &&
-       abs(view_offset_y) <= 140    ){
+    if(abs(view_offset_x) <= (g2d_width/2) &&
+       abs(view_offset_y) <= (g2d_height/2)    ){
 
       view_offset_x=0;
       view_offset_y=0;
       view_sliding_direction=VIEW_SLID_NOWHERE;
       return;
     }
-    if(view_offset_x > 120){
-      view_offset_x= 240;
+    if(view_offset_x > (g2d_width/2)){
+      view_offset_x= g2d_width;
       view_sliding_direction=VIEW_SLID_RIGHT;
       return;
     }
-    if(view_offset_x < -120){
-      view_offset_x= -240;
+    if(view_offset_x < -(g2d_width/2)){
+      view_offset_x= -g2d_width;
       view_sliding_direction=VIEW_SLID_LEFT;
       return;
     }
-    if(view_offset_y > 140){
-      view_offset_y= 280;
+    if(view_offset_y > (g2d_height/2)){
+      view_offset_y= g2d_height;
       view_sliding_direction=VIEW_SLID_DOWN;
       return;
     }
-    if(view_offset_y < -140){
-      view_offset_y= -280;
+    if(view_offset_y < -(g2d_height/2)){
+      view_offset_y= -g2d_height;
       view_sliding_direction=VIEW_SLID_UP;
       return;
     }
@@ -786,17 +789,19 @@ static void draw_swipe_feedback(uint8_t scroll_g2d_node, uint16_t x, uint16_t y,
           (swipe_offset < GRAB_SWIPE_DISTANCE)?   grab_text:
           (swipe_offset > DROP_SWIPE_DISTANCE)?   drop_text: "";
 
-  uint16_t tx=(swipe_offset < DELETE_SWIPE_DISTANCE)? 130:
-             (swipe_offset < GRAB_SWIPE_DISTANCE)?   130:
-             (swipe_offset > DROP_SWIPE_DISTANCE)?    30: 0;
+  uint16_t tx=(swipe_offset < DELETE_SWIPE_DISTANCE)? (g2d_width-110):
+              (swipe_offset < GRAB_SWIPE_DISTANCE)?   (g2d_width-110):
+              (swipe_offset > DROP_SWIPE_DISTANCE)?    30: 0;
 
   g2d_node_rectangle(scroll_g2d_node, x,y, w,h, c);
   g2d_node_text(scroll_g2d_node, tx,y+15, G2D_WHITE, 4, "%s", s);
 }
 
+#define LIST_EL_WIDTH (g2d_width - 40)
+
 static void draw_links(char* path, uint8_t container_g2d_node){
 
-  uint16_t y=280;
+  uint16_t y=g2d_height;
 
   for(uint8_t i=1; i<=numlinktypes; i++){
 
@@ -804,13 +809,13 @@ static void draw_links(char* path, uint8_t container_g2d_node){
       uint16_t droppables=object_property_length(user, "inventory:list");
       uint16_t drop_col  = droppables? G2D_BLUE: G2D_GREY_7;
       char*    drop_text = droppables? "O->": "---";
-      draw_swipe_feedback(container_g2d_node, 20,y, 200,CHILD_HEIGHT-10,
+      draw_swipe_feedback(container_g2d_node, 20,y, LIST_EL_WIDTH,CHILD_HEIGHT-10,
                                               G2D_RED, G2D_GREEN_18, drop_col,
                                               "<-X",   "<-O",        drop_text);
     }
     uint8_t child_g2d_node = g2d_node_create(container_g2d_node,
                                              (i==swipe_index? swipe_offset: 0)+20,y,
-                                             200,CHILD_HEIGHT-10,
+                                             LIST_EL_WIDTH,CHILD_HEIGHT-10,
                                              view_ev,0,i);
     if(child_g2d_node){
       static char pathbufrec[64];
@@ -907,14 +912,14 @@ static uint8_t make_in_scroll_button(uint8_t scroll_g2d_node,
     uint16_t droppables=object_property_length(user, "inventory:list");
     uint16_t drop_col  = droppables? G2D_BLUE: G2D_GREY_7;
     char*    drop_text = droppables? "O->": "---";
-    draw_swipe_feedback(scroll_g2d_node, 20,y, 200,CHILD_HEIGHT-10,
+    draw_swipe_feedback(scroll_g2d_node, 20,y, LIST_EL_WIDTH,CHILD_HEIGHT-10,
                                          G2D_GREEN_18, G2D_GREEN_18, drop_col,
                                          "<-O",        "<-O",        drop_text);
   }
 
   uint8_t n=g2d_node_create(scroll_g2d_node,
                             (control==swipe_control? swipe_offset: 0)+20,y,
-                            200,CHILD_HEIGHT-10,
+                            LIST_EL_WIDTH,CHILD_HEIGHT-10,
                             list_ev,control,0);
 
   g2d_node_rectangle(n, 0,0, g2d_node_width(n),g2d_node_height(n), G2D_GREY_F);
@@ -993,10 +998,10 @@ static void draw_list(char* path, uint8_t g2d_node) {
   uint16_t stretch_height=g2d_node_height(list_container_g2d_node)/3;
   if(scroll_top) g2d_node_rectangle(list_container_g2d_node,
                                     20,0,
-                                    200,stretch_height, G2D_GREY_7);
+                                    LIST_EL_WIDTH,stretch_height, G2D_GREY_7);
   if(scroll_bot) g2d_node_rectangle(list_container_g2d_node,
                                     20,2*stretch_height,
-                                    200,stretch_height, G2D_GREY_7);
+                                    LIST_EL_WIDTH,stretch_height, G2D_GREY_7);
 
   uint16_t y=CHILD_HEIGHT-10+20;
 
@@ -1008,13 +1013,13 @@ static void draw_list(char* path, uint8_t g2d_node) {
       uint16_t droppables=object_property_length(user, "inventory:list");
       uint16_t drop_col  = droppables? G2D_BLUE: G2D_GREY_7;
       char*    drop_text = droppables? "O->": "---";
-      draw_swipe_feedback(scroll_g2d_node, 20,y, 200,CHILD_HEIGHT-10,
+      draw_swipe_feedback(scroll_g2d_node, 20,y, LIST_EL_WIDTH,CHILD_HEIGHT-10,
                                            G2D_RED, G2D_GREEN_18, drop_col,
                                            "<-X",   "<-O",        drop_text);
     }
     uint8_t child_g2d_node = g2d_node_create(scroll_g2d_node,
                                              (i==swipe_index? swipe_offset: 0)+20,y,
-                                             200,CHILD_HEIGHT-10,
+                                             LIST_EL_WIDTH,CHILD_HEIGHT-10,
                                              list_ev,0,i);
     if(child_g2d_node){
       static char pathbufrec[64];
@@ -1102,7 +1107,7 @@ static void draw_watch(char* path, uint8_t g2d_node) {
   g2d_node_text(container_g2d_node, 30, 220, G2D_BLUE, 3, "%s", g2dbuf);
 
   int8_t pcnum=pc? (int8_t)strtol(pc,&e,10): 0;
-  if(pcnum<0) pcnum=0;
+  if(pcnum<  0) pcnum=  0;
   if(pcnum>100) pcnum=100;
 
   uint16_t batt_col;
@@ -1518,6 +1523,9 @@ static void head_ev(bool down, int16_t dx, int16_t dy, uint16_t control, uint16_
 
 #define PROP_HEIGHT 38
 #define PROP_MARGIN 5
+#define PROP_WIDTH (g2d_width*10/24)
+#define VAL_WIDTH  (g2d_width - PROP_WIDTH)
+
 static void draw_raw(char* path, uint8_t g2d_node) {
 
   if(g2d_node_height(g2d_node) < g2d_height){
@@ -1541,7 +1549,7 @@ static void draw_raw(char* path, uint8_t g2d_node) {
   uint16_t droppables=object_property_length(user, "inventory:list");
   uint16_t drop_col  = droppables? G2D_BLUE: G2D_GREY_7;
   char*    drop_text = droppables? "O->": "---";
-  draw_swipe_feedback(g2d_node, 0,0, 240,TITLE_HEIGHT,
+  draw_swipe_feedback(g2d_node, 0,0, g2d_width,TITLE_HEIGHT,
                                 G2D_GREEN_18, G2D_GREEN_18, drop_col,
                                 "<-O",        "<-O",        drop_text);
 
@@ -1593,7 +1601,7 @@ static void draw_raw(char* path, uint8_t g2d_node) {
 
     uint8_t propname_g2d_node = g2d_node_create(scroll_g2d_node,
                                                 PROP_MARGIN,vy,
-                                                100,PROP_HEIGHT*ll-PROP_MARGIN, 0,0,0);
+                                                PROP_WIDTH,PROP_HEIGHT*ll-PROP_MARGIN, 0,0,0);
 
     char* propname = object_property_key(user, viewpath, p);
 
@@ -1602,16 +1610,15 @@ static void draw_raw(char* path, uint8_t g2d_node) {
                        G2D_CYAN/6);
     g2d_node_text(propname_g2d_node, 7,7, G2D_WHITE, 2, "%s", propname);
 
-    uint16_t vx=PROP_MARGIN+100+PROP_MARGIN;
+    uint16_t vx=PROP_MARGIN+PROP_WIDTH+PROP_MARGIN;
     for(uint8_t i=1; i<=ll; i++){
 
       char* propvalue=object_pathpair_get_n(user, path, propnameesc, i);
       bool isuid=is_uid(propvalue);
 
-      uint16_t valwid=140;
       uint8_t propvalue_g2d_node = g2d_node_create(scroll_g2d_node,
                                                    vx,vy,
-                                                   valwid, PROP_HEIGHT-PROP_MARGIN,
+                                                   VAL_WIDTH, PROP_HEIGHT-PROP_MARGIN,
                                                    raw_ev,p,i);
       if(isuid){
         static char pathbufrec[128];
@@ -1633,15 +1640,15 @@ static void draw_raw(char* path, uint8_t g2d_node) {
 static void draw_raw_offset(char* path, uint8_t g2d_node, int16_t offx){
 
   uint8_t raw_container_g2d_node = g2d_node_create(g2d_node,
-                                                   240+offx,0,
+                                                   g2d_width+offx,0,
                                                    -offx,
                                                    g2d_node_height(g2d_node),
                                                    view_ev,0,0);
   if(!raw_container_g2d_node) return;
 
   uint8_t raw_g2d_node = g2d_node_create(raw_container_g2d_node,
-                                         -(240+offx),0,
-                                         240, g2d_node_height(g2d_node),
+                                         -(g2d_width+offx),0,
+                                         g2d_width, g2d_node_height(g2d_node),
                                          view_ev,0,0);
   if(!raw_g2d_node) return;
 
