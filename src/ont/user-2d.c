@@ -573,8 +573,6 @@ static bool do_evaluate_user_2d(object* usr, uint8_t user_event){
 
   uint8_t root_g2d_node = g2d_node_create(0, 0,0, g2d_width, g2d_height, 0,0,0);
 
-  g2d_clear_screen();
-
   draw_by_type("viewing", root_g2d_node);
 
   show_g2d_log(root_g2d_node);

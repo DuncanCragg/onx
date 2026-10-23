@@ -87,9 +87,6 @@ void g2d_init() {
   if(!ok) log_write("g2d_rowcache_init() failed\n");
 }
 
-void g2d_clear_screen() {
-}
-
 void g2d_internal_render() {
 
   TIME_BLOCK_START

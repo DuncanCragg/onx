@@ -46,8 +46,6 @@ extern uint8_t g2d_buf[];
 
 void g2d_init();
 
-void g2d_clear_screen();
-
 void g2d_render();
 
 typedef void (*g2d_node_ev)(bool down,

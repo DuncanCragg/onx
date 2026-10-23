@@ -355,10 +355,9 @@ void IRAM_ATTR g2d_render_rows(
 
   const uint32_t chunk_ybr = (uint32_t)first_y + rows;
 
-  if(framebuffer && stride){
-    memset(framebuffer, 0, (size_t)stride * rows);
-    g2d_internal_set_target(framebuffer, first_y, rows, stride);
-  }
+  memset(framebuffer, 0, stride * rows);
+
+  g2d_internal_set_target(framebuffer, first_y, rows, stride);
 
   const uint16_t last = g2d_last_node_id();
 

@@ -22,7 +22,8 @@
 uint16_t g2d_width =ST7789_WIDTH;
 uint16_t g2d_height=ST7789_HEIGHT;
 
-#define LCD_BUFFER_SIZE ((ST7789_WIDTH * ST7789_HEIGHT) * 2)
+#define LCD_BUFFER_STRIDE  (ST7789_WIDTH * 2)
+#define LCD_BUFFER_SIZE    (ST7789_WIDTH * 2 * ST7789_HEIGHT)
 uint8_t g2d_buf[LCD_BUFFER_SIZE + 4];
 
 // ---------------------------------
@@ -32,13 +33,9 @@ void g2d_init() {
   display_init();
 }
 
-void g2d_clear_screen() {
-  memset(g2d_buf, 0x00, LCD_BUFFER_SIZE);
-}
-
 void g2d_internal_render() {
 
-  g2d_render_rows(0, 0, g2d_height, 0);
+  g2d_render_rows(g2d_buf, 0, g2d_height, LCD_BUFFER_STRIDE);
 
   display_write_out_buffer(g2d_buf, LCD_BUFFER_SIZE);
 }
