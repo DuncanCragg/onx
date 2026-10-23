@@ -8,12 +8,13 @@
 #include <g2d.h>
 
 #if defined(__has_include)
-#  if __has_include("esp_attr.h")
-#    include "esp_attr.h"
-#  endif
+#if __has_include("esp_attr.h")
+#include "esp_attr.h"
 #endif
+#endif
+
 #ifndef IRAM_ATTR
-#  define IRAM_ATTR
+#define IRAM_ATTR
 #endif
 
 // --------------------------------------------------------------

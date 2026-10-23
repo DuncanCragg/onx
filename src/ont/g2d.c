@@ -12,12 +12,13 @@
 #include <mathlib.h>
 
 #if defined(__has_include)
-#  if __has_include("esp_attr.h")
-#    include "esp_attr.h"
-#  endif
+#if __has_include("esp_attr.h")
+#include "esp_attr.h"
 #endif
+#endif
+
 #ifndef IRAM_ATTR
-#  define IRAM_ATTR
+#define IRAM_ATTR
 #endif
 
 #ifdef ESP_PLATFORM        // REVISIT
@@ -65,7 +66,7 @@ typedef struct g2d_node {
 } g2d_node;
 
 
-/* Node IDs remain 1..255; zero means failure/no node. */
+/* Node IDs 1..255; zero means failure/no node. */
 static g2d_node scenegraph[256];
 
 static volatile uint8_t next_node = 1;
@@ -80,30 +81,45 @@ static size_t text_pool_used = 0;
 
 static volatile bool event_pending = false;
 
-
-static int32_t g2d_min_i32(int32_t a, int32_t b)
+static int32_t min_i32(int32_t a, int32_t b)
 {
   return a < b ? a : b;
 }
 
-static int32_t g2d_max_i32(int32_t a, int32_t b)
+static int32_t max_i32(int32_t a, int32_t b)
 {
   return a > b ? a : b;
 }
 
 
-static uint16_t g2d_last_node_id(void)
+static uint16_t last_node_id(void)
 {
   return next_node ? (uint16_t)(next_node - 1u) : 255u;
 }
 
+static uint8_t* line_cache = 0;
+static int16_t  last_y = -1;
+
+void g2d_init() {
+
+  g2d_disp_init();
+
+#ifdef ESP_PLATFORM
+  line_cache = heap_caps_aligned_calloc(CACHE_ALIGNMENT, 1, g2d_width * g2d_bpp,
+                                        MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT);
+#endif
+}
+
+void g2d_loop(){
+  g2d_disp_loop();
+}
 
 /*
  * Internal allocator shared by containers and drawable nodes.
  * Coordinates are relative to the parent's top-left.
  * Stored coordinates and clipping rectangles are absolute.
  */
-static uint8_t g2d_node_allocate(
+static uint8_t node_allocate(
   uint8_t parent_id,
   int16_t x,
   int16_t y,
@@ -168,16 +184,16 @@ static uint8_t g2d_node_allocate(
   }
 
   const int32_t clip_xtl =
-    g2d_max_i32(parent_clip_xtl, g2d_max_i32(xtl, 0));
+    max_i32(parent_clip_xtl, max_i32(xtl, 0));
 
   const int32_t clip_ytl =
-    g2d_max_i32(parent_clip_ytl, g2d_max_i32(ytl, 0));
+    max_i32(parent_clip_ytl, max_i32(ytl, 0));
 
   const int32_t clip_xbr =
-    g2d_min_i32(parent_clip_xbr, g2d_max_i32(xbr, 0));
+    min_i32(parent_clip_xbr, max_i32(xbr, 0));
 
   const int32_t clip_ybr =
-    g2d_min_i32(parent_clip_ybr, g2d_max_i32(ybr, 0));
+    min_i32(parent_clip_ybr, max_i32(ybr, 0));
 
   if (clip_xtl >= clip_xbr || clip_ytl >= clip_ybr)
     return 0;
@@ -224,7 +240,7 @@ uint8_t g2d_node_create(
   uint16_t cb_control,
   uint16_t cb_data
 ) {
-  return g2d_node_allocate(
+  return node_allocate(
     parent_id, x, y, w, h,
     cb, cb_control, cb_data,
     G2D_NODE_CONTAINER
@@ -245,7 +261,7 @@ void g2d_node_rectangle(
   if (node_id == 0)
     return;
 
-  const uint8_t id = g2d_node_allocate(
+  const uint8_t id = node_allocate(
     node_id, x, y, w, h,
     NULL, 0, 0,
     G2D_NODE_RECTANGLE
@@ -298,7 +314,7 @@ void g2d_node_text(
   if (width > 65535u || height > 65535u)
     return;
 
-  const uint8_t id = g2d_node_allocate(
+  const uint8_t id = node_allocate(
     node_id,
     x,
     y,
@@ -321,9 +337,6 @@ void g2d_node_text(
   memcpy(&text_pool[text_pool_used], text, length + 1);
   text_pool_used += length + 1;
 }
-
-
-/* ------------ Deferred scene rasterisation ------------ */
 
 void g2d_render(){
   g2d_disp_render();
@@ -359,7 +372,7 @@ void IRAM_ATTR g2d_render_rows(
 
   g2d_disp_set_target(framebuffer, first_y, rows, stride);
 
-  const uint16_t last = g2d_last_node_id();
+  const uint16_t last = last_node_id();
 
   for (uint16_t id = 1; id <= last; ++id) {
     const g2d_node *node = &scenegraph[id];
@@ -439,79 +452,45 @@ bool g2d_scene_sample(uint16_t x, uint16_t y, uint8_t* r, uint8_t* g, uint8_t* b
   return true;
 }
 
-static uint8_t* line_cache = 0;
-static int16_t  last_y = -1;
-
-void g2d_init() {
-
-    g2d_disp_init();
-
-#ifdef ESP_PLATFORM
-    line_cache = heap_caps_aligned_calloc(CACHE_ALIGNMENT, 1, g2d_width * g2d_bpp,
-                                          MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT);
-#endif
-
-}
-
-void g2d_loop(){
-
-  g2d_disp_loop();
-}
-
 #ifdef ESP_PLATFORM
 
 const uint8_t* g2d_rowcache_get(uint16_t y){
 
-    if(!line_cache || y >= g2d_height) return 0;
+  if(!line_cache || y >= g2d_height) return 0;
 
-    if(y == last_y) return line_cache;
+  if(y == last_y) return line_cache;
 
-    size_t row_len = g2d_width * 3;
+  size_t row_len = g2d_width * 3;
 
-    memcpy(line_cache, g2d_buf + y * row_len, row_len);
+  memcpy(line_cache, g2d_buf + y * row_len, row_len);
 
-    last_y = y;
+  last_y = y;
 
-    return line_cache;
+  return line_cache;
 }
 
 #endif
 
 /* ------------ Node dimensions ------------ */
 
-uint16_t g2d_node_width(uint8_t node_id)
-{
-  if (node_id == 0)
-    return 0;
-
-  return (uint16_t)(
-    scenegraph[node_id].xbr - scenegraph[node_id].xtl
-  );
+uint16_t g2d_node_width(uint8_t node_id) {
+  if(node_id == 0) return 0;
+  return (uint16_t)(scenegraph[node_id].xbr - scenegraph[node_id].xtl);
 }
 
-uint16_t g2d_node_height(uint8_t node_id)
-{
-  if (node_id == 0)
-    return 0;
-
-  return (uint16_t)(
-    scenegraph[node_id].ybr - scenegraph[node_id].ytl
-  );
+uint16_t g2d_node_height(uint8_t node_id) {
+  if (node_id == 0) return 0;
+  return (uint16_t)(scenegraph[node_id].ybr - scenegraph[node_id].ytl);
 }
-
 
 /* ------------ Hit testing and events ------------ */
 
-static bool is_inside(uint8_t n, int16_t x, int16_t y)
-{
+static bool is_inside(uint8_t n, int16_t x, int16_t y) {
+
   const g2d_node *node = &scenegraph[n];
 
-  /* Match the same half-open bounds used for drawing. */
-  if (x < node->clip_xtl || x >= node->clip_xbr)
-    return false;
-
-  if (y < node->clip_ytl || y >= node->clip_ybr)
-    return false;
+  if (x < node->clip_xtl || x >= node->clip_xbr) return false;
+  if (y < node->clip_ytl || y >= node->clip_ybr) return false;
 
   return true;
 }
@@ -544,7 +523,7 @@ void g2d_touch_event(bool down, uint16_t tx, uint16_t ty)
   static uint16_t drag_cb_data = 0;
 
   if (down && cb_node == 0) {
-    const uint16_t last = g2d_last_node_id();
+    const uint16_t last = last_node_id();
 
     for (uint16_t nn = last; nn > 0 && cb_node == 0; --nn) {
       const uint8_t n = (uint8_t)nn;
@@ -584,11 +563,8 @@ void g2d_touch_event(bool down, uint16_t tx, uint16_t ty)
 }
 
 
-bool g2d_pending(void)
-{
-  if (!event_pending)
-    return false;
-
+bool g2d_pending(void) {
+  if(!event_pending) return false;
   event_pending = false;
   return true;
 }
