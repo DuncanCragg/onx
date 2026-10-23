@@ -355,7 +355,7 @@ void IRAM_ATTR g2d_render_rows(
 
   const uint32_t chunk_ybr = (uint32_t)first_y + rows;
 
-  memset(framebuffer, 0, stride * rows);
+  memset(framebuffer, 0xff, stride * rows);
 
   g2d_internal_set_target(framebuffer, first_y, rows, stride);
 
