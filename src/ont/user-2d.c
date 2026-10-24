@@ -571,6 +571,8 @@ static bool do_evaluate_user_2d(object* usr, uint8_t user_event){
 
   uint64_t pre_render_time=time_ms();
 
+  // -------------------------------------------------
+
   uint8_t root_g2d_node = g2d_node_create(0, 0,0, g2d_width, g2d_height, 0,0,0);
 
   draw_by_type("viewing", root_g2d_node);
@@ -579,13 +581,12 @@ static bool do_evaluate_user_2d(object* usr, uint8_t user_event){
 
   g2d_render();
 
+  // -------------------------------------------------
+
   uint64_t post_render_time=time_ms();
 
-  static uint8_t renders = 0;
-  renders++;
-
+  static uint8_t renders = 0; renders++;
   static uint64_t last_render_time = 0;
-
   uint64_t time_since_last = post_render_time - last_render_time;
   if(time_since_last > 1000){
      fps = renders * 1000 / time_since_last;
