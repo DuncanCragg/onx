@@ -11,6 +11,7 @@
 #include <onx/display.h>
 
 #include <mathlib.h>
+
 #include <g2d.h>
 #include <g2d-disp.h>
 
@@ -20,9 +21,9 @@
 // G2D_WIDTH =ST7789_WIDTH    ??
 // G2D_HEIGHT=ST7789_HEIGHT
 
-#define LCD_BUFFER_STRIDE  (G2D_WIDTH * 2)
-#define LCD_BUFFER_SIZE    (G2D_WIDTH * 2 * G2D_HEIGHT)
-uint8_t g2d_buf[LCD_BUFFER_SIZE + 4];
+#define G2D_STRIDE_BYTES (G2D_WIDTH * G2D_BPP)
+#define G2D_BUF_SIZE     (G2D_WIDTH * G2D_BPP * G2D_HEIGHT)
+uint8_t g2d_buf[G2D_BUF_SIZE + 4];
 
 // ---------------------------------
 
@@ -36,9 +37,9 @@ void g2d_disp_loop(){
 
 void g2d_disp_render() {
 
-  g2d_render_rows(g2d_buf, 0, G2D_HEIGHT, LCD_BUFFER_STRIDE);
+  g2d_render_rows(g2d_buf, 0, G2D_HEIGHT, G2D_STRIDE_BYTES);
 
-  display_write_out_buffer(g2d_buf, LCD_BUFFER_SIZE);
+  display_write_out_buffer(g2d_buf, G2D_BUF_SIZE);
 }
 
 void g2d_disp_set_target(uint8_t* framebuffer, uint16_t first_y, uint16_t rows, uint32_t stride){

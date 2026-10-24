@@ -5,8 +5,11 @@
 #include <stdbool.h>
 
 #ifdef ESP_PLATFORM // REVISIT
+#define G2D_BPP 3
 #define DO_G3D
 #define G2D_USE_PSRAM
+#else
+#define G2D_BPP 2
 #endif
 
 #ifdef DO_G3D

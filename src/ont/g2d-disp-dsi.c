@@ -25,16 +25,14 @@
 
 // ---------------------------------
 
-#define G2D_BPP 3
-
 #ifdef DO_G3D
 
 #define G2D_STRIDE_BYTES    (G2D_WIDTH * G2D_BPP)
 #define G2D_BUF_SIZE        (G2D_WIDTH * G2D_HEIGHT * G2D_BPP)
 
 #define G3D_LINES_PER_CHUNK  24
-#define G3D_STRIDE_BYTES    (G3D_WIDTH * G2D_BPP)
-#define G3D_BUF_SIZE        (G3D_WIDTH * G3D_LINES_PER_CHUNK * G2D_BPP)
+#define G3D_STRIDE_BYTES    (G3D_WIDTH * G3D_BPP)
+#define G3D_BUF_SIZE        (G3D_WIDTH * G3D_LINES_PER_CHUNK * G3D_BPP)
 
 #else
 
@@ -145,15 +143,13 @@ static void set_pixel(uint16_t x, uint16_t y, uint8_t r, uint8_t g, uint8_t b){
 
     if (y < g2d_target_first_y) return;
 
-    if ((uint32_t)y >= (uint32_t)g2d_target_first_y + g2d_target_rows)
-        return;
+    if ((uint32_t)y >= (uint32_t)g2d_target_first_y + g2d_target_rows) return;
 
     const uint32_t local_y = (uint32_t)y - g2d_target_first_y;
 
     const size_t i = (size_t)local_y * g2d_target_stride + (size_t)x * G2D_BPP;
 
-    if ((size_t)x * G2D_BPP + 2 >= g2d_target_stride)
-        return;
+//  if ((size_t)x * G2D_BPP + 2 >= g2d_target_stride) return; // ??
 
     g2d_target_fb[i + 0] = b;
     g2d_target_fb[i + 1] = g;
@@ -237,11 +233,7 @@ void g2d_disp_text(
 
                 for (int32_t py = py_start; py < py_end; py++) {
                     for (int32_t px = px_start; px < px_end; px++) {
-                        set_pixel(
-                            (uint16_t)px,
-                            (uint16_t)py,
-                            r, g, b
-                        );
+                        set_pixel((uint16_t)px, (uint16_t)py, r, g, b);
                     }
                 }
             }

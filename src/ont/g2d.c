@@ -105,7 +105,6 @@ void g2d_init() {
   g2d_disp_init();
 
 #ifdef ESP_PLATFORM
-#define G2D_BPP 3
   line_cache = heap_caps_aligned_calloc(CACHE_ALIGNMENT, 1, G2D_WIDTH * G2D_BPP,
                                         MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT);
 #endif
@@ -446,14 +445,12 @@ bool g2d_scene_sample(uint16_t x, uint16_t y, uint8_t* r, uint8_t* g, uint8_t* b
 
   uint32_t p = x + y * G2D_WIDTH;
 
-  *b = g2d_buf[p * 3 + 0];
-  *g = g2d_buf[p * 3 + 1];
-  *r = g2d_buf[p * 3 + 2];
+  *b = g2d_buf[p * G2D_BPP + 0];
+  *g = g2d_buf[p * G2D_BPP + 1];
+  *r = g2d_buf[p * G2D_BPP + 2];
 
   return true;
 }
-
-#ifdef ESP_PLATFORM
 
 const uint8_t* g2d_rowcache_get(uint16_t y){
 
@@ -461,7 +458,7 @@ const uint8_t* g2d_rowcache_get(uint16_t y){
 
   if(y == last_y) return line_cache;
 
-  size_t row_len = G2D_WIDTH * 3;
+  size_t row_len = G2D_WIDTH * G2D_BPP;
 
   memcpy(line_cache, g2d_buf + y * row_len, row_len);
 
@@ -469,8 +466,6 @@ const uint8_t* g2d_rowcache_get(uint16_t y){
 
   return line_cache;
 }
-
-#endif
 
 /* ------------ Node dimensions ------------ */
 

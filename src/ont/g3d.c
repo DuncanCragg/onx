@@ -43,9 +43,8 @@
 typedef uint32_t __attribute__((may_alias)) u32a;
 typedef uint16_t __attribute__((may_alias)) u16a;
 
-#ifdef G3D_RGB565
+#ifndef G3D_RGB888
 typedef uint16_t px_t;
-#define BPP 2
 
 static inline px_t pack_px(uint32_t r, uint32_t g, uint32_t b)
 {
@@ -79,7 +78,6 @@ static inline void fill_span(uint8_t *row, int x0, int x1, px_t px)
 
 #else /* BGR888, byte order in memory: B, G, R */
 typedef uint32_t px_t;
-#define BPP 3
 
 static inline px_t pack_px(uint32_t r, uint32_t g, uint32_t b)
 {
@@ -95,13 +93,13 @@ static inline void store_px(uint8_t *p, px_t v)
 
 static inline void fill_span(uint8_t *row, int x0, int x1, px_t px)
 {
-    uint8_t *p = row + (size_t)x0 * 3u;
+    uint8_t *p = row + (size_t)x0 * G3D_BPP;
     int n = x1 - x0;
 
     /* Align to a 4-pixel (12-byte) boundary. */
     while (n > 0 && (x0 & 3)) {
         store_px(p, px);
-        p += 3;
+        p += G3D_BPP;
         ++x0;
         --n;
     }
@@ -122,7 +120,7 @@ static inline void fill_span(uint8_t *row, int x0, int x1, px_t px)
             q[0] = w0;
             q[1] = w1;
             q[2] = w2;
-            q += 3;
+            q += G3D_BPP;
             n -= 4;
         } while (n >= 4);
 
@@ -131,7 +129,7 @@ static inline void fill_span(uint8_t *row, int x0, int x1, px_t px)
 
     while (n-- > 0) {
         store_px(p, px);
-        p += 3;
+        p += G3D_BPP;
     }
 }
 #endif
@@ -467,7 +465,7 @@ static void begin_frame(float angle)
             const uint32_t sh = shade[FACE_POS_Z];
 
             for (uint32_t k = 0; k < 32; ++k) {
-#ifdef G3D_RGB565
+#ifndef G3D_RGB888
                 const uint32_t v = (k * sh + 127u) / 255u;
                 g_ui_lr[i][k] = (px_t)(v << 11);
                 g_ui_lb[i][k] = (px_t)v;
@@ -480,7 +478,7 @@ static void begin_frame(float angle)
             }
 
             for (uint32_t k = 0; k < 64; ++k) {
-#ifdef G3D_RGB565
+#ifndef G3D_RGB888
                 const uint32_t v = (k * sh + 127u) / 255u;
                 g_ui_lg[i][k] = (px_t)(v << 5);
 #else
@@ -498,7 +496,7 @@ static void begin_frame(float angle)
 
 // --------------------------------------------------------------
 
-static uint8_t g_ui_affine_line[CUBE_COUNT][G3D_WIDTH * 3] __attribute__((aligned(64)));
+static uint8_t g2d_affine_line[CUBE_COUNT][G2D_WIDTH * G2D_BPP] __attribute__((aligned(64)));
 
 typedef struct {
     const column *col;
@@ -519,12 +517,9 @@ void IRAM_ATTR g3d_render_rows(
     uint32_t stride,
     float angle
 ) {
-    if (framebuffer == NULL || stride < G3D_WIDTH * BPP ||
-        rows == 0 || first_y >= G3D_HEIGHT) {
-        return;
-    }
+    if (framebuffer == NULL || first_y >= G3D_HEIGHT || rows == 0) return;
 
-    if (rows > G3D_HEIGHT - first_y)
+    if (rows > (uint16_t)(G3D_HEIGHT - first_y))
         rows = (uint16_t)(G3D_HEIGHT - first_y);
 
     if (!g_ready || angle != g_angle)
@@ -593,18 +588,12 @@ void IRAM_ATTR g3d_render_rows(
                     if (v >= 0.0f && v < ui_h) {
                         ui_row_y[i] = (int)v;
 
-                        if ((size_t)G2D_WIDTH * 3u <= sizeof(g_ui_affine_line[i])) {
+                        const uint8_t* line_cache = g2d_rowcache_get((uint16_t)ui_row_y[i]);
 
-                            const uint8_t *src = g2d_rowcache_get((uint16_t)ui_row_y[i]);
-
-                            if (src != NULL) {
-                                memcpy(g_ui_affine_line[i], src, (size_t)G2D_WIDTH * 3u);
-                            } else {
-                                ui_row_y[i] = -1;
-                            }
+                        if (line_cache) {
+                            memcpy(g2d_affine_line[i], line_cache, (size_t)G2D_WIDTH * G2D_BPP);
                         } else {
-                            ui_row_y[i] = UI_ROW_GENERAL;
-                            ui_row_kv[i] = -ry * f->ui_sy;
+                            ui_row_y[i] = -1;
                         }
                     }
                 } else {
@@ -729,7 +718,7 @@ void IRAM_ATTR g3d_render_rows(
                             if (u >= 0.0f && u < ui_w) {
                                 const uint16_t ux = (uint16_t)u;
 
-                                const uint8_t *p = g_ui_affine_line[best] + (size_t)ux * 3u;
+                                const uint8_t* p = g2d_affine_line[best] + (size_t)ux * G2D_BPP;
 
                                 const uint16_t c = G2D_RGB256(p[2], p[1], p[0]);
 
@@ -758,7 +747,7 @@ void IRAM_ATTR g3d_render_rows(
                     }
                 }
 
-                store_px(row + (size_t)x * BPP, px);
+                store_px(row + (size_t)x * G3D_BPP, px);
             }
         }
     }
