@@ -39,16 +39,3 @@ idf.py add-dependency "espressif/esp_lcd_touch_gt911^1.2.0~1"
 
 
 
-
-
-
-
-
-
-
-
-
-
-
-
-

@@ -5,6 +5,7 @@
 #include <math.h>
 #include <stdbool.h>
 
+#include <g3d.h>
 #include <g2d.h>
 
 #if defined(__has_include)
@@ -19,22 +20,15 @@
 
 // --------------------------------------------------------------
 
-#ifndef WIDTH
-#define WIDTH       640
-#endif
-#ifndef HEIGHT
-#define HEIGHT      360
-#endif
-
 #define CUBE_COUNT  4
 
 /* 60 degree vertical FOV: 1 / tan(30 deg) */
 #define SCALE       1.7320508f
-#define ASPECT      ((float)WIDTH / (float)HEIGHT)
-#define DX          (2.0f * ASPECT / ((float)WIDTH * SCALE))
-#define RX0         ((1.0f / (float)WIDTH - 1.0f) * ASPECT / SCALE)
+#define ASPECT      ((float)G3D_WIDTH / (float)G3D_HEIGHT)
+#define DX          (2.0f * ASPECT / ((float)G3D_WIDTH * SCALE))
+#define RX0         ((1.0f / (float)G3D_WIDTH - 1.0f) * ASPECT / SCALE)
 #define INV_SCALE   (1.0f / SCALE)
-#define INV_HEIGHT  (1.0f / (float)HEIGHT)
+#define INV_HEIGHT  (1.0f / (float)G3D_HEIGHT)
 #define FACE_ON_TOLERANCE 0.005f
 
 #define CAM_X       0.0f
@@ -195,7 +189,8 @@ typedef struct {
     float ui_a, ui_b, ui_d;
     float ui_v0, ui_sy;
 
-    column col[WIDTH] __attribute__((aligned(64)));
+    column col[G3D_WIDTH] __attribute__((aligned(64)));
+
 } cuboid_frame;
 
 /* Per-frame state. Lives in internal SRAM (.bss), ~31 KB. */
@@ -263,9 +258,9 @@ static void prepare_cuboid(const cuboid *o, float c, float s, cuboid_frame *f)
 
     if (min_depth <= near_plane) {
         f->x_min = 0;
-        f->x_max = WIDTH - 1;
+        f->x_max = G3D_WIDTH - 1;
         f->y_min = 0;
-        f->y_max = HEIGHT - 1;
+        f->y_max = G3D_HEIGHT - 1;
     } else {
         float min_sx = BIG, max_sx = -BIG;
         float min_sy = BIG, max_sy = -BIG;
@@ -275,8 +270,8 @@ static void prepare_cuboid(const cuboid *o, float c, float s, cuboid_frame *f)
             const float sx = vx[k] * inv * SCALE / ASPECT;
             const float sy = vy[k] * inv * SCALE;
 
-            const float screen_x = (sx + 1.0f) * (0.5f * WIDTH) - 0.5f;
-            const float screen_y = (1.0f - sy) * (0.5f * HEIGHT) - 0.5f;
+            const float screen_x = (sx + 1.0f) * (0.5f * G3D_WIDTH) - 0.5f;
+            const float screen_y = (1.0f - sy) * (0.5f * G3D_HEIGHT) - 0.5f;
 
             if (screen_x < min_sx) min_sx = screen_x;
             if (screen_x > max_sx) max_sx = screen_x;
@@ -284,20 +279,20 @@ static void prepare_cuboid(const cuboid *o, float c, float s, cuboid_frame *f)
             if (screen_y > max_sy) max_sy = screen_y;
         }
 
-        if (max_sx < -1.0f || min_sx > (float)WIDTH ||
-            max_sy < -1.0f || min_sy > (float)HEIGHT) {
+        if (max_sx < -1.0f || min_sx > (float)G3D_WIDTH ||
+            max_sy < -1.0f || min_sy > (float)G3D_HEIGHT) {
             return;
         }
 
         f->x_min = min_sx <= 1.0f ? 0 : (int)floorf(min_sx) - 1;
-        f->x_max = max_sx >= (float)WIDTH - 2.0f ? WIDTH - 1 : (int)ceilf(max_sx) + 1;
+        f->x_max = max_sx >= (float)G3D_WIDTH - 2.0f ? G3D_WIDTH - 1 : (int)ceilf(max_sx) + 1;
         f->y_min = min_sy <= 1.0f ? 0 : (int)floorf(min_sy) - 1;
-        f->y_max = max_sy >= (float)HEIGHT - 2.0f ? HEIGHT - 1 : (int)ceilf(max_sy) + 1;
+        f->y_max = max_sy >= (float)G3D_HEIGHT - 2.0f ? G3D_HEIGHT - 1 : (int)ceilf(max_sy) + 1;
 
         if (f->x_min < 0) f->x_min = 0;
-        if (f->x_max >= WIDTH) f->x_max = WIDTH - 1;
+        if (f->x_max >= G3D_WIDTH) f->x_max = G3D_WIDTH - 1;
         if (f->y_min < 0) f->y_min = 0;
-        if (f->y_max >= HEIGHT) f->y_max = HEIGHT - 1;
+        if (f->y_max >= G3D_HEIGHT) f->y_max = G3D_HEIGHT - 1;
     }
 
     if (f->x_min > f->x_max || f->y_min > f->y_max)
@@ -412,10 +407,10 @@ static void begin_frame(float angle)
         lx *= il; ly *= il; lz *= il;
     }
 
-    g_ui_w = (float)g2d_width;
-    g_ui_h = (float)g2d_height;
-    const float ui_bias_x = 0.5f * (float)g2d_width;
-    const float ui_bias_y = 0.5f * (float)g2d_height;
+    g_ui_w = (float)G2D_WIDTH;
+    g_ui_h = (float)G2D_HEIGHT;
+    const float ui_bias_x = 0.5f * (float)G2D_WIDTH;
+    const float ui_bias_y = 0.5f * (float)G2D_HEIGHT;
 
     g_bg_px = pack_px(0x20, 0x60, 0xD0);
 
@@ -503,7 +498,7 @@ static void begin_frame(float angle)
 
 // --------------------------------------------------------------
 
-static uint8_t g_ui_affine_line[CUBE_COUNT][WIDTH * 3] __attribute__((aligned(64)));
+static uint8_t g_ui_affine_line[CUBE_COUNT][G3D_WIDTH * 3] __attribute__((aligned(64)));
 
 typedef struct {
     const column *col;
@@ -524,13 +519,13 @@ void IRAM_ATTR g3d_render_rows(
     uint32_t stride,
     float angle
 ) {
-    if (framebuffer == NULL || stride < WIDTH * BPP ||
-        rows == 0 || first_y >= HEIGHT) {
+    if (framebuffer == NULL || stride < G3D_WIDTH * BPP ||
+        rows == 0 || first_y >= G3D_HEIGHT) {
         return;
     }
 
-    if (rows > HEIGHT - first_y)
-        rows = (uint16_t)(HEIGHT - first_y);
+    if (rows > G3D_HEIGHT - first_y)
+        rows = (uint16_t)(G3D_HEIGHT - first_y);
 
     if (!g_ready || angle != g_angle)
         begin_frame(angle);
@@ -598,12 +593,12 @@ void IRAM_ATTR g3d_render_rows(
                     if (v >= 0.0f && v < ui_h) {
                         ui_row_y[i] = (int)v;
 
-                        if ((size_t)g2d_width * 3u <= sizeof(g_ui_affine_line[i])) {
+                        if ((size_t)G2D_WIDTH * 3u <= sizeof(g_ui_affine_line[i])) {
 
                             const uint8_t *src = g2d_rowcache_get((uint16_t)ui_row_y[i]);
 
                             if (src != NULL) {
-                                memcpy(g_ui_affine_line[i], src, (size_t)g2d_width * 3u);
+                                memcpy(g_ui_affine_line[i], src, (size_t)G2D_WIDTH * 3u);
                             } else {
                                 ui_row_y[i] = -1;
                             }
@@ -624,7 +619,7 @@ void IRAM_ATTR g3d_render_rows(
         int boundary_count = 0;
 
         boundaries[boundary_count++] = 0;
-        boundaries[boundary_count++] = WIDTH;
+        boundaries[boundary_count++] = G3D_WIDTH;
 
         for (int i = 0; i < CUBE_COUNT; ++i) {
             if (!row_active[i])

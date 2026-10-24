@@ -105,7 +105,8 @@ void g2d_init() {
   g2d_disp_init();
 
 #ifdef ESP_PLATFORM
-  line_cache = heap_caps_aligned_calloc(CACHE_ALIGNMENT, 1, g2d_width * g2d_bpp,
+#define G2D_BPP 3
+  line_cache = heap_caps_aligned_calloc(CACHE_ALIGNMENT, 1, G2D_WIDTH * G2D_BPP,
                                         MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT);
 #endif
 }
@@ -361,10 +362,10 @@ void IRAM_ATTR g2d_render_rows(
   uint16_t rows,
   uint32_t stride
 ) {
-  if (rows == 0 || first_y >= g2d_height) return;
+  if (rows == 0 || first_y >= G2D_HEIGHT) return;
 
-  if (rows > (uint16_t)(g2d_height - first_y))
-      rows = (uint16_t)(g2d_height - first_y);
+  if (rows > (uint16_t)(G2D_HEIGHT - first_y))
+      rows = (uint16_t)(G2D_HEIGHT - first_y);
 
   const uint32_t chunk_ybr = (uint32_t)first_y + rows;
 
@@ -383,7 +384,7 @@ void IRAM_ATTR g2d_render_rows(
      */
     const uint16_t clip_xtl = node->clip_xtl;
     const uint16_t clip_xbr =
-      (node->clip_xbr < g2d_width) ? node->clip_xbr : g2d_width;
+      (node->clip_xbr < G2D_WIDTH) ? node->clip_xbr : G2D_WIDTH;
 
     const uint16_t clip_ytl =
       (node->clip_ytl > first_y) ? node->clip_ytl : first_y;
@@ -441,9 +442,9 @@ void IRAM_ATTR g2d_render_rows(
 
 bool g2d_scene_sample(uint16_t x, uint16_t y, uint8_t* r, uint8_t* g, uint8_t* b) {
 
-  if(x >= g2d_width || y >= g2d_height) return false;
+  if(x >= G2D_WIDTH || y >= G2D_HEIGHT) return false;
 
-  uint32_t p = x + y * g2d_width;
+  uint32_t p = x + y * G2D_WIDTH;
 
   *b = g2d_buf[p * 3 + 0];
   *g = g2d_buf[p * 3 + 1];
@@ -456,11 +457,11 @@ bool g2d_scene_sample(uint16_t x, uint16_t y, uint8_t* r, uint8_t* g, uint8_t* b
 
 const uint8_t* g2d_rowcache_get(uint16_t y){
 
-  if(!line_cache || y >= g2d_height) return 0;
+  if(!line_cache || y >= G2D_HEIGHT) return 0;
 
   if(y == last_y) return line_cache;
 
-  size_t row_len = g2d_width * 3;
+  size_t row_len = G2D_WIDTH * 3;
 
   memcpy(line_cache, g2d_buf + y * row_len, row_len);
 

@@ -71,9 +71,9 @@ static void touched_cb(touch_state_t ts) {
   int16_t x=TOUCH_OFFSET_X+ts.x*TOUCH_SCALE_X;
   int16_t y=TOUCH_OFFSET_Y+ts.y*TOUCH_SCALE_Y;
   if(x<0) x=0;
-  if(x>=g2d_width) x=g2d_width - 1;
+  if(x>=G2D_WIDTH) x=G2D_WIDTH - 1;
   if(y<0) y=0;
-  if(y>=g2d_height) y=g2d_height - 1;
+  if(y>=G2D_HEIGHT) y=G2D_HEIGHT - 1;
   ts.x=(uint16_t)x;
   ts.y=(uint16_t)y;
 

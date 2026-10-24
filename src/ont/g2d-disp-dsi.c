@@ -5,9 +5,6 @@
 #include <stdarg.h>
 
 #include <mathlib.h>
-#include <g3d.h>
-#include <g2d.h>
-#include <g2d-disp.h>
 
 #include <font57.h>
 
@@ -22,47 +19,29 @@
 #include <onx/mem.h>
 #include <onx/dsi.h>
 
+#include <g3d.h>
+#include <g2d.h>
+#include <g2d-disp.h>
+
 // ---------------------------------
 
-#define DO_G3D
-
-#define G2D_BPP              3
+#define G2D_BPP 3
 
 #ifdef DO_G3D
 
-#ifdef G2D_USE_PSRAM
-#define G2D_WIDTH            640
-#define G2D_HEIGHT           360
-#else
-#define G2D_WIDTH            240
-#define G2D_HEIGHT           280
-#endif
 #define G2D_STRIDE_BYTES    (G2D_WIDTH * G2D_BPP)
 #define G2D_BUF_SIZE        (G2D_WIDTH * G2D_HEIGHT * G2D_BPP)
 
-#define G3D_WIDTH            640
-#define G3D_HEIGHT           360
 #define G3D_LINES_PER_CHUNK  24
 #define G3D_STRIDE_BYTES    (G3D_WIDTH * G2D_BPP)
 #define G3D_BUF_SIZE        (G3D_WIDTH * G3D_LINES_PER_CHUNK * G2D_BPP)
 
 #else
 
-#define G2D_WIDTH            640
-#define G2D_HEIGHT           360
 #define G2D_LINES_PER_CHUNK  24
 #define G2D_STRIDE_BYTES    (G2D_WIDTH * G2D_BPP)
 #define G2D_BUF_SIZE        (G2D_WIDTH * G2D_LINES_PER_CHUNK * G2D_BPP)
 
-#endif
-
-uint16_t g2d_width  = G2D_WIDTH;
-uint16_t g2d_height = G2D_HEIGHT;
-uint8_t  g2d_bpp    = G2D_BPP;
-
-#ifdef DO_G3D
-uint16_t g3d_width  = G3D_WIDTH;
-uint16_t g3d_height = G3D_HEIGHT;
 #endif
 
 #ifdef G2D_USE_PSRAM
@@ -96,34 +75,34 @@ void g2d_disp_render() {
 
 #ifdef DO_G3D
 
-  g2d_render_rows(g2d_buf, 0, g2d_height, G2D_STRIDE_BYTES);
+  g2d_render_rows(g2d_buf, 0, G2D_HEIGHT, G2D_STRIDE_BYTES);
 
   static float angle = 0.0; angle += 0.01f;
 
-  for (uint16_t y = 0; y < g3d_height; y += G3D_LINES_PER_CHUNK) {
+  for (uint16_t y = 0; y < G3D_HEIGHT; y += G3D_LINES_PER_CHUNK) {
 
-      uint16_t rows = g3d_height - y;
+      uint16_t rows = G3D_HEIGHT - y;
 
       if (rows > G3D_LINES_PER_CHUNK)
           rows = G3D_LINES_PER_CHUNK;
 
       g3d_render_rows(g3d_buf, y, rows, G3D_STRIDE_BYTES, angle);
 
-      dsi_draw_bitmap(g3d_buf, 0, y, g3d_width, rows, 300 * 128);
+      dsi_draw_bitmap(g3d_buf, 0, y, G3D_WIDTH, rows, 300 * 128);
   }
 
 #else
 
-  for (uint16_t y = 0; y < g2d_height; y += G2D_LINES_PER_CHUNK) {
+  for (uint16_t y = 0; y < G2D_HEIGHT; y += G2D_LINES_PER_CHUNK) {
 
-      uint16_t rows = g2d_height - y;
+      uint16_t rows = G2D_HEIGHT - y;
 
       if (rows > G2D_LINES_PER_CHUNK)
           rows = G2D_LINES_PER_CHUNK;
 
       g2d_render_rows(g2d_buf, y, rows, G2D_STRIDE_BYTES);
 
-      dsi_draw_bitmap(g2d_buf, 0, y, g2d_width, rows, 300 * 128);
+      dsi_draw_bitmap(g2d_buf, 0, y, G2D_WIDTH, rows, 300 * 128);
   }
 #endif
 
@@ -139,8 +118,8 @@ void g2d_disp_set_target(uint8_t* framebuffer, uint16_t first_y, uint16_t rows, 
 
     if (framebuffer == NULL ||
         rows == 0 ||
-        first_y >= g2d_height ||
-        stride < (uint32_t)g2d_width * G2D_BPP)
+        first_y >= G2D_HEIGHT ||
+        stride < (uint32_t)G2D_WIDTH * G2D_BPP)
     {
         g2d_target_fb = NULL;
         g2d_target_first_y = 0;
@@ -149,8 +128,8 @@ void g2d_disp_set_target(uint8_t* framebuffer, uint16_t first_y, uint16_t rows, 
         return;
     }
 
-    if (rows > (uint16_t)(g2d_height - first_y))
-        rows = (uint16_t)(g2d_height - first_y);
+    if (rows > (uint16_t)(G2D_HEIGHT - first_y))
+        rows = (uint16_t)(G2D_HEIGHT - first_y);
 
     g2d_target_fb = framebuffer;
     g2d_target_first_y = first_y;

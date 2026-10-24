@@ -68,8 +68,8 @@ static void user_in_cb() {
 
   int16_t touch_x = ((int16_t)user_in.touch_x)-g2d_x_pos;
   int16_t touch_y = ((int16_t)user_in.touch_y)-g2d_y_pos;
-  if(touch_x<0) touch_x=0; if(touch_x>g2d_width)  touch_x=g2d_width;
-  if(touch_y<0) touch_y=0; if(touch_y>g2d_height) touch_y=g2d_height;
+  if(touch_x<0) touch_x=0; if(touch_x>G2D_WIDTH)  touch_x=G2D_WIDTH;
+  if(touch_y<0) touch_y=0; if(touch_y>G2D_HEIGHT) touch_y=G2D_HEIGHT;
 
   static bool pending_untouch=false;
   if(user_in.touched){

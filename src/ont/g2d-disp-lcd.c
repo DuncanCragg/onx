@@ -17,14 +17,11 @@
 #include <font57.h>
 
 // ---------------------------------
-// XXX using ST7789_* here! define SCREEN_WIDTH in board file
+// G2D_WIDTH =ST7789_WIDTH    ??
+// G2D_HEIGHT=ST7789_HEIGHT
 
-uint16_t g2d_width =ST7789_WIDTH;
-uint16_t g2d_height=ST7789_HEIGHT;
-uint8_t  g2d_bpp = 2;
-
-#define LCD_BUFFER_STRIDE  (ST7789_WIDTH * 2)
-#define LCD_BUFFER_SIZE    (ST7789_WIDTH * 2 * ST7789_HEIGHT)
+#define LCD_BUFFER_STRIDE  (G2D_WIDTH * 2)
+#define LCD_BUFFER_SIZE    (G2D_WIDTH * 2 * G2D_HEIGHT)
 uint8_t g2d_buf[LCD_BUFFER_SIZE + 4];
 
 // ---------------------------------
@@ -39,7 +36,7 @@ void g2d_disp_loop(){
 
 void g2d_disp_render() {
 
-  g2d_render_rows(g2d_buf, 0, g2d_height, LCD_BUFFER_STRIDE);
+  g2d_render_rows(g2d_buf, 0, G2D_HEIGHT, LCD_BUFFER_STRIDE);
 
   display_write_out_buffer(g2d_buf, LCD_BUFFER_SIZE);
 }
@@ -48,7 +45,7 @@ void g2d_disp_set_target(uint8_t* framebuffer, uint16_t first_y, uint16_t rows, 
 }
 
 static void set_pixel(uint16_t x, uint16_t y, uint16_t colour) {
-  uint32_t i = 2 * (x + (y * ST7789_WIDTH));
+  uint32_t i = 2 * (x + (y * G2D_WIDTH));
   g2d_buf[i]   = colour >> 8;
   g2d_buf[i+1] = colour & 0xff;
 }

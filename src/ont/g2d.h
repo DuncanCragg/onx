@@ -4,12 +4,35 @@
 #include <stdint.h>
 #include <stdbool.h>
 
-extern uint16_t g2d_width;
-extern uint16_t g2d_height;
-extern uint8_t  g2d_bpp;
+#ifdef ESP_PLATFORM // REVISIT
+#define DO_G3D
+#define G2D_USE_PSRAM
+#endif
+
+#ifdef DO_G3D
+
+#ifdef G2D_USE_PSRAM
+#define G2D_LARGE
+#endif
+
+#else
 
 #ifdef ESP_PLATFORM // REVISIT
-#define G2D_USE_PSRAM
+#define G2D_LARGE
+#endif
+
+#endif
+
+#ifdef G2D_LARGE
+
+#define G2D_WIDTH   640
+#define G2D_HEIGHT  360
+
+#else
+
+#define G2D_WIDTH   240
+#define G2D_HEIGHT  280
+
 #endif
 
 #ifdef G2D_USE_PSRAM
