@@ -111,10 +111,11 @@ void g2d_disp_text(int16_t ox, int16_t oy,
   }
 }
 
-uint16_t g2d_text_width(char* text, uint8_t size){
+uint16_t g2d_disp_text_width(char* text, uint8_t size){
   if(!text) return 0;
   uint16_t n=strlen(text);
-  return n * 6 * size;
+  const uint32_t w = n * 6 * size;
+  return w > 65535? 65535: (uint16_t)w;
 }
 
 // ---------------------------------------------------

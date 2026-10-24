@@ -569,8 +569,9 @@ bool g2d_pending(void) {
   return true;
 }
 
-// ------------
-
+uint16_t g2d_text_width(char* text, uint8_t size){
+  return g2d_disp_text_width(text, size);
+}
 
 
 
