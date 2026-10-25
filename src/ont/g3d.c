@@ -510,20 +510,14 @@ typedef struct {
  * screen row first_y). Per-frame state is cached across calls with the same
  * angle, so 24-line DMA strips only pay the per-row cost.
  */
-void IRAM_ATTR g3d_render_rows(
-    uint8_t* framebuffer,
-    uint16_t first_y,
-    uint16_t rows,
-    uint32_t stride,
-    float angle
-) {
-    if (framebuffer == NULL || first_y >= G3D_HEIGHT || rows == 0) return;
+void IRAM_ATTR g3d_render_rows(uint16_t first_y, uint16_t rows, float angle) {
+
+    if (first_y >= G3D_HEIGHT || rows == 0) return;
 
     if (rows > (uint16_t)(G3D_HEIGHT - first_y))
         rows = (uint16_t)(G3D_HEIGHT - first_y);
 
-    if (!g_ready || angle != g_angle)
-        begin_frame(angle);
+    if (!g_ready || angle != g_angle) begin_frame(angle);
 
     const int last_y = (int)first_y + rows;
     const px_t bg = g_bg_px;
@@ -531,7 +525,8 @@ void IRAM_ATTR g3d_render_rows(
     const float ui_h = g_ui_h;
 
     for (int y = (int)first_y; y < last_y; ++y) {
-        uint8_t *row = framebuffer + (size_t)(y - first_y) * (size_t)stride;
+
+        uint8_t *row = g3d_buf + (size_t)(y - first_y) * G3D_STRIDE_BYTES;
 
         const float ry = (1.0f - (2.0f * (float)y + 1.0f) * INV_HEIGHT) * INV_SCALE;
         const bool y_parallel = fabsf(ry) < 1e-8f;

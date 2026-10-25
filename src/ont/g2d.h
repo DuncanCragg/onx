@@ -51,9 +51,6 @@
 #endif
 
 #define G2D_STRIDE_BYTES (G2D_WIDTH * G2D_BPP)
-#ifdef DO_G3D
-#define G3D_STRIDE_BYTES (G3D_WIDTH * G3D_BPP)
-#endif
 
 #ifdef G2D_USE_PSRAM
 extern uint8_t* g2d_buf;

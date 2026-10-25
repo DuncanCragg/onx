@@ -42,10 +42,10 @@
 #ifdef G2D_USE_PSRAM
 uint8_t* g2d_buf = 0;
 #else
-DMA_ATTR        uint8_t g2d_buf[G2D_BUF_SIZE] __attribute__((aligned(64)));
+DMA_ATTR uint8_t g2d_buf[G2D_BUF_SIZE] __attribute__((aligned(64)));
 #endif
 #ifdef DO_G3D
-DMA_ATTR static uint8_t g3d_buf[G3D_BUF_SIZE] __attribute__((aligned(64)));
+DMA_ATTR uint8_t g3d_buf[G3D_BUF_SIZE] __attribute__((aligned(64)));
 #endif
 
 void g2d_disp_init() {
@@ -81,7 +81,7 @@ void g2d_disp_render() {
       if (rows > G3D_LINES_PER_CHUNK)
           rows = G3D_LINES_PER_CHUNK;
 
-      g3d_render_rows(g3d_buf, y, rows, G3D_STRIDE_BYTES, angle);
+      g3d_render_rows(y, rows, angle);
 
       dsi_draw_bitmap(g3d_buf, 0, y, G3D_WIDTH, rows, 300 * 128);
   }
