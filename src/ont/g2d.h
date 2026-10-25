@@ -5,26 +5,38 @@
 #include <stdbool.h>
 
 #ifdef ESP_PLATFORM // REVISIT
-#define G2D_BPP 3
+
 #define DO_G3D
 #define G2D_USE_PSRAM
-#else
-#define G2D_BPP 2
-#endif
+
+#endif // ESP_PLATFORM
+
+// ----
 
 #ifdef DO_G3D
+
+#define G2D_BPP 2
 
 #ifdef G2D_USE_PSRAM
 #define G2D_LARGE
 #endif
 
-#else
+#else // DO_G3D
 
 #ifdef ESP_PLATFORM // REVISIT
-#define G2D_LARGE
-#endif
 
-#endif
+#define G2D_BPP 3
+#define G2D_LARGE
+
+#else // ESP_PLATFORM
+
+#define G2D_BPP 2
+
+#endif // ESP_PLATFORM
+
+#endif // DO_G3D
+
+// ----
 
 #ifdef G2D_LARGE
 
@@ -70,6 +82,7 @@ extern uint8_t g2d_buf[];
 #define G2D_CYAN     0x07ff // 0.0.0.0:0/1.1.1:1.1.1/1:1.1.1.1
 
 #define G2D_RGB256(r,g,b) ((((uint16_t)(r)&0xf8)<<8)|(((uint16_t)(g)&0xfc)<<3)|((uint16_t)(b)>>3))
+#define G2D_8_TO_16(h,l)  ((((uint16_t)(h))<<8)|((uint16_t)(l)))
 
 void g2d_init();
 void g2d_loop();

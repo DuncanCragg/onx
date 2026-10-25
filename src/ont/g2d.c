@@ -445,9 +445,21 @@ bool g2d_scene_sample(uint16_t x, uint16_t y, uint8_t* r, uint8_t* g, uint8_t* b
 
   uint32_t p = x + y * G2D_WIDTH;
 
+#if G2D_BPP == 2
+  uint16_t l = g2d_buf[p * G2D_BPP + 0];
+  uint16_t h = g2d_buf[p * G2D_BPP + 1];
+
+  uint16_t colour = G2D_8_TO_16(h,l);
+
+  *b = RGB565_TO_B(colour);
+  *g = RGB565_TO_G(colour);
+  *r = RGB565_TO_R(colour);
+#endif
+#if G2D_BPP == 3
   *b = g2d_buf[p * G2D_BPP + 0];
   *g = g2d_buf[p * G2D_BPP + 1];
   *r = g2d_buf[p * G2D_BPP + 2];
+#endif
 
   return true;
 }

@@ -151,9 +151,15 @@ static void set_pixel(uint16_t x, uint16_t y, uint16_t colour){
 
 //  if ((size_t)x * G2D_BPP + 2 >= g2d_target_stride) return; // ??
 
+#if G2D_BPP == 2
+    g2d_target_fb[i + 0] = colour & 0xff;
+    g2d_target_fb[i + 1] = colour >> 8;
+#endif
+#if G2D_BPP == 3
     g2d_target_fb[i + 0] = RGB565_TO_B(colour);
     g2d_target_fb[i + 1] = RGB565_TO_G(colour);
     g2d_target_fb[i + 2] = RGB565_TO_R(colour);
+#endif
 }
 
 // rect up to but not including cxbr / cybr

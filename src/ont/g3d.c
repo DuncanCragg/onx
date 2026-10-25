@@ -720,7 +720,12 @@ void IRAM_ATTR g3d_render_rows(
 
                                 const uint8_t* p = g2d_affine_line[best] + (size_t)ux * G2D_BPP;
 
+#if G2D_BPP == 2
+                                const uint16_t c = G2D_8_TO_16(p[1], p[0]);
+#endif
+#if G2D_BPP == 3
                                 const uint16_t c = G2D_RGB256(p[2], p[1], p[0]);
+#endif
 
                                 px = g_ui_lr[best][c >> 11] |
                                      g_ui_lg[best][(c >> 5) & 0x3Fu] |
