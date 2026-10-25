@@ -50,6 +50,11 @@
 
 #endif
 
+#define G2D_STRIDE_BYTES (G2D_WIDTH * G2D_BPP)
+#ifdef DO_G3D
+#define G3D_STRIDE_BYTES (G3D_WIDTH * G3D_BPP)
+#endif
+
 #ifdef G2D_USE_PSRAM
 extern uint8_t* g2d_buf;
 #else
@@ -115,15 +120,7 @@ void g2d_node_rectangle(uint8_t node_id, int16_t x, int16_t y,
 void g2d_node_text(uint8_t node_id, int16_t x, int16_t y,
                    uint16_t colour, uint8_t size, char* fmt, ...);
 
-/*
- Render a vertical slice of the screen.
-
- first_y:      Y coordinate of the first screen row represented by framebuffer
- rows:         number of rows to render
- stride:       number of bytes between successive buffer rows
- framebuffer:  reusable buffer supplied by the caller
-*/
-void g2d_render_rows(uint8_t* framebuffer, uint16_t first_y, uint16_t rows, uint32_t stride);
+void g2d_render_rows(uint16_t first_y, uint16_t rows);
 
 bool g2d_scene_sample(uint16_t x, uint16_t y, uint8_t* r, uint8_t* g, uint8_t* b);
 

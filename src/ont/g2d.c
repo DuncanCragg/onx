@@ -347,32 +347,19 @@ void g2d_render(){
 /*
  * Render a vertical slice of the deferred scene into framebuffer.
  *
- * framebuffer:  Caller-owned RGB888 output buffer.
- * first_y:      Y coordinate of the first screen row in framebuffer.
- * rows:         Number of screen rows available in framebuffer.
- * stride:       Bytes between the starts of successive rows.
- *
- * The display backend must configure its pixel writer to use framebuffer as
- * the current target before the rectangle and text functions are called.
  */
-void IRAM_ATTR g2d_render_rows(
-  uint8_t* framebuffer,
-  uint16_t first_y,
-  uint16_t rows,
-  uint32_t stride
-) {
+void IRAM_ATTR g2d_render_rows(uint16_t first_y, uint16_t rows) {
+
   if (rows == 0 || first_y >= G2D_HEIGHT) return;
 
   if (rows > (uint16_t)(G2D_HEIGHT - first_y))
       rows = (uint16_t)(G2D_HEIGHT - first_y);
 
-  const uint32_t chunk_ybr = (uint32_t)first_y + rows;
-
-  memset(framebuffer, 0xff, stride * rows);
-
-  g2d_disp_set_target(framebuffer, first_y, rows, stride);
+  memset(g2d_buf, 0xff, G2D_STRIDE_BYTES * rows);
 
   const uint16_t last = last_node_id();
+
+  const uint32_t chunk_ybr = (uint32_t)first_y + rows;
 
   for (uint16_t id = 1; id <= last; ++id) {
     const g2d_node *node = &scenegraph[id];
@@ -403,6 +390,7 @@ void IRAM_ATTR g2d_render_rows(
        * the current chunk.
        */
       g2d_disp_rectangle(
+        first_y, rows,
         clip_xtl,
         clip_ytl,
         clip_xbr,
@@ -418,6 +406,7 @@ void IRAM_ATTR g2d_render_rows(
          * its drawing clip to this chunk.
          */
         g2d_disp_text(
+          first_y, rows,
           node->xtl,
           node->ytl,
           clip_xtl,

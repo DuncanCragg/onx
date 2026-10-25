@@ -4,13 +4,13 @@
 void g2d_disp_init();
 void g2d_disp_loop();
 
-void g2d_disp_set_target(uint8_t* framebuffer, uint16_t first_y, uint16_t rows, uint32_t stride);
-
-void g2d_disp_rectangle(uint16_t cxtl, uint16_t cytl,
+void g2d_disp_rectangle(uint16_t first_y, uint16_t rows,
+                        uint16_t cxtl, uint16_t cytl,
                         uint16_t cxbr, uint16_t cybr,
                         uint16_t colour);
 
-void g2d_disp_text(int16_t ox, int16_t oy,
+void g2d_disp_text(uint16_t first_y, uint16_t rows,
+                   int16_t ox, int16_t oy,
                    uint16_t cxtl, uint16_t cytl,
                    uint16_t cxbr, uint16_t cybr,
                    char* text,

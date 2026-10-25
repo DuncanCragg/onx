@@ -27,17 +27,14 @@
 
 #ifdef DO_G3D
 
-#define G2D_STRIDE_BYTES    (G2D_WIDTH * G2D_BPP)
 #define G2D_BUF_SIZE        (G2D_WIDTH * G2D_HEIGHT * G2D_BPP)
 
 #define G3D_LINES_PER_CHUNK  24
-#define G3D_STRIDE_BYTES    (G3D_WIDTH * G3D_BPP)
 #define G3D_BUF_SIZE        (G3D_WIDTH * G3D_LINES_PER_CHUNK * G3D_BPP)
 
 #else
 
 #define G2D_LINES_PER_CHUNK  24
-#define G2D_STRIDE_BYTES    (G2D_WIDTH * G2D_BPP)
 #define G2D_BUF_SIZE        (G2D_WIDTH * G2D_LINES_PER_CHUNK * G2D_BPP)
 
 #endif
@@ -73,7 +70,7 @@ void g2d_disp_render() {
 
 #ifdef DO_G3D
 
-  g2d_render_rows(g2d_buf, 0, G2D_HEIGHT, G2D_STRIDE_BYTES);
+  g2d_render_rows(0, G2D_HEIGHT);
 
   static float angle = 0.0; angle += 0.01f;
 
@@ -98,7 +95,7 @@ void g2d_disp_render() {
       if (rows > G2D_LINES_PER_CHUNK)
           rows = G2D_LINES_PER_CHUNK;
 
-      g2d_render_rows(g2d_buf, y, rows, G2D_STRIDE_BYTES);
+      g2d_render_rows(y, rows);
 
       dsi_draw_bitmap(g2d_buf, 0, y, G2D_WIDTH, rows, 300 * 128);
   }
@@ -107,86 +104,46 @@ void g2d_disp_render() {
   TIME_BLOCK_END("g2d_render", 500*1000)
 }
 
-static uint8_t* g2d_target_fb = 0;
-static uint16_t g2d_target_first_y = 0;
-static uint16_t g2d_target_rows = 0;
-static uint32_t g2d_target_stride = 0;
+static void set_pixel(uint16_t first_y, uint16_t rows, uint16_t x, uint16_t y, uint16_t colour){
 
-void g2d_disp_set_target(uint8_t* framebuffer, uint16_t first_y, uint16_t rows, uint32_t stride) {
+    if(x >= G2D_WIDTH || y >= G2D_HEIGHT) return;
+    if(y < first_y) return;
+    if(y >= (uint32_t)first_y + rows) return;
 
-    if (framebuffer == NULL ||
-        rows == 0 ||
-        first_y >= G2D_HEIGHT ||
-        stride < (uint32_t)G2D_WIDTH * G2D_BPP)
-    {
-        g2d_target_fb = NULL;
-        g2d_target_first_y = 0;
-        g2d_target_rows = 0;
-        g2d_target_stride = 0;
-        return;
-    }
-
-    if (rows > (uint16_t)(G2D_HEIGHT - first_y))
-        rows = (uint16_t)(G2D_HEIGHT - first_y);
-
-    g2d_target_fb = framebuffer;
-    g2d_target_first_y = first_y;
-    g2d_target_rows = rows;
-    g2d_target_stride = stride;
-}
-
-static void set_pixel(uint16_t x, uint16_t y, uint16_t colour){
-
-    if (g2d_target_fb == NULL) return;
-
-    if (x >= G2D_WIDTH || y >= G2D_HEIGHT) return;
-
-    if (y < g2d_target_first_y) return;
-
-    if ((uint32_t)y >= (uint32_t)g2d_target_first_y + g2d_target_rows) return;
-
-    const uint32_t local_y = (uint32_t)y - g2d_target_first_y;
-
-    const size_t i = (size_t)local_y * g2d_target_stride + (size_t)x * G2D_BPP;
-
-//  if ((size_t)x * G2D_BPP + 2 >= g2d_target_stride) return; // ??
+    const uint32_t i = (y - first_y) * G2D_STRIDE_BYTES + x * G2D_BPP;
 
 #if G2D_BPP == 2
-    g2d_target_fb[i + 0] = colour & 0xff;
-    g2d_target_fb[i + 1] = colour >> 8;
+    g2d_buf[i + 0] = colour & 0xff;
+    g2d_buf[i + 1] = colour >> 8;
 #endif
 #if G2D_BPP == 3
-    g2d_target_fb[i + 0] = RGB565_TO_B(colour);
-    g2d_target_fb[i + 1] = RGB565_TO_G(colour);
-    g2d_target_fb[i + 2] = RGB565_TO_R(colour);
+    g2d_buf[i + 0] = RGB565_TO_B(colour);
+    g2d_buf[i + 1] = RGB565_TO_G(colour);
+    g2d_buf[i + 2] = RGB565_TO_R(colour);
 #endif
 }
 
 // rect up to but not including cxbr / cybr
-void g2d_disp_rectangle(uint16_t cxtl, uint16_t cytl,
+void g2d_disp_rectangle(uint16_t first_y, uint16_t rows,
+                        uint16_t cxtl, uint16_t cytl,
                         uint16_t cxbr, uint16_t cybr,
                         uint16_t colour){
 
   for(uint16_t py = cytl; py < cybr; py++){
     for(uint16_t px = cxtl; px < cxbr; px++){
-      set_pixel(px,py, colour);
+      set_pixel(first_y,rows, px,py, colour);
     }
   }
 }
 
-void g2d_disp_text(
-    int16_t ox,
-    int16_t oy,
-    uint16_t cxtl,
-    uint16_t cytl,
-    uint16_t cxbr,
-    uint16_t cybr,
-    char *text,
-    uint16_t colour,
-    uint8_t size
-) {
-    if (text == NULL || size == 0)
-        return;
+void g2d_disp_text(uint16_t first_y, uint16_t rows,
+                   int16_t ox, int16_t oy,
+                   uint16_t cxtl, uint16_t cytl,
+                   uint16_t cxbr, uint16_t cybr,
+                   char *text,
+                   uint16_t colour, uint8_t size) {
+
+    if (text == NULL || size == 0) return;
 
     const size_t text_length = strlen(text);
 
@@ -231,7 +188,7 @@ void g2d_disp_text(
 
                 for (int32_t py = py_start; py < py_end; py++) {
                     for (int32_t px = px_start; px < px_end; px++) {
-                        set_pixel((uint16_t)px, (uint16_t)py, colour);
+                        set_pixel(first_y,rows, (uint16_t)px, (uint16_t)py, colour);
                     }
                 }
             }
