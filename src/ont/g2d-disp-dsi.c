@@ -135,7 +135,7 @@ void g2d_disp_set_target(uint8_t* framebuffer, uint16_t first_y, uint16_t rows, 
     g2d_target_stride = stride;
 }
 
-static void set_pixel(uint16_t x, uint16_t y, uint8_t r, uint8_t g, uint8_t b){
+static void set_pixel(uint16_t x, uint16_t y, uint16_t colour){
 
     if (g2d_target_fb == NULL) return;
 
@@ -151,9 +151,9 @@ static void set_pixel(uint16_t x, uint16_t y, uint8_t r, uint8_t g, uint8_t b){
 
 //  if ((size_t)x * G2D_BPP + 2 >= g2d_target_stride) return; // ??
 
-    g2d_target_fb[i + 0] = b;
-    g2d_target_fb[i + 1] = g;
-    g2d_target_fb[i + 2] = r;
+    g2d_target_fb[i + 0] = RGB565_TO_B(colour);
+    g2d_target_fb[i + 1] = RGB565_TO_G(colour);
+    g2d_target_fb[i + 2] = RGB565_TO_R(colour);
 }
 
 // rect up to but not including cxbr / cybr
@@ -161,13 +161,9 @@ void g2d_disp_rectangle(uint16_t cxtl, uint16_t cytl,
                         uint16_t cxbr, uint16_t cybr,
                         uint16_t colour){
 
-  uint8_t r = RGB565_TO_R(colour);
-  uint8_t g = RGB565_TO_G(colour);
-  uint8_t b = RGB565_TO_B(colour);
-
   for(uint16_t py = cytl; py < cybr; py++){
     for(uint16_t px = cxtl; px < cxbr; px++){
-      set_pixel(px,py, r,g,b);
+      set_pixel(px,py, colour);
     }
   }
 }
@@ -185,10 +181,6 @@ void g2d_disp_text(
 ) {
     if (text == NULL || size == 0)
         return;
-
-    uint8_t r = RGB565_TO_R(colour);
-    uint8_t g = RGB565_TO_G(colour);
-    uint8_t b = RGB565_TO_B(colour);
 
     const size_t text_length = strlen(text);
 
@@ -233,7 +225,7 @@ void g2d_disp_text(
 
                 for (int32_t py = py_start; py < py_end; py++) {
                     for (int32_t px = px_start; px < px_end; px++) {
-                        set_pixel((uint16_t)px, (uint16_t)py, r, g, b);
+                        set_pixel((uint16_t)px, (uint16_t)py, colour);
                     }
                 }
             }
