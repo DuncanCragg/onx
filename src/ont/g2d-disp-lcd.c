@@ -21,7 +21,7 @@
 // G2D_WIDTH =ST7789_WIDTH    ??
 // G2D_HEIGHT=ST7789_HEIGHT
 
-#define G2D_BUF_SIZE     (G2D_WIDTH * G2D_BPP * G2D_HEIGHT)
+#define G2D_BUF_SIZE        (G2D_WIDTH * G2D_HEIGHT * G2D_BPP)
 uint8_t g2d_buf[G2D_BUF_SIZE + 4];
 
 // ---------------------------------
