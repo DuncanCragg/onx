@@ -6,35 +6,27 @@
 
 #ifdef ESP_PLATFORM // REVISIT
 
-#define DO_G3D
-#define G2D_USE_PSRAM
+ #define DO_G3D
+ #define G2D_LARGE
 
-#endif // ESP_PLATFORM
+ #ifdef DO_G3D
 
-// ----
+  #define G2D_BPP 2
+  #define G2D_USE_PSRAM
 
-#ifdef DO_G3D
+ #else
 
-#define G2D_BPP 2
+  // SRAM direct to 24-bit DSI
+  #define G2D_BPP 3
 
-#ifdef G2D_USE_PSRAM
-#define G2D_LARGE
+ #endif
+
+#else // NRF5
+
+ #define NO_G3D
+ #define G2D_BPP 2
+
 #endif
-
-#else // DO_G3D
-
-#ifdef ESP_PLATFORM // REVISIT
-
-#define G2D_BPP 3
-#define G2D_LARGE
-
-#else // ESP_PLATFORM
-
-#define G2D_BPP 2
-
-#endif // ESP_PLATFORM
-
-#endif // DO_G3D
 
 // ----
 
@@ -52,11 +44,15 @@
 
 #define G2D_STRIDE_BYTES (G2D_WIDTH * G2D_BPP)
 
+// ----
+
 #ifdef G2D_USE_PSRAM
 extern uint8_t* g2d_buf;
 #else
 extern uint8_t g2d_buf[];
 #endif
+
+// --------------------------------------------
 
 #define RGB565_TO_R(c) ((uint8_t)(((c) & 0xf800) >>  8))
 #define RGB565_TO_G(c) ((uint8_t)(((c) & 0x07e0) >>  3))
