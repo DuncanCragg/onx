@@ -73,6 +73,7 @@ void g2d_disp_render() {
   g2d_render_rows(0, G2D_HEIGHT);
 
   static float angle = 0.0; angle += 0.01f;
+  g3d_begin_frame(angle);
 
   for (uint16_t y = 0; y < G3D_HEIGHT; y += G3D_LINES_PER_CHUNK) {
 
@@ -81,7 +82,7 @@ void g2d_disp_render() {
       if (rows > G3D_LINES_PER_CHUNK)
           rows = G3D_LINES_PER_CHUNK;
 
-      g3d_render_rows(y, rows, angle);
+      g3d_render_rows(y, rows);
 
       dsi_draw_bitmap(g3d_buf, 0, y, G3D_WIDTH, rows, 300 * 128);
   }

@@ -13,6 +13,7 @@
 
 extern uint8_t g3d_buf[];
 
-void g3d_render_rows(uint16_t first_y, uint16_t rows, float angle);
+void g3d_begin_frame(float angle);
+void g3d_render_rows(uint16_t first_y, uint16_t rows);
 
 #endif

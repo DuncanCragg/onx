@@ -380,13 +380,8 @@ static void prepare_cuboid(const cuboid *o, float c, float s, cuboid_frame *f)
 
 // --------------------------------------------------------------
 
-/*
- * Once-per-frame setup. Called lazily from g3d_render_rows() when the
- * angle changes, but you can call it yourself (e.g. before kicking off the
- * first DMA strip) so the cost is paid at a time of your choosing.
- */
-static void begin_frame(float angle)
-{
+void g3d_begin_frame(float angle) {
+
     const cuboid scene[CUBE_COUNT] = {
         { {-0.75f,  0.33f, -2.5f }, { 1.78f, 1.0f,  0.02f }, 0.0f /* (angle-0.1)/40 */,  true  },
         { { 3.30f, -1.50f, -5.0f }, { 1.00f, 0.7f,  0.02f }, angle, true },
@@ -507,17 +502,14 @@ typedef struct {
 
 /*
  * Render a screen-row range into a chunk buffer (row 0 of the buffer is
- * screen row first_y). Per-frame state is cached across calls with the same
- * angle, so 24-line DMA strips only pay the per-row cost.
+ * screen row first_y).
  */
-void IRAM_ATTR g3d_render_rows(uint16_t first_y, uint16_t rows, float angle) {
+void IRAM_ATTR g3d_render_rows(uint16_t first_y, uint16_t rows) {
 
     if (first_y >= G3D_HEIGHT || rows == 0) return;
 
     if (rows > (uint16_t)(G3D_HEIGHT - first_y))
         rows = (uint16_t)(G3D_HEIGHT - first_y);
-
-    if (!g_ready || angle != g_angle) begin_frame(angle);
 
     const int last_y = (int)first_y + rows;
     const px_t bg = g_bg_px;
