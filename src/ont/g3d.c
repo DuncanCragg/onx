@@ -380,13 +380,24 @@ static void prepare_cuboid(const cuboid *o, float c, float s, cuboid_frame *f)
 
 // --------------------------------------------------------------
 
+#if defined(ESP_PLATFORM)
+
+#define Z_BACK     0.0f
+#define G2D_ASPECT 1.78f
+
+#else
+
+#define Z_BACK     2.0f
+#define G2D_ASPECT 0.86f
+
+#endif
 void g3d_begin_frame(float angle) {
 
     const cuboid scene[CUBE_COUNT] = {
-        { {-0.75f,  0.33f, -2.5f }, { 1.78f, 1.0f,  0.02f }, 0.0f /* (angle-0.1)/40 */,  true  },
-        { { 3.30f, -1.50f, -5.0f }, { 1.00f, 0.7f,  0.02f }, angle, true },
-        { { 2.80f,  1.00f, -5.0f }, { 0.80f, 0.2f,  0.8f  }, angle, false },
-        { { 2.40f,  0.00f, -3.0f }, { 0.30f, 0.3f,  0.3f  }, angle, false },
+        { {-0.75f,  0.33f, -2.5f - Z_BACK }, { G2D_ASPECT, 1.0f,  0.02f }, 0.0f /* (angle-0.1)/40 */,  true  },
+        { { 3.30f, -1.50f, -5.0f - Z_BACK }, { 1.00f, 0.7f,  0.02f }, angle, true },
+        { { 2.80f,  1.00f, -5.0f - Z_BACK }, { 0.80f, 0.2f,  0.8f  }, angle, false },
+        { { 2.40f,  0.00f, -3.0f - Z_BACK }, { 0.30f, 0.3f,  0.3f  }, angle, false },
     };
 
     const float ambient = 0.20f;

@@ -280,6 +280,7 @@ REMOTE_SOURCES = \
 
 MAGIC3_WATCH_SOURCES = \
 ./g2d.c \
+./g3d.c \
 ./g2d-disp-lcd.c \
 ./user-2d.c \
 ./keyboard.c \

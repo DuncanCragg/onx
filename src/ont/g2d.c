@@ -8,6 +8,7 @@
 #include <font57.h>
 
 #include <onx/log.h>
+#include <onx/mem.h>
 
 #include <mathlib.h>
 
@@ -107,6 +108,8 @@ void g2d_init() {
 #ifdef ESP_PLATFORM
   line_cache = heap_caps_aligned_calloc(CACHE_ALIGNMENT, 1, G2D_WIDTH * G2D_BPP,
                                         MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT);
+#else
+  line_cache = mem_alloc(G2D_WIDTH * G2D_BPP);
 #endif
 }
 

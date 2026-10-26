@@ -12,6 +12,7 @@
 
 #include <mathlib.h>
 
+#include <g3d.h>
 #include <g2d.h>
 #include <g2d-disp.h>
 
@@ -23,6 +24,15 @@
 
 #define G2D_BUF_SIZE        (G2D_WIDTH * G2D_HEIGHT * G2D_BPP)
 uint8_t g2d_buf[G2D_BUF_SIZE + 4];
+
+#ifdef DO_G3D
+
+#define G3D_LINES_PER_CHUNK 35
+#define G3D_BUF_SIZE        (G3D_WIDTH * G3D_LINES_PER_CHUNK * G3D_BPP)
+
+uint8_t g3d_buf[G3D_BUF_SIZE];
+
+#endif
 
 // ---------------------------------
 
@@ -38,7 +48,27 @@ void g2d_disp_render() {
 
   g2d_render_rows(0, G2D_HEIGHT);
 
+#ifndef DO_G3D
+
   display_write_out_buffer(g2d_buf, G2D_BUF_SIZE);
+
+#else
+
+  static float angle = 0.0; angle += 0.01f;
+  g3d_begin_frame(angle);
+
+  for (uint16_t y = 0; y < G3D_HEIGHT; y += G3D_LINES_PER_CHUNK) {
+
+      uint16_t rows = G3D_HEIGHT - y;
+
+      if (rows > G3D_LINES_PER_CHUNK)
+          rows = G3D_LINES_PER_CHUNK;
+
+      g3d_render_rows(y, rows);
+
+      display_write_out_buffer(g3d_buf, G3D_BUF_SIZE);
+  }
+#endif
 }
 
 static void set_pixel(uint16_t x, uint16_t y, uint16_t colour) {
