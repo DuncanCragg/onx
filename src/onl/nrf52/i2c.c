@@ -8,10 +8,10 @@
 
 nrfx_twi_t i2c_inst = NRFX_TWI_INSTANCE(1);
 
-bool initialized=false;
+static bool initialised=false;
 
 void* i2c_init() {
-  if(initialized) return (void*)&i2c_inst;
+  if(initialised) return (void*)&i2c_inst;
   nrfx_twi_config_t i2c_config;
   i2c_config.frequency = I2C_SPEED_KHZ;
   i2c_config.scl       = I2C_SCL_PIN;
@@ -20,7 +20,7 @@ void* i2c_init() {
   i2c_config.hold_bus_uninit =    NRFX_TWI_DEFAULT_CONFIG_HOLD_BUS_UNINIT;
   nrfx_twi_init(&i2c_inst, &i2c_config, 0, 0);
   nrfx_twi_enable(&i2c_inst);
-  initialized=true;
+  initialised=true;
   return (void*)&i2c_inst;
 }
 

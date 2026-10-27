@@ -67,10 +67,10 @@ void channel_on_recv(bool connect, char* channel) {
 #define MAX_OBJ_PENDING 32
 #define MAX_PEERS 32
 
-list* channels    = 0;
-list* serial_ttys = 0;
-list* ipv6_groups = 0;
-list* radio_bands = 0;
+static list* channels    = 0;
+static list* serial_ttys = 0;
+static list* ipv6_groups = 0;
+static list* radio_bands = 0;
 
 void onp_init() {
 
@@ -119,7 +119,8 @@ static char recv_buff[RECV_BUFF_SIZE];
 static char send_buff[SEND_BUFF_SIZE];
 
 #define BYTES_TO_CHARS_OR_HEX_BUF_LEN 512
-char  bytes_to_chars_or_hex_buf[BYTES_TO_CHARS_OR_HEX_BUF_LEN];
+static char  bytes_to_chars_or_hex_buf[BYTES_TO_CHARS_OR_HEX_BUF_LEN];
+
 char* bytes_to_chars_or_hex(char* buf){
   uint16_t n=0;
   for(uint16_t i=0; i< BYTES_TO_CHARS_OR_HEX_BUF_LEN; i++){

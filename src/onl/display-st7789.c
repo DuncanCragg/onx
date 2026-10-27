@@ -11,8 +11,8 @@
 #include <onx/spi.h>
 #include <onx/display.h>
 
-uint16_t screen_width  = ST7789_WIDTH;
-uint16_t screen_height = ST7789_HEIGHT;
+const uint16_t screen_width  = ST7789_WIDTH;
+const uint16_t screen_height = ST7789_HEIGHT;
 
 #define ST7789_NOP         0x00
 #define ST7789_SWRESET     0x01
@@ -103,7 +103,7 @@ uint16_t screen_height = ST7789_HEIGHT;
 
 // ------------------------------------------
 
-uint64_t time_ready_after_wake_command=0;
+static uint64_t time_ready_after_wake_command=0;
 
 static void wait_for_display_to_settle_after_wake(){
   if(time_ready_after_wake_command){

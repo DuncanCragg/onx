@@ -24,9 +24,6 @@
 extern uint16_t screen_width;  // from dsi, etc
 extern uint16_t screen_height;
 
-uint16_t g2d_x_pos=0;
-uint16_t g2d_y_pos=0;
-
 // -----------------------------------------------------
 
 char* useruid;
@@ -66,8 +63,8 @@ static void user_in_cb() {
 
 #ifndef NRF5 // so move it
 
-  int16_t touch_x = ((int16_t)user_in.touch_x)-g2d_x_pos;
-  int16_t touch_y = ((int16_t)user_in.touch_y)-g2d_y_pos;
+  int16_t touch_x = ((int16_t)user_in.touch_x);
+  int16_t touch_y = ((int16_t)user_in.touch_y);
   if(touch_x<0) touch_x=0; if(touch_x>G2D_WIDTH)  touch_x=G2D_WIDTH;
   if(touch_y<0) touch_y=0; if(touch_y>G2D_HEIGHT) touch_y=G2D_HEIGHT;
 
@@ -339,8 +336,6 @@ void onx_u_init(){
   user_in_init(user_in_cb);
 
   g2d_init();
-  g2d_x_pos=0;
-  g2d_y_pos=0;
 
   init_onx();
 

@@ -5,7 +5,7 @@
 #include <onx/log.h>
 #include <onx/user-io.h>
 
-user_io_state_changed_cb_t user_io_state_changed_cb=0;
+static user_io_state_changed_cb_t user_io_state_changed_cb=0;
 
 static void button_changed(uint8_t pin, uint8_t type) {
   if(user_io_state_changed_cb) user_io_state_changed_cb();

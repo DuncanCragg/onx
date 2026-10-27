@@ -20,7 +20,7 @@ char* touch_actions[]={ "none", "up", "up", "down" };
 
 static touch_touched_cb touch_cb = 0;
 
-static bool initialized = false;
+static bool initialised = false;
 
 static void* i2c_inst=0;
 
@@ -35,7 +35,7 @@ bool touch_init(touch_touched_cb cb) {
 
   touch_cb = cb;
 
-  if(initialized) return true;
+  if(initialised) return true;
 
   gpio_mode(TOUCH_RESET_PIN, GPIO_MODE_OUTPUT);
   gpio_set( TOUCH_RESET_PIN, 1);
@@ -44,14 +44,14 @@ bool touch_init(touch_touched_cb cb) {
 
   gpio_mode_cb(TOUCH_IRQ_PIN, GPIO_MODE_INPUT_PULLUP, GPIO_FALLING, touched);
 
-  initialized = true;
+  initialised = true;
 
   return true;
 }
 
 touch_state_t touch_sample() {
 
-  if(!initialized) return ts;
+  if(!initialised) return ts;
 
   uint8_t e;
   uint8_t xyga[9]={0};
@@ -74,7 +74,7 @@ void touch_reset(uint8_t delay) {
 
 void touch_sleep() {
 
-  if(!initialized) return;
+  if(!initialised) return;
 
   touch_reset(5);
   time_delay_ms(50);
@@ -84,7 +84,7 @@ void touch_sleep() {
 
 void touch_wake() {
 
-  if(!initialized) return;
+  if(!initialised) return;
 
   touch_reset(5);
   time_delay_ms(50);

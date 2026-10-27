@@ -4,7 +4,7 @@
 
 user_in_state_t user_in;
 
-user_in_state_changed_cb_t user_in_state_changed_cb=0;
+static user_in_state_changed_cb_t user_in_state_changed_cb=0;
 
 void user_in_init(user_in_state_changed_cb_t cb){
   user_in_state_changed_cb=cb;

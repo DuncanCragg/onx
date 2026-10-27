@@ -2,7 +2,7 @@
 #include <onx/gpio.h>
 #include <onx/user-io.h>
 
-user_io_state_changed_cb_t user_io_state_changed_cb=0;
+static user_io_state_changed_cb_t user_io_state_changed_cb=0;
 
 static bool initialised = false;
 
