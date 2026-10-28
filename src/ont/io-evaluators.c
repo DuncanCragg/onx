@@ -323,7 +323,7 @@ bool evaluate_backlight_out(object* blt, void* d) {
     gpio_set(LCD_BACKLIGHT, !LEDS_ACTIVE_STATE);
 
  // need a g2d_blank_screen() here to set to all black;
-    g2d_render();
+    g2d_render(false);
 
     display_sleep(DISPLAY_SLEEP_HARD);
   }

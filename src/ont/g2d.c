@@ -7,6 +7,15 @@
 
 #include <font57.h>
 
+#ifdef ESP_PLATFORM        // REVISIT
+#include <hal/cache_ll.h>
+#include <hal/cache_hal.h>
+
+#include <esp_cache.h>
+#include <esp_heap_caps_init.h>
+#include <esp_heap_caps.h> // esp!!!
+#endif
+
 #include <onx/log.h>
 #include <onx/mem.h>
 
@@ -20,6 +29,7 @@
 
 #ifndef IRAM_ATTR
 #define IRAM_ATTR
+#define DMA_ATTR
 #endif
 
 #ifdef ESP_PLATFORM        // REVISIT
@@ -30,6 +40,19 @@
 #include <g2d-disp.h>
 
 // ------------
+
+
+#ifdef ESP_PLATFORM        // REVISIT
+#define G2D_BUF_SIZE_PSRAM  (G2D_WIDTH * G2D_HEIGHT          * G2D_BPP_SAMPLED)
+#define G2D_BUF_SIZE_SRAM   (G2D_WIDTH * G2D_LINES_PER_CHUNK * G2D_BPP_DIRECT)
+#else
+#define G2D_BUF_SIZE_SRAM   (G2D_WIDTH * G2D_HEIGHT          * G2D_BPP_DIRECT)
+#endif
+
+;        uint8_t* g2d_buf_psram = 0;
+DMA_ATTR uint8_t  g2d_buf_sram[G2D_BUF_SIZE_SRAM + 4] __attribute__((aligned(64)));
+
+bool g2d_buf_use_sram = true;
 
 #define CACHE_ALIGNMENT 64u
 
@@ -106,10 +129,17 @@ void g2d_init() {
   g2d_disp_init();
 
 #ifdef ESP_PLATFORM
-  line_cache = heap_caps_aligned_calloc(CACHE_ALIGNMENT, 1, G2D_WIDTH * G2D_BPP,
+  uint32_t alignment = cache_hal_get_cache_line_size(CACHE_LL_LEVEL_EXT_MEM, CACHE_TYPE_DATA);
+
+  g2d_buf_psram = heap_caps_aligned_calloc(alignment, 1, G2D_BUF_SIZE_PSRAM,
+                                           MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
+
+  if(!g2d_buf_psram) log_write("couldn't alloc g2d_buf_psram of %d\n", G2D_BUF_SIZE_PSRAM);
+
+  line_cache = heap_caps_aligned_calloc(CACHE_ALIGNMENT, 1, G2D_WIDTH * G2D_BPP_SAMPLED,
                                         MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT);
 #else
-  line_cache = mem_alloc(G2D_WIDTH * G2D_BPP);
+  line_cache = mem_alloc(G2D_WIDTH * G2D_BPP_DIRECT);
 #endif
 }
 
@@ -231,8 +261,6 @@ static uint8_t node_allocate(
 }
 
 
-/* ------------ Layout containers ------------ */
-
 uint8_t g2d_node_create(
   uint8_t parent_id,
   int16_t x,
@@ -250,8 +278,6 @@ uint8_t g2d_node_create(
   );
 }
 
-
-/* ------------ Deferred rectangle nodes ------------ */
 
 void g2d_node_rectangle(
   uint8_t node_id,
@@ -276,8 +302,6 @@ void g2d_node_rectangle(
   scenegraph[id].colour = colour;
 }
 
-
-/* ------------ Deferred text nodes ------------ */
 
 void g2d_node_text(
   uint8_t node_id,
@@ -341,30 +365,34 @@ void g2d_node_text(
   text_pool_used += length + 1;
 }
 
-void g2d_render(){
-  g2d_disp_render();
+void g2d_render(bool g2d_to_display){
+#ifdef ESP_PLATFORM
+  g2d_buf_use_sram = g2d_to_display;
+#else
+  g2d_buf_use_sram = true;
+#endif
+  g2d_disp_render(g2d_to_display);
 }
 
-/* ------------ Scanline-chunk scene rasterisation ------------ */
+void g2d_display(void* buf, uint16_t x, uint16_t y, uint16_t w, uint16_t h){
+  g2d_disp_display(buf, x,y, w,h);
+}
 
-/*
- * Render a vertical slice of the deferred scene into framebuffer.
- *
- */
-void IRAM_ATTR g2d_render_rows(uint16_t first_y, uint16_t rows) {
+void IRAM_ATTR g2d_render_rows(uint16_t first_y, uint16_t rows, uint8_t bpp) {
 
   if (rows == 0 || first_y >= G2D_HEIGHT) return;
 
   if (rows > (uint16_t)(G2D_HEIGHT - first_y))
       rows = (uint16_t)(G2D_HEIGHT - first_y);
 
-  memset(g2d_buf, 0xff, G2D_STRIDE_BYTES * rows);
+  memset(g2d_buf, 0xff, (G2D_WIDTH * bpp) * rows);
 
   const uint16_t last = last_node_id();
 
   const uint32_t chunk_ybr = (uint32_t)first_y + rows;
 
   for (uint16_t id = 1; id <= last; ++id) {
+
     const g2d_node *node = &scenegraph[id];
 
     /*
@@ -393,7 +421,7 @@ void IRAM_ATTR g2d_render_rows(uint16_t first_y, uint16_t rows) {
        * the current chunk.
        */
       g2d_disp_rectangle(
-        first_y, rows,
+        first_y, rows, bpp,
         clip_xtl,
         clip_ytl,
         clip_xbr,
@@ -409,7 +437,7 @@ void IRAM_ATTR g2d_render_rows(uint16_t first_y, uint16_t rows) {
          * its drawing clip to this chunk.
          */
         g2d_disp_text(
-          first_y, rows,
+          first_y, rows, bpp,
           node->xtl,
           node->ytl,
           clip_xtl,
@@ -435,23 +463,20 @@ bool g2d_scene_sample(uint16_t x, uint16_t y, uint8_t* r, uint8_t* g, uint8_t* b
 
   if(x >= G2D_WIDTH || y >= G2D_HEIGHT) return false;
 
-  uint32_t p = x + y * G2D_WIDTH;
+  // do buf pointer selection once not every pixel: always the same one per platform
+  static char* g2d_buf_p = 0;
+  if(!g2d_buf_p) g2d_buf_p = g2d_buf;
 
-#if G2D_BPP == 2
-  uint16_t l = g2d_buf[p * G2D_BPP + 0];
-  uint16_t h = g2d_buf[p * G2D_BPP + 1];
+  uint32_t p = (y * G2D_WIDTH + x) * G2D_BPP_SAMPLED;
+
+  uint16_t l = g2d_buf_p[p + 0];
+  uint16_t h = g2d_buf_p[p + 1];
 
   uint16_t colour = G2D_8_TO_16(h,l);
 
   *b = RGB565_TO_B(colour);
   *g = RGB565_TO_G(colour);
   *r = RGB565_TO_R(colour);
-#endif
-#if G2D_BPP == 3
-  *b = g2d_buf[p * G2D_BPP + 0];
-  *g = g2d_buf[p * G2D_BPP + 1];
-  *r = g2d_buf[p * G2D_BPP + 2];
-#endif
 
   return true;
 }
@@ -462,7 +487,7 @@ const uint8_t* g2d_rowcache_get(uint16_t y){
 
   if(y == last_y) return line_cache;
 
-  size_t row_len = G2D_WIDTH * G2D_BPP;
+  size_t row_len = G2D_WIDTH * G2D_BPP_SAMPLED;
 
   memcpy(line_cache, g2d_buf + y * row_len, row_len);
 

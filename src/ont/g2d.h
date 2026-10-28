@@ -4,27 +4,18 @@
 #include <stdint.h>
 #include <stdbool.h>
 
+#define G2D_LINES_PER_CHUNK  24
+
+#define G2D_BPP_SAMPLED 2
+
 #ifdef ESP_PLATFORM // REVISIT
 
- #define DO_G3D
  #define G2D_LARGE
-
- #ifdef DO_G3D
-
-  #define G2D_BPP 2
-  #define G2D_USE_PSRAM
-
- #else
-
-  // SRAM direct to 24-bit DSI
-  #define G2D_BPP 3
-
- #endif
+ #define G2D_BPP_DIRECT  3
 
 #else // NRF5
 
- #define NO_G3D
- #define G2D_BPP 2
+ #define G2D_BPP_DIRECT  2
 
 #endif
 
@@ -42,15 +33,13 @@
 
 #endif
 
-#define G2D_STRIDE_BYTES (G2D_WIDTH * G2D_BPP)
-
 // ----
 
-#ifdef G2D_USE_PSRAM
-extern uint8_t* g2d_buf;
-#else
-extern uint8_t g2d_buf[];
-#endif
+extern uint8_t* g2d_buf_psram;
+extern uint8_t  g2d_buf_sram[];
+extern bool     g2d_buf_use_sram;
+
+#define g2d_buf (g2d_buf_use_sram? g2d_buf_sram: g2d_buf_psram)
 
 // --------------------------------------------
 
@@ -85,7 +74,8 @@ extern uint8_t g2d_buf[];
 void g2d_init();
 void g2d_loop();
 
-void g2d_render();
+void g2d_render(bool g2d_to_display);
+void g2d_display(void* buf, uint16_t x, uint16_t y, uint16_t w, uint16_t h);
 
 typedef void (*g2d_node_ev)(bool down,
                             int16_t dx, int16_t dy,
@@ -113,7 +103,7 @@ void g2d_node_rectangle(uint8_t node_id, int16_t x, int16_t y,
 void g2d_node_text(uint8_t node_id, int16_t x, int16_t y,
                    uint16_t colour, uint8_t size, char* fmt, ...);
 
-void g2d_render_rows(uint16_t first_y, uint16_t rows);
+void g2d_render_rows(uint16_t first_y, uint16_t rows, uint8_t bpp);
 
 bool g2d_scene_sample(uint16_t x, uint16_t y, uint8_t* r, uint8_t* g, uint8_t* b);
 

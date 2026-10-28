@@ -25,6 +25,8 @@ extern char* buttonuid;
 extern char* batteryuid;
 extern char* useruid;
 
+bool face_on = false;
+
 static void button_changed(uint8_t pin, uint8_t type){
 
   bool is_pressed_event = (gpio_get(BUTTON_1)==BUTTONS_ACTIVE_STATE);
@@ -86,6 +88,7 @@ static void touched_cb(touch_state_t ts) {
   if(touched){
     user_in_touch_event_1(ts.x, ts.y, true);
     g2d_touch_event(true, ts.x, ts.y);
+    if(ts.x > G2D_WIDTH - 30 && ts.y > G2D_HEIGHT - 30 && !pending_untouch) face_on = !face_on;
     pending_untouch = true;
   }
   else

@@ -12,7 +12,6 @@
 
 #include <mathlib.h>
 
-#include <g3d.h>
 #include <g2d.h>
 #include <g2d-disp.h>
 
@@ -21,18 +20,6 @@
 // ---------------------------------
 // G2D_WIDTH =ST7789_WIDTH    ??
 // G2D_HEIGHT=ST7789_HEIGHT
-
-#define G2D_BUF_SIZE        (G2D_WIDTH * G2D_HEIGHT * G2D_BPP)
-uint8_t g2d_buf[G2D_BUF_SIZE + 4];
-
-#ifdef DO_G3D
-
-#define G3D_LINES_PER_CHUNK 35
-#define G3D_BUF_SIZE        (G3D_WIDTH * G3D_LINES_PER_CHUNK * G3D_BPP)
-
-uint8_t g3d_buf[G3D_BUF_SIZE];
-
-#endif
 
 // ---------------------------------
 
@@ -44,40 +31,24 @@ void g2d_disp_init() {
 void g2d_disp_loop(){
 }
 
-void g2d_disp_render() {
+void g2d_disp_render(bool g2d_to_display) {
 
-  g2d_render_rows(0, G2D_HEIGHT);
+  g2d_render_rows(0, G2D_HEIGHT, G2D_BPP_DIRECT);
 
-#ifndef DO_G3D
-
-  display_write_out_buffer(g2d_buf, G2D_BUF_SIZE);
-
-#else
-
-  static float angle = 0.0; angle += 0.01f;
-  g3d_begin_frame(angle);
-
-  for (uint16_t y = 0; y < G3D_HEIGHT; y += G3D_LINES_PER_CHUNK) {
-
-      uint16_t rows = G3D_HEIGHT - y;
-
-      if (rows > G3D_LINES_PER_CHUNK)
-          rows = G3D_LINES_PER_CHUNK;
-
-      g3d_render_rows(y, rows);
-
-      display_write_out_buffer(g3d_buf, G3D_BUF_SIZE);
-  }
-#endif
+  if(g2d_to_display) display_write_out_buffer(g2d_buf, (G2D_WIDTH * G2D_HEIGHT * G2D_BPP_DIRECT));
 }
 
-static void set_pixel(uint16_t x, uint16_t y, uint16_t colour) {
-  uint32_t i = 2 * (x + (y * G2D_WIDTH));
-  g2d_buf[i]   = colour >> 8;
-  g2d_buf[i+1] = colour & 0xff;
+void g2d_disp_display(void* buf, uint16_t x, uint16_t y, uint16_t w, uint16_t h){
+  display_write_out_buffer(buf, w * h * G2D_BPP_DIRECT);
 }
 
-void g2d_disp_rectangle(uint16_t first_y, uint16_t rows,
+inline static void set_pixel(uint16_t x, uint16_t y, uint16_t colour) {
+  uint32_t i = ((y * G2D_WIDTH) + x) * G2D_BPP_DIRECT;
+  g2d_buf_sram[i+0] = colour >> 8;
+  g2d_buf_sram[i+1] = colour & 0xff;
+}
+
+void g2d_disp_rectangle(uint16_t first_y, uint16_t rows, uint8_t bpp,
                         uint16_t cxtl, uint16_t cytl,
                         uint16_t cxbr, uint16_t cybr,
                         uint16_t colour){
@@ -89,7 +60,7 @@ void g2d_disp_rectangle(uint16_t first_y, uint16_t rows,
   }
 }
 
-void g2d_disp_text(uint16_t first_y, uint16_t rows,
+void g2d_disp_text(uint16_t first_y, uint16_t rows, uint8_t bpp,
                    int16_t ox, int16_t oy,
                    uint16_t cxtl, uint16_t cytl,
                    uint16_t cxbr, uint16_t cybr,

@@ -16,7 +16,11 @@
 #include <onx/log.h>
 #include <onx/dsi.h>
 
-void log_user_key_cb(){ }
+bool face_on = false;
+
+void log_user_key_cb(){
+  face_on = !face_on;
+}
 
 extern void onx_u_init();
 extern void onx_u_loop();

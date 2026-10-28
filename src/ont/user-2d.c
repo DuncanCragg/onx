@@ -21,12 +21,15 @@
 #include <mathlib.h>
 
 #include <g2d.h>
+#include <g3d.h>
 
 #include "user-2d.h"
 
 #define nBIG_LOG
 
 // -------------------- User --------------------------
+
+extern bool face_on;
 
 extern uint16_t word_index;
 extern bool     in_word;
@@ -577,7 +580,7 @@ static bool do_evaluate_user_2d(object* usr, uint8_t user_event){
 
   show_g2d_log(root_g2d_node);
 
-  g2d_render();
+  g3d_render(face_on);
 
   // -------------------------------------------------
 

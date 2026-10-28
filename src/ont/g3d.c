@@ -5,6 +5,9 @@
 #include <math.h>
 #include <stdbool.h>
 
+#include <onx/log.h>
+#include <onx/time.h>
+
 #include <g3d.h>
 #include <g2d.h>
 
@@ -16,7 +19,54 @@
 
 #ifndef IRAM_ATTR
 #define IRAM_ATTR
+#define DMA_ATTR
 #endif
+
+// --------------------------------------------------------------
+
+#ifdef ESP_PLATFORM
+#define G3D_LINES_PER_CHUNK 24
+#else
+#define G3D_LINES_PER_CHUNK 35
+#endif
+
+#define G3D_BUF_SIZE (G3D_WIDTH * G3D_LINES_PER_CHUNK * G3D_BPP)
+
+DMA_ATTR uint8_t g3d_buf[G3D_BUF_SIZE] __attribute__((aligned(64)));
+
+void g3d_render(bool g2d_to_display){
+
+  TIME_BLOCK_START
+
+  g2d_render(g2d_to_display);
+
+  // TIME_BLOCK_END("g2d_render", 500*1000)
+
+  if(g2d_to_display){
+    return;
+  }
+
+  // TIME_BLOCK_START
+
+  static float angle = 0.0; angle += 0.01f;
+
+  g3d_begin_frame(angle);
+
+  for (uint16_t y = 0; y < G3D_HEIGHT; y += G3D_LINES_PER_CHUNK) {
+
+      uint16_t rows = G3D_HEIGHT - y;
+
+      if (rows > G3D_LINES_PER_CHUNK)
+          rows = G3D_LINES_PER_CHUNK;
+
+      g3d_render_rows(y, rows);
+
+      g2d_display(g3d_buf, 0, y, G3D_WIDTH, rows);
+  }
+
+  TIME_BLOCK_END("g3d_render", 500*1000)
+}
+
 
 // --------------------------------------------------------------
 
@@ -43,7 +93,7 @@
 typedef uint32_t __attribute__((may_alias)) u32a;
 typedef uint16_t __attribute__((may_alias)) u16a;
 
-#ifndef G3D_RGB888
+#if G3D_BPP == 2
 typedef uint16_t px_t;
 
 static inline px_t pack_px(uint32_t r, uint32_t g, uint32_t b)
@@ -76,7 +126,7 @@ static inline void fill_span(uint8_t *row, int x0, int x1, px_t px)
         *(u16a *)q = px;
 }
 
-#else /* BGR888, byte order in memory: B, G, R */
+#else
 typedef uint32_t px_t;
 
 static inline px_t pack_px(uint32_t r, uint32_t g, uint32_t b)
@@ -471,7 +521,7 @@ void g3d_begin_frame(float angle) {
             const uint32_t sh = shade[FACE_POS_Z];
 
             for (uint32_t k = 0; k < 32; ++k) {
-#ifndef G3D_RGB888
+#if G3D_BPP == 2
                 const uint32_t v = (k * sh + 127u) / 255u;
                 g_ui_lr[i][k] = (px_t)(v << 11);
                 g_ui_lb[i][k] = (px_t)v;
@@ -484,7 +534,7 @@ void g3d_begin_frame(float angle) {
             }
 
             for (uint32_t k = 0; k < 64; ++k) {
-#ifndef G3D_RGB888
+#if G3D_BPP == 2
                 const uint32_t v = (k * sh + 127u) / 255u;
                 g_ui_lg[i][k] = (px_t)(v << 5);
 #else
@@ -502,7 +552,7 @@ void g3d_begin_frame(float angle) {
 
 // --------------------------------------------------------------
 
-static uint8_t g2d_affine_line[CUBE_COUNT][G2D_WIDTH * G2D_BPP] __attribute__((aligned(64)));
+static uint8_t g2d_affine_line[CUBE_COUNT][G2D_WIDTH * G2D_BPP_SAMPLED] __attribute__((aligned(64)));
 
 typedef struct {
     const column *col;
@@ -529,7 +579,7 @@ void IRAM_ATTR g3d_render_rows(uint16_t first_y, uint16_t rows) {
 
     for (int y = (int)first_y; y < last_y; ++y) {
 
-        uint8_t *row = g3d_buf + (size_t)(y - first_y) * G3D_STRIDE_BYTES;
+        uint8_t *row = g3d_buf + (size_t)(y - first_y) * (G3D_WIDTH * G3D_BPP);
 
         const float ry = (1.0f - (2.0f * (float)y + 1.0f) * INV_HEIGHT) * INV_SCALE;
         const bool y_parallel = fabsf(ry) < 1e-8f;
@@ -589,7 +639,7 @@ void IRAM_ATTR g3d_render_rows(uint16_t first_y, uint16_t rows) {
                         const uint8_t* line_cache = g2d_rowcache_get((uint16_t)ui_row_y[i]);
 
                         if (line_cache) {
-                            memcpy(g2d_affine_line[i], line_cache, (size_t)G2D_WIDTH * G2D_BPP);
+                            memcpy(g2d_affine_line[i], line_cache, (size_t)G2D_WIDTH * G2D_BPP_SAMPLED);
                         } else {
                             ui_row_y[i] = -1;
                         }
@@ -716,14 +766,11 @@ void IRAM_ATTR g3d_render_rows(uint16_t first_y, uint16_t rows) {
                             if (u >= 0.0f && u < ui_w) {
                                 const uint16_t ux = (uint16_t)u;
 
-                                const uint8_t* p = g2d_affine_line[best] + (size_t)ux * G2D_BPP;
+                                const uint8_t* p = g2d_affine_line[best] + (size_t)ux * G2D_BPP_SAMPLED;
 
-#if G2D_BPP == 2
                                 const uint16_t c = G2D_8_TO_16(p[1], p[0]);
-#endif
-#if G2D_BPP == 3
-                                const uint16_t c = G2D_RGB256(p[2], p[1], p[0]);
-#endif
+                             // const uint16_t c = G2D_RGB256(p[2], p[1], p[0]);
+                             // 3-byte BPP in G2D only if direct and no g3d
 
                                 px = g_ui_lr[best][c >> 11] |
                                      g_ui_lg[best][(c >> 5) & 0x3Fu] |
