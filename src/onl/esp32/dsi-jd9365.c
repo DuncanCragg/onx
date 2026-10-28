@@ -201,11 +201,11 @@ void dsi_loop(){
   }
 }
 
-void dsi_draw_bitmap(void* buf, uint16_t x, uint16_t y, uint16_t w, uint16_t h, uint32_t wait_for){
+void dsi_draw_bitmap(void* buf, uint16_t x, uint16_t y, uint16_t w, uint16_t h, uint32_t wait_for_us){
   if(!panel) return;
   dma_done=false;
   esp_lcd_panel_draw_bitmap(panel, x, y, x+w, y+h, buf);
-  if(wait_for) for(uint32_t t=0; t< wait_for && !dma_done; t++) time_delay_us(1);
+  if(wait_for_us) for(uint32_t t=0; t< wait_for_us && !dma_done; t++) time_delay_us(1);
   dma_done=false;
 }
 

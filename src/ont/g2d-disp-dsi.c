@@ -84,7 +84,7 @@ void g2d_disp_render() {
 
       g3d_render_rows(y, rows);
 
-      dsi_draw_bitmap(g3d_buf, 0, y, G3D_WIDTH, rows, 300 * 128);
+      dsi_draw_bitmap(g3d_buf, 0, y, G3D_WIDTH, rows, 1000);
   }
 
 #else
@@ -98,7 +98,7 @@ void g2d_disp_render() {
 
       g2d_render_rows(y, rows);
 
-      dsi_draw_bitmap(g2d_buf, 0, y, G2D_WIDTH, rows, 300 * 128);
+      dsi_draw_bitmap(g2d_buf, 0, y, G2D_WIDTH, rows, 1000);
   }
 #endif
 
