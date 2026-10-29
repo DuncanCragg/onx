@@ -24,13 +24,11 @@
 
 // --------------------------------------------------------------
 
-#ifdef ESP_PLATFORM
-#define G3D_LINES_PER_CHUNK 24
-#else
-#define G3D_LINES_PER_CHUNK 35
-#endif
-
 #define G3D_BUF_SIZE (G3D_WIDTH * G3D_LINES_PER_CHUNK * G3D_BPP)
+#define G3D_WIDTH           G2D_WIDTH
+#define G3D_HEIGHT          G2D_HEIGHT
+#define G3D_BPP             G2D_BPP_DIRECT
+#define G3D_LINES_PER_CHUNK G2D_LINES_PER_CHUNK
 
 DMA_ATTR uint8_t g3d_buf[G3D_BUF_SIZE] __attribute__((aligned(64)));
 
@@ -430,24 +428,15 @@ static void prepare_cuboid(const cuboid *o, float c, float s, cuboid_frame *f)
 
 // --------------------------------------------------------------
 
-#if defined(ESP_PLATFORM)
-
-#define Z_BACK     0.0f
-#define G2D_ASPECT 1.78f
-
-#else
-
-#define Z_BACK     2.0f
-#define G2D_ASPECT 0.86f
-
-#endif
 void g3d_begin_frame(float angle) {
 
+    float z_back = (G2D_ASPECT > 1.0f)? 0.0f: 2.0f;
+
     const cuboid scene[CUBE_COUNT] = {
-        { {-0.75f,  0.33f, -2.5f - Z_BACK }, { G2D_ASPECT, 1.0f,  0.02f }, 0.0f /* (angle-0.1)/40 */,  true  },
-        { { 3.30f, -1.50f, -5.0f - Z_BACK }, { 1.00f, 0.7f,  0.02f }, angle, true },
-        { { 2.80f,  1.00f, -5.0f - Z_BACK }, { 0.80f, 0.2f,  0.8f  }, angle, false },
-        { { 2.40f,  0.00f, -3.0f - Z_BACK }, { 0.30f, 0.3f,  0.3f  }, angle, false },
+        { {-0.75f,  0.33f, -2.5f - z_back }, { G2D_ASPECT, 1.0f,  0.02f }, 0.0f /* (angle-0.1)/40 */,  true  },
+        { { 3.30f, -1.50f, -5.0f - z_back }, { 1.00f, 0.7f,  0.02f }, angle, true },
+        { { 2.80f,  1.00f, -5.0f - z_back }, { 0.80f, 0.2f,  0.8f  }, angle, false },
+        { { 2.40f,  0.00f, -3.0f - z_back }, { 0.30f, 0.3f,  0.3f  }, angle, false },
     };
 
     const float ambient = 0.20f;

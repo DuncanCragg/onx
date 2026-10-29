@@ -6,16 +6,6 @@
 #include <stdarg.h>
 
 #include <font57.h>
-
-#ifdef ESP_PLATFORM        // REVISIT
-#include <hal/cache_ll.h>
-#include <hal/cache_hal.h>
-
-#include <esp_cache.h>
-#include <esp_heap_caps_init.h>
-#include <esp_heap_caps.h> // esp!!!
-#endif
-
 #include <onx/log.h>
 #include <onx/mem.h>
 
@@ -42,17 +32,6 @@
 // ------------
 
 
-#ifdef ESP_PLATFORM        // REVISIT
-#define G2D_BUF_SIZE_PSRAM  (G2D_WIDTH * G2D_HEIGHT          * G2D_BPP_SAMPLED)
-#define G2D_BUF_SIZE_SRAM   (G2D_WIDTH * G2D_LINES_PER_CHUNK * G2D_BPP_DIRECT)
-#else
-#define G2D_BUF_SIZE_SRAM   (G2D_WIDTH * G2D_HEIGHT          * G2D_BPP_DIRECT)
-#endif
-
-;        uint8_t* g2d_buf_psram = 0;
-DMA_ATTR uint8_t  g2d_buf_sram[G2D_BUF_SIZE_SRAM + 4] __attribute__((aligned(64)));
-
-bool g2d_buf_use_sram = true;
 
 #define CACHE_ALIGNMENT 64u
 
@@ -129,13 +108,6 @@ void g2d_init() {
   g2d_disp_init();
 
 #ifdef ESP_PLATFORM
-  uint32_t alignment = cache_hal_get_cache_line_size(CACHE_LL_LEVEL_EXT_MEM, CACHE_TYPE_DATA);
-
-  g2d_buf_psram = heap_caps_aligned_calloc(alignment, 1, G2D_BUF_SIZE_PSRAM,
-                                           MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
-
-  if(!g2d_buf_psram) log_write("couldn't alloc g2d_buf_psram of %d\n", G2D_BUF_SIZE_PSRAM);
-
   line_cache = heap_caps_aligned_calloc(CACHE_ALIGNMENT, 1, G2D_WIDTH * G2D_BPP_SAMPLED,
                                         MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT);
 #else
@@ -366,11 +338,6 @@ void g2d_node_text(
 }
 
 void g2d_render(bool g2d_to_display){
-#ifdef ESP_PLATFORM
-  g2d_buf_use_sram = g2d_to_display;
-#else
-  g2d_buf_use_sram = true;
-#endif
   g2d_disp_render(g2d_to_display);
 }
 

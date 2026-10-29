@@ -14,10 +14,15 @@
 #include <g2d-disp.h>
 
 #include <font57.h>
+#define G2D_BUF_SIZE_SRAM   (G2D_WIDTH * G2D_HEIGHT * G2D_BPP_DIRECT)
 
 // ---------------------------------
 // G2D_WIDTH =ST7789_WIDTH    ??
 // G2D_HEIGHT=ST7789_HEIGHT
+uint8_t* g2d_buf_psram = 0;
+uint8_t  g2d_buf_sram[G2D_BUF_SIZE_SRAM + 4] __attribute__((aligned(64)));
+
+bool g2d_buf_use_sram = true;
 
 // ---------------------------------
 
@@ -30,6 +35,8 @@ void g2d_disp_loop(){
 }
 
 void g2d_disp_render(bool g2d_to_display) {
+
+  g2d_buf_use_sram = true;
 
   g2d_render_rows(0, G2D_HEIGHT, G2D_BPP_DIRECT);
 
