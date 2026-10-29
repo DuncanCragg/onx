@@ -11,9 +11,6 @@
 #include <onx/spi.h>
 #include <onx/display.h>
 
-const uint16_t screen_width  = ST7789_WIDTH;
-const uint16_t screen_height = ST7789_HEIGHT;
-
 #define ST7789_NOP         0x00
 #define ST7789_SWRESET     0x01
 #define ST7789_RDDID       0x04

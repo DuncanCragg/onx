@@ -110,8 +110,9 @@ $(COMMON_DEFINES_DONGLE) \
 
 INCLUDES_MAGIC3 = \
 -I../../include \
--I../onl/nrf52/ \
 -I../onl/nrf52/magic3 \
+-I../onl/nrf52/ \
+-I../onl/display-st7789/ \
 -I../onl \
 -I../onn \
 -I../onp \
@@ -220,7 +221,7 @@ MAGIC3_SOURCES = \
 ../onl/nrf52/spi.c \
 ../onl/nrf52/qspi-flash.c \
 ../onl/touch-cst816s.c \
-../onl/display-st7789.c \
+../onl/display-st7789/display.c \
 ../onl/motion-lisndh-sc7a20.c \
 ../onl/user-in.c \
 $(NRF5_SOURCES) \
