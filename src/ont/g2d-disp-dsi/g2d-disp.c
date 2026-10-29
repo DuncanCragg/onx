@@ -12,10 +12,9 @@
 
 #include <hal/cache_ll.h>
 #include <hal/cache_hal.h>
-
 #include <esp_cache.h>
 #include <esp_heap_caps_init.h>
-#include <esp_heap_caps.h> // esp!!!
+#include <esp_heap_caps.h>
 
 #include <onx/log.h>
 #include <onx/mem.h>

@@ -10,15 +10,13 @@
 
 #include <mathlib.h>
 
+#include <font57.h>
+
 #include <g2d.h>
 #include <g2d-disp.h>
 
-#include <font57.h>
 #define G2D_BUF_SIZE_SRAM   (G2D_WIDTH * G2D_HEIGHT * G2D_BPP_DIRECT)
 
-// ---------------------------------
-// G2D_WIDTH =ST7789_WIDTH    ??
-// G2D_HEIGHT=ST7789_HEIGHT
 uint8_t* g2d_buf_psram = 0;
 uint8_t  g2d_buf_sram[G2D_BUF_SIZE_SRAM + 4] __attribute__((aligned(64)));
 

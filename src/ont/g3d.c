@@ -11,10 +11,10 @@
 #include <g3d.h>
 #include <g2d.h>
 
-#if defined(__has_include)
-#if __has_include("esp_attr.h")
-#include "esp_attr.h"
-#endif
+// --------------------------------------------------------------
+
+#ifdef ESP_PLATFORM // ZZZZ
+#include <esp_attr.h>
 #endif
 
 #ifndef IRAM_ATTR
@@ -24,11 +24,11 @@
 
 // --------------------------------------------------------------
 
-#define G3D_BUF_SIZE (G3D_WIDTH * G3D_LINES_PER_CHUNK * G3D_BPP)
 #define G3D_WIDTH           G2D_WIDTH
 #define G3D_HEIGHT          G2D_HEIGHT
 #define G3D_BPP             G2D_BPP_DIRECT
 #define G3D_LINES_PER_CHUNK G2D_LINES_PER_CHUNK
+#define G3D_BUF_SIZE       (G3D_WIDTH * G3D_LINES_PER_CHUNK * G3D_BPP)
 
 DMA_ATTR uint8_t g3d_buf[G3D_BUF_SIZE] __attribute__((aligned(64)));
 

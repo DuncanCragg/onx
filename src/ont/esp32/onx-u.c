@@ -1,20 +1,12 @@
 
 #include <string.h>
 #include <stdlib.h>
-#include <stdatomic.h>
 #include <inttypes.h>
 
-#include <hal/cache_ll.h>
-#include <hal/cache_hal.h>
-
-#include <esp_cache.h>
-#include <esp_heap_caps_init.h>
 #include <esp_heap_caps.h>
 
 #include <onx/time.h>
-#include <onx/gpio.h>
 #include <onx/log.h>
-#include <onx/dsi.h>
 
 bool face_on = false;
 

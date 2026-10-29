@@ -6,34 +6,30 @@
 #include <stdarg.h>
 
 #include <font57.h>
-#include <onx/log.h>
-#include <onx/mem.h>
-
 #include <mathlib.h>
 
-#if defined(__has_include)
-#if __has_include("esp_attr.h")
-#include "esp_attr.h"
-#endif
-#endif
+// ------------
 
+#ifdef ESP_PLATFORM
+#include <esp_attr.h>
+#endif
 #ifndef IRAM_ATTR
 #define IRAM_ATTR
-#define DMA_ATTR
 #endif
 
-#ifdef ESP_PLATFORM        // REVISIT
+#ifdef ESP_PLATFORM
 #include <esp_heap_caps.h>
 #endif
+
+// ------------
+
+#include <onx/log.h>
+#include <onx/mem.h>
 
 #include <g2d.h>
 #include <g2d-disp.h>
 
 // ------------
-
-
-
-#define CACHE_ALIGNMENT 64u
 
 #define G2D_TEXT_POOL_SIZE 8192
 
@@ -108,6 +104,7 @@ void g2d_init() {
   g2d_disp_init();
 
 #ifdef ESP_PLATFORM
+  #define CACHE_ALIGNMENT 64u
   line_cache = heap_caps_aligned_calloc(CACHE_ALIGNMENT, 1, G2D_WIDTH * G2D_BPP_SAMPLED,
                                         MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT);
 #else
