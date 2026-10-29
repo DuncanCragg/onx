@@ -4,6 +4,10 @@
 #include <stdint.h>
 #include <stdbool.h>
 
+#ifdef ESP_PLATFORM // REVISIT
+#include <onx/dsi.h> // ugh
+#endif
+
 #define G2D_LINES_PER_CHUNK  24
 
 #define G2D_BPP_SAMPLED 2

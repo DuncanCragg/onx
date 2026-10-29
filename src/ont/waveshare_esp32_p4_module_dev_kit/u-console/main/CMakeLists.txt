@@ -33,7 +33,7 @@ idf_component_register(
     "../../../../onp/logic-evaluators.c"
     "../../../../onr/edit-rules.c"
 
-    "../../../../onl/esp32/dsi-jd9365.c"
+    "../../../../onl/esp32/dsi-jd9365/dsi.c"
 
     "../../../../ont/g3d.c"
     "../../../../ont/g2d.c"
@@ -50,6 +50,7 @@ idf_component_register(
   INCLUDE_DIRS
     "../../../../../include"
     "../../../../../src/onl/esp32"
+    "../../../../../src/onl/esp32/dsi-jd9365"
     "../../../../../src/onn"
     "../../../../../src/onp"
     "../../../../../src/ont"

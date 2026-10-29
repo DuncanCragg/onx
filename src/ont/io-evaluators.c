@@ -15,7 +15,9 @@
 #include <onx/colours.h>
 #include <onx/led-strip.h>
 #include <onx/led-matrix.h>
+#if defined(BOARD_MAGIC3) // ESP/NRF again
 #include <onx/display.h>
+#endif
 #include <onx/touch.h>
 #include <onx/motion.h>
 #include <onx/user-in.h>

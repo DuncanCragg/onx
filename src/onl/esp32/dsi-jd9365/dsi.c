@@ -60,9 +60,6 @@ IRAM_ATTR static bool dma_vsyn_cb(esp_lcd_panel_handle_t panel, esp_lcd_dpi_pane
   return false;
 }
 
-const uint16_t screen_width=1280;
-const uint16_t screen_height=800;
-
 void dsi_init(){
 
   esp_ldo_channel_config_t ldo_mipi_phy_config = {
@@ -160,8 +157,8 @@ void dsi_init(){
   };
 
   esp_lcd_touch_config_t touch_config = {
-      .x_max = screen_width,
-      .y_max = screen_height,
+      .x_max = SCREEN_WIDTH,
+      .y_max = SCREEN_HEIGHT,
       .rst_gpio_num = -1,
       .int_gpio_num = -1,
       .levels = {
