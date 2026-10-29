@@ -37,7 +37,7 @@ idf_component_register(
 
     "../../../../ont/g3d.c"
     "../../../../ont/g2d.c"
-    "../../../../ont/g2d-disp-dsi.c"
+    "../../../../ont/g2d-disp-dsi/g2d-disp.c"
     "../../../../ont/user-2d.c"
     "../../../../ont/keyboard.c"
     "../../../../ont/io-evaluators.c"
@@ -54,6 +54,7 @@ idf_component_register(
     "../../../../../src/onn"
     "../../../../../src/onp"
     "../../../../../src/ont"
+    "../../../../../src/ont/g2d-disp-dsi"
 
   REQUIRES
 )

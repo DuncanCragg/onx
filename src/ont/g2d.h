@@ -4,38 +4,7 @@
 #include <stdint.h>
 #include <stdbool.h>
 
-#ifdef ESP_PLATFORM // REVISIT
-#include <onx/dsi.h> // ugh
-#endif
-
-#define G2D_LINES_PER_CHUNK  24
-
-#define G2D_BPP_SAMPLED 2
-
-#ifdef ESP_PLATFORM // REVISIT
-
- #define G2D_LARGE
- #define G2D_BPP_DIRECT  3
-
-#else // NRF5
-
- #define G2D_BPP_DIRECT  2
-
-#endif
-
-// ----
-
-#ifdef G2D_LARGE
-
-#define G2D_WIDTH   640
-#define G2D_HEIGHT  360
-
-#else
-
-#define G2D_WIDTH   240
-#define G2D_HEIGHT  280
-
-#endif
+#include <g2d-disp-props.h>
 
 // ----
 

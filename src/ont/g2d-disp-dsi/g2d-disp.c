@@ -17,7 +17,6 @@
 
 #include <onx/log.h>
 #include <onx/mem.h>
-#include <onx/dsi.h>
 
 #include <g2d.h>
 #include <g2d-disp.h>

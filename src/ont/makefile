@@ -117,6 +117,7 @@ INCLUDES_MAGIC3 = \
 -I../onn \
 -I../onp \
 -I../ont \
+-I../ont/g2d-disp-lcd \
 -I./t-tests \
 $(SDK_INCLUDES_MAGIC3) \
 
@@ -282,7 +283,7 @@ REMOTE_SOURCES = \
 MAGIC3_WATCH_SOURCES = \
 ./g2d.c \
 ./g3d.c \
-./g2d-disp-lcd.c \
+./g2d-disp-lcd/g2d-disp.c \
 ./user-2d.c \
 ./keyboard.c \
 ./io-evaluators.c \

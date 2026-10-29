@@ -8,8 +8,6 @@
 
 #include <boards.h>
 
-#include <onx/display.h>
-
 #include <mathlib.h>
 
 #include <g2d.h>

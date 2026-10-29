@@ -1,6 +1,8 @@
 #ifndef G2D_DISP_H
 #define G2D_DISP_H
 
+#include <g2d-disp-props.h>
+
 void g2d_disp_init();
 void g2d_disp_loop();
 
