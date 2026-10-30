@@ -85,6 +85,25 @@ void g3d_render(bool g2d_to_display){
 
 #define BIG         1e30f
 
+/* Monotonic float <-> int32 key: float order == signed int order. Self-inverse. */
+static inline int32_t fkey(float f)
+{
+    int32_t i;
+    memcpy(&i, &f, sizeof i);
+    return i ^ ((i >> 31) & 0x7FFFFFFF);
+}
+
+static inline float fkey_to_float(int32_t k)
+{
+    k ^= (k >> 31) & 0x7FFFFFFF;
+    float f;
+    memcpy(&f, &k, sizeof f);
+    return f;
+}
+
+#define KEY_BIG   fkey(BIG)
+#define KEY_NBIG  fkey(-BIG)
+
 /* ui_row_y[]: >=0 face-on row, -1 no UI this row, UI_ROW_GENERAL rotated. */
 #define UI_ROW_GENERAL  (-2)
 
@@ -206,7 +225,7 @@ enum {
 
 /* One entry per screen column, 12 bytes. Invalid columns: tmin > tmax. */
 typedef struct {
-    float   tmin, tmax;
+    int32_t tmin, tmax;       /* fkey() of the float t values */
     uint8_t nmin, nmax;
     uint16_t pad;
 } column;
@@ -413,13 +432,13 @@ static void prepare_cuboid(const cuboid *o, float c, float s, cuboid_frame *f)
         column *col = &f->col[x];
 
         if (valid) {
-            col->tmin = tmin;
-            col->tmax = tmax;
+            col->tmin = fkey(tmin);
+            col->tmax = fkey(tmax);
             col->nmin = nmin_face;
             col->nmax = nmax_face;
         } else {
-            col->tmin = BIG;
-            col->tmax = -BIG;
+            col->tmin = KEY_BIG;
+            col->tmax = KEY_NBIG;
             col->nmin = FACE_POS_X;
             col->nmax = FACE_POS_X;
         }
@@ -545,13 +564,13 @@ static uint8_t g2d_affine_line[CUBE_COUNT][G2D_WIDTH * G2D_BPP_SAMPLED] __attrib
 
 typedef struct {
     const column *col;
-    float   yn, yf;
+    int32_t yn, yf;
     uint8_t nf, ff;
     uint8_t id;
 } active;
 
 
-static px_t shade_hit(int best, uint8_t best_face, float best_t, int x,
+static px_t shade_hit(int best, uint8_t best_face, int32_t best_k, int x,
                       int row_y, float row_kv, float ui_w, float ui_h);
 
 /*
@@ -578,8 +597,8 @@ void IRAM_ATTR g3d_render_rows(uint16_t first_y, uint16_t rows) {
         const bool y_parallel = fabsf(ry) < 1e-8f;
         const float inv_ry = y_parallel ? 0.0f : 1.0f / ry;
 
-        float   y_near_t[CUBE_COUNT];
-        float   y_far_t[CUBE_COUNT];
+        int32_t y_near_t[CUBE_COUNT];
+        int32_t y_far_t[CUBE_COUNT];
         uint8_t y_near_face[CUBE_COUNT];
         uint8_t y_far_face[CUBE_COUNT];
         bool    row_active[CUBE_COUNT];
@@ -602,8 +621,8 @@ void IRAM_ATTR g3d_render_rows(uint16_t first_y, uint16_t rows) {
             if (y_parallel) {
                 if (oy < -half_y || oy > half_y)
                     continue;
-                y_near_t[i] = -BIG;
-                y_far_t[i] = BIG;
+                y_near_t[i] = KEY_NBIG;
+                y_far_t[i] = KEY_BIG;
                 y_near_face[i] = FACE_NEG_Y;
                 y_far_face[i] = FACE_POS_Y;
             } else {
@@ -611,11 +630,11 @@ void IRAM_ATTR g3d_render_rows(uint16_t first_y, uint16_t rows) {
                 const float t2 = ( half_y - oy) * inv_ry;
 
                 if (t1 < t2) {
-                    y_near_t[i] = t1;  y_far_t[i] = t2;
+                    y_near_t[i] = fkey(t1);  y_far_t[i] = fkey(t2);
                     y_near_face[i] = FACE_NEG_Y;
                     y_far_face[i] = FACE_POS_Y;
                 } else {
-                    y_near_t[i] = t2;  y_far_t[i] = t1;
+                    y_near_t[i] = fkey(t2);  y_far_t[i] = fkey(t1);
                     y_near_face[i] = FACE_POS_Y;
                     y_far_face[i] = FACE_NEG_Y;
                 }
@@ -717,8 +736,8 @@ void IRAM_ATTR g3d_render_rows(uint16_t first_y, uint16_t rows) {
                 for (int x = x_start; x < x_end; ++x) {
                     const column *col = &a->col[x];
 
-                    float tmin = col->tmin;
-                    float tmax = col->tmax;
+                    int32_t tmin = col->tmin;
+                    int32_t tmax = col->tmax;
                     uint8_t nf = col->nmin;
                     uint8_t ff = col->nmax;
 
@@ -730,11 +749,11 @@ void IRAM_ATTR g3d_render_rows(uint16_t first_y, uint16_t rows) {
                         continue;
                     }
 
-                    float t;
+                    int32_t t;
                     uint8_t face;
 
-                    if (tmin >= 0.0f) { t = tmin; face = nf; }
-                    else              { t = tmax; face = ff; }
+                    if (tmin >= 0) { t = tmin; face = nf; }
+                    else           { t = tmax; face = ff; }
 
                     store_px(row + (size_t)x * G3D_BPP,
                              shade_hit(id, face, t, x, row_y, row_kv, ui_w, ui_h));
@@ -743,32 +762,32 @@ void IRAM_ATTR g3d_render_rows(uint16_t first_y, uint16_t rows) {
             }
 
             for (int x = x_start; x < x_end; ++x) {
-                float   best_t = BIG;
+                int32_t best_k = KEY_BIG;
                 int     best = -1;
                 uint8_t best_face = FACE_POS_X;
 
                 for (int a = 0; a < active_count; ++a) {
                     const column *col = &act[a].col[x];
 
-                    float tmin = col->tmin;
-                    float tmax = col->tmax;
+                    int32_t tmin = col->tmin;
+                    int32_t tmax = col->tmax;
                     uint8_t nf = col->nmin;
                     uint8_t ff = col->nmax;
 
                     if (act[a].yn > tmin) { tmin = act[a].yn; nf = act[a].nf; }
                     if (act[a].yf < tmax) { tmax = act[a].yf; ff = act[a].ff; }
 
-                    if (tmin > tmax || tmax < 0.0f)
+                    if (tmin > tmax || tmax < 0)
                         continue;
 
-                    float t;
+                    int32_t t;
                     uint8_t face;
 
-                    if (tmin >= 0.0f) { t = tmin; face = nf; }
-                    else              { t = tmax; face = ff; }
+                    if (tmin >= 0) { t = tmin; face = nf; }
+                    else           { t = tmax; face = ff; }
 
-                    if (t < best_t) {
-                        best_t = t;
+                    if (t < best_k) {
+                        best_k = t;
                         best = act[a].id;
                         best_face = face;
                     }
@@ -779,7 +798,7 @@ void IRAM_ATTR g3d_render_rows(uint16_t first_y, uint16_t rows) {
                 if (best < 0) {
                     px = bg;
                 } else {
-                    px = shade_hit(best, best_face, best_t, x, ui_row_y[best], ui_row_kv[best], ui_w, ui_h);
+                    px = shade_hit(best, best_face, best_k, x, ui_row_y[best], ui_row_kv[best], ui_w, ui_h);
                 }
 
                 store_px(row + (size_t)x * G3D_BPP, px);
@@ -789,7 +808,8 @@ void IRAM_ATTR g3d_render_rows(uint16_t first_y, uint16_t rows) {
 }
 
 static inline __attribute__((always_inline))
-px_t shade_hit(int best, uint8_t best_face, float best_t, int x, int row_y, float row_kv, float ui_w, float ui_h){
+px_t shade_hit(int best, uint8_t best_face, int32_t best_k, int x,
+               int row_y, float row_kv, float ui_w, float ui_h){
 
     px_t px = g_face_px[best][best_face];
 
@@ -820,6 +840,7 @@ px_t shade_hit(int best, uint8_t best_face, float best_t, int x, int row_y, floa
         } else {
 
             /* Rotated: perspective-correct via hit t. */
+            const float best_t = fkey_to_float(best_k);
             u = f->ui_a + best_t * (f->ui_b + (float)x * f->ui_d);
             const float v = f->ui_v0 + best_t * row_kv;
             vi = (v >= 0.0f && v < ui_h) ? (int)v : -1;
