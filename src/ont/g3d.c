@@ -30,7 +30,11 @@
 #define G3D_LINES_PER_CHUNK G2D_LINES_PER_CHUNK
 #define G3D_BUF_SIZE       (G3D_WIDTH * G3D_LINES_PER_CHUNK * G3D_BPP)
 
+static bool g_ready;
+
 DMA_ATTR uint8_t g3d_buf[G3D_BUF_SIZE] __attribute__((aligned(64)));
+
+static void render_rows(uint16_t first_y, uint16_t rows);
 
 void g3d_render(bool g2d_to_display){
 
@@ -44,11 +48,9 @@ void g3d_render(bool g2d_to_display){
     return;
   }
 
-  // TIME_BLOCK_START
-
-  static float angle = 0.0; angle += 0.01f;
-
-  g3d_begin_frame(angle);
+  if(!g_ready){
+    return;
+  }
 
   for (uint16_t y = 0; y < G3D_HEIGHT; y += G3D_LINES_PER_CHUNK) {
 
@@ -57,7 +59,7 @@ void g3d_render(bool g2d_to_display){
       if (rows > G3D_LINES_PER_CHUNK)
           rows = G3D_LINES_PER_CHUNK;
 
-      g3d_render_rows(y, rows);
+      render_rows(y, rows);
 
       g2d_display(g3d_buf, 0, y, G3D_WIDTH, rows);
   }
@@ -68,7 +70,7 @@ void g3d_render(bool g2d_to_display){
 
 // --------------------------------------------------------------
 
-#define CUBE_COUNT  4
+#define CUBE_COUNT  G3D_MAX_OBJECTS   /* array capacity, not the live count */
 
 /* 60 degree vertical FOV: 1 / tan(30 deg) */
 #define SCALE       1.7320508f
@@ -79,9 +81,9 @@ void g3d_render(bool g2d_to_display){
 #define INV_HEIGHT  (1.0f / (float)G3D_HEIGHT)
 #define FACE_ON_TOLERANCE 0.005f
 
-#define CAM_X       0.0f
-#define CAM_Y       0.0f
-#define CAM_Z       0.0f
+#define CAM_X       (g_cam.x)
+#define CAM_Y       (g_cam.y)
+#define CAM_Z       (g_cam.z)
 
 #define BIG         1e30f
 
@@ -203,18 +205,6 @@ static inline void fill_span(uint8_t *row, int x0, int x1, px_t px)
 
 // --------------------------------------------------------------
 
-typedef struct {
-    float x, y, z;
-} vec3;
-
-typedef struct {
-    vec3  position;
-    vec3  half_size;
-    float rotation_y;
-    bool  ui_panel;
-    bool  sphere;   /* radius = half_size.x, centre = position */
-} cuboid;
-
 enum {
     FACE_POS_X = 0,
     FACE_NEG_X = 1,
@@ -280,8 +270,8 @@ static px_t         g_ui_lg[CUBE_COUNT][64];
 static px_t         g_ui_lb[CUBE_COUNT][32];
 static px_t         g_bg_px;
 static float        g_ui_w, g_ui_h;
-static float        g_angle;
-static bool         g_ready;
+static vec3         g_cam;
+static int          g_count;
 
 // --------------------------------------------------------------
 
@@ -534,16 +524,14 @@ static void prepare_sphere(const cuboid *o, float lx, float ly, float lz,
 
 // --------------------------------------------------------------
 
-void g3d_begin_frame(float angle) {
+bool g3d_set_scene(const cuboid *scene, size_t object_count, vec3 camera) {
 
-    float z_back = (G2D_ASPECT > 1.0f)? 0.0f: 2.0f;
+    if (!scene || object_count > G3D_MAX_OBJECTS)
+        return false;
 
-    const cuboid scene[CUBE_COUNT] = {
-        { {-0.75f,  0.33f, -2.5f - z_back }, { G2D_ASPECT, 1.0f,  0.02f }, 0.0f,  true,  false },
-        { { 3.30f, -1.50f, -5.0f - z_back }, { 1.00f,      0.7f,  0.02f }, angle, true,  false },
-        { { 2.80f,  1.00f, -5.0f - z_back }, { 0.80f,      0.2f,  0.8f  }, angle, false, false },
-        { { 2.40f,  0.00f, -3.0f - z_back }, { 0.30f,      0.3f,  0.3f  }, angle, false, false },
-    };
+    g_ready = false;
+    g_cam = camera;
+    g_count = (int)object_count;
 
     const float ambient = 0.20f;
     const float diffuse = 0.80f;
@@ -563,7 +551,7 @@ void g3d_begin_frame(float angle) {
 
     g_bg_px = pack_px(0x20, 0x60, 0xD0);
 
-    for (int i = 0; i < CUBE_COUNT; ++i) {
+    for (int i = 0; i < g_count; ++i) {
         const cuboid *o = &scene[i];
         g_obj[i] = *o;
 
@@ -646,8 +634,8 @@ void g3d_begin_frame(float angle) {
         }
     }
 
-    g_angle = angle;
     g_ready = true;
+    return true;
 }
 
 // --------------------------------------------------------------
@@ -684,7 +672,7 @@ static px_t shade_hit(int best, uint8_t best_face, int32_t best_k, int x,
  * Render a screen-row range into a chunk buffer (row 0 of the buffer is
  * screen row first_y).
  */
-void IRAM_ATTR g3d_render_rows(uint16_t first_y, uint16_t rows) {
+void IRAM_ATTR render_rows(uint16_t first_y, uint16_t rows) {
 
     if (first_y >= G3D_HEIGHT || rows == 0) return;
 
@@ -693,6 +681,7 @@ void IRAM_ATTR g3d_render_rows(uint16_t first_y, uint16_t rows) {
 
     const int last_y = (int)first_y + rows;
     const px_t bg = g_bg_px;
+    const int count = g_count;
     const float ui_w = g_ui_w;
     const float ui_h = g_ui_h;
 
@@ -712,7 +701,7 @@ void IRAM_ATTR g3d_render_rows(uint16_t first_y, uint16_t rows) {
         float   ui_row_kv[CUBE_COUNT];
         int     ui_row_y[CUBE_COUNT];
 
-        for (int i = 0; i < CUBE_COUNT; ++i) {
+        for (int i = 0; i < count; ++i) {
             const cuboid_frame *f = &g_frame[i];
 
             row_active[i] = false;
@@ -783,7 +772,7 @@ void IRAM_ATTR g3d_render_rows(uint16_t first_y, uint16_t rows) {
         boundaries[boundary_count++] = 0;
         boundaries[boundary_count++] = G3D_WIDTH;
 
-        for (int i = 0; i < CUBE_COUNT; ++i) {
+        for (int i = 0; i < count; ++i) {
             if (!row_active[i])
                 continue;
             boundaries[boundary_count++] = g_frame[i].x_min;
@@ -820,7 +809,7 @@ void IRAM_ATTR g3d_render_rows(uint16_t first_y, uint16_t rows) {
             sph_active sact[CUBE_COUNT];
             int sphere_count = 0;
 
-            for (int i = 0; i < CUBE_COUNT; ++i) {
+            for (int i = 0; i < count; ++i) {
                 if (row_active[i] &&
                     x_start >= g_frame[i].x_min &&
                     x_start <= g_frame[i].x_max) {
