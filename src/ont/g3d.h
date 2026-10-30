@@ -8,6 +8,14 @@
 #define G3D_MAX_OBJECTS 5
 #endif
 
+#ifndef G3D_MAX_BOXES      /* objects needing a column table (non-spheres) */
+#define G3D_MAX_BOXES   4
+#endif
+
+#ifndef G3D_MAX_PANELS     /* objects with ui_panel (affine line + shade LUTs) */
+#define G3D_MAX_PANELS  2
+#endif
+
 typedef struct {
     float x, y, z;
 } vec3;

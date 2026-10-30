@@ -233,6 +233,7 @@ typedef struct {
     bool  visible;
     bool  ui;                 /* affine UI texturing available */
     bool  sphere;
+    uint8_t ui_idx;           /* slot in g_ui_l*[] and g2d_affine_line[] */
     int   x_min, x_max;
     int   y_min, y_max;
 
@@ -255,8 +256,8 @@ typedef struct {
     float ui_v0, ui_sy;
 
     union {
-        column        col[G3D_WIDTH] __attribute__((aligned(64)));
-        sphere_params sph;    /* spheres need no column table */
+        column       *col;    /* boxes: table from g_col_pool */
+        sphere_params sph;    /* spheres: no table */
     };
 
 } cuboid_frame;
@@ -264,10 +265,11 @@ typedef struct {
 /* Per-frame state. Lives in internal SRAM (.bss), ~31 KB. */
 static cuboid       g_obj[CUBE_COUNT];
 static cuboid_frame g_frame[CUBE_COUNT];
+static column       g_col_pool[G3D_MAX_BOXES][G3D_WIDTH] __attribute__((aligned(64)));
 static px_t         g_face_px[CUBE_COUNT][6];
-static px_t         g_ui_lr[CUBE_COUNT][32];
-static px_t         g_ui_lg[CUBE_COUNT][64];
-static px_t         g_ui_lb[CUBE_COUNT][32];
+static px_t         g_ui_lr[G3D_MAX_PANELS][32];
+static px_t         g_ui_lg[G3D_MAX_PANELS][64];
+static px_t         g_ui_lb[G3D_MAX_PANELS][32];
 static px_t         g_bg_px;
 static float        g_ui_w, g_ui_h;
 static vec3         g_cam;
@@ -529,6 +531,18 @@ bool g3d_set_scene(const cuboid *scene, size_t object_count, vec3 camera) {
     if (!scene || object_count > G3D_MAX_OBJECTS)
         return false;
 
+    {
+        size_t nbox = 0, npanel = 0;
+        for (size_t k = 0; k < object_count; ++k) {
+            if (scene[k].sphere)
+                continue;
+            ++nbox;
+            if (scene[k].ui_panel) ++npanel;
+        }
+        if (nbox > G3D_MAX_BOXES || npanel > G3D_MAX_PANELS)
+            return false;
+    }
+
     g_ready = false;
     g_cam = camera;
     g_count = (int)object_count;
@@ -551,6 +565,8 @@ bool g3d_set_scene(const cuboid *scene, size_t object_count, vec3 camera) {
 
     g_bg_px = pack_px(0x20, 0x60, 0xD0);
 
+    int box_n = 0, panel_n = 0;
+
     for (int i = 0; i < g_count; ++i) {
         const cuboid *o = &scene[i];
         g_obj[i] = *o;
@@ -564,6 +580,7 @@ bool g3d_set_scene(const cuboid *scene, size_t object_count, vec3 camera) {
         const float s = sinf(o->rotation_y);
 
         cuboid_frame *f = &g_frame[i];
+        f->col = g_col_pool[box_n++];
         prepare_cuboid(&g_obj[i], c, s, f);
 
         /* Face lighting -> packed flat-colour pixels. */
@@ -587,6 +604,10 @@ bool g3d_set_scene(const cuboid *scene, size_t object_count, vec3 camera) {
         f->ui_affine = false;
 
         if (f->ui) {
+
+            const int pi = panel_n++;
+            f->ui_idx = (uint8_t)pi;
+
             const float sx = ui_bias_x / o->half_size.x;
             const float sy = ui_bias_y / o->half_size.y;
 
@@ -611,24 +632,24 @@ bool g3d_set_scene(const cuboid *scene, size_t object_count, vec3 camera) {
             for (uint32_t k = 0; k < 32; ++k) {
 #if G3D_BPP == 2
                 const uint32_t v = (k * sh + 127u) / 255u;
-                g_ui_lr[i][k] = (px_t)(v << 11);
-                g_ui_lb[i][k] = (px_t)v;
+                g_ui_lr[pi][k] = (px_t)(v << 11);
+                g_ui_lb[pi][k] = (px_t)v;
 #else
                 const uint32_t e = (k * 255u + 15u) / 31u;
                 const uint32_t v = (e * sh + 127u) / 255u;
-                g_ui_lr[i][k] = (px_t)(v << 16);
-                g_ui_lb[i][k] = (px_t)v;
+                g_ui_lr[pi][k] = (px_t)(v << 16);
+                g_ui_lb[pi][k] = (px_t)v;
 #endif
             }
 
             for (uint32_t k = 0; k < 64; ++k) {
 #if G3D_BPP == 2
                 const uint32_t v = (k * sh + 127u) / 255u;
-                g_ui_lg[i][k] = (px_t)(v << 5);
+                g_ui_lg[pi][k] = (px_t)(v << 5);
 #else
                 const uint32_t e = (k * 255u + 31u) / 63u;
                 const uint32_t v = (e * sh + 127u) / 255u;
-                g_ui_lg[i][k] = (px_t)(v << 8);
+                g_ui_lg[pi][k] = (px_t)(v << 8);
 #endif
             }
         }
@@ -640,7 +661,7 @@ bool g3d_set_scene(const cuboid *scene, size_t object_count, vec3 camera) {
 
 // --------------------------------------------------------------
 
-static uint8_t g2d_affine_line[CUBE_COUNT][G2D_WIDTH * G2D_BPP_SAMPLED] __attribute__((aligned(64)));
+static uint8_t g2d_affine_line[G3D_MAX_PANELS][G2D_WIDTH * G2D_BPP_SAMPLED] __attribute__((aligned(64)));
 
 typedef struct {
     const column *col;
@@ -753,7 +774,7 @@ void IRAM_ATTR render_rows(uint16_t first_y, uint16_t rows) {
                         const uint8_t* line_cache = g2d_rowcache_get((uint16_t)ui_row_y[i]);
 
                         if (line_cache) {
-                            memcpy(g2d_affine_line[i], line_cache, (size_t)G2D_WIDTH * G2D_BPP_SAMPLED);
+                            memcpy(g2d_affine_line[f->ui_idx], line_cache, (size_t)G2D_WIDTH * G2D_BPP_SAMPLED);
                         } else {
                             ui_row_y[i] = -1;
                         }
@@ -967,15 +988,15 @@ px_t shade_hit(int best, uint8_t best_face, int32_t best_k, int x,
             if (u >= 0.0f && u < ui_w) {
                 const uint16_t ux = (uint16_t)u;
 
-                const uint8_t* p = g2d_affine_line[best] + (size_t)ux * G2D_BPP_SAMPLED;
+                const uint8_t* p = g2d_affine_line[f->ui_idx] + (size_t)ux * G2D_BPP_SAMPLED;
 
                 const uint16_t c = G2D_8_TO_16(p[1], p[0]);
              // const uint16_t c = G2D_RGB256(p[2], p[1], p[0]);
              // 3-byte BPP in G2D only if direct and no g3d
 
-                px = g_ui_lr[best][c >> 11] |
-                     g_ui_lg[best][(c >> 5) & 0x3Fu] |
-                     g_ui_lb[best][c & 0x1Fu];
+                px = g_ui_lr[f->ui_idx][c >> 11] |
+                     g_ui_lg[f->ui_idx][(c >> 5) & 0x3Fu] |
+                     g_ui_lb[f->ui_idx][c & 0x1Fu];
             }
 
         } else {
@@ -990,9 +1011,9 @@ px_t shade_hit(int best, uint8_t best_face, int32_t best_k, int x,
 
                 uint8_t r, g, b;
                 if(g2d_scene_sample((uint16_t)u, (uint16_t)vi, &r, &g, &b)){
-                    px = g_ui_lr[best][r >> 3] |
-                         g_ui_lg[best][g >> 2] |
-                         g_ui_lb[best][b >> 3];
+                    px = g_ui_lr[f->ui_idx][r >> 3] |
+                         g_ui_lg[f->ui_idx][g >> 2] |
+                         g_ui_lb[f->ui_idx][b >> 3];
                 }
             }
         }
