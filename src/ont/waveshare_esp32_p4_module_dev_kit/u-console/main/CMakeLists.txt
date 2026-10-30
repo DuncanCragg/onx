@@ -63,6 +63,13 @@ idf_build_set_property(C_COMPILE_OPTIONS "-Wno-discarded-qualifiers"   APPEND)
 idf_build_set_property(C_COMPILE_OPTIONS "-Wno-pointer-sign"           APPEND)
 idf_build_set_property(C_COMPILE_OPTIONS "-Wno-misleading-indentation" APPEND)
 
+set_source_files_properties(
+
+  ../../../../ont/g2d.c
+  ../../../../ont/g3d.c
+
+  PROPERTIES COMPILE_OPTIONS "-fno-math-errno"
+)
 
 
 

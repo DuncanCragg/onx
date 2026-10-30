@@ -550,6 +550,10 @@ typedef struct {
     uint8_t id;
 } active;
 
+
+static px_t shade_hit(int best, uint8_t best_face, float best_t, int x,
+                      int row_y, float row_kv, float ui_w, float ui_h);
+
 /*
  * Render a screen-row range into a chunk buffer (row 0 of the buffer is
  * screen row first_y).
@@ -587,6 +591,7 @@ void IRAM_ATTR g3d_render_rows(uint16_t first_y, uint16_t rows) {
 
             row_active[i] = false;
             ui_row_y[i] = -1;
+            ui_row_kv[i] = 0.0f;
 
             if (!f->visible || y < f->y_min || y > f->y_max)
                 continue;
@@ -702,6 +707,41 @@ void IRAM_ATTR g3d_render_rows(uint16_t first_y, uint16_t rows) {
                 continue;
             }
 
+            /* Fast path: single candidate, no best-t bookkeeping. */
+            if (active_count == 1) {
+                const active *a = &act[0];
+                const int id = a->id;
+                const int row_y = ui_row_y[id];
+                const float row_kv = ui_row_kv[id];
+
+                for (int x = x_start; x < x_end; ++x) {
+                    const column *col = &a->col[x];
+
+                    float tmin = col->tmin;
+                    float tmax = col->tmax;
+                    uint8_t nf = col->nmin;
+                    uint8_t ff = col->nmax;
+
+                    if (a->yn > tmin) { tmin = a->yn; nf = a->nf; }
+                    if (a->yf < tmax) { tmax = a->yf; ff = a->ff; }
+
+                    if (tmin > tmax || tmax < 0.0f) {
+                        store_px(row + (size_t)x * G3D_BPP, bg);
+                        continue;
+                    }
+
+                    float t;
+                    uint8_t face;
+
+                    if (tmin >= 0.0f) { t = tmin; face = nf; }
+                    else              { t = tmax; face = ff; }
+
+                    store_px(row + (size_t)x * G3D_BPP,
+                             shade_hit(id, face, t, x, row_y, row_kv, ui_w, ui_h));
+                }
+                continue;
+            }
+
             for (int x = x_start; x < x_end; ++x) {
                 float   best_t = BIG;
                 int     best = -1;
@@ -739,57 +779,64 @@ void IRAM_ATTR g3d_render_rows(uint16_t first_y, uint16_t rows) {
                 if (best < 0) {
                     px = bg;
                 } else {
-                    px = g_face_px[best][best_face];
-
-                    if (best_face == FACE_POS_Z && ui_row_y[best] != -1) {
-                        const cuboid_frame *f = &g_frame[best];
-                        const int row_y = ui_row_y[best];
-                        float u;
-                        int vi;
-
-                        if (row_y >= 0) {
-
-                            /* Face-on: no t, no per-pixel v. */
-                            u = f->ui_u0 + (float)x * f->ui_du;
-
-                            if (u >= 0.0f && u < ui_w) {
-                                const uint16_t ux = (uint16_t)u;
-
-                                const uint8_t* p = g2d_affine_line[best] + (size_t)ux * G2D_BPP_SAMPLED;
-
-                                const uint16_t c = G2D_8_TO_16(p[1], p[0]);
-                             // const uint16_t c = G2D_RGB256(p[2], p[1], p[0]);
-                             // 3-byte BPP in G2D only if direct and no g3d
-
-                                px = g_ui_lr[best][c >> 11] |
-                                     g_ui_lg[best][(c >> 5) & 0x3Fu] |
-                                     g_ui_lb[best][c & 0x1Fu];
-                            }
-
-                        } else {
-
-                            /* Rotated: perspective-correct via hit t. */
-                            u = f->ui_a + best_t * (f->ui_b + (float)x * f->ui_d);
-                            const float v = f->ui_v0 + best_t * ui_row_kv[best];
-                            vi = (v >= 0.0f && v < ui_h) ? (int)v : -1;
-
-                            if (vi >= 0 && u >= 0.0f && u < ui_w) {
-
-                                uint8_t r, g, b;
-                                if(g2d_scene_sample((uint16_t)u, (uint16_t)vi, &r, &g, &b)){
-                                    px = g_ui_lr[best][r >> 3] |
-                                         g_ui_lg[best][g >> 2] |
-                                         g_ui_lb[best][b >> 3];
-                                }
-                            }
-                        }
-                    }
+                    px = shade_hit(best, best_face, best_t, x, ui_row_y[best], ui_row_kv[best], ui_w, ui_h);
                 }
 
                 store_px(row + (size_t)x * G3D_BPP, px);
             }
         }
     }
+}
+
+static inline __attribute__((always_inline))
+px_t shade_hit(int best, uint8_t best_face, float best_t, int x, int row_y, float row_kv, float ui_w, float ui_h){
+
+    px_t px = g_face_px[best][best_face];
+
+    if (best_face == FACE_POS_Z && row_y != -1) {
+        const cuboid_frame *f = &g_frame[best];
+        float u;
+        int vi;
+
+        if (row_y >= 0) {
+
+            /* Face-on: no t, no per-pixel v. */
+            u = f->ui_u0 + (float)x * f->ui_du;
+
+            if (u >= 0.0f && u < ui_w) {
+                const uint16_t ux = (uint16_t)u;
+
+                const uint8_t* p = g2d_affine_line[best] + (size_t)ux * G2D_BPP_SAMPLED;
+
+                const uint16_t c = G2D_8_TO_16(p[1], p[0]);
+             // const uint16_t c = G2D_RGB256(p[2], p[1], p[0]);
+             // 3-byte BPP in G2D only if direct and no g3d
+
+                px = g_ui_lr[best][c >> 11] |
+                     g_ui_lg[best][(c >> 5) & 0x3Fu] |
+                     g_ui_lb[best][c & 0x1Fu];
+            }
+
+        } else {
+
+            /* Rotated: perspective-correct via hit t. */
+            u = f->ui_a + best_t * (f->ui_b + (float)x * f->ui_d);
+            const float v = f->ui_v0 + best_t * row_kv;
+            vi = (v >= 0.0f && v < ui_h) ? (int)v : -1;
+
+            if (vi >= 0 && u >= 0.0f && u < ui_w) {
+
+                uint8_t r, g, b;
+                if(g2d_scene_sample((uint16_t)u, (uint16_t)vi, &r, &g, &b)){
+                    px = g_ui_lr[best][r >> 3] |
+                         g_ui_lg[best][g >> 2] |
+                         g_ui_lb[best][b >> 3];
+                }
+            }
+        }
+    }
+
+    return px;
 }
 
 
