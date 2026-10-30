@@ -78,7 +78,7 @@ void g2d_node_text(uint8_t node_id, int16_t x, int16_t y,
 
 void g2d_render_rows(uint16_t first_y, uint16_t rows, uint8_t bpp);
 
-bool g2d_scene_sample(uint16_t x, uint16_t y, uint8_t* r, uint8_t* g, uint8_t* b);
+const uint8_t* g2d_scene_sample(uint16_t x, uint16_t y);
 
 const uint8_t* g2d_rowcache_get(uint16_t y);
 

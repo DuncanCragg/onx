@@ -29,6 +29,30 @@
 #define G3D_BPP             G2D_BPP_DIRECT
 #define G3D_LINES_PER_CHUNK G2D_LINES_PER_CHUNK
 #define G3D_BUF_SIZE       (G3D_WIDTH * G3D_LINES_PER_CHUNK * G3D_BPP)
+#define G3D_DISP_BIG_END    G2D_DISP_BIG_END
+#define G3D_DISP_BGR        G2D_DISP_BGR
+
+#if G3D_DISP_BIG_END && G3D_BPP == 2
+#define PX_ENDIAN(v) ((px_t)__builtin_bswap16((uint16_t)(v)))
+#else
+#define PX_ENDIAN(v) ((px_t)(v))
+#endif
+
+/*
+ * Bit position of each channel within the packed pixel value.
+ * 16bpp: logical RGB565 is red on top; BGR puts blue on top.
+ * 24bpp: store_px writes the low byte first, so BGR means low byte = blue
+ *        (memory order B,G,R); RGB means low byte = red.
+ */
+#if G3D_BPP == 2
+#define G3D_R_SHIFT  (G3D_DISP_BGR ? 0  : 11)
+#define G3D_G_SHIFT  5
+#define G3D_B_SHIFT  (G3D_DISP_BGR ? 11 : 0)
+#else
+#define G3D_R_SHIFT  (G3D_DISP_BGR ? 16 : 0)
+#define G3D_G_SHIFT  8
+#define G3D_B_SHIFT  (G3D_DISP_BGR ? 0  : 16)
+#endif
 
 static bool g_ready;
 
@@ -117,7 +141,9 @@ typedef uint16_t px_t;
 
 static inline px_t pack_px(uint32_t r, uint32_t g, uint32_t b)
 {
-    return (px_t)(((r & 0xF8u) << 8) | ((g & 0xFCu) << 3) | (b >> 3));
+    return PX_ENDIAN(((r >> 3) << G3D_R_SHIFT) |
+                     ((g >> 2) << G3D_G_SHIFT) |
+                     ((b >> 3) << G3D_B_SHIFT));
 }
 
 static inline void store_px(uint8_t *p, px_t v)
@@ -150,7 +176,7 @@ typedef uint32_t px_t;
 
 static inline px_t pack_px(uint32_t r, uint32_t g, uint32_t b)
 {
-    return (r << 16) | (g << 8) | b;
+    return (r << G3D_R_SHIFT) | (g << G3D_G_SHIFT) | (b << G3D_B_SHIFT);
 }
 
 static inline void store_px(uint8_t *p, px_t v)
@@ -632,25 +658,22 @@ bool g3d_set_scene(const cuboid *scene, size_t object_count, vec3 camera) {
             for (uint32_t k = 0; k < 32; ++k) {
 #if G3D_BPP == 2
                 const uint32_t v = (k * sh + 127u) / 255u;
-                g_ui_lr[pi][k] = (px_t)(v << 11);
-                g_ui_lb[pi][k] = (px_t)v;
 #else
                 const uint32_t e = (k * 255u + 15u) / 31u;
                 const uint32_t v = (e * sh + 127u) / 255u;
-                g_ui_lr[pi][k] = (px_t)(v << 16);
-                g_ui_lb[pi][k] = (px_t)v;
 #endif
+                g_ui_lr[pi][k] = PX_ENDIAN(v << G3D_R_SHIFT);
+                g_ui_lb[pi][k] = PX_ENDIAN(v << G3D_B_SHIFT);
             }
 
             for (uint32_t k = 0; k < 64; ++k) {
 #if G3D_BPP == 2
                 const uint32_t v = (k * sh + 127u) / 255u;
-                g_ui_lg[pi][k] = (px_t)(v << 5);
 #else
                 const uint32_t e = (k * 255u + 31u) / 63u;
                 const uint32_t v = (e * sh + 127u) / 255u;
-                g_ui_lg[pi][k] = (px_t)(v << 8);
 #endif
+                g_ui_lg[pi][k] = PX_ENDIAN(v << G3D_G_SHIFT);
             }
         }
     }
@@ -878,7 +901,7 @@ void IRAM_ATTR render_rows(uint16_t first_y, uint16_t rows) {
                     if (a->yn > tmin) { tmin = a->yn; nf = a->nf; }
                     if (a->yf < tmax) { tmax = a->yf; ff = a->ff; }
 
-                    if (tmin > tmax || tmax < 0.0f) {
+                    if (tmin > tmax || tmax < 0) {
                         store_px(row + (size_t)x * G3D_BPP, bg);
                         continue;
                     }
@@ -969,6 +992,24 @@ void IRAM_ATTR render_rows(uint16_t first_y, uint16_t rows) {
     }
 }
 
+/* Sampled UI texel -> logical RGB565. Buffer endianness follows the display. */
+static inline uint16_t texel16(const uint8_t *p)
+{
+#if G3D_DISP_BIG_END
+    return (uint16_t)(((uint16_t)p[0] << 8) | p[1]);
+#else
+    return (uint16_t)(((uint16_t)p[1] << 8) | p[0]);
+#endif
+}
+
+/* Logical RGB565 -> shaded display pixel. The LUTs already hold shift, BGR and endian. */
+static inline px_t ui_lut_px(int idx, uint16_t c)
+{
+    return g_ui_lr[idx][c >> 11] |
+           g_ui_lg[idx][(c >> 5) & 0x3Fu] |
+           g_ui_lb[idx][c & 0x1Fu];
+}
+
 static inline __attribute__((always_inline))
 px_t shade_hit(int best, uint8_t best_face, int32_t best_k, int x,
                int row_y, float row_kv, float ui_w, float ui_h){
@@ -978,7 +1019,6 @@ px_t shade_hit(int best, uint8_t best_face, int32_t best_k, int x,
     if (best_face == FACE_POS_Z && row_y != -1) {
         const cuboid_frame *f = &g_frame[best];
         float u;
-        int vi;
 
         if (row_y >= 0) {
 
@@ -986,17 +1026,8 @@ px_t shade_hit(int best, uint8_t best_face, int32_t best_k, int x,
             u = f->ui_u0 + (float)x * f->ui_du;
 
             if (u >= 0.0f && u < ui_w) {
-                const uint16_t ux = (uint16_t)u;
-
-                const uint8_t* p = g2d_affine_line[f->ui_idx] + (size_t)ux * G2D_BPP_SAMPLED;
-
-                const uint16_t c = G2D_8_TO_16(p[1], p[0]);
-             // const uint16_t c = G2D_RGB256(p[2], p[1], p[0]);
-             // 3-byte BPP in G2D only if direct and no g3d
-
-                px = g_ui_lr[f->ui_idx][c >> 11] |
-                     g_ui_lg[f->ui_idx][(c >> 5) & 0x3Fu] |
-                     g_ui_lb[f->ui_idx][c & 0x1Fu];
+                const uint8_t *p = g2d_affine_line[f->ui_idx] + (size_t)(uint16_t)u * G2D_BPP_SAMPLED;
+                px = ui_lut_px(f->ui_idx, texel16(p));
             }
 
         } else {
@@ -1005,16 +1036,11 @@ px_t shade_hit(int best, uint8_t best_face, int32_t best_k, int x,
             const float best_t = fkey_to_float(best_k);
             u = f->ui_a + best_t * (f->ui_b + (float)x * f->ui_d);
             const float v = f->ui_v0 + best_t * row_kv;
-            vi = (v >= 0.0f && v < ui_h) ? (int)v : -1;
 
-            if (vi >= 0 && u >= 0.0f && u < ui_w) {
-
-                uint8_t r, g, b;
-                if(g2d_scene_sample((uint16_t)u, (uint16_t)vi, &r, &g, &b)){
-                    px = g_ui_lr[f->ui_idx][r >> 3] |
-                         g_ui_lg[f->ui_idx][g >> 2] |
-                         g_ui_lb[f->ui_idx][b >> 3];
-                }
+            if (v >= 0.0f && v < ui_h && u >= 0.0f && u < ui_w) {
+                const uint8_t *p = g2d_scene_sample((uint16_t)u, (uint16_t)v);
+                if (p)
+                    px = ui_lut_px(f->ui_idx, texel16(p));
             }
         }
     }

@@ -423,26 +423,14 @@ void IRAM_ATTR g2d_render_rows(uint16_t first_y, uint16_t rows, uint8_t bpp) {
   }
 }
 
-bool g2d_scene_sample(uint16_t x, uint16_t y, uint8_t* r, uint8_t* g, uint8_t* b) {
+const uint8_t* g2d_scene_sample(uint16_t x, uint16_t y) {
 
-  if(x >= G2D_WIDTH || y >= G2D_HEIGHT) return false;
+  if(x >= G2D_WIDTH || y >= G2D_HEIGHT) return 0;
 
-  // do buf pointer selection once not every pixel: always the same one per platform
-  static char* g2d_buf_p = 0;
-  if(!g2d_buf_p) g2d_buf_p = g2d_buf;
+  static const uint8_t* g2d_buf_p = 0;
+  if(!g2d_buf_p) g2d_buf_p = (const uint8_t*)g2d_buf;
 
-  uint32_t p = (y * G2D_WIDTH + x) * G2D_BPP_SAMPLED;
-
-  uint16_t l = g2d_buf_p[p + 0];
-  uint16_t h = g2d_buf_p[p + 1];
-
-  uint16_t colour = G2D_8_TO_16(h,l);
-
-  *b = RGB565_TO_B(colour);
-  *g = RGB565_TO_G(colour);
-  *r = RGB565_TO_R(colour);
-
-  return true;
+  return g2d_buf_p + ((uint32_t)y * G2D_WIDTH + x) * G2D_BPP_SAMPLED;
 }
 
 const uint8_t* g2d_rowcache_get(uint16_t y){
