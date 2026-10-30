@@ -54,6 +54,31 @@
 #define G3D_B_SHIFT  (G3D_DISP_BGR ? 0  : 16)
 #endif
 
+// -----------------------------
+
+#define G3D_GROUND_Y   (-2.5f)   /* world Y of the ground; keep below every object */
+#define G3D_CELL       1.0f      /* grid spacing, world units */
+#define G3D_LINE_W     0.01f     /* line half-width, in cells */
+#define G3D_FADE_NEAR  0.08f     /* pixel footprint (cells) where fading starts */
+#define G3D_FADE_FAR   0.45f     /* footprint where the grid is fully gone */
+#define G3D_HAZE_DIST  30.0f     /* depth where ground has fully blended to sky */
+
+#define FAR_R 0x28
+#define FAR_G 0x60
+#define FAR_B 0x30
+
+#define GND_R 0x30
+#define GND_G 0x80
+#define GND_B 0x30
+#define LINE_R 0x48
+#define LINE_G 0x98
+#define LINE_B 0x48
+#define SKY_R 0x20
+#define SKY_G 0x60
+#define SKY_B 0xD0
+
+// -----------------------------
+
 static bool g_ready;
 
 DMA_ATTR uint8_t g3d_buf[G3D_BUF_SIZE] __attribute__((aligned(64)));
@@ -228,6 +253,8 @@ static inline void fill_span(uint8_t *row, int x0, int x1, px_t px)
     }
 }
 #endif
+
+static float        g_ground_y;
 
 // --------------------------------------------------------------
 
@@ -589,7 +616,9 @@ bool g3d_set_scene(const cuboid *scene, size_t object_count, vec3 camera) {
     const float ui_bias_x = 0.5f * (float)G2D_WIDTH;
     const float ui_bias_y = 0.5f * (float)G2D_HEIGHT;
 
-    g_bg_px = pack_px(0x20, 0x60, 0xD0);
+    g_bg_px = pack_px(SKY_R, SKY_G, SKY_B);
+
+    g_ground_y = G3D_GROUND_Y - camera.y;     /* relative to camera; must be < 0 */
 
     int box_n = 0, panel_n = 0;
 
@@ -709,6 +738,38 @@ static inline __attribute__((always_inline)) px_t sphere_shade(const sph_active 
     return pack_px(sh, sh, sh);
 }
 
+typedef struct {
+    px_t  flat;               /* sky, ground, or whole-row z-line colour */
+    px_t  line;               /* this row's (faded, hazed) x-line colour */
+    bool  grid_x;             /* per-pixel x lines on this row */
+    float a0, da, hw;         /* x position in cells (+1024.5 bias), step, half-width */
+} bgrow;
+
+static inline uint32_t lerp8(uint32_t a, uint32_t b, float f)
+{
+    return (uint32_t)((float)a + ((float)b - (float)a) * f + 0.5f);
+}
+
+static inline __attribute__((always_inline)) px_t bg_px(const bgrow *b, int x)
+{
+    if (!b->grid_x)
+        return b->flat;
+
+    const float a = b->a0 + (float)x * b->da;
+    const float d = fabsf(a - (float)(int)a - 0.5f);   /* distance to nearest line */
+    return d < b->hw ? b->line : b->flat;
+}
+
+static inline __attribute__((always_inline)) void bg_span(uint8_t *row, int x0, int x1, const bgrow *b)
+{
+    if (!b->grid_x) {
+        fill_span(row, x0, x1, b->flat);
+        return;
+    }
+    for (int x = x0; x < x1; ++x)
+        store_px(row + (size_t)x * G3D_BPP, bg_px(b, x));
+}
+
 static px_t shade_hit(int best, uint8_t best_face, int32_t best_k, int x,
                       int row_y, float row_kv, float ui_w, float ui_h);
 
@@ -724,7 +785,7 @@ void IRAM_ATTR render_rows(uint16_t first_y, uint16_t rows) {
         rows = (uint16_t)(G3D_HEIGHT - first_y);
 
     const int last_y = (int)first_y + rows;
-    const px_t bg = g_bg_px;
+
     const int count = g_count;
     const float ui_w = g_ui_w;
     const float ui_h = g_ui_h;
@@ -736,6 +797,58 @@ void IRAM_ATTR render_rows(uint16_t first_y, uint16_t rows) {
         const float ry = (1.0f - (2.0f * (float)y + 1.0f) * INV_HEIGHT) * INV_SCALE;
         const bool y_parallel = fabsf(ry) < 1e-8f;
         const float inv_ry = y_parallel ? 0.0f : 1.0f / ry;
+
+        bgrow bgr;
+        bgr.flat = g_bg_px;
+        bgr.line = g_bg_px;
+        bgr.grid_x = false;
+        int32_t gk = KEY_BIG;                             /* ground depth key; BIG = no ground this row */
+
+        if (ry < 0.0f && g_ground_y < 0.0f) {
+            const float t  = g_ground_y * inv_ry;         /* ground depth for this row */
+            const float ic = 1.0f / G3D_CELL;
+            gk = fkey(t);
+
+            /* One pixel's footprint on the ground, in cells. */
+            const float fz = t * (2.0f * INV_HEIGHT * INV_SCALE) * fabsf(inv_ry) * ic;
+            const float fx = DX * t * ic;
+            const float foot = fz > fx ? fz : fx;
+
+            /* Grid contrast: 1 up close, 0 once cells are about a pixel. */
+            float alpha = (G3D_FADE_FAR - foot) * (1.0f / (G3D_FADE_FAR - G3D_FADE_NEAR));
+            if (alpha > 1.0f) alpha = 1.0f;
+
+            /* Haze toward the sky colour. */
+            float haze = t * (1.0f / G3D_HAZE_DIST);
+            if (haze > 1.0f) haze = 1.0f;
+
+            const uint32_t gr = lerp8(GND_R, FAR_R, haze);
+            const uint32_t gg = lerp8(GND_G, FAR_G, haze);
+            const uint32_t gb = lerp8(GND_B, FAR_B, haze);
+
+            bgr.flat = pack_px(gr, gg, gb);
+
+            if (alpha > 0.02f) {
+                const uint32_t lr = lerp8(lerp8(GND_R, LINE_R, alpha), FAR_R, haze);
+                const uint32_t lg = lerp8(lerp8(GND_G, LINE_G, alpha), FAR_G, haze);
+                const uint32_t lb = lerp8(lerp8(GND_B, LINE_B, alpha), FAR_B, haze);
+                bgr.line = pack_px(lr, lg, lb);
+
+                const float hz = (0.5f * fz > G3D_LINE_W) ? 0.5f * fz : G3D_LINE_W;
+                const float za = t * ic + 0.5f;
+                const float dz = fabsf(za - (float)(int)za - 0.5f);
+
+                if (dz < hz) {
+                    bgr.flat = bgr.line;                  /* whole row is a z-line */
+                } else {
+                    const float hx = 0.5f * fx;
+                    bgr.grid_x = true;
+                    bgr.hw = (hx > G3D_LINE_W) ? hx : G3D_LINE_W;
+                    bgr.a0 = RX0 * t * ic + 1024.5f;      /* bias keeps it positive */
+                    bgr.da = DX * t * ic;
+                }
+            }
+        }
 
         int32_t y_near_t[CUBE_COUNT];
         int32_t y_far_t[CUBE_COUNT];
@@ -879,7 +992,7 @@ void IRAM_ATTR render_rows(uint16_t first_y, uint16_t rows) {
 
             /* Fast path: nothing here but sky. */
             if (active_count == 0 && sphere_count == 0) {
-                fill_span(row, x_start, x_end, bg);
+                bg_span(row, x_start, x_end, &bgr);
                 continue;
             }
 
@@ -902,7 +1015,7 @@ void IRAM_ATTR render_rows(uint16_t first_y, uint16_t rows) {
                     if (a->yf < tmax) { tmax = a->yf; ff = a->ff; }
 
                     if (tmin > tmax || tmax < 0) {
-                        store_px(row + (size_t)x * G3D_BPP, bg);
+                        store_px(row + (size_t)x * G3D_BPP, bg_px(&bgr, x));
                         continue;
                     }
 
@@ -911,6 +1024,11 @@ void IRAM_ATTR render_rows(uint16_t first_y, uint16_t rows) {
 
                     if (tmin >= 0) { t = tmin; face = nf; }
                     else           { t = tmax; face = ff; }
+
+                    if (t >= gk) {
+                        store_px(row + (size_t)x * G3D_BPP, bg_px(&bgr, x));
+                        continue;
+                    }
 
                     store_px(row + (size_t)x * G3D_BPP,
                              shade_hit(id, face, t, x, row_y, row_kv, ui_w, ui_h));
@@ -978,10 +1096,10 @@ void IRAM_ATTR render_rows(uint16_t first_y, uint16_t rows) {
 
                 px_t px;
 
-                if (sbest >= 0) {
+                if (best_k >= gk || (sbest < 0 && best < 0)) {
+                    px = bg_px(&bgr, x);                  /* miss, or behind the ground */
+                } else if (sbest >= 0) {
                     px = sphere_shade(&sact[sbest], rx, st);
-                } else if (best < 0) {
-                    px = bg;
                 } else {
                     px = shade_hit(best, best_face, best_k, x, ui_row_y[best], ui_row_kv[best], ui_w, ui_h);
                 }
