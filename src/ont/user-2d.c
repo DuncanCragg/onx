@@ -580,7 +580,8 @@ static bool do_evaluate_user_2d(object* usr, uint8_t user_event){
 
   show_g2d_log(root_g2d_node);
 
-  static float angle = 0.0f; angle += 0.01f;
+  static float angle =  0.00f; angle += 0.01f;
+  static float sph_y = -3.50f; sph_y += 0.03f;
 
   const float z_back = (G2D_ASPECT > 1.0f) ? 0.0f : 2.0f;
 
@@ -590,7 +591,7 @@ static bool do_evaluate_user_2d(object* usr, uint8_t user_event){
       { { 3.30f, -2.50f, -5.0f - z_back }, { 1.00f,      0.7f, 0.02f }, angle, true,  false },
       { { 2.80f,  1.00f, -5.0f - z_back }, { 0.80f,      0.2f, 0.8f  }, angle, false, false },
       { { 2.40f,  0.00f, -3.0f - z_back }, { 0.30f,      0.3f, 0.3f  }, angle, false, false },
-      { { 0.00f, -2.50f, -5.0f - z_back }, { 0.30f,      0.3f, 0.3f  }, 0.0f , false, true  },
+      { { 0.00f,  sph_y, -5.0f - z_back }, { 0.30f,      0.3f, 0.3f  }, 0.0f , false, true  },
   };
 
   const size_t scene_count = sizeof(scene) / sizeof(scene[0]);

@@ -77,6 +77,24 @@
 #define SKY_G 0x60
 #define SKY_B 0xD0
 
+#define G3D_MAX_AO       G3D_MAX_OBJECTS
+#define G3D_AO_R         0.25f
+#define G3D_AO_STRENGTH  0.28f
+#define G3D_AO_LEVELS    16
+#define G3D_AO_DITHER    1
+
+#define INV_DX           (1.0f / DX)
+
+typedef struct {
+    bool  sphere;
+    float xc, dc, rb;               /* centre X, centre depth (camera-relative), bound radius */
+    float c, s, hx, hz, ox, oz;     /* box: rotation, half extents, local-frame ray origin */
+    float rg2, rs2, k;              /* sphere: footprint r^2, (footprint+R)^2, level scale */
+} ao_obj;
+
+static ao_obj g_ao[G3D_MAX_AO];
+static int    g_ao_n;
+
 // -----------------------------
 
 static bool g_ready;
@@ -577,6 +595,56 @@ static void prepare_sphere(const cuboid *o, float lx, float ly, float lz,
     f->visible = true;
 }
 
+static void prepare_ao(const cuboid *o)
+{
+    if (g_ao_n >= G3D_MAX_AO || g_ground_y >= 0.0f)
+        return;
+
+    ao_obj *a = &g_ao[g_ao_n];
+    const float cy = o->position.y - CAM_Y;      /* centre height, camera-relative */
+
+    a->xc = o->position.x - CAM_X;
+    a->dc = CAM_Z - o->position.z;
+
+    if (o->sphere) {
+        const float r = o->half_size.x;
+        const float h = cy - g_ground_y;         /* centre height above ground */
+
+        if (h > r || h <= -r)
+            return;                              /* not touching the ground */
+
+        const float rg2 = r * r - h * h;         /* footprint radius^2 where it meets the ground */
+        const float rs  = sqrtf(rg2) + G3D_AO_R;
+
+        a->sphere = true;
+        a->rg2 = rg2;
+        a->rs2 = rs * rs;
+        a->k   = 1.0f / (a->rs2 - rg2);
+        a->rb  = rs;
+    } else {
+        const float hy = o->half_size.y;
+
+        if (cy - hy >= g_ground_y || cy + hy <= g_ground_y)
+            return;                              /* doesn't cross the ground plane */
+
+        const float c = cosf(o->rotation_y);
+        const float s = sinf(o->rotation_y);
+        const float px = CAM_X - o->position.x;
+        const float pz = CAM_Z - o->position.z;
+
+        a->sphere = false;
+        a->c = c;  a->s = s;
+        a->hx = o->half_size.x;
+        a->hz = o->half_size.z;
+        a->ox = c * px - s * pz;
+        a->oz = s * px + c * pz;
+        a->k  = 1.0f / G3D_AO_R;
+        a->rb = sqrtf(a->hx * a->hx + a->hz * a->hz) + G3D_AO_R;
+    }
+
+    ++g_ao_n;
+}
+
 // --------------------------------------------------------------
 
 bool g3d_set_scene(const cuboid *scene, size_t object_count, vec3 camera) {
@@ -599,6 +667,7 @@ bool g3d_set_scene(const cuboid *scene, size_t object_count, vec3 camera) {
     g_ready = false;
     g_cam = camera;
     g_count = (int)object_count;
+    g_ao_n = 0;
 
     const float ambient = 0.20f;
     const float diffuse = 0.80f;
@@ -625,6 +694,8 @@ bool g3d_set_scene(const cuboid *scene, size_t object_count, vec3 camera) {
     for (int i = 0; i < g_count; ++i) {
         const cuboid *o = &scene[i];
         g_obj[i] = *o;
+
+        prepare_ao(o);
 
         if (o->sphere) {
             prepare_sphere(o, lx, ly, lz, ambient, diffuse, &g_frame[i]);
@@ -739,35 +810,121 @@ static inline __attribute__((always_inline)) px_t sphere_shade(const sph_active 
 }
 
 typedef struct {
+    bool  sphere;
+    int   x0, x1;                 /* inclusive pixel interval */
+    float lx0, lxd, lz0, lzd;     /* box: local hit pos, linear in x. sphere: lx0/lxd = X offset, lz0 = dz^2 */
+    float hx, hz;                 /* box half extents */
+    float rs2, k;                 /* sphere (rs2), and level scale for both */
+} ao_row;
+
+typedef struct {
     px_t  flat;               /* sky, ground, or whole-row z-line colour */
     px_t  line;               /* this row's (faded, hazed) x-line colour */
     bool  grid_x;             /* per-pixel x lines on this row */
     float a0, da, hw;         /* x position in cells (+1024.5 bias), step, half-width */
+
+    bool  ao;                 /* ground AO active on this row */
+    int   y;                  /* screen row, for dithering */
+    int   ax0, ax1;           /* union of the AO intervals */
+    int   ar_n;
+    ao_row ar[G3D_MAX_AO];
+    px_t  lv_flat[G3D_AO_LEVELS], lv_line[G3D_AO_LEVELS];
 } bgrow;
 
-static inline uint32_t lerp8(uint32_t a, uint32_t b, float f)
+#if G3D_AO_DITHER
+static const uint8_t g_bayer4[16] = { 0, 8, 2,10,
+                                     12, 4,14, 6,
+                                      3,11, 1, 9,
+                                     15, 7,13, 5 };
+#endif
+
+static inline int ao_level(const bgrow *b, int x)
 {
-    return (uint32_t)((float)a + ((float)b - (float)a) * f + 0.5f);
+    const float fx = (float)x;
+    float best = 0.0f;
+
+    for (int j = 0; j < b->ar_n; ++j) {
+        const ao_row *r = &b->ar[j];
+        if (x < r->x0 || x > r->x1)
+            continue;
+
+        float s;                                   /* 1 at the contact line, 0 at the halo edge */
+        if (r->sphere) {
+            const float dx = r->lx0 + fx * r->lxd;
+            s = (r->rs2 - (dx * dx + r->lz0)) * r->k;
+        } else {
+            float dx = fabsf(r->lx0 + fx * r->lxd) - r->hx;
+            float dz = fabsf(r->lz0 + fx * r->lzd) - r->hz;
+            if (dx < 0.0f) dx = 0.0f;
+            if (dz < 0.0f) dz = 0.0f;
+            s = (G3D_AO_R - (dx > dz ? dx : dz)) * r->k;
+        }
+
+        if (s <= 0.0f)
+            continue;
+        if (s > 1.0f) s = 1.0f;
+        s *= s;                                    /* soft tail */
+        if (s > best) best = s;
+    }
+
+    if (best <= 0.0f)
+        return 0;
+
+#if G3D_AO_DITHER
+    const float d = ((float)g_bayer4[((b->y & 3) << 2) | (x & 3)] + 0.5f) * (1.0f / 16.0f);
+#else
+    const float d = 0.5f;
+#endif
+    const int lv = (int)(best * (float)(G3D_AO_LEVELS - 1) + d);
+    return lv > G3D_AO_LEVELS - 1 ? G3D_AO_LEVELS - 1 : lv;
 }
 
 static inline __attribute__((always_inline)) px_t bg_px(const bgrow *b, int x)
 {
-    if (!b->grid_x)
-        return b->flat;
+    bool line = false;
 
-    const float a = b->a0 + (float)x * b->da;
-    const float d = fabsf(a - (float)(int)a - 0.5f);   /* distance to nearest line */
-    return d < b->hw ? b->line : b->flat;
+    if (b->grid_x) {
+        const float a = b->a0 + (float)x * b->da;
+        const float d = fabsf(a - (float)(int)a - 0.5f);   /* distance to nearest line */
+        line = d < b->hw;
+    }
+
+    if (b->ao && x >= b->ax0 && x <= b->ax1) {
+        const int lv = ao_level(b, x);
+        if (lv)
+            return line ? b->lv_line[lv] : b->lv_flat[lv];
+    }
+
+    return line ? b->line : b->flat;
 }
 
 static inline __attribute__((always_inline)) void bg_span(uint8_t *row, int x0, int x1, const bgrow *b)
 {
     if (!b->grid_x) {
-        fill_span(row, x0, x1, b->flat);
+        if (!b->ao) {
+            fill_span(row, x0, x1, b->flat);
+            return;
+        }
+        /* AO only: fast fill outside the AO interval, per-pixel inside. */
+        const int a = x0 > b->ax0 ? x0 : b->ax0;
+        const int e = x1 < b->ax1 + 1 ? x1 : b->ax1 + 1;
+        if (a >= e) {
+            fill_span(row, x0, x1, b->flat);
+            return;
+        }
+        if (x0 < a) fill_span(row, x0, a, b->flat);
+        for (int x = a; x < e; ++x)
+            store_px(row + (size_t)x * G3D_BPP, bg_px(b, x));
+        if (e < x1) fill_span(row, e, x1, b->flat);
         return;
     }
     for (int x = x0; x < x1; ++x)
         store_px(row + (size_t)x * G3D_BPP, bg_px(b, x));
+}
+
+static inline uint32_t lerp8(uint32_t a, uint32_t b, float f)
+{
+    return (uint32_t)((float)a + ((float)b - (float)a) * f + 0.5f);
 }
 
 static px_t shade_hit(int best, uint8_t best_face, int32_t best_k, int x,
@@ -802,6 +959,10 @@ void IRAM_ATTR render_rows(uint16_t first_y, uint16_t rows) {
         bgr.flat = g_bg_px;
         bgr.line = g_bg_px;
         bgr.grid_x = false;
+        bgr.ao = false;
+        bgr.y = y;
+        bgr.ar_n = 0;
+        uint32_t frgb[3] = {0, 0, 0}, lrgb[3] = {0, 0, 0};
         int32_t gk = KEY_BIG;                             /* ground depth key; BIG = no ground this row */
 
         if (ry < 0.0f && g_ground_y < 0.0f) {
@@ -827,12 +988,17 @@ void IRAM_ATTR render_rows(uint16_t first_y, uint16_t rows) {
             const uint32_t gb = lerp8(GND_B, FAR_B, haze);
 
             bgr.flat = pack_px(gr, gg, gb);
+            frgb[0] = lrgb[0] = gr;
+            frgb[1] = lrgb[1] = gg;
+            frgb[2] = lrgb[2] = gb;
+
 
             if (alpha > 0.02f) {
                 const uint32_t lr = lerp8(lerp8(GND_R, LINE_R, alpha), FAR_R, haze);
                 const uint32_t lg = lerp8(lerp8(GND_G, LINE_G, alpha), FAR_G, haze);
                 const uint32_t lb = lerp8(lerp8(GND_B, LINE_B, alpha), FAR_B, haze);
                 bgr.line = pack_px(lr, lg, lb);
+                lrgb[0] = lr;  lrgb[1] = lg;  lrgb[2] = lb;
 
                 const float hz = (0.5f * fz > G3D_LINE_W) ? 0.5f * fz : G3D_LINE_W;
                 const float za = t * ic + 0.5f;
@@ -840,12 +1006,74 @@ void IRAM_ATTR render_rows(uint16_t first_y, uint16_t rows) {
 
                 if (dz < hz) {
                     bgr.flat = bgr.line;                  /* whole row is a z-line */
+                    frgb[0] = lrgb[0];  frgb[1] = lrgb[1];  frgb[2] = lrgb[2];
                 } else {
                     const float hx = 0.5f * fx;
                     bgr.grid_x = true;
                     bgr.hw = (hx > G3D_LINE_W) ? hx : G3D_LINE_W;
                     bgr.a0 = RX0 * t * ic + 1024.5f;      /* bias keeps it positive */
                     bgr.da = DX * t * ic;
+                }
+            }
+
+            if (g_ao_n) {
+                const float inv_t = ry / g_ground_y;      /* 1/t, no divide */
+                int ax0 = G3D_WIDTH, ax1 = -1;
+
+                for (int j = 0; j < g_ao_n; ++j) {
+                    const ao_obj *a = &g_ao[j];
+                    const float dz = t - a->dc;
+                    const float w2 = a->rb * a->rb - dz * dz;
+                    if (w2 <= 0.0f)
+                        continue;                         /* row misses this object's halo */
+
+                    const float w = sqrtf(w2);
+                    float fx0 = ((a->xc - w) * inv_t - RX0) * INV_DX;
+                    float fx1 = ((a->xc + w) * inv_t - RX0) * INV_DX;
+                    if (fx0 < 0.0f) fx0 = 0.0f;
+                    if (fx1 > (float)(G3D_WIDTH - 1)) fx1 = (float)(G3D_WIDTH - 1);
+                    if (fx0 > fx1)
+                        continue;
+
+                    ao_row *r = &bgr.ar[bgr.ar_n++];
+                    r->sphere = a->sphere;
+                    r->x0 = (int)fx0;
+                    r->x1 = (int)fx1 + 1;
+                    if (r->x1 > G3D_WIDTH - 1) r->x1 = G3D_WIDTH - 1;
+                    r->k = a->k;
+
+                    if (a->sphere) {
+                        r->lx0 = RX0 * t - a->xc;
+                        r->lxd = DX * t;
+                        r->lz0 = dz * dz;
+                        r->rs2 = a->rs2;
+                    } else {
+                        r->lx0 = a->ox + t * (a->c * RX0 + a->s);
+                        r->lxd = t * a->c * DX;
+                        r->lz0 = a->oz + t * (a->s * RX0 - a->c);
+                        r->lzd = t * a->s * DX;
+                        r->hx = a->hx;
+                        r->hz = a->hz;
+                    }
+
+                    if (r->x0 < ax0) ax0 = r->x0;
+                    if (r->x1 > ax1) ax1 = r->x1;
+                }
+
+                if (bgr.ar_n) {
+                    bgr.ao = true;
+                    bgr.ax0 = ax0;
+                    bgr.ax1 = ax1;
+
+                    for (int L = 1; L < G3D_AO_LEVELS; ++L) {
+                        const float f = 1.0f - G3D_AO_STRENGTH * (float)L * (1.0f / (float)(G3D_AO_LEVELS - 1));
+                        bgr.lv_flat[L] = pack_px((uint32_t)(frgb[0] * f + 0.5f),
+                                                 (uint32_t)(frgb[1] * f + 0.5f),
+                                                 (uint32_t)(frgb[2] * f + 0.5f));
+                        bgr.lv_line[L] = pack_px((uint32_t)(lrgb[0] * f + 0.5f),
+                                                 (uint32_t)(lrgb[1] * f + 0.5f),
+                                                 (uint32_t)(lrgb[2] * f + 0.5f));
+                    }
                 }
             }
         }
