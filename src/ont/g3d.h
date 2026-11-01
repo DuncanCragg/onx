@@ -29,7 +29,7 @@ typedef struct {
 } cuboid;
 
 /* Copies scene and prepares it for rendering. */
-bool g3d_set_scene(const cuboid *scene, size_t object_count, vec3 camera);
+bool g3d_set_scene(const cuboid *scene, size_t object_count, vec3 camera_pos, float camera_yaw);
 
 /* Actually do the render to g3d_buf and push to the display */
 void g3d_render(bool g2d_to_display);

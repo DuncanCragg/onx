@@ -26,6 +26,9 @@ extern char* touchuid;
 extern char* buttonuid;
 extern char* useruid;
 
+extern vec3  camera_pos;
+extern float camera_yaw;
+
 static void user_in_cb() {
 
   static int16_t screen_touch_x=0; if(user_in.touched) screen_touch_x=((int16_t)user_in.touch_x);
@@ -37,7 +40,7 @@ static void user_in_cb() {
   uint16_t g2d_touch_x;
   uint16_t g2d_touch_y;
 
-  bool ui_touch_event;
+  bool ui_touch_event = false;
 
   if(face_on){
 
@@ -49,13 +52,25 @@ static void user_in_cb() {
   } else {
 
     g3d_pick_result pr;
-    /* int obj = */ g3d_pick(screen_touch_x, screen_touch_y, &pr);
+    int obj = g3d_pick(screen_touch_x, screen_touch_y, &pr);
 
-    ui_touch_event = pr.ui;
+    if(obj == -1){
+      if(user_in.touched){
+         static float pos_d = 0.1f;
+         static float yaw_d = 0.01f;
+         camera_pos.x += pos_d;
+         camera_yaw   += yaw_d;
+         if(camera_pos.x > 2.0f || camera_pos.x < -2.0f ){ pos_d = -pos_d; yaw_d = -yaw_d; }
+         onn_run_evaluators(useruid, (void*)USER_EVENT_TOUCH);
+      }
+    }
+    else
+    if(pr.ui){
 
-    if(ui_touch_event){
       g2d_touch_x = (uint16_t)(pr.u * G2D_WIDTH);
       g2d_touch_y = (uint16_t)(pr.v * G2D_HEIGHT);
+
+      ui_touch_event = true;
     }
   }
 

@@ -344,19 +344,20 @@ static px_t         g_ui_lb[G3D_MAX_PANELS][32];
 static px_t         g_bg_px;
 static float        g_ui_w, g_ui_h;
 static vec3         g_cam;
+static float        g_yc = 1.0f, g_ys = 0.0f;
 static int          g_count;
 
 // --------------------------------------------------------------
 
-static void prepare_cuboid(const cuboid *o, float c, float s, cuboid_frame *f)
+static void prepare_cuboid(const cuboid *o, float c, float s, float cd, float sd, cuboid_frame *f)
 {
     const float eps        = 1e-8f;
     const float near_plane = 0.05f;
 
     f->visible = false;
     f->sphere = false;
-    f->c = c;
-    f->s = s;
+    f->c = cd;
+    f->s = sd;
     f->half_y = o->half_size.y;
 
     const float px = CAM_X - o->position.x;
@@ -384,9 +385,12 @@ static void prepare_cuboid(const cuboid *o, float c, float s, cuboid_frame *f)
                 const float wy = o->position.y + ly;
                 const float wz = o->position.z - s * lx + c * lz;
 
-                vx[corner]    = wx - CAM_X;
+                const float rxw = wx - CAM_X;
+                const float rzw = wz - CAM_Z;
+
+                vx[corner]    = g_yc * rxw - g_ys * rzw;      /* camera space */
                 vy[corner]    = wy - CAM_Y;
-                depth[corner] = CAM_Z - wz;
+                depth[corner] = -(g_ys * rxw + g_yc * rzw);
 
                 if (depth[corner] < min_depth) min_depth = depth[corner];
                 if (depth[corner] > max_depth) max_depth = depth[corner];
@@ -447,8 +451,8 @@ static void prepare_cuboid(const cuboid *o, float c, float s, cuboid_frame *f)
 
     for (int x = f->x_min; x <= f->x_max; ++x) {
         const float rx = RX0 + (float)x * DX;
-        const float local_dx = c * rx + s;
-        const float local_dz = s * rx - c;
+        const float local_dx = cd * rx + sd;
+        const float local_dz = sd * rx - cd;
 
         float tmin = -BIG;
         float tmax = BIG;
@@ -533,12 +537,18 @@ static void prepare_sphere(const cuboid *o, float lx, float ly, float lz,
     f->ui = false;
     f->ui_affine = false;
 
-    const float ox = CAM_X - o->position.x;   /* oc = camera - centre */
-    const float oy = CAM_Y - o->position.y;
-    const float oz = CAM_Z - o->position.z;   /* centre depth, +ve in front */
-    const float cx = -ox;
-    const float cy = -oy;
-    const float zc = oz;
+    const float rxw = o->position.x - CAM_X;
+    const float rzw = o->position.z - CAM_Z;
+    const float cx  = g_yc * rxw - g_ys * rzw;     /* centre in camera space */
+    const float cy  = o->position.y - CAM_Y;
+    const float zc  = -(g_ys * rxw + g_yc * rzw);  /* depth, +ve in front */
+    const float ox  = -cx;                         /* oc = camera - centre */
+    const float oy  = -cy;
+    const float oz  = zc;
+
+    /* Light into camera space: n is a camera-space normal. */
+    const float Lx = g_yc * lx - g_ys * lz;
+    const float Lz = g_ys * lx + g_yc * lz;
 
     if (zc + r <= 0.0f)
         return;
@@ -587,8 +597,8 @@ static void prepare_sphere(const cuboid *o, float lx, float ly, float lz,
     sphere_params *sp = &f->sph;
     sp->ocx = ox;  sp->ocy = oy;  sp->ocz = oz;
     sp->c   = ox * ox + oy * oy + oz * oz - r * r;
-    sp->ocl = ox * lx + oy * ly + oz * lz;
-    sp->lx  = lx;  sp->ly  = ly;  sp->lz  = lz;
+    sp->ocl = ox * Lx + oy * ly + oz * Lz;
+    sp->lx  = Lx;  sp->ly  = ly;  sp->lz  = Lz;
     sp->amb = ambient;
     sp->dif_ir = diffuse / r;
 
@@ -603,8 +613,11 @@ static void prepare_ao(const cuboid *o)
     ao_obj *a = &g_ao[g_ao_n];
     const float cy = o->position.y - CAM_Y;      /* centre height, camera-relative */
 
-    a->xc = o->position.x - CAM_X;
-    a->dc = CAM_Z - o->position.z;
+    const float rxw = o->position.x - CAM_X;
+    const float rzw = o->position.z - CAM_Z;
+
+    a->xc = g_yc * rxw - g_ys * rzw;
+    a->dc = -(g_ys * rxw + g_yc * rzw);
 
     if (o->sphere) {
         const float r = o->half_size.x;
@@ -633,7 +646,8 @@ static void prepare_ao(const cuboid *o)
         const float pz = CAM_Z - o->position.z;
 
         a->sphere = false;
-        a->c = c;  a->s = s;
+        a->c = c * g_yc + s * g_ys;          /* cos(rot - yaw) */
+        a->s = s * g_yc - c * g_ys;          /* sin(rot - yaw) */
         a->hx = o->half_size.x;
         a->hz = o->half_size.z;
         a->ox = c * px - s * pz;
@@ -647,7 +661,7 @@ static void prepare_ao(const cuboid *o)
 
 // --------------------------------------------------------------
 
-bool g3d_set_scene(const cuboid *scene, size_t object_count, vec3 camera) {
+bool g3d_set_scene(const cuboid *scene, size_t object_count, vec3 camera_pos, float camera_yaw) {
 
     if (!scene || object_count > G3D_MAX_OBJECTS)
         return false;
@@ -665,7 +679,9 @@ bool g3d_set_scene(const cuboid *scene, size_t object_count, vec3 camera) {
     }
 
     g_ready = false;
-    g_cam = camera;
+    g_cam = camera_pos;
+    g_yc = cosf(camera_yaw);
+    g_ys = sinf(camera_yaw);
     g_count = (int)object_count;
     g_ao_n = 0;
 
@@ -687,7 +703,7 @@ bool g3d_set_scene(const cuboid *scene, size_t object_count, vec3 camera) {
 
     g_bg_px = pack_px(SKY_R, SKY_G, SKY_B);
 
-    g_ground_y = G3D_GROUND_Y - camera.y;     /* relative to camera; must be < 0 */
+    g_ground_y = G3D_GROUND_Y - camera_pos.y;     /* relative to camera; must be < 0 */
 
     int box_n = 0, panel_n = 0;
 
@@ -704,10 +720,12 @@ bool g3d_set_scene(const cuboid *scene, size_t object_count, vec3 camera) {
 
         const float c = cosf(o->rotation_y);
         const float s = sinf(o->rotation_y);
+        const float cd = c * g_yc + s * g_ys;    /* cos(rot - camera_yaw) */
+        const float sd = s * g_yc - c * g_ys;    /* sin(rot - camera_yaw) */
 
         cuboid_frame *f = &g_frame[i];
         f->col = g_col_pool[box_n++];
-        prepare_cuboid(&g_obj[i], c, s, f);
+        prepare_cuboid(&g_obj[i], c, s, cd, sd, f);
 
         /* Face lighting -> packed flat-colour pixels. */
         const float llx = c * lx - s * lz;
@@ -739,17 +757,17 @@ bool g3d_set_scene(const cuboid *scene, size_t object_count, vec3 camera) {
 
             /* local ray x = c*rx + s = (c*RX0 + s) + x*(c*DX) */
             f->ui_a  = ui_bias_x + f->origin_x * sx;
-            f->ui_b  = sx * (c * RX0 + s);
-            f->ui_d  = sx * c * DX;
+            f->ui_b  = sx * (cd * RX0 + sd);
+            f->ui_d  = sx * cd * DX;
             f->ui_v0 = ui_bias_y - f->origin_y * sy;
             f->ui_sy = sy;
 
             /* Face-on (Y rotation ~0, front towards camera): fast path. */
-            if (fabsf(s) < FACE_ON_TOLERANCE && c > 0.0f) {
+            if (fabsf(sd) < FACE_ON_TOLERANCE && cd > 0.0f) {
                 const float t = f->origin_z - o->half_size.z; /* constant depth */
                 f->ui_affine = true;
-                f->ui_u0 = ui_bias_x + (f->origin_x + t * (c * RX0 + s)) * sx;
-                f->ui_du = t * c * DX * sx;
+                f->ui_u0 = ui_bias_x + (f->origin_x + t * (cd * RX0 + sd)) * sx;
+                f->ui_du = t * cd * DX * sx;
                 f->ui_dv = -t * sy;
             }
 
@@ -820,9 +838,9 @@ typedef struct {
 typedef struct {
     px_t  flat;               /* sky, ground, or whole-row z-line colour */
     px_t  line;               /* this row's (faded, hazed) x-line colour */
-    bool  grid_x;             /* per-pixel x lines on this row */
-    float a0, da, hw;         /* x position in cells (+1024.5 bias), step, half-width */
-
+    bool  grid_x, grid_z;     /* per-pixel line tests on world X / world Z */
+    float gx0, gdx, ghx;      /* line coord (+1024.5 bias), per-pixel step, half-width (cells) */
+    float gz0, gdz, ghz;
     bool  ao;                 /* ground AO active on this row */
     int   y;                  /* screen row, for dithering */
     int   ax0, ax1;           /* union of the AO intervals */
@@ -879,15 +897,19 @@ static inline int ao_level(const bgrow *b, int x)
     return lv > G3D_AO_LEVELS - 1 ? G3D_AO_LEVELS - 1 : lv;
 }
 
+static inline float grid_d(float a)
+{
+    return fabsf(a - (float)(int)a - 0.5f);        /* distance to nearest integer line */
+}
+
 static inline __attribute__((always_inline)) px_t bg_px(const bgrow *b, int x)
 {
     bool line = false;
 
-    if (b->grid_x) {
-        const float a = b->a0 + (float)x * b->da;
-        const float d = fabsf(a - (float)(int)a - 0.5f);   /* distance to nearest line */
-        line = d < b->hw;
-    }
+    if (b->grid_x)
+        line = grid_d(b->gx0 + (float)x * b->gdx) < b->ghx;
+    if (!line && b->grid_z)
+        line = grid_d(b->gz0 + (float)x * b->gdz) < b->ghz;
 
     if (b->ao && x >= b->ax0 && x <= b->ax1) {
         const int lv = ao_level(b, x);
@@ -900,7 +922,7 @@ static inline __attribute__((always_inline)) px_t bg_px(const bgrow *b, int x)
 
 static inline __attribute__((always_inline)) void bg_span(uint8_t *row, int x0, int x1, const bgrow *b)
 {
-    if (!b->grid_x) {
+    if (!b->grid_x && !b->grid_z) {
         if (!b->ao) {
             fill_span(row, x0, x1, b->flat);
             return;
@@ -958,12 +980,14 @@ void IRAM_ATTR render_rows(uint16_t first_y, uint16_t rows) {
         bgrow bgr;
         bgr.flat = g_bg_px;
         bgr.line = g_bg_px;
-        bgr.grid_x = false;
+        bgr.grid_x = bgr.grid_z = false;
         bgr.ao = false;
         bgr.y = y;
         bgr.ar_n = 0;
         bgr.ax0 = 0;
         bgr.ax1 = 0;
+        bgr.gx0 = 0.0f;  bgr.gdx = 0.0f;  bgr.ghx = 0.0f;
+        bgr.gz0 = 0.0f;  bgr.gdz = 0.0f;  bgr.ghz = 0.0f;
         uint32_t frgb[3] = {0, 0, 0}, lrgb[3] = {0, 0, 0};
         int32_t gk = KEY_BIG;                             /* ground depth key; BIG = no ground this row */
 
@@ -975,7 +999,10 @@ void IRAM_ATTR render_rows(uint16_t first_y, uint16_t rows) {
             /* One pixel's footprint on the ground, in cells. */
             const float fz = t * (2.0f * INV_HEIGHT * INV_SCALE) * fabsf(inv_ry) * ic;
             const float fx = DX * t * ic;
-            const float foot = fz > fx ? fz : fx;
+            const float yc = g_yc, ys = g_ys;
+            const float fwx = fabsf(yc) * fx + fabsf(ys) * fz;   /* pixel footprint along world X (cells) */
+            const float fwz = fabsf(ys) * fx + fabsf(yc) * fz;   /* ... and along world Z */
+            const float foot = fwx > fwz ? fwx : fwz;
 
             /* Grid contrast: 1 up close, 0 once cells are about a pixel. */
             float alpha = (G3D_FADE_FAR - foot) * (1.0f / (G3D_FADE_FAR - G3D_FADE_NEAR));
@@ -1000,21 +1027,32 @@ void IRAM_ATTR render_rows(uint16_t first_y, uint16_t rows) {
                 const uint32_t lg = lerp8(lerp8(GND_G, LINE_G, alpha), FAR_G, haze);
                 const uint32_t lb = lerp8(lerp8(GND_B, LINE_B, alpha), FAR_B, haze);
                 bgr.line = pack_px(lr, lg, lb);
-                lrgb[0] = lr;  lrgb[1] = lg;  lrgb[2] = lb;
+                const float hwx = (0.5f * fwx > G3D_LINE_W) ? 0.5f * fwx : G3D_LINE_W;
+                const float hwz = (0.5f * fwz > G3D_LINE_W) ? 0.5f * fwz : G3D_LINE_W;
 
-                const float hz = (0.5f * fz > G3D_LINE_W) ? 0.5f * fz : G3D_LINE_W;
-                const float za = t * ic + 0.5f;
-                const float dz = fabsf(za - (float)(int)za - 0.5f);
+                /* World cell coords along this row; both are linear in x. */
+                float bx = (CAM_X + t * (yc * RX0 - ys)) * ic;
+                float bz = (CAM_Z - t * (ys * RX0 + yc)) * ic;
+                bx -= floorf(bx);                 /* only the fraction matters; keeps floats small */
+                bz -= floorf(bz);
 
-                if (dz < hz) {
-                    bgr.flat = bgr.line;                  /* whole row is a z-line */
-                    frgb[0] = lrgb[0];  frgb[1] = lrgb[1];  frgb[2] = lrgb[2];
+                bgr.grid_x = true;
+                bgr.gx0 = bx + 1024.5f;           /* bias must exceed |step| * width; it does (step < 0.45) */
+                bgr.gdx = t * yc * DX * ic;
+                bgr.ghx = hwx;
+
+                if (ys == 0.0f) {
+                    /* No yaw: z is constant along the row, so it's a whole-row line or nothing. */
+                    if (grid_d(bz + 1024.5f) < hwz) {
+                        bgr.flat = bgr.line;
+                        bgr.grid_x = false;
+                        frgb[0] = lrgb[0];  frgb[1] = lrgb[1];  frgb[2] = lrgb[2];
+                    }
                 } else {
-                    const float hx = 0.5f * fx;
-                    bgr.grid_x = true;
-                    bgr.hw = (hx > G3D_LINE_W) ? hx : G3D_LINE_W;
-                    bgr.a0 = RX0 * t * ic + 1024.5f;      /* bias keeps it positive */
-                    bgr.da = DX * t * ic;
+                    bgr.grid_z = true;
+                    bgr.gz0 = bz + 1024.5f;
+                    bgr.gdz = -t * ys * DX * ic;
+                    bgr.ghz = hwz;
                 }
             }
 
@@ -1468,7 +1506,9 @@ int g3d_pick(int x, int y, g3d_pick_result *out)
                 if (t < 0.0f || t >= best) continue;
 
                 const float rad = g_obj[i].half_size.x;
-                const vec3 l = { p->ocx + t * rx, p->ocy + t * ry, p->ocz - t };
+                const vec3 lc = { p->ocx + t * rx, p->ocy + t * ry, p->ocz - t };   /* camera space */
+                const vec3 l  = { g_yc * lc.x + g_ys * lc.z, lc.y,                  /* world-aligned */
+                                  -g_ys * lc.x + g_yc * lc.z };
                 const float ny = pick_unit(0.5f - 0.5f * l.y / rad) * 2.0f - 1.0f; /* clamp, -1..1 */
 
                 best = t;
@@ -1512,7 +1552,9 @@ int g3d_pick(int x, int y, g3d_pick_result *out)
             if (tg < best) {
                 r.object = -1;  r.face = -1;  r.ui = false;
                 r.ground = true;  r.depth = tg;
-                r.ground_pos = (vec3){ CAM_X + rx * tg, CAM_Y + g_ground_y, CAM_Z - tg };
+                r.ground_pos = (vec3){ CAM_X + tg * (g_yc * rx - g_ys),
+                                       CAM_Y + g_ground_y,
+                                       CAM_Z - tg * (g_ys * rx + g_yc) };
             }
         }
     }

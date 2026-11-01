@@ -407,6 +407,9 @@ bool evaluate_user_2d(object* usr, void* user_event_) {
   return go_on;
 }
 
+vec3  camera_pos = { 0.0f, 0.0f, 0.0f };
+float camera_yaw = 0.0f;
+
 static bool do_evaluate_user_2d(object* usr, uint8_t user_event){
   static bool first_time=true;
   if(first_time){
@@ -596,9 +599,7 @@ static bool do_evaluate_user_2d(object* usr, uint8_t user_event){
 
   const size_t scene_count = sizeof(scene) / sizeof(scene[0]);
 
-  const vec3 camera = { 0.0f, 0.0f, 0.0f };
-
-  if(!g3d_set_scene(scene, scene_count, camera)){
+  if(!g3d_set_scene(scene, scene_count, camera_pos, camera_yaw)){
     log_write("couldn't set scene\n");
   }
   else g3d_render(face_on);
