@@ -7,7 +7,6 @@
 #include <onx/gpio.h>
 #include <onx/items.h>
 #include <onx/motion.h>
-#include <onx/user-in.h>
 
 #include <onn.h>
 #include <onr.h>
@@ -16,6 +15,7 @@
 #include <user-2d.h>
 
 #include <g2d.h>
+#include <g3d.h>
 
 #include <io-evaluators.h>
 
@@ -50,50 +50,6 @@ static void every_second(void*){
 
 static void every_10s(void*){
   onn_run_evaluators(batteryuid, 0);
-}
-
-// ------------------------------------------------------------------------
-
-static void user_in_cb() {
-
-#ifndef NRF5 // so move it
-
-  int16_t touch_x = ((int16_t)user_in.touch_x);
-  int16_t touch_y = ((int16_t)user_in.touch_y);
-  if(touch_x<0) touch_x=0; if(touch_x>G2D_WIDTH)  touch_x=G2D_WIDTH;
-  if(touch_y<0) touch_y=0; if(touch_y>G2D_HEIGHT) touch_y=G2D_HEIGHT;
-
-  static bool pending_untouch=false;
-  if(user_in.touched){
-    g2d_touch_event(true, touch_x, touch_y);
-    pending_untouch = true;
-  }
-  else
-  if(pending_untouch){ // you can get >1 touch up event so reduce to just one
-    g2d_touch_event(false, touch_x, touch_y);
-    pending_untouch=false;
-  }
-
-  onn_run_evaluators(touchuid, 0); // reads global user_in so don't need to pass here
-
-  // simulate physical back button with bottom-left of screen
-  if(user_in.touched && !button_pressed){
-    #define BACK_BUTTON_SIZE 200                            // SCREEN_HEIGHT not width!
-    if(user_in.touch_x < BACK_BUTTON_SIZE && user_in.touch_y > SCREEN_WIDTH - BACK_BUTTON_SIZE){
-      button_pressed=true;
-      onn_run_evaluators(buttonuid, (void*)button_pressed);
-      onn_run_evaluators(useruid, (void*)USER_EVENT_BUTTON);
-    }
-  }
-  else
-  if(!user_in.touched && button_pressed){
-    button_pressed = false;
-    onn_run_evaluators(buttonuid, (void*)button_pressed);
-    onn_run_evaluators(useruid, (void*)USER_EVENT_BUTTON);
-  }
-
-#endif
-
 }
 
 // ------------------------------------------------------------------------
@@ -327,8 +283,6 @@ void init_onx(){
 // ------------------------------------------------------------------------
 
 void onx_u_init(){
-
-  user_in_init(user_in_cb);
 
   g2d_init();
 

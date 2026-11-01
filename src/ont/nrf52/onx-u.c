@@ -15,6 +15,7 @@
 #include <user-2d.h>
 
 #include <g2d.h>
+#include <g3d.h>
 
 extern void onx_u_init();
 extern void onx_u_loop();
@@ -84,19 +85,59 @@ static void touched_cb(touch_state_t ts) {
 
   bool touched = ts.action==TOUCH_ACTION_CONTACT;
 
+  static int16_t screen_touch_x=0; if(touched) screen_touch_x=ts.x;
+  static int16_t screen_touch_y=0; if(touched) screen_touch_y=ts.y;
+
   static bool pending_untouch=false;
-  if(touched){
-    user_in_touch_event_1(ts.x, ts.y, true);
-    g2d_touch_event(true, ts.x, ts.y);
-    if(ts.x > G2D_WIDTH - 30 && ts.y > G2D_HEIGHT - 30 && !pending_untouch) face_on = !face_on;
-    pending_untouch = true;
+
+  if(touched && !pending_untouch      &&
+     screen_touch_x > G2D_WIDTH  - 30 &&
+     screen_touch_y > G2D_HEIGHT - 30   ){
+
+    face_on = !face_on;
   }
+
+  uint16_t g2d_touch_x;
+  uint16_t g2d_touch_y;
+
+  bool ui_touch_event;
+
+  if(face_on){
+
+    g2d_touch_x = screen_touch_x;
+    g2d_touch_y = screen_touch_y;
+
+    ui_touch_event = true;
+
+  } else {
+
+    g3d_pick_result pr;
+    /* int obj = */ g3d_pick(screen_touch_x, screen_touch_y, &pr);
+
+    ui_touch_event = pr.ui;
+
+    if(ui_touch_event){
+      g2d_touch_x = (uint16_t)(pr.u * G2D_WIDTH);
+      g2d_touch_y = (uint16_t)(pr.v * G2D_HEIGHT);
+    }
+  }
+
+  if(ui_touch_event){
+    if(touched){
+      user_in_touch_event_1(g2d_touch_x, g2d_touch_y, true);
+      g2d_touch_event(true, g2d_touch_x, g2d_touch_y);
+    }
+    else
+    if(pending_untouch){
+      user_in_touch_event_1(0, 0, false);
+      g2d_touch_event(false, 0, 0);
+    }
+  }
+
+  if(touched) pending_untouch = true;
   else
-  if(pending_untouch){
-    user_in_touch_event_1(0, 0, false);
-    g2d_touch_event(false, 0, 0);
-    pending_untouch=false;
-  }
+  if(pending_untouch) pending_untouch = false;
+
   onn_run_evaluators(touchuid, (void*)&ts);
 }
 

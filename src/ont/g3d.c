@@ -962,6 +962,8 @@ void IRAM_ATTR render_rows(uint16_t first_y, uint16_t rows) {
         bgr.ao = false;
         bgr.y = y;
         bgr.ar_n = 0;
+        bgr.ax0 = 0;
+        bgr.ax1 = 0;
         uint32_t frgb[3] = {0, 0, 0}, lrgb[3] = {0, 0, 0};
         int32_t gk = KEY_BIG;                             /* ground depth key; BIG = no ground this row */
 
@@ -1394,4 +1396,128 @@ px_t shade_hit(int best, uint8_t best_face, int32_t best_k, int x,
     return px;
 }
 
+static bool pick_slab(float o, float d, float h, uint8_t fneg, uint8_t fpos,
+                      float *tmin, float *tmax, uint8_t *nmin, uint8_t *nmax)
+{
+    if (fabsf(d) < 1e-8f)
+        return !(o < -h || o > h);
+
+    const float inv = 1.0f / d;
+    const float t1 = (-h - o) * inv;
+    const float t2 = ( h - o) * inv;
+    float nt, ft;
+    uint8_t nf, ff;
+
+    if (t1 < t2) { nt = t1; ft = t2; nf = fneg; ff = fpos; }
+    else         { nt = t2; ft = t1; nf = fpos; ff = fneg; }
+
+    if (nt > *tmin) { *tmin = nt; *nmin = nf; }
+    if (ft < *tmax) { *tmax = ft; *nmax = ff; }
+    return *tmin <= *tmax;
+}
+
+static inline float pick_unit(float a)
+{
+    return a < 0.0f ? 0.0f : a > 1.0f ? 1.0f : a;
+}
+
+/* Face-local 0..1 coords as seen from outside the face. */
+static void pick_face_uv(int face, vec3 l, vec3 h, float *u, float *v)
+{
+    float a, b;
+    switch (face) {
+    case FACE_POS_Z: a = (l.x + h.x) / (2*h.x); b = (h.y - l.y) / (2*h.y); break;
+    case FACE_NEG_Z: a = (h.x - l.x) / (2*h.x); b = (h.y - l.y) / (2*h.y); break;
+    case FACE_POS_X: a = (h.z - l.z) / (2*h.z); b = (h.y - l.y) / (2*h.y); break;
+    case FACE_NEG_X: a = (l.z + h.z) / (2*h.z); b = (h.y - l.y) / (2*h.y); break;
+    case FACE_POS_Y: a = (l.x + h.x) / (2*h.x); b = (l.z + h.z) / (2*h.z); break;
+    default:         a = (l.x + h.x) / (2*h.x); b = (h.z - l.z) / (2*h.z); break; /* NEG_Y */
+    }
+    *u = pick_unit(a);
+    *v = pick_unit(b);
+}
+
+int g3d_pick(int x, int y, g3d_pick_result *out)
+{
+    g3d_pick_result r;
+    r.object = -1;  r.face = -1;  r.u = r.v = 0.0f;
+    r.local = (vec3){ 0, 0, 0 };
+    r.depth = 0.0f;  r.ui = false;  r.ground = false;
+    r.ground_pos = (vec3){ 0, 0, 0 };
+
+    if (g_ready && x >= 0 && y >= 0 && x < G3D_WIDTH && y < G3D_HEIGHT) {
+
+        const float rx = RX0 + (float)x * DX;
+        const float ry = (1.0f - (2.0f * (float)y + 1.0f) * INV_HEIGHT) * INV_SCALE;
+        float best = BIG;
+
+        for (int i = 0; i < g_count; ++i) {
+            const cuboid_frame *f = &g_frame[i];
+
+            if (!f->visible || x < f->x_min || x > f->x_max || y < f->y_min || y > f->y_max)
+                continue;
+
+            if (f->sphere) {
+                const sphere_params *p = &f->sph;
+                const float a = rx * rx + ry * ry + 1.0f;
+                const float b = rx * p->ocx + ry * p->ocy - p->ocz;
+                const float h = b * b - a * p->c;
+                if (h < 0.0f) continue;
+
+                const float t = (-b - sqrtf(h)) / a;
+                if (t < 0.0f || t >= best) continue;
+
+                const float rad = g_obj[i].half_size.x;
+                const vec3 l = { p->ocx + t * rx, p->ocy + t * ry, p->ocz - t };
+                const float ny = pick_unit(0.5f - 0.5f * l.y / rad) * 2.0f - 1.0f; /* clamp, -1..1 */
+
+                best = t;
+                r.object = i;  r.face = -1;  r.ui = false;
+                r.local = l;   r.depth = t;
+                r.u = atan2f(l.x, l.z) * (1.0f / 6.2831853f) + 0.5f;   /* longitude */
+                r.v = acosf(-ny) * (1.0f / 3.1415927f);                 /* 0 = top */
+                r.v = 1.0f - r.v;
+                continue;
+            }
+
+            /* Box: same local-frame ray as prepare_cuboid. */
+            const vec3 hs = g_obj[i].half_size;
+            const float dx = f->c * rx + f->s;
+            const float dz = f->s * rx - f->c;
+
+            float tmin = -BIG, tmax = BIG;
+            uint8_t nmin = FACE_POS_X, nmax = FACE_POS_X;
+
+            if (!pick_slab(f->origin_x, dx, hs.x, FACE_NEG_X, FACE_POS_X, &tmin, &tmax, &nmin, &nmax)) continue;
+            if (!pick_slab(f->origin_y, ry, hs.y, FACE_NEG_Y, FACE_POS_Y, &tmin, &tmax, &nmin, &nmax)) continue;
+            if (!pick_slab(f->origin_z, dz, hs.z, FACE_NEG_Z, FACE_POS_Z, &tmin, &tmax, &nmin, &nmax)) continue;
+            if (tmax < 0.0f) continue;
+
+            float t;  uint8_t face;
+            if (tmin >= 0.0f) { t = tmin; face = nmin; }
+            else              { t = tmax; face = nmax; }
+
+            if (t >= best) continue;
+
+            best = t;
+            r.object = i;  r.face = face;  r.depth = t;
+            r.local = (vec3){ f->origin_x + t * dx, f->origin_y + t * ry, f->origin_z + t * dz };
+            r.ui = f->ui && face == FACE_POS_Z;
+            pick_face_uv(face, r.local, hs, &r.u, &r.v);
+        }
+
+        /* Ground occludes anything further away than it. */
+        if (ry < 0.0f && g_ground_y < 0.0f) {
+            const float tg = g_ground_y / ry;
+            if (tg < best) {
+                r.object = -1;  r.face = -1;  r.ui = false;
+                r.ground = true;  r.depth = tg;
+                r.ground_pos = (vec3){ CAM_X + rx * tg, CAM_Y + g_ground_y, CAM_Z - tg };
+            }
+        }
+    }
+
+    if (out) *out = r;
+    return r.object;
+}
 
