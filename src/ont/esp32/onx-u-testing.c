@@ -16,8 +16,7 @@
 #include <onx/log.h>
 #include <onx/dsi.h>
 
-extern uint16_t screen_width;
-extern uint16_t screen_height;
+bool face_on = false;
 
 #define NO_FASTNESS_TEST  // DO_FASTNESS_TEST
 #define NO_SDF_ANIMATION  // DO_SDF_ANIMATION
@@ -53,8 +52,8 @@ static uint8_t* image_2;
 
 static bool create_and_fill_two_images_in_psram(){
 
-  uint16_t sh=FULL_WH; // screen_height;
-  uint16_t sw=FULL_HW; // screen_width;
+  uint16_t sh=FULL_WH; // SCREEN_HEIGHT;
+  uint16_t sw=FULL_HW; // SCREEN_WIDTH;
 
   uint32_t alignment = cache_hal_get_cache_line_size(CACHE_LL_LEVEL_EXT_MEM, CACHE_TYPE_DATA);
   uint32_t fb_size = sw * sh * BPP;
@@ -126,10 +125,10 @@ IRAM_ATTR static void draw_test_animation_sdf(){
   uint8_t* fbfb = fastness_buf_fb[draw_buf];
 
   static float angle = 0.0;
-  draw_frame(fbfb, screen_height * 3, angle);
+  draw_frame(fbfb, SCREEN_HEIGHT * 3, angle);
   angle += 0.06f;
 
-  dsi_draw_bitmap(fbfb, 0, 0, FULL_HW, screen_height, 0);
+  dsi_draw_bitmap(fbfb, 0, 0, FULL_HW, SCREEN_HEIGHT, 0);
 
   draw_buf = draw_buf==0? 1: 0;
 }
@@ -158,7 +157,7 @@ IRAM_ATTR static void draw_test_animation() {
 
 #else
 
-  uint16_t sh=screen_height; // triple the speed when you read from the stack!?
+  uint16_t sh=SCREEN_HEIGHT; // triple the speed when you read from the stack!?
 
   static uint64_t tll = 0;
 
@@ -198,7 +197,7 @@ IRAM_ATTR static void draw_test_animation() {
       tll = s4;
     }
   }
-  dsi_draw_bitmap(fastness_buf_fb[draw_buf], 0, 0, FULL_HW, screen_height, 0);
+  dsi_draw_bitmap(fastness_buf_fb[draw_buf], 0, 0, FULL_HW, SCREEN_HEIGHT, 0);
   draw_buf = draw_buf==0? 1: 0;
 
 #endif
@@ -213,7 +212,7 @@ IRAM_ATTR static void draw_test_animation() {
 
 static void draw_right_on_fbs(){
 
-  uint16_t sh = screen_height;
+  uint16_t sh = SCREEN_HEIGHT;
   uint16_t sw = FULL_HW;
 
   uint8_t* an_fb = dsi_get_fb(0);
