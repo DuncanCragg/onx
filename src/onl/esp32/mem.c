@@ -24,14 +24,14 @@
 #define MEM_DEBUG 1
 #endif
 
-void* Mem_alloc(char* func, int line, size_t n) {
+void* mem_alloc_fl(char* func, int line, size_t n) {
   if(!n) return 0;
   void* p=calloc(1,n);
   if(LOG_MEM) log_write("mem_alloc   %p %lu %s:%d\n", p, n, func, line);
   return p;
 }
 
-void Mem_free(char* func, int line, void* p) {
+void mem_free_fl(char* func, int line, void* p) {
   if(!p) return;
   if(LOG_MEM) log_write("mem_free    %p %lu %s:%d\n", p, (size_t)0, func, line);
 #if MEM_DEBUG
@@ -40,7 +40,7 @@ void Mem_free(char* func, int line, void* p) {
   heap_caps_free(p);
 }
 
-char* Mem_strdup(char* func, int line, const char* s) {
+char* mem_strdup_fl(char* func, int line, const char* s) {
   if(!s) return 0;
   size_t n=strlen(s)+1;
   void* p=malloc(n);
@@ -49,7 +49,7 @@ char* Mem_strdup(char* func, int line, const char* s) {
   return (char*)p;
 }
 
-void Mem_freestr(char* func, int line, char* p) {
+void mem_freestr_fl(char* func, int line, char* p) {
   if(!p) return;
   if(LOG_MEM) log_write("mem_freestr %p %lu [%.20s] %s:%d\n", p, strlen(p)+1, p, func, line);
   free(p);
@@ -60,6 +60,10 @@ void mem_strncpy(char* dst, const char* src, size_t count) {
   strncpy(dst, src, count);
   dst[count-1] = 0;
 }
+
+//uint32_t lfb = heap_caps_get_largest_free_block(MALLOC_CAP_DMA);
+//uint32_t fsz = heap_caps_get_free_size(MALLOC_CAP_DMA);
+//log_write("DMA SRAM: largest free block %ld; free size %ld\n", lfb, fsz);
 
 uint32_t mem_used(){
   return 0;
