@@ -7,8 +7,8 @@ idf_component_register(
     "../../../../onl/esp32/gpio.c"
     "../../../../onl/esp32/user-io.c"
     "../../../../onl/esp32/random.c"
+    "../../../../onl/esp32/mem.c"
 
-    "../../../../onl/mem.c"
     "../../../../onl/log.c"
     "../../../../onl/persistence.c"
     "../../../../onl/user-in.c"
