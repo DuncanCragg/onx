@@ -5,6 +5,9 @@
 #include <stdint.h>
 #include <stdatomic.h>
 
+#define IRAM_ATTR
+#define DMA_ATTR
+
 #include <app_util_platform.h>
 
 #define ALIGNED __attribute__((aligned(4)))

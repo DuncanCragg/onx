@@ -109,6 +109,10 @@ void mem_show_allocated(bool clear){
 
 // --------------------
 
+void* mem_alloc_conf(size_t size, mem_region_t region, size_t align, uint32_t flags){
+  return mem_alloc_fl("-", 1, size);
+}
+
 void* mem_alloc_fl(char* func, int line, size_t n) {
   if(!n) return 0;
   void* p=calloc(1,n);

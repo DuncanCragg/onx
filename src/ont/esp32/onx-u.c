@@ -3,7 +3,7 @@
 #include <stdlib.h>
 #include <inttypes.h>
 
-#include <esp_heap_caps.h>
+#include <esp_attr.h>
 
 #include <onx/time.h>
 #include <onx/log.h>

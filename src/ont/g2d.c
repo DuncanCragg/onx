@@ -10,18 +10,7 @@
 
 // ------------
 
-#ifdef ESP_PLATFORM
-#include <esp_attr.h>
-#endif
-#ifndef IRAM_ATTR
-#define IRAM_ATTR
-#endif
-
-#ifdef ESP_PLATFORM
-#include <esp_heap_caps.h>
-#endif
-
-// ------------
+#include <sync-and-mem.h>
 
 #include <onx/log.h>
 #include <onx/mem.h>
@@ -103,13 +92,7 @@ void g2d_init() {
 
   g2d_disp_init();
 
-#ifdef ESP_PLATFORM
-  #define CACHE_ALIGNMENT 64u
-  line_cache = heap_caps_aligned_calloc(CACHE_ALIGNMENT, 1, G2D_WIDTH * G2D_BPP_SAMPLED,
-                                        MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT);
-#else
-  line_cache = mem_alloc(G2D_WIDTH * G2D_BPP_DIRECT);
-#endif
+  line_cache = mem_alloc_align(G2D_WIDTH * G2D_BPP_SAMPLED);
 }
 
 void g2d_loop(){

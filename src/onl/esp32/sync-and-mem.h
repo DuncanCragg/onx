@@ -5,6 +5,7 @@
 #include <stdint.h>
 #include <stdatomic.h>
 
+#include <esp_attr.h>
 #include <esp_cpu.h>
 
 #define ALIGNED __attribute__((aligned(4)))

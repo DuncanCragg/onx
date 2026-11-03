@@ -21,12 +21,76 @@
 #endif
 
 #ifndef MEM_DEBUG
-#define MEM_DEBUG 1
+#define MEM_DEBUG 0
 #endif
+
+#define ALIGN_UP(x, a) (((x) + ((a) - 1)) & ~((size_t)(a) - 1))
+
+static inline uint32_t region_cap(mem_region_t region)
+{
+    return (region == MEM_PSRAM) ? MALLOC_CAP_SPIRAM : MALLOC_CAP_INTERNAL;
+}
+
+/* Lazily cached. Racy first-use writes are idempotent, so benign. */
+static size_t s_line[2];
+
+size_t mem_cache_line(mem_region_t region)
+{
+    if ((unsigned)region > MEM_PSRAM) return 0;
+    size_t v = s_line[region];
+    if (v == 0) {
+        size_t a = 0;
+        if (esp_cache_get_alignment(region_cap(region), &a) != ESP_OK || a == 0) {
+            a = (region == MEM_PSRAM) ? 128 : 64;   /* conservative fallback */
+        }
+        s_line[region] = v = a;
+    }
+    return v;
+}
+
+size_t mem_padded_size(mem_region_t region, size_t n)
+{
+    size_t line = mem_cache_line(region);
+    return line ? ALIGN_UP(n, line) : n;
+}
+
+void *mem_alloc_conf(size_t size, mem_region_t region, size_t align, uint32_t flags)
+{
+    if (size == 0 || (unsigned)region > MEM_PSRAM) return NULL;
+    if (align && (align & (align - 1))) return NULL;   /* power of 2 only */
+
+    uint32_t caps = MALLOC_CAP_8BIT | region_cap(region);
+
+    if (flags & MEM_F_DMA) {
+        caps |= MALLOC_CAP_DMA;
+        flags |= MEM_F_CACHE_ALIGN;
+    }
+
+    if (flags & MEM_F_CACHE_ALIGN) {
+        size_t line = mem_cache_line(region);
+        if (align < line) align = line;
+        if (size > SIZE_MAX - (line - 1)) return NULL;  /* overflow */
+        size = ALIGN_UP(size, line);
+    }
+
+    void *p = align ? heap_caps_aligned_alloc(align, size, caps)
+                    : heap_caps_malloc(size, caps);
+    if (!p) return NULL;
+
+    if (flags & MEM_F_ZERO) {
+        memset(p, 0, size);
+        /* Zeros must reach memory before DMA sees the buffer. */
+        if (flags & MEM_F_DMA) {
+            (void)esp_cache_msync(p, size,
+                ESP_CACHE_MSYNC_FLAG_DIR_C2M | ESP_CACHE_MSYNC_FLAG_TYPE_DATA);
+        }
+    }
+    return p;
+}
 
 void* mem_alloc_fl(char* func, int line, size_t n) {
   if(!n) return 0;
-  void* p=calloc(1,n);
+  void* p=mem_alloc_zero(n);
   if(LOG_MEM) log_write("mem_alloc   %p %lu %s:%d\n", p, n, func, line);
   return p;
 }
@@ -43,7 +107,7 @@ void mem_free_fl(char* func, int line, void* p) {
 char* mem_strdup_fl(char* func, int line, const char* s) {
   if(!s) return 0;
   size_t n=strlen(s)+1;
-  void* p=malloc(n);
+  void* p=mem_alloc_gen(n);
   if(p) memcpy(p,s,n);
   if(LOG_MEM) log_write("mem_strdup  %p %lu [%.20s] %s:%d\n", p, n, p, func, line);
   return (char*)p;
@@ -52,7 +116,10 @@ char* mem_strdup_fl(char* func, int line, const char* s) {
 void mem_freestr_fl(char* func, int line, char* p) {
   if(!p) return;
   if(LOG_MEM) log_write("mem_freestr %p %lu [%.20s] %s:%d\n", p, strlen(p)+1, p, func, line);
-  free(p);
+#if MEM_DEBUG
+  if(p) assert(esp_ptr_internal(p) || esp_ptr_external_ram(p));
+#endif
+  heap_caps_free(p);
 }
 
 void mem_strncpy(char* dst, const char* src, size_t count) {
@@ -61,9 +128,40 @@ void mem_strncpy(char* dst, const char* src, size_t count) {
   dst[count-1] = 0;
 }
 
+int mem_cache_writeback(void *p, size_t n)
+{
+    return esp_cache_msync(p, n,
+        ESP_CACHE_MSYNC_FLAG_DIR_C2M | ESP_CACHE_MSYNC_FLAG_TYPE_DATA) == ESP_OK ? 0 : -1;
+}
+
+int mem_cache_invalidate(void *p, size_t n)
+{
+    return esp_cache_msync(p, n,
+        ESP_CACHE_MSYNC_FLAG_DIR_M2C | ESP_CACHE_MSYNC_FLAG_TYPE_DATA) == ESP_OK ? 0 : -1;
+}
+
+void mem_get_stats(mem_region_t region, mem_stats_t *o)
+{
+    memset(o, 0, sizeof *o);
+    if ((unsigned)region > MEM_PSRAM) return;
+    multi_heap_info_t i;
+    heap_caps_get_info(&i, MALLOC_CAP_8BIT | region_cap(region));
+    o->free          = i.total_free_bytes;
+    o->total         = i.total_free_bytes + i.total_allocated_bytes;
+    o->largest_free  = i.largest_free_block;
+    o->min_free_ever = i.minimum_free_bytes;
+}
+
 //uint32_t lfb = heap_caps_get_largest_free_block(MALLOC_CAP_DMA);
 //uint32_t fsz = heap_caps_get_free_size(MALLOC_CAP_DMA);
 //log_write("DMA SRAM: largest free block %ld; free size %ld\n", lfb, fsz);
+
+int mem_region_of(const void *p, mem_region_t *out)
+{
+    if (esp_ptr_external_ram(p)) { *out = MEM_PSRAM; return 0; }
+    if (esp_ptr_internal(p))     { *out = MEM_SRAM;  return 0; }
+    return -1;
+}
 
 uint32_t mem_used(){
   return 0;

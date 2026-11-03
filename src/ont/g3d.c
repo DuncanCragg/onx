@@ -5,6 +5,8 @@
 #include <math.h>
 #include <stdbool.h>
 
+#include <sync-and-mem.h>
+
 #include <onx/log.h>
 #include <onx/time.h>
 
@@ -12,18 +14,7 @@
 #include <g2d.h>
 
 // --------------------------------------------------------------
-
-#ifdef ESP_PLATFORM // ZZZZ
-#include <esp_attr.h>
-#endif
-
-#ifndef IRAM_ATTR
-#define IRAM_ATTR
-#define DMA_ATTR
-#endif
-
-// --------------------------------------------------------------
-
+// G3D_BUF_SIZE must be multiple of 64, which is true while G2D_WIDTH = 640!
 #define G3D_WIDTH           G2D_WIDTH
 #define G3D_HEIGHT          G2D_HEIGHT
 #define G3D_BPP             G2D_BPP_DIRECT
