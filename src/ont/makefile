@@ -795,7 +795,10 @@ nrf.magic3.hex: libonx-kernel-magic3.a $(MAGIC3_WATCH_SOURCES:.c=.o)
 #-------------------------------:
 
 magic3-tests-flash: nrf.tests.magic3.hex
-	openocd -f ../../docs/openocd-stlink.cfg -c init -c "reset halt" -c "program ./$^" -c "reset run" -c shutdown
+	openocd -f ../../docs/openocd-stlink.cfg \
+	  -c "transport select swd" \
+	  -c "adapter speed 4000" \
+	  -c init -c "reset halt" -c "program ./$^" -c "reset run" -c shutdown
 
 feather-sense-tests-flash: nrf.tests.feather-sense.hex
 	uf2conv.py $^ --family 0xada52840 --output $(<:.hex=.uf2)
@@ -834,13 +837,29 @@ feather-remote-flash: feather-remote.hex
 	uf2conv.py $^ --family 0xada52840 --output $(<:.hex=.uf2)
 
 magic3-flash: nrf.magic3.hex
-	openocd -f ../../docs/openocd-stlink.cfg -c init -c "reset halt" -c "program ./$^" -c "reset run" -c shutdown
+	openocd -f ../../docs/openocd-stlink.cfg \
+	  -c "transport select swd" \
+	  -c "adapter speed 4000" \
+	  -c init -c "reset halt" -c "program ./$^" -c "reset run" -c shutdown
 
 magic3-flash-gdb: nrf.magic3.hex
-	openocd -f ../../docs/openocd-stlink.cfg -c init -c "reset halt" -c "program ./$^" -c "reset run"
+	openocd -f ../../docs/openocd-stlink.cfg \
+	  -c "transport select swd" \
+	  -c "adapter speed 4000" \
+	  -c init -c "reset halt" -c "program ./$^" -c "reset run"
+
+RTT_ADDR  = $(shell arm-none-eabi-nm $(<:.hex=.out) | awk '$$3=="_SEGGER_RTT" {print "0x"$$1}')
 
 magic3-flash-rtt: nrf.magic3.hex
-	openocd -f ../../docs/openocd-stlink.cfg -c init -c "reset halt" -c "program ./$^" -c "reset run" -c "rtt setup 0x20023980 0x100" -c "rtt start" -c "rtt server start 9090 0"
+	openocd -f ../../docs/openocd-stlink.cfg \
+	  -c "transport select swd" \
+	  -c "adapter speed 4000" \
+	  -c init -c "reset halt" \
+	  -c "program ./$^" \
+	  -c "reset run" \
+	  -c "rtt setup $(RTT_ADDR) 0x100" \
+	  -c "rtt start" \
+	  -c "rtt server start 9090 0"
 
 #-------------------------------:
 
@@ -853,19 +872,37 @@ run-rtt-log:
 #-------------------------------:
 
 device-reset:
-	openocd -f ../../docs/openocd-stlink.cfg -c "init; reset run; shutdown"
+	openocd -f ../../docs/openocd-stlink.cfg \
+	  -c "transport select swd" \
+	  -c "adapter speed 4000" \
+	  -c "init; reset run; shutdown"
 
 device-reset-gdb:
-	openocd -f ../../docs/openocd-stlink.cfg -c "init; reset run"
+	openocd -f ../../docs/openocd-stlink.cfg \
+	  -c "transport select swd" \
+	  -c "adapter speed 4000" \
+	  -c "init; reset run"
 
 device-reset-rtt:
-	openocd -f ../../docs/openocd-stlink.cfg -c "init; reset run" -c "rtt setup 0x20023980 0x100" -c "rtt start" -c "rtt server start 9090 0"
+	openocd -f ../../docs/openocd-stlink.cfg \
+	  -c "transport select swd" \
+	  -c "adapter speed 4000" \
+	  -c "init; reset run" \
+	  -c "rtt setup $(RTT_ADDR) 0x100" \
+	  -c "rtt start" \
+	  -c "rtt server start 9090 0"
 
 device-halt:
-	openocd -f ../../docs/openocd-stlink.cfg -c "init; reset halt; shutdown"
+	openocd -f ../../docs/openocd-stlink.cfg \
+	  -c "transport select swd" \
+	  -c "adapter speed 4000" \
+	  -c "init; reset halt; shutdown"
 
 device-erase:
-	openocd -f ../../docs/openocd-stlink.cfg -c "init; reset halt; nrf5 mass_erase; reset run; shutdown"
+	openocd -f ../../docs/openocd-stlink.cfg \
+	  -c "transport select swd" \
+	  -c "adapter speed 4000" \
+	  -c "init; reset halt; nrf5 mass_erase; reset run; shutdown"
 
 #-------------------------------:
 

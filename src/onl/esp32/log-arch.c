@@ -83,4 +83,10 @@ bool log_arch_connected(){  // call down from onl/log.c
   return connected;
 }
 
+// ----------- RTT ---------------
+
+void log_arch_rtt_init(){ }
+void log_arch_rtt_log(const char *fmt, ...) { }
+void log_arch_rtt_flush(){ }
+
 

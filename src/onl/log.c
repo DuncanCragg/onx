@@ -5,12 +5,6 @@
 
 #include <sync-and-mem.h>
 
-#ifdef NRF5
-#include <nrf_log.h>
-#include <nrf_log_ctrl.h>
-#include <nrf_log_default_backends.h>
-#endif
-
 #include <onx/lib.h>
 #include <onx/boot.h>
 #include <onx/mem.h>
@@ -27,6 +21,9 @@
 extern bool log_arch_init();
 extern bool log_arch_loop();
 extern bool log_arch_connected();
+extern void log_arch_rtt_init();
+extern void log_arch_rtt_log();
+extern void log_arch_rtt_flush();
 
 #define LOG_BUF_SIZE 2048
 static volatile char log_buffer[LOG_BUF_SIZE];
@@ -64,13 +61,7 @@ void log_init() {
   if(!log_arch_init()) return;
 
   if(log_to_rtt){
-#ifdef NRF5
-    NRF_LOG_INIT(0);
-    NRF_LOG_DEFAULT_BACKENDS_INIT();
-    NRF_LOG_INFO("--------- NRF Logging started ---------------");
-    NRF_LOG_FLUSH();
-    NRF_LOG_PROCESS();
-#endif
+    log_arch_rtt_init();
   }
 
   if(log_to_g2d){
@@ -129,14 +120,11 @@ static void flush_saved_messages(uint8_t to){
       within_line=!strchr(msg,'\n');
     }
     if(to==FLUSH_TO_RTT){
-#ifdef NRF5
-      if(i==1)  NRF_LOG_INFO("+---- saved messages --------------");
+      if(i==1)  log_arch_rtt_log("+---- saved messages --------------");
       msg[strcspn(msg, "\r\n")]=0;
-      NRF_LOG_INFO("| %s", msg);
-      if(i==ls) NRF_LOG_INFO("+----------------------------------");
-      NRF_LOG_FLUSH();
-      NRF_LOG_PROCESS();
-#endif
+      log_arch_rtt_log("| %s", msg);
+      if(i==ls) log_arch_rtt_log("+----------------------------------");
+      log_arch_rtt_flush();
     }
     if(to==FLUSH_TO_G2D){
       free_msg = !list_add(g2d_log_buffer, msg);
@@ -259,7 +247,6 @@ int16_t log_write_mode_main(uint8_t mode, char* file, uint32_t line, const char*
     if(!list_add(g2d_log_buffer, msg)) free(msg);
   }
   if(log_to_rtt){
-#ifdef NRF5
     flush_saved_messages(FLUSH_TO_RTT);
     int16_t r=0;
     r+=fl? snprintf(log_buffer+r, LOG_BUF_SIZE-r, "[%ld](%s:%ld) ", (uint32_t)time_ms(), file, line): 0; LOGCHK
@@ -269,12 +256,10 @@ int16_t log_write_mode_main(uint8_t mode, char* file, uint32_t line, const char*
       r+=snprintf(log_buffer+r, LOG_BUF_SIZE-r, "[%ld](%s:%ld) [blank]", (uint32_t)time_ms(), file, line); LOGCHK
     }
     log_buffer[strcspn(log_buffer, "\r\n")]=0;
-    NRF_LOG_INFO("%s", log_buffer);
+    log_arch_rtt_log("%s", log_buffer);
     time_delay_ms(2); // REVISIT
-    NRF_LOG_FLUSH();
-    NRF_LOG_PROCESS();
+    log_arch_rtt_flush();
     time_delay_ms(2); // REVISIT
-#endif
   }
 
   return 0; // why return the random chars written to a random channel?
@@ -322,15 +307,8 @@ void log_flash_current_file_line(char* file, uint32_t line, uint8_t r, uint8_t g
 }
 
 void log_flush() {
-
   if(!initialised) return;
-
-  if(log_to_rtt){
-#ifdef NRF5
-    NRF_LOG_FLUSH();
-    NRF_LOG_PROCESS();
-#endif
-  }
+  if(log_to_rtt) log_arch_rtt_flush();
 }
 
 bool log_connected(){ return log_arch_connected(); }
