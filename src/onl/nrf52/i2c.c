@@ -1,4 +1,6 @@
 
+#include <string.h>
+
 #include <nrfx_twi.h>
 #include <boards.h>
 

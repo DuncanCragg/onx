@@ -6,6 +6,8 @@
 #include <string.h>
 #include <stdio.h>
 
+#include <nrf.h>
+
 #include <onx/log.h>
 #include <onx/mem.h>
 #include <onx/radio.h>

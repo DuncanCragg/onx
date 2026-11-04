@@ -3,7 +3,7 @@ idf_component_register(
     "../../../../onl/esp32/startup.c"
     "../../../../onl/esp32/boot.c"
     "../../../../onl/esp32/time.c"
-    "../../../../onl/esp32/log.c"
+    "../../../../onl/esp32/log-arch.c"
     "../../../../onl/esp32/gpio.c"
     "../../../../onl/esp32/user-io.c"
     "../../../../onl/esp32/random.c"
