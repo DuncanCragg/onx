@@ -118,9 +118,6 @@ INCLUDES_MAGIC3 = \
 -I../onl \
 -I../onn \
 -I../onp \
--I../ont \
--I../ont/g2d-disp-lcd \
--I./t-tests \
 $(SDK_INCLUDES_MAGIC3) \
 
 
@@ -131,7 +128,6 @@ INCLUDES_ADAFRUIT_DONGLE = \
 -I../onl \
 -I../onn \
 -I../onp \
--I./t-tests \
 $(SDK_INCLUDES_ADAFRUIT_DONGLE) \
 
 
@@ -142,7 +138,6 @@ INCLUDES_ITSYBITSY = \
 -I../onl \
 -I../onn \
 -I../onp \
--I./t-tests \
 $(SDK_INCLUDES_ITSYBITSY) \
 
 
@@ -153,8 +148,6 @@ INCLUDES_FEATHER_SENSE = \
 -I../onl \
 -I../onn \
 -I../onp \
--I../ont \
--I./adafruit_feather_nrf52840_sense/t-tests \
 $(SDK_INCLUDES_FEATHER_SENSE) \
 
 
@@ -165,8 +158,40 @@ INCLUDES_DONGLE = \
 -I../onl \
 -I../onn \
 -I../onp \
--I./nordic_nrf52840_dongle/t-tests \
 $(SDK_INCLUDES_DONGLE) \
+
+
+#-------------------------------------------------------------------------------
+
+DONGLE_TESTS_INCLUDES = \
+$(INCLUDES_DONGLE) \
+-I. \
+-I./nordic_nrf52840_dongle/t-tests \
+
+
+FEATHER_SENSE_TESTS_INCLUDES = \
+$(INCLUDES_FEATHER_SENSE) \
+-I. \
+-I./adafruit_feather_nrf52840_sense/t-tests \
+
+
+MOON_INCLUDES = \
+$(INCLUDES_FEATHER_SENSE) \
+-I. \
+-I./adafruit_feather_nrf52840_sense/o-moon \
+
+
+REMOTE_INCLUDES = \
+$(INCLUDES_FEATHER_SENSE) \
+-I. \
+-I./adafruit_feather_nrf52840_sense/i-remote \
+
+
+MAGIC3_INCLUDES = \
+$(INCLUDES_MAGIC3) \
+-I. \
+-I./g2d-disp-lcd \
+-I./magic3/u-watch/ \
 
 
 #-------------------------------------------------------------------------------
@@ -641,7 +666,7 @@ libonx-kernel-itsybitsy.a: $(LIB_SOURCES:.c=.o) $(ITSYBITSY_SOURCES:.c=.o) $(SDK
 #-------------------------------:
 
 nrf.tests.magic3.hex: ASSEMBLER_LINE=$(M4_CPU) $(ASSEMBLER_DEFINES_MAGIC3)
-nrf.tests.magic3.hex: COMPILE_LINE=$(M4_CC_FLAGS) $(COMPILER_DEFINES_MAGIC3) $(INCLUDES_MAGIC3)
+nrf.tests.magic3.hex: COMPILE_LINE=$(M4_CC_FLAGS) $(COMPILER_DEFINES_MAGIC3) $(MAGIC3_TESTS_INCLUDES)
 nrf.tests.magic3.hex: libonx-kernel-magic3.a $(TESTS_SOURCES:.c=.o)
 	$(GCC_ARM_TOOLCHAIN)$(GCC_ARM_PREFIX)-gcc $(M4_LD_FLAGS) $(LD_FILES_MAGIC3) \
 		-Wl,-Map=./$(@:.hex=.map) -o ./$(@:.hex=.out) \
@@ -654,7 +679,7 @@ nrf.tests.magic3.hex: libonx-kernel-magic3.a $(TESTS_SOURCES:.c=.o)
 
 
 nrf.tests.feather-sense.hex: ASSEMBLER_LINE=$(M4_CPU) $(ASSEMBLER_DEFINES_FEATHER_SENSE)
-nrf.tests.feather-sense.hex: COMPILE_LINE=$(M4_CC_FLAGS) $(COMPILER_DEFINES_FEATHER_SENSE) $(INCLUDES_FEATHER_SENSE)
+nrf.tests.feather-sense.hex: COMPILE_LINE=$(M4_CC_FLAGS) $(COMPILER_DEFINES_FEATHER_SENSE) $(FEATHER_SENSE_TESTS_INCLUDES)
 nrf.tests.feather-sense.hex: libonx-kernel-feather-sense.a $(TESTS_SOURCES:.c=.o) $(FEATHER_SENSE_TEST_SOURCES:.c=.o)
 	$(GCC_ARM_TOOLCHAIN)$(GCC_ARM_PREFIX)-gcc $(M4_LD_FLAGS) $(LD_FILES_FEATHER_SENSE) \
 		-Wl,-Map=./$(@:.hex=.map) -o ./$(@:.hex=.out) \
@@ -667,7 +692,7 @@ nrf.tests.feather-sense.hex: libonx-kernel-feather-sense.a $(TESTS_SOURCES:.c=.o
 
 
 nrf.tests.dongle.hex: ASSEMBLER_LINE=$(M4_CPU) $(ASSEMBLER_DEFINES_DONGLE)
-nrf.tests.dongle.hex: COMPILE_LINE=$(M4_CC_FLAGS) $(COMPILER_DEFINES_DONGLE) $(INCLUDES_DONGLE)
+nrf.tests.dongle.hex: COMPILE_LINE=$(M4_CC_FLAGS) $(COMPILER_DEFINES_DONGLE) $(DONGLE_TESTS_INCLUDES)
 nrf.tests.dongle.hex: libonx-kernel-dongle.a $(TESTS_SOURCES:.c=.o) $(DONGLE_TEST_SOURCES:.c=.o)
 	$(GCC_ARM_TOOLCHAIN)$(GCC_ARM_PREFIX)-gcc $(M4_LD_FLAGS) $(LD_FILES_DONGLE) \
 		-Wl,-Map=./$(@:.hex=.map) -o ./$(@:.hex=.out) \
@@ -680,7 +705,7 @@ nrf.tests.dongle.hex: libonx-kernel-dongle.a $(TESTS_SOURCES:.c=.o) $(DONGLE_TES
 
 
 nrf.tests.adafruit-dongle.hex: ASSEMBLER_LINE=$(M4_CPU) $(ASSEMBLER_DEFINES_ADAFRUIT_DONGLE)
-nrf.tests.adafruit-dongle.hex: COMPILE_LINE=$(M4_CC_FLAGS) $(COMPILER_DEFINES_ADAFRUIT_DONGLE) $(INCLUDES_ADAFRUIT_DONGLE)
+nrf.tests.adafruit-dongle.hex: COMPILE_LINE=$(M4_CC_FLAGS) $(COMPILER_DEFINES_ADAFRUIT_DONGLE) $(ADAFRUIT_DONGLE_TESTS_INCLUDES)
 nrf.tests.adafruit-dongle.hex: libonx-kernel-adafruit-dongle.a $(TESTS_SOURCES:.c=.o)
 	$(GCC_ARM_TOOLCHAIN)$(GCC_ARM_PREFIX)-gcc $(M4_LD_FLAGS) $(LD_FILES_ADAFRUIT_DONGLE) \
 		-Wl,-Map=./$(@:.hex=.map) -o ./$(@:.hex=.out) \
@@ -693,7 +718,7 @@ nrf.tests.adafruit-dongle.hex: libonx-kernel-adafruit-dongle.a $(TESTS_SOURCES:.
 
 
 nrf.tests.itsybitsy.hex: ASSEMBLER_LINE=$(M4_CPU) $(ASSEMBLER_DEFINES_ITSYBITSY)
-nrf.tests.itsybitsy.hex: COMPILE_LINE=$(M4_CC_FLAGS) $(COMPILER_DEFINES_ITSYBITSY) $(INCLUDES_ITSYBITSY)
+nrf.tests.itsybitsy.hex: COMPILE_LINE=$(M4_CC_FLAGS) $(COMPILER_DEFINES_ITSYBITSY) $(ITSYBITSY_TESTS_INCLUDES)
 nrf.tests.itsybitsy.hex: libonx-kernel-itsybitsy.a $(TESTS_SOURCES:.c=.o)
 	$(GCC_ARM_TOOLCHAIN)$(GCC_ARM_PREFIX)-gcc $(M4_LD_FLAGS) $(LD_FILES_ITSYBITSY) \
 		-Wl,-Map=./$(@:.hex=.map) -o ./$(@:.hex=.out) \
@@ -708,7 +733,7 @@ nrf.tests.itsybitsy.hex: libonx-kernel-itsybitsy.a $(TESTS_SOURCES:.c=.o)
 #-------------------------------:
 
 dongle-pcr.hex: ASSEMBLER_LINE=$(M4_CPU) $(ASSEMBLER_DEFINES_DONGLE)
-dongle-pcr.hex: COMPILE_LINE=$(M4_CC_FLAGS) $(COMPILER_DEFINES_DONGLE) $(INCLUDES_DONGLE)
+dongle-pcr.hex: COMPILE_LINE=$(M4_CC_FLAGS) $(COMPILER_DEFINES_DONGLE) $(DONGLE_PCR_INCLUDES)
 dongle-pcr.hex: libonx-kernel-dongle.a $(PCR_SOURCES:.c=.o)
 	$(GCC_ARM_TOOLCHAIN)$(GCC_ARM_PREFIX)-gcc $(M4_LD_FLAGS) $(LD_FILES_DONGLE) \
 		-Wl,-Map=./$(@:.hex=.map) -o ./$(@:.hex=.out) \
@@ -720,7 +745,7 @@ dongle-pcr.hex: libonx-kernel-dongle.a $(PCR_SOURCES:.c=.o)
 	$(GCC_ARM_TOOLCHAIN)$(GCC_ARM_PREFIX)-objcopy -O ihex   ./$(@:.hex=.out) ./$@
 
 feather-pcr.hex: ASSEMBLER_LINE=$(M4_CPU) $(ASSEMBLER_DEFINES_FEATHER_SENSE)
-feather-pcr.hex: COMPILE_LINE=$(M4_CC_FLAGS) $(COMPILER_DEFINES_FEATHER_SENSE) $(INCLUDES_FEATHER_SENSE)
+feather-pcr.hex: COMPILE_LINE=$(M4_CC_FLAGS) $(COMPILER_DEFINES_FEATHER_SENSE) $(FEATHER_SENSE_PCR_INCLUDES)
 feather-pcr.hex: libonx-kernel-feather-sense.a $(PCR_SOURCES:.c=.o)
 	$(GCC_ARM_TOOLCHAIN)$(GCC_ARM_PREFIX)-gcc $(M4_LD_FLAGS) $(LD_FILES_FEATHER_SENSE) \
 		-Wl,-Map=./$(@:.hex=.map) -o ./$(@:.hex=.out) \
@@ -732,7 +757,7 @@ feather-pcr.hex: libonx-kernel-feather-sense.a $(PCR_SOURCES:.c=.o)
 	$(GCC_ARM_TOOLCHAIN)$(GCC_ARM_PREFIX)-objcopy -O ihex   ./$(@:.hex=.out) ./$@
 
 feather-pcr-light.hex: ASSEMBLER_LINE=$(M4_CPU) $(ASSEMBLER_DEFINES_FEATHER_SENSE)
-feather-pcr-light.hex: COMPILE_LINE=$(M4_CC_FLAGS) $(COMPILER_DEFINES_FEATHER_SENSE) $(INCLUDES_FEATHER_SENSE)
+feather-pcr-light.hex: COMPILE_LINE=$(M4_CC_FLAGS) $(COMPILER_DEFINES_FEATHER_SENSE) $(FEATHER_SENSE_PCR_INCLUDES)
 feather-pcr-light.hex: libonx-kernel-feather-sense.a $(PCR_LIGHT_SOURCES:.c=.o)
 	$(GCC_ARM_TOOLCHAIN)$(GCC_ARM_PREFIX)-gcc $(M4_LD_FLAGS) $(LD_FILES_FEATHER_SENSE) \
 		-Wl,-Map=./$(@:.hex=.map) -o ./$(@:.hex=.out) \
@@ -744,7 +769,7 @@ feather-pcr-light.hex: libonx-kernel-feather-sense.a $(PCR_LIGHT_SOURCES:.c=.o)
 	$(GCC_ARM_TOOLCHAIN)$(GCC_ARM_PREFIX)-objcopy -O ihex   ./$(@:.hex=.out) ./$@
 
 feather-pcr-button.hex: ASSEMBLER_LINE=$(M4_CPU) $(ASSEMBLER_DEFINES_FEATHER_SENSE)
-feather-pcr-button.hex: COMPILE_LINE=$(M4_CC_FLAGS) $(COMPILER_DEFINES_FEATHER_SENSE) $(INCLUDES_FEATHER_SENSE)
+feather-pcr-button.hex: COMPILE_LINE=$(M4_CC_FLAGS) $(COMPILER_DEFINES_FEATHER_SENSE) $(FEATHER_SENSE_PCR_INCLUDES)
 feather-pcr-button.hex: libonx-kernel-feather-sense.a $(PCR_BUTTON_SOURCES:.c=.o)
 	$(GCC_ARM_TOOLCHAIN)$(GCC_ARM_PREFIX)-gcc $(M4_LD_FLAGS) $(LD_FILES_FEATHER_SENSE) \
 		-Wl,-Map=./$(@:.hex=.map) -o ./$(@:.hex=.out) \
@@ -755,8 +780,10 @@ feather-pcr-button.hex: libonx-kernel-feather-sense.a $(PCR_BUTTON_SOURCES:.c=.o
 	$(GCC_ARM_TOOLCHAIN)$(GCC_ARM_PREFIX)-objcopy -O binary ./$(@:.hex=.out) ./$(@:.hex=.bin)
 	$(GCC_ARM_TOOLCHAIN)$(GCC_ARM_PREFIX)-objcopy -O ihex   ./$(@:.hex=.out) ./$@
 
+#-------------------------------:
+
 feather-moon.hex: ASSEMBLER_LINE=$(M4_CPU) $(ASSEMBLER_DEFINES_FEATHER_SENSE)
-feather-moon.hex: COMPILE_LINE=$(M4_CC_FLAGS) $(COMPILER_DEFINES_FEATHER_SENSE) $(INCLUDES_FEATHER_SENSE)
+feather-moon.hex: COMPILE_LINE=$(M4_CC_FLAGS) $(COMPILER_DEFINES_FEATHER_SENSE) $(MOON_INCLUDES)
 feather-moon.hex: libonx-kernel-feather-sense.a $(MOON_SOURCES:.c=.o)
 	$(GCC_ARM_TOOLCHAIN)$(GCC_ARM_PREFIX)-gcc $(M4_LD_FLAGS) $(LD_FILES_FEATHER_SENSE) \
 		-Wl,-Map=./$(@:.hex=.map) -o ./$(@:.hex=.out) \
@@ -769,7 +796,7 @@ feather-moon.hex: libonx-kernel-feather-sense.a $(MOON_SOURCES:.c=.o)
 
 
 feather-remote.hex: ASSEMBLER_LINE=$(M4_CPU) $(ASSEMBLER_DEFINES_FEATHER_SENSE)
-feather-remote.hex: COMPILE_LINE=$(M4_CC_FLAGS) $(COMPILER_DEFINES_FEATHER_SENSE) $(INCLUDES_FEATHER_SENSE)
+feather-remote.hex: COMPILE_LINE=$(M4_CC_FLAGS) $(COMPILER_DEFINES_FEATHER_SENSE) $(REMOTE_INCLUDES)
 feather-remote.hex: libonx-kernel-feather-sense.a $(REMOTE_SOURCES:.c=.o)
 	$(GCC_ARM_TOOLCHAIN)$(GCC_ARM_PREFIX)-gcc $(M4_LD_FLAGS) $(LD_FILES_FEATHER_SENSE) \
 		-Wl,-Map=./$(@:.hex=.map) -o ./$(@:.hex=.out) \
@@ -782,7 +809,7 @@ feather-remote.hex: libonx-kernel-feather-sense.a $(REMOTE_SOURCES:.c=.o)
 
 
 nrf.magic3.hex: ASSEMBLER_LINE=$(M4_CPU) $(ASSEMBLER_DEFINES_MAGIC3)
-nrf.magic3.hex: COMPILE_LINE=$(M4_CC_FLAGS) $(COMPILER_DEFINES_MAGIC3) $(INCLUDES_MAGIC3)
+nrf.magic3.hex: COMPILE_LINE=$(M4_CC_FLAGS) $(COMPILER_DEFINES_MAGIC3) $(MAGIC3_INCLUDES)
 nrf.magic3.hex: libonx-kernel-magic3.a $(MAGIC3_WATCH_SOURCES:.c=.o)
 	$(GCC_ARM_TOOLCHAIN)$(GCC_ARM_PREFIX)-gcc $(M4_LD_FLAGS) $(LD_FILES_MAGIC3) \
 		-Wl,-Map=./$(@:.hex=.map) -o ./$(@:.hex=.out) \
