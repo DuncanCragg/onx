@@ -638,196 +638,211 @@ libonx-kernel-itsybitsy.a: $(LIB_SOURCES:.c=.o) $(ITSYBITSY_SOURCES:.c=.o) $(SDK
 
 #-------------------------------:
 
-nrf.tests.magic3: ASSEMBLER_LINE=${M4_CPU} $(ASSEMBLER_DEFINES_MAGIC3)
-nrf.tests.magic3: COMPILE_LINE=$(M4_CC_FLAGS) $(COMPILER_DEFINES_MAGIC3) $(INCLUDES_MAGIC3)
-nrf.tests.magic3: libonx-kernel-magic3.a $(TESTS_SOURCES:.c=.o)
-	rm -rf oko
-	mkdir oko
-	ar x ./libonx-kernel-magic3.a --output oko
-	$(GCC_ARM_TOOLCHAIN)$(GCC_ARM_PREFIX)-gcc $(M4_LD_FLAGS) $(LD_FILES_MAGIC3) -Wl,-Map=./onx-kernel.map -o ./onx-kernel.out $(TESTS_SOURCES:.c=.o) oko/* -lm
-	$(GCC_ARM_TOOLCHAIN)$(GCC_ARM_PREFIX)-size ./onx-kernel.out
-	$(GCC_ARM_TOOLCHAIN)$(GCC_ARM_PREFIX)-objcopy -O binary ./onx-kernel.out ./onx-kernel.bin
-	$(GCC_ARM_TOOLCHAIN)$(GCC_ARM_PREFIX)-objcopy -O ihex   ./onx-kernel.out ./onx-kernel.hex
+nrf.tests.magic3.hex: ASSEMBLER_LINE=${M4_CPU} $(ASSEMBLER_DEFINES_MAGIC3)
+nrf.tests.magic3.hex: COMPILE_LINE=$(M4_CC_FLAGS) $(COMPILER_DEFINES_MAGIC3) $(INCLUDES_MAGIC3)
+nrf.tests.magic3.hex: libonx-kernel-magic3.a $(TESTS_SOURCES:.c=.o)
+	$(GCC_ARM_TOOLCHAIN)$(GCC_ARM_PREFIX)-gcc $(M4_LD_FLAGS) $(LD_FILES_MAGIC3) \
+		-Wl,-Map=./$(@:.hex=.map) -o ./$(@:.hex=.out) \
+		$(filter %.o,$^) \
+		-Wl,--whole-archive $(filter %.a,$^) -Wl,--no-whole-archive \
+		-lm
+	$(GCC_ARM_TOOLCHAIN)$(GCC_ARM_PREFIX)-size ./$(@:.hex=.out)
+	$(GCC_ARM_TOOLCHAIN)$(GCC_ARM_PREFIX)-objcopy -O binary ./$(@:.hex=.out) ./$(@:.hex=.bin)
+	$(GCC_ARM_TOOLCHAIN)$(GCC_ARM_PREFIX)-objcopy -O ihex   ./$(@:.hex=.out) ./$@
 
 
-nrf.tests.feather-sense: ASSEMBLER_LINE=${M4_CPU} $(ASSEMBLER_DEFINES_FEATHER_SENSE)
-nrf.tests.feather-sense: COMPILE_LINE=$(M4_CC_FLAGS) $(COMPILER_DEFINES_FEATHER_SENSE) $(INCLUDES_FEATHER_SENSE)
-nrf.tests.feather-sense: libonx-kernel-feather-sense.a $(TESTS_SOURCES:.c=.o) $(FEATHER_SENSE_TEST_SOURCES:.c=.o)
-	rm -rf oko
-	mkdir oko
-	ar x ./libonx-kernel-feather-sense.a --output oko
-	$(GCC_ARM_TOOLCHAIN)$(GCC_ARM_PREFIX)-gcc $(M4_LD_FLAGS) $(LD_FILES_FEATHER_SENSE) -Wl,-Map=./onx-kernel.map -o ./onx-kernel.out $(TESTS_SOURCES:.c=.o) $(FEATHER_SENSE_TEST_SOURCES:.c=.o) oko/* -lm
-	$(GCC_ARM_TOOLCHAIN)$(GCC_ARM_PREFIX)-size ./onx-kernel.out
-	$(GCC_ARM_TOOLCHAIN)$(GCC_ARM_PREFIX)-objcopy -O binary ./onx-kernel.out ./onx-kernel.bin
-	$(GCC_ARM_TOOLCHAIN)$(GCC_ARM_PREFIX)-objcopy -O ihex   ./onx-kernel.out ./onx-kernel.hex
+nrf.tests.feather-sense.hex: ASSEMBLER_LINE=${M4_CPU} $(ASSEMBLER_DEFINES_FEATHER_SENSE)
+nrf.tests.feather-sense.hex: COMPILE_LINE=$(M4_CC_FLAGS) $(COMPILER_DEFINES_FEATHER_SENSE) $(INCLUDES_FEATHER_SENSE)
+nrf.tests.feather-sense.hex: libonx-kernel-feather-sense.a $(TESTS_SOURCES:.c=.o) $(FEATHER_SENSE_TEST_SOURCES:.c=.o)
+	$(GCC_ARM_TOOLCHAIN)$(GCC_ARM_PREFIX)-gcc $(M4_LD_FLAGS) $(LD_FILES_FEATHER_SENSE) \
+		-Wl,-Map=./$(@:.hex=.map) -o ./$(@:.hex=.out) \
+		$(filter %.o,$^) \
+		-Wl,--whole-archive $(filter %.a,$^) -Wl,--no-whole-archive \
+		-lm
+	$(GCC_ARM_TOOLCHAIN)$(GCC_ARM_PREFIX)-size ./$(@:.hex=.out)
+	$(GCC_ARM_TOOLCHAIN)$(GCC_ARM_PREFIX)-objcopy -O binary ./$(@:.hex=.out) ./$(@:.hex=.bin)
+	$(GCC_ARM_TOOLCHAIN)$(GCC_ARM_PREFIX)-objcopy -O ihex   ./$(@:.hex=.out) ./$@
 
 
-nrf.tests.dongle: ASSEMBLER_LINE=${M4_CPU} $(ASSEMBLER_DEFINES_DONGLE)
-nrf.tests.dongle: COMPILE_LINE=$(M4_CC_FLAGS) $(COMPILER_DEFINES_DONGLE) $(INCLUDES_DONGLE)
-nrf.tests.dongle: libonx-kernel-dongle.a $(TESTS_SOURCES:.c=.o) $(DONGLE_TEST_SOURCES:.c=.o)
-	rm -rf oko
-	mkdir oko
-	ar x ./libonx-kernel-dongle.a --output oko
-	$(GCC_ARM_TOOLCHAIN)$(GCC_ARM_PREFIX)-gcc $(M4_LD_FLAGS) $(LD_FILES_DONGLE) -Wl,-Map=./onx-kernel.map -o ./onx-kernel.out $(TESTS_SOURCES:.c=.o) $(DONGLE_TEST_SOURCES:.c=.o) oko/* -lm
-	$(GCC_ARM_TOOLCHAIN)$(GCC_ARM_PREFIX)-size ./onx-kernel.out
-	$(GCC_ARM_TOOLCHAIN)$(GCC_ARM_PREFIX)-objcopy -O binary ./onx-kernel.out ./onx-kernel.bin
-	$(GCC_ARM_TOOLCHAIN)$(GCC_ARM_PREFIX)-objcopy -O ihex   ./onx-kernel.out ./onx-kernel.hex
-
-nrf.tests.adafruit-dongle: ASSEMBLER_LINE=${M4_CPU} $(ASSEMBLER_DEFINES_ADAFRUIT_DONGLE)
-nrf.tests.adafruit-dongle: COMPILE_LINE=$(M4_CC_FLAGS) $(COMPILER_DEFINES_ADAFRUIT_DONGLE) $(INCLUDES_ADAFRUIT_DONGLE)
-nrf.tests.adafruit-dongle: libonx-kernel-adafruit-dongle.a $(TESTS_SOURCES:.c=.o)
-	rm -rf oko
-	mkdir oko
-	ar x ./libonx-kernel-adafruit-dongle.a --output oko
-	$(GCC_ARM_TOOLCHAIN)$(GCC_ARM_PREFIX)-gcc $(M4_LD_FLAGS) $(LD_FILES_ADAFRUIT_DONGLE) -Wl,-Map=./onx-kernel.map -o ./onx-kernel.out $(TESTS_SOURCES:.c=.o) oko/* -lm
-	$(GCC_ARM_TOOLCHAIN)$(GCC_ARM_PREFIX)-size ./onx-kernel.out
-	$(GCC_ARM_TOOLCHAIN)$(GCC_ARM_PREFIX)-objcopy -O binary ./onx-kernel.out ./onx-kernel.bin
-	$(GCC_ARM_TOOLCHAIN)$(GCC_ARM_PREFIX)-objcopy -O ihex   ./onx-kernel.out ./onx-kernel.hex
+nrf.tests.dongle.hex: ASSEMBLER_LINE=${M4_CPU} $(ASSEMBLER_DEFINES_DONGLE)
+nrf.tests.dongle.hex: COMPILE_LINE=$(M4_CC_FLAGS) $(COMPILER_DEFINES_DONGLE) $(INCLUDES_DONGLE)
+nrf.tests.dongle.hex: libonx-kernel-dongle.a $(TESTS_SOURCES:.c=.o) $(DONGLE_TEST_SOURCES:.c=.o)
+	$(GCC_ARM_TOOLCHAIN)$(GCC_ARM_PREFIX)-gcc $(M4_LD_FLAGS) $(LD_FILES_DONGLE) \
+		-Wl,-Map=./$(@:.hex=.map) -o ./$(@:.hex=.out) \
+		$(filter %.o,$^) \
+		-Wl,--whole-archive $(filter %.a,$^) -Wl,--no-whole-archive \
+		-lm
+	$(GCC_ARM_TOOLCHAIN)$(GCC_ARM_PREFIX)-size ./$(@:.hex=.out)
+	$(GCC_ARM_TOOLCHAIN)$(GCC_ARM_PREFIX)-objcopy -O binary ./$(@:.hex=.out) ./$(@:.hex=.bin)
+	$(GCC_ARM_TOOLCHAIN)$(GCC_ARM_PREFIX)-objcopy -O ihex   ./$(@:.hex=.out) ./$@
 
 
-nrf.tests.itsybitsy: ASSEMBLER_LINE=${M4_CPU} $(ASSEMBLER_DEFINES_ITSYBITSY)
-nrf.tests.itsybitsy: COMPILE_LINE=$(M4_CC_FLAGS) $(COMPILER_DEFINES_ITSYBITSY) $(INCLUDES_ITSYBITSY)
-nrf.tests.itsybitsy: libonx-kernel-itsybitsy.a $(TESTS_SOURCES:.c=.o)
-	rm -rf oko
-	mkdir oko
-	ar x ./libonx-kernel-itsybitsy.a --output oko
-	$(GCC_ARM_TOOLCHAIN)$(GCC_ARM_PREFIX)-gcc $(M4_LD_FLAGS) $(LD_FILES_ITSYBITSY) -Wl,-Map=./onx-kernel.map -o ./onx-kernel.out $(TESTS_SOURCES:.c=.o) oko/* -lm
-	$(GCC_ARM_TOOLCHAIN)$(GCC_ARM_PREFIX)-size ./onx-kernel.out
-	$(GCC_ARM_TOOLCHAIN)$(GCC_ARM_PREFIX)-objcopy -O binary ./onx-kernel.out ./onx-kernel.bin
-	$(GCC_ARM_TOOLCHAIN)$(GCC_ARM_PREFIX)-objcopy -O ihex   ./onx-kernel.out ./onx-kernel.hex
+nrf.tests.adafruit-dongle.hex: ASSEMBLER_LINE=${M4_CPU} $(ASSEMBLER_DEFINES_ADAFRUIT_DONGLE)
+nrf.tests.adafruit-dongle.hex: COMPILE_LINE=$(M4_CC_FLAGS) $(COMPILER_DEFINES_ADAFRUIT_DONGLE) $(INCLUDES_ADAFRUIT_DONGLE)
+nrf.tests.adafruit-dongle.hex: libonx-kernel-adafruit-dongle.a $(TESTS_SOURCES:.c=.o)
+	$(GCC_ARM_TOOLCHAIN)$(GCC_ARM_PREFIX)-gcc $(M4_LD_FLAGS) $(LD_FILES_ADAFRUIT_DONGLE) \
+		-Wl,-Map=./$(@:.hex=.map) -o ./$(@:.hex=.out) \
+		$(filter %.o,$^) \
+		-Wl,--whole-archive $(filter %.a,$^) -Wl,--no-whole-archive \
+		-lm
+	$(GCC_ARM_TOOLCHAIN)$(GCC_ARM_PREFIX)-size ./$(@:.hex=.out)
+	$(GCC_ARM_TOOLCHAIN)$(GCC_ARM_PREFIX)-objcopy -O binary ./$(@:.hex=.out) ./$(@:.hex=.bin)
+	$(GCC_ARM_TOOLCHAIN)$(GCC_ARM_PREFIX)-objcopy -O ihex   ./$(@:.hex=.out) ./$@
 
 
-#-------------------------------:
-
-dongle-pcr: ASSEMBLER_LINE=${M4_CPU} $(ASSEMBLER_DEFINES_DONGLE)
-dongle-pcr: COMPILE_LINE=$(M4_CC_FLAGS) $(COMPILER_DEFINES_DONGLE) $(INCLUDES_DONGLE)
-dongle-pcr: libonx-kernel-dongle.a $(PCR_SOURCES:.c=.o)
-	rm -rf oko
-	mkdir oko
-	ar x ./libonx-kernel-dongle.a --output oko
-	$(GCC_ARM_TOOLCHAIN)$(GCC_ARM_PREFIX)-gcc $(M4_LD_FLAGS) $(LD_FILES_DONGLE) -Wl,-Map=./onx-kernel.map -o ./onx-kernel.out $(PCR_SOURCES:.c=.o) oko/* -lm
-	$(GCC_ARM_TOOLCHAIN)$(GCC_ARM_PREFIX)-size ./onx-kernel.out
-	$(GCC_ARM_TOOLCHAIN)$(GCC_ARM_PREFIX)-objcopy -O binary ./onx-kernel.out ./onx-kernel.bin
-	$(GCC_ARM_TOOLCHAIN)$(GCC_ARM_PREFIX)-objcopy -O ihex   ./onx-kernel.out ./onx-kernel.hex
-
-feather-pcr: ASSEMBLER_LINE=${M4_CPU} $(ASSEMBLER_DEFINES_FEATHER_SENSE)
-feather-pcr: COMPILE_LINE=$(M4_CC_FLAGS) $(COMPILER_DEFINES_FEATHER_SENSE) $(INCLUDES_FEATHER_SENSE)
-feather-pcr: libonx-kernel-feather-sense.a $(PCR_SOURCES:.c=.o)
-	rm -rf oko
-	mkdir oko
-	ar x ./libonx-kernel-feather-sense.a --output oko
-	$(GCC_ARM_TOOLCHAIN)$(GCC_ARM_PREFIX)-gcc $(M4_LD_FLAGS) $(LD_FILES_FEATHER_SENSE) -Wl,-Map=./onx-kernel.map -o ./onx-kernel.out $(PCR_SOURCES:.c=.o) oko/* -lm
-	$(GCC_ARM_TOOLCHAIN)$(GCC_ARM_PREFIX)-size ./onx-kernel.out
-	$(GCC_ARM_TOOLCHAIN)$(GCC_ARM_PREFIX)-objcopy -O binary ./onx-kernel.out ./onx-kernel.bin
-	$(GCC_ARM_TOOLCHAIN)$(GCC_ARM_PREFIX)-objcopy -O ihex   ./onx-kernel.out ./onx-kernel.hex
-
-feather-pcr-light: ASSEMBLER_LINE=${M4_CPU} $(ASSEMBLER_DEFINES_FEATHER_SENSE)
-feather-pcr-light: COMPILE_LINE=$(M4_CC_FLAGS) $(COMPILER_DEFINES_FEATHER_SENSE) $(INCLUDES_FEATHER_SENSE)
-feather-pcr-light: libonx-kernel-feather-sense.a $(PCR_LIGHT_SOURCES:.c=.o)
-	rm -rf oko
-	mkdir oko
-	ar x ./libonx-kernel-feather-sense.a --output oko
-	$(GCC_ARM_TOOLCHAIN)$(GCC_ARM_PREFIX)-gcc $(M4_LD_FLAGS) $(LD_FILES_FEATHER_SENSE) -Wl,-Map=./onx-kernel.map -o ./onx-kernel.out $(PCR_LIGHT_SOURCES:.c=.o) oko/* -lm
-	$(GCC_ARM_TOOLCHAIN)$(GCC_ARM_PREFIX)-size ./onx-kernel.out
-	$(GCC_ARM_TOOLCHAIN)$(GCC_ARM_PREFIX)-objcopy -O binary ./onx-kernel.out ./onx-kernel.bin
-	$(GCC_ARM_TOOLCHAIN)$(GCC_ARM_PREFIX)-objcopy -O ihex   ./onx-kernel.out ./onx-kernel.hex
-
-feather-pcr-button: ASSEMBLER_LINE=${M4_CPU} $(ASSEMBLER_DEFINES_FEATHER_SENSE)
-feather-pcr-button: COMPILE_LINE=$(M4_CC_FLAGS) $(COMPILER_DEFINES_FEATHER_SENSE) $(INCLUDES_FEATHER_SENSE)
-feather-pcr-button: libonx-kernel-feather-sense.a $(PCR_BUTTON_SOURCES:.c=.o)
-	rm -rf oko
-	mkdir oko
-	ar x ./libonx-kernel-feather-sense.a --output oko
-	$(GCC_ARM_TOOLCHAIN)$(GCC_ARM_PREFIX)-gcc $(M4_LD_FLAGS) $(LD_FILES_FEATHER_SENSE) -Wl,-Map=./onx-kernel.map -o ./onx-kernel.out $(PCR_BUTTON_SOURCES:.c=.o) oko/* -lm
-	$(GCC_ARM_TOOLCHAIN)$(GCC_ARM_PREFIX)-size ./onx-kernel.out
-	$(GCC_ARM_TOOLCHAIN)$(GCC_ARM_PREFIX)-objcopy -O binary ./onx-kernel.out ./onx-kernel.bin
-	$(GCC_ARM_TOOLCHAIN)$(GCC_ARM_PREFIX)-objcopy -O ihex   ./onx-kernel.out ./onx-kernel.hex
-
-feather-moon: ASSEMBLER_LINE=${M4_CPU} $(ASSEMBLER_DEFINES_FEATHER_SENSE)
-feather-moon: COMPILE_LINE=$(M4_CC_FLAGS) $(COMPILER_DEFINES_FEATHER_SENSE) $(INCLUDES_FEATHER_SENSE)
-feather-moon: libonx-kernel-feather-sense.a $(MOON_SOURCES:.c=.o)
-	rm -rf oko
-	mkdir oko
-	ar x ./libonx-kernel-feather-sense.a --output oko
-	$(GCC_ARM_TOOLCHAIN)$(GCC_ARM_PREFIX)-gcc $(M4_LD_FLAGS) $(LD_FILES_FEATHER_SENSE) -Wl,-Map=./feather-moon.map -o ./feather-moon.out $(MOON_SOURCES:.c=.o) oko/* -lm
-	$(GCC_ARM_TOOLCHAIN)$(GCC_ARM_PREFIX)-size ./feather-moon.out
-	$(GCC_ARM_TOOLCHAIN)$(GCC_ARM_PREFIX)-objcopy -O binary ./feather-moon.out ./feather-moon.bin
-	$(GCC_ARM_TOOLCHAIN)$(GCC_ARM_PREFIX)-objcopy -O ihex   ./feather-moon.out ./feather-moon.hex
-
-
-feather-remote: ASSEMBLER_LINE=${M4_CPU} $(ASSEMBLER_DEFINES_FEATHER_SENSE)
-feather-remote: COMPILE_LINE=$(M4_CC_FLAGS) $(COMPILER_DEFINES_FEATHER_SENSE) $(INCLUDES_FEATHER_SENSE)
-feather-remote: libonx-kernel-feather-sense.a $(REMOTE_SOURCES:.c=.o)
-	rm -rf oko
-	mkdir oko
-	ar x ./libonx-kernel-feather-sense.a --output oko
-	$(GCC_ARM_TOOLCHAIN)$(GCC_ARM_PREFIX)-gcc $(M4_LD_FLAGS) $(LD_FILES_FEATHER_SENSE) -Wl,-Map=./feather-remote.map -o ./feather-remote.out $(REMOTE_SOURCES:.c=.o) oko/* -lm
-	$(GCC_ARM_TOOLCHAIN)$(GCC_ARM_PREFIX)-size ./feather-remote.out
-	$(GCC_ARM_TOOLCHAIN)$(GCC_ARM_PREFIX)-objcopy -O binary ./feather-remote.out ./feather-remote.bin
-	$(GCC_ARM_TOOLCHAIN)$(GCC_ARM_PREFIX)-objcopy -O ihex   ./feather-remote.out ./feather-remote.hex
-
-
-nrf.magic3: ASSEMBLER_LINE=${M4_CPU} $(ASSEMBLER_DEFINES_MAGIC3)
-nrf.magic3: COMPILE_LINE=$(M4_CC_FLAGS) $(COMPILER_DEFINES_MAGIC3) $(INCLUDES_MAGIC3)
-nrf.magic3: libonx-kernel-magic3.a $(MAGIC3_WATCH_SOURCES:.c=.o)
-	rm -rf oko
-	mkdir oko
-	ar x ./libonx-kernel-magic3.a --output oko
-	$(GCC_ARM_TOOLCHAIN)$(GCC_ARM_PREFIX)-gcc $(M4_LD_FLAGS) $(LD_FILES_MAGIC3) -Wl,-Map=./onx-kernel.map -o ./onx-kernel.out $(MAGIC3_WATCH_SOURCES:.c=.o) oko/* -lm
-	$(GCC_ARM_TOOLCHAIN)$(GCC_ARM_PREFIX)-size ./onx-kernel.out
-	$(GCC_ARM_TOOLCHAIN)$(GCC_ARM_PREFIX)-objcopy -O binary ./onx-kernel.out ./onx-kernel.bin
-	$(GCC_ARM_TOOLCHAIN)$(GCC_ARM_PREFIX)-objcopy -O ihex   ./onx-kernel.out ./onx-kernel.hex
+nrf.tests.itsybitsy.hex: ASSEMBLER_LINE=${M4_CPU} $(ASSEMBLER_DEFINES_ITSYBITSY)
+nrf.tests.itsybitsy.hex: COMPILE_LINE=$(M4_CC_FLAGS) $(COMPILER_DEFINES_ITSYBITSY) $(INCLUDES_ITSYBITSY)
+nrf.tests.itsybitsy.hex: libonx-kernel-itsybitsy.a $(TESTS_SOURCES:.c=.o)
+	$(GCC_ARM_TOOLCHAIN)$(GCC_ARM_PREFIX)-gcc $(M4_LD_FLAGS) $(LD_FILES_ITSYBITSY) \
+		-Wl,-Map=./$(@:.hex=.map) -o ./$(@:.hex=.out) \
+		$(filter %.o,$^) \
+		-Wl,--whole-archive $(filter %.a,$^) -Wl,--no-whole-archive \
+		-lm
+	$(GCC_ARM_TOOLCHAIN)$(GCC_ARM_PREFIX)-size ./$(@:.hex=.out)
+	$(GCC_ARM_TOOLCHAIN)$(GCC_ARM_PREFIX)-objcopy -O binary ./$(@:.hex=.out) ./$(@:.hex=.bin)
+	$(GCC_ARM_TOOLCHAIN)$(GCC_ARM_PREFIX)-objcopy -O ihex   ./$(@:.hex=.out) ./$@
 
 
 #-------------------------------:
 
-magic3-tests-flash: nrf.tests.magic3
-	openocd -f ../../docs/openocd-stlink.cfg -c init -c "reset halt" -c "program ./onx-kernel.hex" -c "reset run" -c shutdown
+dongle-pcr.hex: ASSEMBLER_LINE=${M4_CPU} $(ASSEMBLER_DEFINES_DONGLE)
+dongle-pcr.hex: COMPILE_LINE=$(M4_CC_FLAGS) $(COMPILER_DEFINES_DONGLE) $(INCLUDES_DONGLE)
+dongle-pcr.hex: libonx-kernel-dongle.a $(PCR_SOURCES:.c=.o)
+	$(GCC_ARM_TOOLCHAIN)$(GCC_ARM_PREFIX)-gcc $(M4_LD_FLAGS) $(LD_FILES_DONGLE) \
+		-Wl,-Map=./$(@:.hex=.map) -o ./$(@:.hex=.out) \
+		$(filter %.o,$^) \
+		-Wl,--whole-archive $(filter %.a,$^) -Wl,--no-whole-archive \
+		-lm
+	$(GCC_ARM_TOOLCHAIN)$(GCC_ARM_PREFIX)-size ./$(@:.hex=.out)
+	$(GCC_ARM_TOOLCHAIN)$(GCC_ARM_PREFIX)-objcopy -O binary ./$(@:.hex=.out) ./$(@:.hex=.bin)
+	$(GCC_ARM_TOOLCHAIN)$(GCC_ARM_PREFIX)-objcopy -O ihex   ./$(@:.hex=.out) ./$@
 
-feather-sense-tests-flash: nrf.tests.feather-sense
-	uf2conv.py onx-kernel.hex --family 0xada52840 --output onx-kernel.uf2
+feather-pcr.hex: ASSEMBLER_LINE=${M4_CPU} $(ASSEMBLER_DEFINES_FEATHER_SENSE)
+feather-pcr.hex: COMPILE_LINE=$(M4_CC_FLAGS) $(COMPILER_DEFINES_FEATHER_SENSE) $(INCLUDES_FEATHER_SENSE)
+feather-pcr.hex: libonx-kernel-feather-sense.a $(PCR_SOURCES:.c=.o)
+	$(GCC_ARM_TOOLCHAIN)$(GCC_ARM_PREFIX)-gcc $(M4_LD_FLAGS) $(LD_FILES_FEATHER_SENSE) \
+		-Wl,-Map=./$(@:.hex=.map) -o ./$(@:.hex=.out) \
+		$(filter %.o,$^) \
+		-Wl,--whole-archive $(filter %.a,$^) -Wl,--no-whole-archive \
+		-lm
+	$(GCC_ARM_TOOLCHAIN)$(GCC_ARM_PREFIX)-size ./$(@:.hex=.out)
+	$(GCC_ARM_TOOLCHAIN)$(GCC_ARM_PREFIX)-objcopy -O binary ./$(@:.hex=.out) ./$(@:.hex=.bin)
+	$(GCC_ARM_TOOLCHAIN)$(GCC_ARM_PREFIX)-objcopy -O ihex   ./$(@:.hex=.out) ./$@
 
-dongle-tests-flash: nrf.tests.dongle
-	nrfutil pkg generate --hw-version 52 --sd-req 0x00 --application-version 1 --application ./onx-kernel.hex --key-file $(PRIVATE_PEM) dfu.zip
+feather-pcr-light.hex: ASSEMBLER_LINE=${M4_CPU} $(ASSEMBLER_DEFINES_FEATHER_SENSE)
+feather-pcr-light.hex: COMPILE_LINE=$(M4_CC_FLAGS) $(COMPILER_DEFINES_FEATHER_SENSE) $(INCLUDES_FEATHER_SENSE)
+feather-pcr-light.hex: libonx-kernel-feather-sense.a $(PCR_LIGHT_SOURCES:.c=.o)
+	$(GCC_ARM_TOOLCHAIN)$(GCC_ARM_PREFIX)-gcc $(M4_LD_FLAGS) $(LD_FILES_FEATHER_SENSE) \
+		-Wl,-Map=./$(@:.hex=.map) -o ./$(@:.hex=.out) \
+		$(filter %.o,$^) \
+		-Wl,--whole-archive $(filter %.a,$^) -Wl,--no-whole-archive \
+		-lm
+	$(GCC_ARM_TOOLCHAIN)$(GCC_ARM_PREFIX)-size ./$(@:.hex=.out)
+	$(GCC_ARM_TOOLCHAIN)$(GCC_ARM_PREFIX)-objcopy -O binary ./$(@:.hex=.out) ./$(@:.hex=.bin)
+	$(GCC_ARM_TOOLCHAIN)$(GCC_ARM_PREFIX)-objcopy -O ihex   ./$(@:.hex=.out) ./$@
+
+feather-pcr-button.hex: ASSEMBLER_LINE=${M4_CPU} $(ASSEMBLER_DEFINES_FEATHER_SENSE)
+feather-pcr-button.hex: COMPILE_LINE=$(M4_CC_FLAGS) $(COMPILER_DEFINES_FEATHER_SENSE) $(INCLUDES_FEATHER_SENSE)
+feather-pcr-button.hex: libonx-kernel-feather-sense.a $(PCR_BUTTON_SOURCES:.c=.o)
+	$(GCC_ARM_TOOLCHAIN)$(GCC_ARM_PREFIX)-gcc $(M4_LD_FLAGS) $(LD_FILES_FEATHER_SENSE) \
+		-Wl,-Map=./$(@:.hex=.map) -o ./$(@:.hex=.out) \
+		$(filter %.o,$^) \
+		-Wl,--whole-archive $(filter %.a,$^) -Wl,--no-whole-archive \
+		-lm
+	$(GCC_ARM_TOOLCHAIN)$(GCC_ARM_PREFIX)-size ./$(@:.hex=.out)
+	$(GCC_ARM_TOOLCHAIN)$(GCC_ARM_PREFIX)-objcopy -O binary ./$(@:.hex=.out) ./$(@:.hex=.bin)
+	$(GCC_ARM_TOOLCHAIN)$(GCC_ARM_PREFIX)-objcopy -O ihex   ./$(@:.hex=.out) ./$@
+
+feather-moon.hex: ASSEMBLER_LINE=${M4_CPU} $(ASSEMBLER_DEFINES_FEATHER_SENSE)
+feather-moon.hex: COMPILE_LINE=$(M4_CC_FLAGS) $(COMPILER_DEFINES_FEATHER_SENSE) $(INCLUDES_FEATHER_SENSE)
+feather-moon.hex: libonx-kernel-feather-sense.a $(MOON_SOURCES:.c=.o)
+	$(GCC_ARM_TOOLCHAIN)$(GCC_ARM_PREFIX)-gcc $(M4_LD_FLAGS) $(LD_FILES_FEATHER_SENSE) \
+		-Wl,-Map=./$(@:.hex=.map) -o ./$(@:.hex=.out) \
+		$(filter %.o,$^) \
+		-Wl,--whole-archive $(filter %.a,$^) -Wl,--no-whole-archive \
+		-lm
+	$(GCC_ARM_TOOLCHAIN)$(GCC_ARM_PREFIX)-size ./$(@:.hex=.out)
+	$(GCC_ARM_TOOLCHAIN)$(GCC_ARM_PREFIX)-objcopy -O binary ./$(@:.hex=.out) ./$(@:.hex=.bin)
+	$(GCC_ARM_TOOLCHAIN)$(GCC_ARM_PREFIX)-objcopy -O ihex   ./$(@:.hex=.out) ./$@
+
+
+feather-remote.hex: ASSEMBLER_LINE=${M4_CPU} $(ASSEMBLER_DEFINES_FEATHER_SENSE)
+feather-remote.hex: COMPILE_LINE=$(M4_CC_FLAGS) $(COMPILER_DEFINES_FEATHER_SENSE) $(INCLUDES_FEATHER_SENSE)
+feather-remote.hex: libonx-kernel-feather-sense.a $(REMOTE_SOURCES:.c=.o)
+	$(GCC_ARM_TOOLCHAIN)$(GCC_ARM_PREFIX)-gcc $(M4_LD_FLAGS) $(LD_FILES_FEATHER_SENSE) \
+		-Wl,-Map=./$(@:.hex=.map) -o ./$(@:.hex=.out) \
+		$(filter %.o,$^) \
+		-Wl,--whole-archive $(filter %.a,$^) -Wl,--no-whole-archive \
+		-lm
+	$(GCC_ARM_TOOLCHAIN)$(GCC_ARM_PREFIX)-size ./$(@:.hex=.out)
+	$(GCC_ARM_TOOLCHAIN)$(GCC_ARM_PREFIX)-objcopy -O binary ./$(@:.hex=.out) ./$(@:.hex=.bin)
+	$(GCC_ARM_TOOLCHAIN)$(GCC_ARM_PREFIX)-objcopy -O ihex   ./$(@:.hex=.out) ./$@
+
+
+nrf.magic3.hex: ASSEMBLER_LINE=${M4_CPU} $(ASSEMBLER_DEFINES_MAGIC3)
+nrf.magic3.hex: COMPILE_LINE=$(M4_CC_FLAGS) $(COMPILER_DEFINES_MAGIC3) $(INCLUDES_MAGIC3)
+nrf.magic3.hex: libonx-kernel-magic3.a $(MAGIC3_WATCH_SOURCES:.c=.o)
+	$(GCC_ARM_TOOLCHAIN)$(GCC_ARM_PREFIX)-gcc $(M4_LD_FLAGS) $(LD_FILES_MAGIC3) \
+		-Wl,-Map=./$(@:.hex=.map) -o ./$(@:.hex=.out) \
+		$(filter %.o,$^) \
+		-Wl,--whole-archive $(filter %.a,$^) -Wl,--no-whole-archive \
+		-lm
+	$(GCC_ARM_TOOLCHAIN)$(GCC_ARM_PREFIX)-size ./$(@:.hex=.out)
+	$(GCC_ARM_TOOLCHAIN)$(GCC_ARM_PREFIX)-objcopy -O binary ./$(@:.hex=.out) ./$(@:.hex=.bin)
+	$(GCC_ARM_TOOLCHAIN)$(GCC_ARM_PREFIX)-objcopy -O ihex   ./$(@:.hex=.out) ./$@
+
+
+#-------------------------------:
+
+magic3-tests-flash: nrf.tests.magic3.hex
+	openocd -f ../../docs/openocd-stlink.cfg -c init -c "reset halt" -c "program ./$^" -c "reset run" -c shutdown
+
+feather-sense-tests-flash: nrf.tests.feather-sense.hex
+	uf2conv.py $^ --family 0xada52840 --output $(<:.hex=.uf2)
+
+dongle-tests-flash: nrf.tests.dongle.hex
+	nrfutil pkg generate --hw-version 52 --sd-req 0x00 --application-version 1 --application ./$^ --key-file $(PRIVATE_PEM) dfu.zip
 	nrfutil dfu usb-serial -pkg dfu.zip -p /dev/`ls -l /dev/nordic_dongle_flash | sed 's/.*-> //'` -b 115200
 
-adafruit-dongle-tests-flash: nrf.tests.adafruit-dongle
-	uf2conv.py onx-kernel.hex --family 0xada52840 --output onx-kernel.uf2
+adafruit-dongle-tests-flash: nrf.tests.adafruit-dongle.hex
+	uf2conv.py $^ --family 0xada52840 --output $(<:.hex=.uf2)
 
-itsybitsy-tests-flash: nrf.tests.itsybitsy
-	uf2conv.py onx-kernel.hex --family 0xada52840 --output onx-kernel.uf2
+itsybitsy-tests-flash: nrf.tests.itsybitsy.hex
+	uf2conv.py $^ --family 0xada52840 --output $(<:.hex=.uf2)
 
 #-------------------------------:
 
-feather-pcr-button-flash: feather-pcr-button
-	uf2conv.py onx-kernel.hex --family 0xada52840 --output onx-kernel.uf2
+feather-pcr-button-flash: feather-pcr-button.hex
+	uf2conv.py $^ --family 0xada52840 --output $(<:.hex=.uf2)
 
-feather-pcr-flash: feather-pcr
-	uf2conv.py onx-kernel.hex --family 0xada52840 --output onx-kernel.uf2
+feather-pcr-flash: feather-pcr.hex
+	uf2conv.py $^ --family 0xada52840 --output $(<:.hex=.uf2)
 
-feather-pcr-light-flash: feather-pcr-light
-	uf2conv.py onx-kernel.hex --family 0xada52840 --output onx-kernel.uf2
+feather-pcr-light-flash: feather-pcr-light.hex
+	uf2conv.py $^ --family 0xada52840 --output $(<:.hex=.uf2)
 
-dongle-pcr-flash: dongle-pcr
-	nrfutil pkg generate --hw-version 52 --sd-req 0x00 --application-version 1 --application ./onx-kernel.hex --key-file $(PRIVATE_PEM) dfu.zip
+dongle-pcr-flash: dongle-pcr.hex
+	nrfutil pkg generate --hw-version 52 --sd-req 0x00 --application-version 1 --application ./$^ --key-file $(PRIVATE_PEM) dfu.zip
 	nrfutil dfu usb-serial -pkg dfu.zip -p /dev/`ls -l /dev/nordic_dongle_flash | sed 's/.*-> //'` -b 115200
 
 #-------------------------------:
 
-feather-moon-flash: feather-moon
-	uf2conv.py feather-moon.hex --family 0xada52840 --output feather-moon.uf2
+feather-moon-flash: feather-moon.hex
+	uf2conv.py $^ --family 0xada52840 --output $(<:.hex=.uf2)
 
-feather-remote-flash: feather-remote
-	uf2conv.py feather-remote.hex --family 0xada52840 --output feather-remote.uf2
+feather-remote-flash: feather-remote.hex
+	uf2conv.py $^ --family 0xada52840 --output $(<:.hex=.uf2)
 
-magic3-flash: nrf.magic3
-	openocd -f ../../docs/openocd-stlink.cfg -c init -c "reset halt" -c "program ./onx-kernel.hex" -c "reset run" -c shutdown
+magic3-flash: nrf.magic3.hex
+	openocd -f ../../docs/openocd-stlink.cfg -c init -c "reset halt" -c "program ./$^" -c "reset run" -c shutdown
 
-magic3-flash-gdb: nrf.magic3
-	openocd -f ../../docs/openocd-stlink.cfg -c init -c "reset halt" -c "program ./onx-kernel.hex" -c "reset run"
+magic3-flash-gdb: nrf.magic3.hex
+	openocd -f ../../docs/openocd-stlink.cfg -c init -c "reset halt" -c "program ./$^" -c "reset run"
 
-magic3-flash-rtt: nrf.magic3
-	openocd -f ../../docs/openocd-stlink.cfg -c init -c "reset halt" -c "program ./onx-kernel.hex" -c "reset run" -c "rtt setup 0x20023980 0x100" -c "rtt start" -c "rtt server start 9090 0"
+magic3-flash-rtt: nrf.magic3.hex
+	openocd -f ../../docs/openocd-stlink.cfg -c init -c "reset halt" -c "program ./$^" -c "reset run" -c "rtt setup 0x20023980 0x100" -c "rtt start" -c "rtt server start 9090 0"
+
+#-------------------------------:
 
 run-gdb:
 	$(GCC_ARM_TOOLCHAIN)$(GCC_ARM_PREFIX)-gdb -x gdb-commands.txt
@@ -905,7 +920,7 @@ clean:
 	rm -f *.bin *.elf *.hex *.map *.out *.uf2
 	find . -name onx.ondb | xargs rm -f
 	find ./sdk/ -name '*.o' | xargs -r rm
-	rm -rf onx-kernel*.??? dfu.zip core oko
+	rm -rf dfu.zip core
 	@echo "------------------------------"
 	@echo "files not cleaned:"
 	@git ls-files --others --exclude-from=.git/info/exclude | xargs -r ls -Flad
