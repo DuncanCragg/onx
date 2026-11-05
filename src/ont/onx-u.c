@@ -35,8 +35,6 @@ char* aboutuid;
 object* user;
 object* responses;
 
-volatile bool     button_pressed=false;
-
 volatile uint8_t  pending_user_event;
 volatile uint32_t pending_user_event_time;
 

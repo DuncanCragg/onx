@@ -12,22 +12,18 @@
 #include <onn.h>
 
 #include <user-2d.h>
+#include <onx-u.h>
 
 #include <g2d.h>
 #include <g3d.h>
 
 bool face_on = false;
 
+volatile bool button_pressed=false;
+
 void log_user_key_cb(){
   face_on = !face_on;
 }
-
-extern char* touchuid;
-extern char* buttonuid;
-extern char* useruid;
-
-extern vec3  camera_pos;
-extern float camera_yaw;
 
 static void user_in_cb() {
 
@@ -105,9 +101,6 @@ static void user_in_cb() {
     onn_run_evaluators(useruid, (void*)USER_EVENT_BUTTON);
   }
 }
-
-extern void onx_u_init();
-extern void onx_u_loop();
 
 IRAM_ATTR void startup_core0_init(){
 

@@ -22,17 +22,15 @@
 #include <onx/motion.h>
 #include <onx/user-in.h>
 
-#include <io-evaluators.h>
+#include "onx-u.h"
 
-#include <onn.h>
+#include <io-evaluators.h>
 
 #if defined(BOARD_MAGIC3)
 #include <g2d.h>
 #endif
 
 bool display_on=true;
-
-extern char* useruid;
 
 // ------------------- evaluators ----------------
 // REVISIT: lots of config in a shared (non-target/onx) ont file...
@@ -270,7 +268,6 @@ bool evaluate_bcs_in(object* bcs, void* d){
 #endif
 
 bool evaluate_button_in(object* btn, void* d) {
-  bool button_pressed = !!d;
   object_property_set(btn, "state", button_pressed? "down": "up");
   return true;
 }

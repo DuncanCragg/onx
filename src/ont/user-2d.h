@@ -10,11 +10,10 @@
 
 // REVISIT: should be passed to user eval in arg as struct pointer
 
-extern volatile bool     button_pressed;
 extern          bool     display_on;
 extern volatile uint8_t  pending_user_event;
 extern volatile uint32_t pending_user_event_time;
 
-extern bool evaluate_user_2d(object* o, void* d);
+bool evaluate_user_2d(object* o, void* d);
 
 #endif

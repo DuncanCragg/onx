@@ -13,23 +13,14 @@
 #include <onx/user-in.h>
 
 #include <user-2d.h>
+#include <onx-u.h>
 
 #include <g2d.h>
 #include <g3d.h>
 
-extern void onx_u_init();
-extern void onx_u_loop();
-
-extern char* touchuid;
-extern char* motionuid;
-extern char* buttonuid;
-extern char* batteryuid;
-extern char* useruid;
-
 bool face_on = false;
 
-extern vec3  camera_pos;
-extern float camera_yaw;
+volatile bool button_pressed=false;
 
 static void button_changed(uint8_t pin, uint8_t type){
 
@@ -153,7 +144,7 @@ static void touched_cb(touch_state_t ts) {
   else
   if(pending_untouch) pending_untouch = false;
 
-  onn_run_evaluators(touchuid, (void*)&ts);
+  onn_run_evaluators(touchuid, 0);
 }
 
 void startup_core0_init(){

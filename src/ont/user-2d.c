@@ -23,13 +23,12 @@
 #include <g2d.h>
 #include <g3d.h>
 
+#include "onx-u.h"
 #include "user-2d.h"
 
 #define nBIG_LOG
 
 // -------------------- User --------------------------
-
-extern bool face_on;
 
 extern uint16_t word_index;
 extern bool     in_word;
@@ -48,13 +47,6 @@ extern char*    add_this_word;
 extern uint16_t del_this_word;
 
 extern void show_keyboard(uint8_t g2d_node);
-
-extern char* homeuid;
-extern char* inventoryuid;
-
-extern object* user;
-extern object* responses;
-extern char*   useruid;
 
 extern uint32_t loop_time;
 
