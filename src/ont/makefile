@@ -313,7 +313,7 @@ MAGIC3_WATCH_SOURCES = \
 ./g2d-disp-lcd/g2d-disp.c \
 ./user-2d.c \
 ./keyboard.c \
-./io-evaluators.c \
+./io-evaluators-magic3.c \
 ./logic-evaluators.c \
 ./onx-u.c \
 ./nrf52/onx-u.c \

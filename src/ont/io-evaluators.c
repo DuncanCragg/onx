@@ -15,9 +15,6 @@
 #include <onx/colours.h>
 #include <onx/led-strip.h>
 #include <onx/led-matrix.h>
-#if defined(BOARD_MAGIC3) // ESP/NRF again
-#include <onx/display.h>
-#endif
 #include <onx/touch.h>
 #include <onx/motion.h>
 #include <onx/user-in.h>
@@ -25,10 +22,6 @@
 #include "onx-u.h"
 
 #include <io-evaluators.h>
-
-#if defined(BOARD_MAGIC3)
-#include <g2d.h>
-#endif
 
 bool display_on=true;
 
@@ -75,21 +68,12 @@ bool display_on=true;
 
 #if defined(NRF5)
 
-#if defined(BOARD_MAGIC3)
-
-#define BATT_V_PIN           BATTERY_V
-#define BATT_ADC_CHANNEL      0
-
-#else
-
 #define BATT_V_PIN           BATTERY_V
 #define BATT_ADC_CHANNEL      3
 #define POT1_PIN             GPIO_A0
 #define POT1_ADC_CHANNEL      0
 #define POT2_PIN             GPIO_A1
 #define POT2_ADC_CHANNEL      1
-
-#endif
 
 #else // FIXUM! (for ESP32-P4 build)
 
@@ -104,15 +88,6 @@ bool display_on=true;
 
 static bool do_gamepad        =false;
 static bool do_rotary_controls=false;
-
-#if defined(BOARD_MAGIC3)
-
-void magic3_io_evaluators_init(){
-
-  gpio_adc_init(BATT_V_PIN, BATT_ADC_CHANNEL);
-}
-
-#else
 
 void moon_io_evaluators_init(){
 
@@ -159,20 +134,6 @@ void remote_io_evaluators_init(){
   else log_write("no gamepad found: %d\n", device_id_hi_gamepad);
 }
 
-#endif
-
-#if defined BOARD_MAGIC3
-
-#define BATT_SMOOTHING       14
-#define ADC_TOP_MV         3300
-#define ADC_BITS_RANGE     4096
-#define BATT_RESISTOR_DIV    7 / 4
-#define BATT_ZERO_PERCENT  3400
-#define BATT_100_PERCENT   4100
-#define BATT_PERCENT_STEPS    2
-
-#else
-
 #define BATT_EVAL_RATE       40 // * 50ms
 #define BATT_SMOOTHING       70
 #define ADC_TOP_MV         3300
@@ -182,15 +143,11 @@ void remote_io_evaluators_init(){
 #define BATT_100_PERCENT   4100
 #define BATT_PERCENT_STEPS    2
 
-#endif
-
 bool evaluate_battery_in(object* bat, void* d) {
 
-#if !defined BOARD_MAGIC3
   static int32_t num_calls=0;
   num_calls++;
 ; if(num_calls % BATT_EVAL_RATE) return true;
-#endif
 
   static int32_t bvprev = 0;
   int32_t bv = gpio_adc_read(BATT_ADC_CHANNEL);
@@ -207,15 +164,10 @@ bool evaluate_battery_in(object* bat, void* d) {
 
   object_property_set_fmt(bat, "percent", "%d%% %ldmv", pc, mv);
 
-#if defined(BOARD_MAGIC3)
-  uint8_t batt=gpio_get(CHARGE_SENSE);
-  object_property_set(bat, "status", batt? "powering": "charging");
-#elif defined(BOARD_FEATHER_SENSE)
+#if defined(BOARD_FEATHER_SENSE)
   bool usb_powered=gpio_usb_powered();
   object_property_set(bat, "status", usb_powered? "charging": "powering");
 #endif
-
-//onn_show_cache();
 
   return true;
 }
@@ -225,8 +177,6 @@ bool evaluate_compass_in(object* compass, void* d){
   object_property_set_fmt(compass, "direction", "%d°", cs.o);
   return true;
 }
-
-#if !defined(BOARD_MAGIC3)
 
 bool evaluate_bcs_in(object* bcs, void* d){
 
@@ -265,8 +215,6 @@ bool evaluate_bcs_in(object* bcs, void* d){
   return true;
 }
 
-#endif
-
 bool evaluate_button_in(object* btn, void* d) {
   object_property_set(btn, "state", button_pressed? "down": "up");
   return true;
@@ -292,67 +240,6 @@ bool evaluate_about_in(object* abt, void* d) {
 }
 
 #define DISPLAY_SLEEP_HARD true
-
-#if defined(BOARD_MAGIC3)
-bool evaluate_backlight_out(object* blt, void* d) {
-
-  bool light_on=object_property_is(blt, "light", "on");
-
-  if(light_on && !display_on){
-
-    display_wake(DISPLAY_SLEEP_HARD);
-
-    bool mid =object_property_is(blt, "level", "mid");
-    bool high=object_property_is(blt, "level", "high");
-    gpio_set(LCD_BACKLIGHT, (mid||high)? LEDS_ACTIVE_STATE: !LEDS_ACTIVE_STATE);
-
-    touch_wake();
-
-    display_on=true;
-
-    onn_run_evaluators(useruid, 0);
-  }
-  else
-  if(!light_on && display_on){
-
-    display_on=false;
-
-    touch_sleep();
-
-    gpio_set(LCD_BACKLIGHT, !LEDS_ACTIVE_STATE);
-
- // need a g2d_blank_screen() here to set to all black;
-    g2d_render(false);
-
-    display_sleep(DISPLAY_SLEEP_HARD);
-  }
-  return true;
-}
-
-bool evaluate_motion_in(object* mtn, void* d) {
-
-  motion_state_t ms = motion_sample();
-
-  static int16_t prevx=0;
-  static int16_t prevm=0;
-  bool viewscreen=(prevx < -300 &&
-                   ms.x < -700 &&
-                   ms.x > -1200 &&
-                   abs(ms.y) < 600 &&
-                   abs(prevm) > 70);
-  prevx=ms.x;
-  prevm=ms.m;
-
-//static uint32_t ticks=0;
-//ticks++;
-//if(ticks%50 && !viewscreen) return true;
-
-  object_property_set_fmt(mtn, "x-y-z-m", "%d %d %d %d", ms.x, ms.y, ms.z, ms.m);
-  object_property_set(mtn, "gesture", viewscreen? "view-screen": "none");
-
-  return true;
-}
-#endif
 
 bool evaluate_gamepad_in(object* gmp, void* d){
 
