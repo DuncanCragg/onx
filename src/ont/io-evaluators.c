@@ -26,10 +26,6 @@
 bool display_on=true;
 
 // ------------------- evaluators ----------------
-// REVISIT: lots of config in a shared (non-target/onx) ont file...
-
-#define ROTARY_ENC_ADDRESS    0x36
-#define ROTARY_ENC_BUTTON     (1UL<<24)
 
 #ifdef GAMEPAD_WIRED_ONE
 
@@ -87,31 +83,6 @@ bool display_on=true;
 #endif
 
 static bool do_gamepad        =false;
-static bool do_rotary_controls=false;
-
-void moon_io_evaluators_init(){
-
-  gpio_adc_init(BATT_V_PIN, BATT_ADC_CHANNEL);
-
-  compass_init();
-
-  seesaw_init(ROTARY_ENC_ADDRESS);
-  char* chipset=seesaw_device_chipset(ROTARY_ENC_ADDRESS);
-  log_write("rotary chipset=%s\n", chipset);
-  uint16_t device_id_hi_rotary_enc = seesaw_device_id_hi(ROTARY_ENC_ADDRESS);
-
-  if(device_id_hi_rotary_enc == 4991){
-    do_rotary_controls=true;
-    log_write("rotary encoder found\n");
-
-    seesaw_gpio_mode(      ROTARY_ENC_ADDRESS, ROTARY_ENC_BUTTON, SEESAW_GPIO_MODE_INPUT_PULLUP);
-//  seesaw_gpio_interrupts(ROTARY_ENC_ADDRESS, ROTARY_ENC_BUTTON, true); // REVISIT
-
-    gpio_adc_init(POT1_PIN, POT1_ADC_CHANNEL);
-    gpio_adc_init(POT2_PIN, POT2_ADC_CHANNEL);
-  }
-  else log_write("no rotary encoder found: %d\n", device_id_hi_rotary_enc);
-}
 
 void remote_io_evaluators_init(){
 
@@ -172,49 +143,6 @@ bool evaluate_battery_in(object* bat, void* d) {
   return true;
 }
 
-bool evaluate_compass_in(object* compass, void* d){
-  compass_state_t cs = compass_sample();
-  object_property_set_fmt(compass, "direction", "%d°", cs.o);
-  return true;
-}
-
-bool evaluate_bcs_in(object* bcs, void* d){
-
-  if(!do_rotary_controls){
-    object_property_set(bcs, "brightness", " 63");
-    object_property_set(bcs, "colour",     "170");
-    object_property_set(bcs, "softness",     "0");
-    object_property_set(bcs, "state",       "up");
-    return true;
-  }
-
-  int32_t rot_pos      = seesaw_encoder_position(ROTARY_ENC_ADDRESS);
-  bool    rot_pressed = !(seesaw_gpio_read(ROTARY_ENC_ADDRESS) & ROTARY_ENC_BUTTON);
-
-  #define POT_SMOOTHING 8
-  static int32_t pot1prev = 0;
-  static int32_t pot2prev = 0;
-  int32_t pot1 = gpio_adc_read(POT1_ADC_CHANNEL);
-  int32_t pot2 = gpio_adc_read(POT2_ADC_CHANNEL);
-  if(pot1<0) pot1=0;
-  if(pot2<0) pot2=0;
-  pot1 = (pot1 * (10 - POT_SMOOTHING) + pot1prev * POT_SMOOTHING) / 10;
-  pot2 = (pot2 * (10 - POT_SMOOTHING) + pot2prev * POT_SMOOTHING) / 10;
-  pot1prev = pot1;
-  pot2prev = pot2;
-
-  uint8_t brightness = pot1*255/4095;
-  uint8_t colour     = (uint8_t)(rot_pos * 4); // lo byte, 4 lsb per click
-  uint8_t softness   = pot2*255/4095;
-
-  object_property_set_fmt(bcs, "brightness", "%d", brightness);
-  object_property_set_fmt(bcs, "colour",     "%d", colour);
-  object_property_set_fmt(bcs, "softness",   "%d", softness);
-  object_property_set(    bcs, "state",            rot_pressed? "down": "up");
-
-  return true;
-}
-
 bool evaluate_button_in(object* btn, void* d) {
   object_property_set(btn, "state", button_pressed? "down": "up");
   return true;
@@ -238,8 +166,6 @@ bool evaluate_about_in(object* abt, void* d) {
 
   return true;
 }
-
-#define DISPLAY_SLEEP_HARD true
 
 bool evaluate_gamepad_in(object* gmp, void* d){
 
@@ -282,22 +208,6 @@ bool evaluate_gamepad_in(object* gmp, void* d){
 
     object_property_set_fmt(gmp, "joystick-x", "%d", x);
     object_property_set_fmt(gmp, "joystick-y", "%d", y);
-  }
-  return true;
-}
-
-bool evaluate_ledmx_out(object* lmx, void* d) {
-  if(object_property_is(lmx, "light", "on")){
-    char* col = object_property(lmx, "colour");
-    led_strip_fill_col(col);
-    led_strip_show();
-    led_matrix_fill_col(col);
-    led_matrix_show();
-  } else {
-    led_strip_fill_rgb((colours_rgb){0, 0, 0});
-    led_strip_show();
-    led_matrix_fill_rgb((colours_rgb){0, 0, 0});
-    led_matrix_show();
   }
   return true;
 }

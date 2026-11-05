@@ -297,7 +297,7 @@ PCR_SOURCES = \
 
 MOON_SOURCES = \
 ./logic-evaluators.c \
-./io-evaluators.c \
+./io-evaluators-moon.c \
 ./adafruit_feather_nrf52840_sense/o-moon/onx.c \
 
 
