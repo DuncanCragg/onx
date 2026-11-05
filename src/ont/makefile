@@ -2,7 +2,7 @@
 # nRF5 Makefile
 
 targets:
-	@grep '^[a-zA-Z0-9\.#-]\+:' makefile | grep -v '^\.' | grep -v targets | sed 's/:.*//' | uniq | sed 's/\.elf/.hex/' | sed 's/^\(.*\)/make clean \&\& make \1 -j /'
+	@grep '^[a-zA-Z0-9\.#-]\+:' makefile | grep -v '^\.' | grep -v targets | sed 's/:.*//' | uniq | sed 's/^\(.*\)/make \1 -j /'
 
 #-------------------------------------------------------------------------------
 # set a link to the nordic SDK, something like:
@@ -912,7 +912,7 @@ device-reset-gdb:
 	  -c "adapter speed 4000" \
 	  -c "init; reset run"
 
-device-reset-rtt:
+device-reset-rtt: nrf.magic3.hex
 	openocd -f ../../docs/openocd-stlink.cfg \
 	  -c "transport select swd" \
 	  -c "adapter speed 4000" \

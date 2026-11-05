@@ -26,7 +26,7 @@
 #include "onx-u.h"
 #include "user-2d.h"
 
-#define nBIG_LOG
+#define NO_BIG_LOG // DO_BIG_LOG
 
 // -------------------- User --------------------------
 
@@ -144,7 +144,7 @@ static void sprintf_propname_from_inv_is(char* propname, uint16_t len){
   *(propname+s-1)=0;
 }
 
-#if !defined(BIG_LOG)
+#if !defined(DO_BIG_LOG)
   #define LOG_LINES_MAX 27
 #else
   #define LOG_LINES_MAX 18
@@ -191,7 +191,7 @@ static void show_g2d_log(uint8_t root_g2d_node){
       delete_oldest_log_line();
     }
   }
-#if !defined(BIG_LOG)
+#if !defined(DO_BIG_LOG)
 #define LOG_MARGIN 20
 #define LOG_LINE_HEIGHT 8
 #define LOG_FONT_SIZE 1
@@ -581,7 +581,7 @@ static bool do_evaluate_user_2d(object* usr, uint8_t user_event){
   const float z_back = (G2D_ASPECT > 1.0f) ? 0.0f : 2.0f;
 
   const cuboid scene[] = {
-      /* position                          half_size                  rotation UI     sphere */
+      // position                          half_size                  rotation UI     sphere
       { {-0.75f,  0.33f, -2.5f - z_back }, { G2D_ASPECT, 1.0f, 0.02f }, 0.0f,  true,  false },
       { { 3.30f, -2.50f, -5.0f - z_back }, { 1.00f,      0.7f, 0.02f }, angle, true,  false },
       { { 2.80f,  1.00f, -5.0f - z_back }, { 0.80f,      0.2f, 0.8f  }, angle, false, false },
