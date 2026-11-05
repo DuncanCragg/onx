@@ -35,7 +35,6 @@ const char* onp_radio_bands = 0;
 
 const char* onn_test_uid_prefix = "moon";
 
-// this is how to do the config for src/ont/io-evaluators.c
 const int8_t led_matrix_dotstar_sck_pin  = SPIM_SCK_PIN;
 const int8_t led_matrix_dotstar_mosi_pin = SPIM_MOSI_PIN;
 
