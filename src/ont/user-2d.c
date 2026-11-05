@@ -26,6 +26,7 @@
 #include "onx-u.h"
 #include "user-2d.h"
 
+#define NO_G3D     // DO_G3D
 #define NO_BIG_LOG // DO_BIG_LOG
 
 // -------------------- User --------------------------
@@ -575,6 +576,7 @@ static bool do_evaluate_user_2d(object* usr, uint8_t user_event){
 
   show_g2d_log(root_g2d_node);
 
+#ifdef DO_G3D
   static float angle =  0.00f; angle += 0.01f;
   static float sph_y = -3.50f; sph_y += 0.03f;
 
@@ -595,6 +597,9 @@ static bool do_evaluate_user_2d(object* usr, uint8_t user_event){
     log_write("couldn't set scene\n");
   }
   else g3d_render(face_on);
+#else
+  g2d_render(true);
+#endif
 
   // -------------------------------------------------
 

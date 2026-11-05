@@ -18,7 +18,11 @@
 #include <g2d.h>
 #include <g3d.h>
 
+#define NO_G3D // DO_G3D
+
+#ifdef DO_G3D
 bool face_on = false;
+#endif
 
 volatile bool button_pressed=false;
 
@@ -84,25 +88,30 @@ static void touched_cb(touch_state_t ts) {
 
   static bool pending_untouch=false;
 
+#ifdef DO_G3D
   if(touched && !pending_untouch      &&
      screen_touch_x > G2D_WIDTH  - 30 &&
      screen_touch_y > G2D_HEIGHT - 30   ){
 
     face_on = !face_on;
   }
+#endif
 
   uint16_t g2d_touch_x;
   uint16_t g2d_touch_y;
 
   bool ui_touch_event = false;
 
+#ifdef DO_G3D
   if(face_on){
+#endif
 
     g2d_touch_x = screen_touch_x;
     g2d_touch_y = screen_touch_y;
 
     ui_touch_event = true;
 
+#ifdef DO_G3D
   } else {
 
     g3d_pick_result pr;
@@ -127,6 +136,7 @@ static void touched_cb(touch_state_t ts) {
       ui_touch_event = true;
     }
   }
+#endif
 
   if(ui_touch_event){
     if(touched){
