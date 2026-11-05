@@ -297,13 +297,13 @@ PCR_SOURCES = \
 
 MOON_SOURCES = \
 ./logic-evaluators.c \
-./io-evaluators-moon.c \
+./adafruit_feather_nrf52840_sense/o-moon/io-evaluators.c \
 ./adafruit_feather_nrf52840_sense/o-moon/onx.c \
 
 
 REMOTE_SOURCES = \
 ./logic-evaluators.c \
-./io-evaluators-remote.c \
+./adafruit_feather_nrf52840_sense/i-remote/io-evaluators.c \
 ./adafruit_feather_nrf52840_sense/i-remote/onx.c \
 
 
@@ -313,10 +313,10 @@ MAGIC3_WATCH_SOURCES = \
 ./g2d-disp-lcd/g2d-disp.c \
 ./user-2d.c \
 ./keyboard.c \
-./io-evaluators-magic3.c \
 ./logic-evaluators.c \
 ./onx-u.c \
 ./nrf52/onx-u.c \
+./magic3/u-watch/io-evaluators.c \
 ./magic3/u-watch/onx.c \
 
 
