@@ -40,7 +40,7 @@ idf_component_register(
     "../../../../ont/g2d-disp-dsi/g2d-disp.c"
     "../../../../ont/user-2d.c"
     "../../../../ont/keyboard.c"
-    "../../../../ont/io-evaluators.c"
+    "../../../../ont/io-evaluators-console.c"
     "../../../../ont/logic-evaluators.c"
 
     "../../../../ont/onx-u.c"
