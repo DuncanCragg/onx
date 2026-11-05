@@ -32,7 +32,7 @@ static void button_changed(uint8_t pin, uint8_t type){
   if(button_pressed == is_pressed_event) return;
   button_pressed = is_pressed_event;
 
-  onn_run_evaluators(buttonuid, (void*)button_pressed);
+  onn_run_evaluators(buttonuid, 0);
   onn_run_evaluators(useruid, (void*)USER_EVENT_BUTTON);
 }
 
