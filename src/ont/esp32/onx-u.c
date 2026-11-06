@@ -94,9 +94,7 @@ static void user_in_cb() {
     }
   }
 
-  if(touched) pending_untouch = true;
-  else
-  if(pending_untouch) pending_untouch = false;
+  pending_untouch = touched;
 
   onn_run_evaluators(touchuid, 0); // REVISIT: don't use global user_in
 

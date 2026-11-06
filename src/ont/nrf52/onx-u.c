@@ -126,9 +126,7 @@ static void touched_cb(touch_state_t ts) {
     }
   }
 
-  if(touched) pending_untouch = true;
-  else
-  if(pending_untouch) pending_untouch = false;
+  pending_untouch = touched;
 
   onn_run_evaluators(touchuid, 0);
 }
