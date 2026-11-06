@@ -36,24 +36,12 @@ void app_main(void){ while(1); }
 
 void esp_crosscore_int_init(void);
 
-esp_err_t esp_psram_extram_reserve_dma_pool(size_t size);
-
-// priority 1000 means it's the last in the list $esp/components/esp_system/system_init_fn.txt
+/* priority 1000 means it's the last in the list
+   $esp/components/esp_system/system_init_fn.txt
+*/
 ESP_SYSTEM_INIT_FN(onx_startup_core_0, SECONDARY, BIT(0), 1000){
 
   esp_crosscore_int_init();
-
-//heap_caps_enable_nonos_stack_heaps(); // REVISIT: how do you reclaim that?
-
-#if CONFIG_SPIRAM_MALLOC_RESERVE_INTERNAL
-  if (esp_psram_is_initialized()) {
-      esp_err_t r = esp_psram_extram_reserve_dma_pool(CONFIG_SPIRAM_MALLOC_RESERVE_INTERNAL);
-      if (r != ESP_OK) {
-          printf("Could not reserve internal/DMA pool (error 0x%x)\n", r);
-          abort();
-      }
-  }
-#endif
 
   boot_init();
 

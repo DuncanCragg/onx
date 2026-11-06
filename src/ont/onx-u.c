@@ -353,12 +353,10 @@ static void user_in_cb() {
 
   if(ui_touch_event){
     if(touched){
-
       g2d_touch_event(true, g2d_touch_x, g2d_touch_y);
     }
     else
     if(pending_untouch){ // you can get >1 touch up event so reduce to just one
-
       g2d_touch_event(false, g2d_touch_x, g2d_touch_y);
     }
   }

@@ -4,13 +4,13 @@
 #include <unistd.h>
 
 #include <esp_timer.h>
+#include <esp_rom_sys.h>
 #include <esp_log.h>
 #include <esp_sleep.h>
+
 #include <sdkconfig.h>
 
 #include <sync-and-mem.h>
-#include <esp_timer.h>
-#include <esp_rom_sys.h>
 
 #include <onx/time.h>
 #include <onx/log.h>

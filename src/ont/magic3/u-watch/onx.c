@@ -5,8 +5,8 @@
 // -----------------------------------------------------
 
 const bool log_to_std = false;
-const bool log_to_g2d = true;
-const bool log_to_rtt = false;
+const bool log_to_g2d = false;
+const bool log_to_rtt = true;
 const bool log_to_led = false;
 
 const bool  onp_log         = false;

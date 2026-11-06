@@ -1,11 +1,9 @@
 
 #include <stdbool.h>
 
-#ifdef NRF5
 #include <nrf_log.h>
 #include <nrf_log_ctrl.h>
 #include <nrf_log_default_backends.h>
-#endif
 
 #include <onx/serial.h>
 #include <onx/log.h>
