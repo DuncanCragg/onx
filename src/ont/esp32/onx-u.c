@@ -17,12 +17,16 @@
 #include <g2d.h>
 #include <g3d.h>
 
+#ifdef DO_G3D
 bool face_on = false;
+#endif
 
 volatile bool button_pressed=false;
 
 void log_user_key_cb(){
+#ifdef DO_G3D
   face_on = !face_on;
+#endif
 }
 
 static void user_in_cb() {
@@ -42,13 +46,16 @@ static void user_in_cb() {
 
   bool ui_touch_event = false;
 
+#ifdef DO_G3D
   if(face_on){
+#endif
 
     g2d_touch_x = screen_touch_x;
     g2d_touch_y = screen_touch_y;
 
     ui_touch_event = true;
 
+#ifdef DO_G3D
   } else {
 
     g3d_pick_result pr;
@@ -73,6 +80,7 @@ static void user_in_cb() {
       ui_touch_event = true;
     }
   }
+#endif
 
   if(ui_touch_event){
     if(touched){

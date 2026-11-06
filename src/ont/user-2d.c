@@ -26,7 +26,6 @@
 #include "onx-u.h"
 #include "user-2d.h"
 
-#define NO_G3D     // DO_G3D
 #define NO_BIG_LOG // DO_BIG_LOG
 
 // -------------------- User --------------------------

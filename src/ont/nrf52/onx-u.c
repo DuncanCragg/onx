@@ -18,8 +18,6 @@
 #include <g2d.h>
 #include <g3d.h>
 
-#define NO_G3D // DO_G3D
-
 #ifdef DO_G3D
 bool face_on = false;
 #endif
