@@ -27,11 +27,15 @@ void log_user_key_cb(){
 
 static void user_in_cb() {
 
-  static int16_t screen_touch_x=0; if(user_in.touched) screen_touch_x=((int16_t)user_in.touch_x);
-  static int16_t screen_touch_y=0; if(user_in.touched) screen_touch_y=((int16_t)user_in.touch_y);
+  bool touched = user_in.touched;
+
+  static int16_t screen_touch_x=0; if(touched) screen_touch_x=((int16_t)user_in.touch_x);
+  static int16_t screen_touch_y=0; if(touched) screen_touch_y=((int16_t)user_in.touch_y);
 
   if(screen_touch_x<0) screen_touch_x=0; if(screen_touch_x>G2D_WIDTH)  screen_touch_x=G2D_WIDTH;
   if(screen_touch_y<0) screen_touch_y=0; if(screen_touch_y>G2D_HEIGHT) screen_touch_y=G2D_HEIGHT;
+
+  static bool pending_untouch=false;
 
   uint16_t g2d_touch_x;
   uint16_t g2d_touch_y;
@@ -51,7 +55,7 @@ static void user_in_cb() {
     int obj = g3d_pick(screen_touch_x, screen_touch_y, &pr);
 
     if(obj == -1){
-      if(user_in.touched){
+      if(touched){
          static float pos_d = 0.1f;
          static float yaw_d = 0.01f;
          camera_pos.x += pos_d;
@@ -71,22 +75,25 @@ static void user_in_cb() {
   }
 
   if(ui_touch_event){
-    static bool pending_untouch=false;
-    if(user_in.touched){
+    if(touched){
+
       g2d_touch_event(true, g2d_touch_x, g2d_touch_y);
-      pending_untouch = true;
     }
     else
     if(pending_untouch){ // you can get >1 touch up event so reduce to just one
+
       g2d_touch_event(false, g2d_touch_x, g2d_touch_y);
-      pending_untouch=false;
     }
   }
+
+  if(touched) pending_untouch = true;
+  else
+  if(pending_untouch) pending_untouch = false;
 
   onn_run_evaluators(touchuid, 0); // REVISIT: don't use global user_in
 
   // Simulate physical back button with bottom-left of screen
-  if(user_in.touched && !button_pressed){
+  if(touched && !button_pressed){
     #define BACK_BUTTON_SIZE 200                            // SCREEN_HEIGHT not width!
     if(user_in.touch_x < BACK_BUTTON_SIZE && user_in.touch_y > SCREEN_WIDTH - BACK_BUTTON_SIZE){
       button_pressed=true;
@@ -95,7 +102,7 @@ static void user_in_cb() {
     }
   }
   else
-  if(!user_in.touched && button_pressed){
+  if(!touched && button_pressed){
     button_pressed = false;
     onn_run_evaluators(buttonuid, 0);
     onn_run_evaluators(useruid, (void*)USER_EVENT_BUTTON);
