@@ -61,6 +61,9 @@ static void touched_cb(touch_state_t ts) {
   static int16_t screen_touch_x=0; if(touched) screen_touch_x=ts.x;
   static int16_t screen_touch_y=0; if(touched) screen_touch_y=ts.y;
 
+  if(screen_touch_x<0) screen_touch_x=0; if(screen_touch_x>G2D_WIDTH)  screen_touch_x=G2D_WIDTH;
+  if(screen_touch_y<0) screen_touch_y=0; if(screen_touch_y>G2D_HEIGHT) screen_touch_y=G2D_HEIGHT;
+
   static bool pending_untouch=false;
 
 #ifdef DO_G3D
@@ -120,8 +123,8 @@ static void touched_cb(touch_state_t ts) {
     }
     else
     if(pending_untouch){
-      user_in_touch_event_1(0, 0, false);
-      g2d_touch_event(false, 0, 0);
+      user_in_touch_event_1(g2d_touch_x, g2d_touch_y, false);
+      g2d_touch_event(false, g2d_touch_x, g2d_touch_y);
     }
   }
 
