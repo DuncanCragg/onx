@@ -33,7 +33,13 @@
 #include <onx/startup.h>
 #include <onx/psram.h>
 
+#include "stack_painting.h"
+
 #include <onn.h>
+
+#ifndef DO_STACK_PROBE
+#define NO_STACK_PROBE // DO_STACK_PROBE
+#endif
 
 void esp_crosscore_int_init(void);
 
@@ -76,6 +82,10 @@ static bool wait_for_log_ready(uint64_t log_init_wait_time){
 */
 ESP_SYSTEM_INIT_FN(onx_startup_core_0, SECONDARY, BIT(0), 1000){
 
+#ifdef DO_STACK_PROBE
+  stack_probe_init(0);
+#endif
+
   esp_crosscore_int_init();
 
   boot_init();
@@ -99,11 +109,19 @@ ESP_SYSTEM_INIT_FN(onx_startup_core_0, SECONDARY, BIT(0), 1000){
       // time_delay_ms(5); // REVISIT
     }
     startup_core0_loop();
+
+#ifdef DO_STACK_PROBE
+    stack_probe_report_every(2000);
+#endif
   }
   return 0;
 }
 
 ESP_SYSTEM_INIT_FN(onx_startup_core_1, SECONDARY, BIT(1), 1000){
+
+#ifdef DO_STACK_PROBE
+  stack_probe_init(1);
+#endif
 
   wait_for_log_ready(LOG_INIT_WAIT_TIME);
 
