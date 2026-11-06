@@ -56,31 +56,6 @@ static void set_up_gpio(void) {
 
 static void touched_cb(touch_state_t ts) {
 
-  // ---------------------------------------
-  // XXX this cb is spuriously called by button presses;
-  // luckily x+y are set to zero
-  if(!(ts.x+ts.y)) return;
-  // ---------------------------------------
-
-  // ---------------------------------------
-  // XXX maybe need to drive touch chip differently
-  // or put this logic into the touch api
-  #define TOUCH_OFFSET_X -35
-  #define TOUCH_SCALE_X  135/100
-  #define TOUCH_OFFSET_Y 0
-  #define TOUCH_SCALE_Y  95/100
-  int16_t x=TOUCH_OFFSET_X+ts.x*TOUCH_SCALE_X;
-  int16_t y=TOUCH_OFFSET_Y+ts.y*TOUCH_SCALE_Y;
-  if(x<0) x=0;
-  if(x>=G2D_WIDTH) x=G2D_WIDTH - 1;
-  if(y<0) y=0;
-  if(y>=G2D_HEIGHT) y=G2D_HEIGHT - 1;
-  ts.x=(uint16_t)x;
-  ts.y=(uint16_t)y;
-
-  // ---------------------------------------
-  // XXX move this "down state" logic to the touch API?
-
   bool touched = ts.action==TOUCH_ACTION_CONTACT;
 
   static int16_t screen_touch_x=0; if(touched) screen_touch_x=ts.x;

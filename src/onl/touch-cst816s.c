@@ -27,7 +27,36 @@ static void* i2c_inst=0;
 static touch_state_t ts={0};
 
 static void touched(uint8_t pin, uint8_t type) {
+
   touch_sample();
+
+  // ---------------------------------------
+  // this cb is spuriously called by button presses;
+  // luckily x+y are set to zero:
+
+  if(!(ts.x+ts.y)) return;
+
+  // ---------------------------------------
+  // maybe need to drive touch chip differently; REVISIT:
+
+  #define TOUCH_OFFSET_X -35
+  #define TOUCH_SCALE_X  135/100
+
+  #define TOUCH_OFFSET_Y 0
+  #define TOUCH_SCALE_Y  95/100
+
+  #define TOUCH_WIDTH  240
+  #define TOUCH_HEIGHT 280
+
+  int16_t x = TOUCH_OFFSET_X + ts.x * TOUCH_SCALE_X;
+  int16_t y = TOUCH_OFFSET_Y + ts.y * TOUCH_SCALE_Y;
+
+  if(x<0) x=0; if(x>=TOUCH_WIDTH ) x=TOUCH_WIDTH  - 1;
+  if(y<0) y=0; if(y>=TOUCH_HEIGHT) y=TOUCH_HEIGHT - 1;
+
+  ts.x=(uint16_t)x;
+  ts.y=(uint16_t)y;
+
   if(touch_cb) touch_cb(ts);
 }
 
