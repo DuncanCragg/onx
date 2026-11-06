@@ -4,9 +4,12 @@
 #include <stdatomic.h>
 #include <inttypes.h>
 
+#include <stdatomic.h>
+
 #include <sdkconfig.h>
 #include <soc/soc_caps.h>
 #include <esp_rom_sys.h>
+#include <esp_timer.h>
 
 #include <esp_private/startup_internal.h>
 #include <esp_private/periph_ctrl.h>
@@ -32,9 +35,41 @@
 
 #include <onn.h>
 
+void esp_crosscore_int_init(void);
+
 void app_main(void){ while(1); }
 
-void esp_crosscore_int_init(void);
+
+// Synchronising the two cores ------------------------------------
+
+#define LOG_INIT_WAIT_TIME (2 * 1000 * 1000)
+
+static _Atomic uint32_t log_ready __attribute__((aligned(64)));
+
+static void signal_log_ready(){
+  atomic_store_explicit(&log_ready, 1, memory_order_release);
+}
+
+static bool wait_for_log_ready(uint64_t log_init_wait_time){
+
+  int64_t time_start = esp_timer_get_time();
+  int64_t log_ready_deadline = time_start + (int64_t)log_init_wait_time;
+
+  bool log_now_ready = true;
+  while(!atomic_load_explicit(&log_ready, memory_order_acquire)){
+    if(esp_timer_get_time() > log_ready_deadline){
+      log_now_ready = false;
+  ;   break;
+    }
+    esp_rom_delay_us(100);
+  }
+  // if log isn't ready, maybe it'll get there, so still use log_write:
+  log_write("%s - waited %lldus\n", log_now_ready? "log ready": "log not ready!",
+                                    (esp_timer_get_time() - time_start));
+  return log_now_ready;
+}
+
+// ----------------------------------------------------------------
 
 /* priority 1000 means it's the last in the list
    $esp/components/esp_system/system_init_fn.txt
@@ -48,6 +83,8 @@ ESP_SYSTEM_INIT_FN(onx_startup_core_0, SECONDARY, BIT(0), 1000){
   time_init();
 
   log_init();
+
+  signal_log_ready();
 
   log_write("=============================== core 0 start ===============================\n");
 
@@ -68,12 +105,13 @@ ESP_SYSTEM_INIT_FN(onx_startup_core_0, SECONDARY, BIT(0), 1000){
 
 ESP_SYSTEM_INIT_FN(onx_startup_core_1, SECONDARY, BIT(1), 1000){
 
-  // REVISIT: settling time? or sync up to something: at least check log is alive
-  esp_rom_delay_us(500*1000);
+  wait_for_log_ready(LOG_INIT_WAIT_TIME);
+
+  time_delay_ms(10); // or actually do locking properly in log_
+
+  log_write("------------------------------- core 1 start -------------------------------\n");
 
   esp_crosscore_int_init();
-
-  log_write("\n------------------------------- core 1 start -------------------------------\n");
 
   startup_core1_init();
 
