@@ -57,9 +57,12 @@ typedef void (*user_in_state_changed_cb_t)();
 
 void user_in_init(user_in_state_changed_cb_t cb);
 
+void user_in_state_show();
+
+// ----------------------------------------------------------------
+
+// Call-in/up from a touch device driver
 bool user_in_touch_event_1(uint16_t x,   uint16_t y,   bool touched);
 bool user_in_touch_event_n(uint16_t x[], uint16_t y[], uint8_t n);
-
-void user_in_state_show();
 
 #endif

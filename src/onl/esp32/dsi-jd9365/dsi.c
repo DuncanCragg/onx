@@ -184,18 +184,11 @@ void dsi_loop(){
   uint8_t  n = 0;
 
   touch->read_data(touch);
+
   bool touched = touch->get_xy(touch, x,y,s, &n, 5);
 
-  static bool pending_untouch=false;
-  if(touched){
-    user_in_touch_event_n(x,y,n);
-    pending_untouch=true;
-  }
-  else
-  if(pending_untouch){
-    user_in_touch_event_n(0,0,0);
-    pending_untouch=false;
-  }
+  if(touched) user_in_touch_event_n(x,y,n);
+  else        user_in_touch_event_n(0,0,0);
 }
 
 void dsi_draw_bitmap(void* buf, uint16_t x, uint16_t y, uint16_t w, uint16_t h, uint32_t wait_for_us){

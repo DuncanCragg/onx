@@ -7,10 +7,13 @@
 #include <onx/gpio.h>
 #include <onx/items.h>
 #include <onx/motion.h>
+#include <onx/user-in.h>
 
 #include <onn.h>
 #include <onr.h>
 #include <ont.h>
+
+#include <onx-u.h>
 
 #include <user-2d.h>
 
@@ -37,6 +40,10 @@ object* responses;
 
 volatile uint8_t  pending_user_event;
 volatile uint32_t pending_user_event_time;
+
+#ifdef DO_G3D
+bool face_on = false;
+#endif
 
 // ------------------------------------------------------------------------
 
@@ -280,7 +287,110 @@ void init_onx(){
 
 // ------------------------------------------------------------------------
 
+static void user_in_cb() {
+
+  bool touched = user_in.touched;
+
+  static int16_t screen_touch_x=0; if(touched) screen_touch_x=((int16_t)user_in.touch_x);
+  static int16_t screen_touch_y=0; if(touched) screen_touch_y=((int16_t)user_in.touch_y);
+
+  if(screen_touch_x<0) screen_touch_x=0; if(screen_touch_x>G2D_WIDTH)  screen_touch_x=G2D_WIDTH;
+  if(screen_touch_y<0) screen_touch_y=0; if(screen_touch_y>G2D_HEIGHT) screen_touch_y=G2D_HEIGHT;
+
+  static bool pending_untouch=false;
+
+#ifdef NRF5
+#ifdef DO_G3D
+  if(touched && !pending_untouch      &&
+     screen_touch_x > G2D_WIDTH  - 30 &&
+     screen_touch_y > G2D_HEIGHT - 30   ){
+
+    face_on = !face_on;
+  }
+#endif
+#endif
+
+  uint16_t g2d_touch_x;
+  uint16_t g2d_touch_y;
+
+  bool ui_touch_event = false;
+
+#ifdef DO_G3D
+  if(face_on){
+#endif
+
+    g2d_touch_x = screen_touch_x;
+    g2d_touch_y = screen_touch_y;
+
+    ui_touch_event = true;
+
+#ifdef DO_G3D
+  } else {
+
+    g3d_pick_result pr;
+    int obj = g3d_pick(screen_touch_x, screen_touch_y, &pr);
+
+    if(obj == -1){
+      if(touched){
+         static float pos_d = 0.1f;
+         static float yaw_d = 0.01f;
+         camera_pos.x += pos_d;
+         camera_yaw   += yaw_d;
+         if(camera_pos.x > 2.0f || camera_pos.x < -2.0f ){ pos_d = -pos_d; yaw_d = -yaw_d; }
+         onn_run_evaluators(useruid, (void*)USER_EVENT_TOUCH);
+      }
+    }
+    else
+    if(pr.ui){
+
+      g2d_touch_x = (uint16_t)(pr.u * G2D_WIDTH);
+      g2d_touch_y = (uint16_t)(pr.v * G2D_HEIGHT);
+
+      ui_touch_event = true;
+    }
+  }
+#endif
+
+  if(ui_touch_event){
+    if(touched){
+
+      g2d_touch_event(true, g2d_touch_x, g2d_touch_y);
+    }
+    else
+    if(pending_untouch){ // you can get >1 touch up event so reduce to just one
+
+      g2d_touch_event(false, g2d_touch_x, g2d_touch_y);
+    }
+  }
+
+  pending_untouch = touched;
+
+  onn_run_evaluators(touchuid, 0); // REVISIT: don't use global user_in
+
+#ifdef ESP_PLATFORM
+  // Simulate physical back button with bottom-left of screen
+  if(touched && !button_pressed){
+    #define BACK_BUTTON_SIZE 200                            // SCREEN_HEIGHT not width!
+    if(user_in.touch_x < BACK_BUTTON_SIZE && user_in.touch_y > SCREEN_WIDTH - BACK_BUTTON_SIZE){
+      button_pressed=true;
+      onn_run_evaluators(buttonuid, 0);
+      onn_run_evaluators(useruid, (void*)USER_EVENT_BUTTON);
+    }
+  }
+  else
+  if(!touched && button_pressed){
+    button_pressed = false;
+    onn_run_evaluators(buttonuid, 0);
+    onn_run_evaluators(useruid, (void*)USER_EVENT_BUTTON);
+  }
+#endif
+}
+
+// ------------------------------------------------------------
+
 void onx_u_init(){
+
+  user_in_init(user_in_cb);
 
   g2d_init();
 
