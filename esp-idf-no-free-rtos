@@ -47,31 +47,8 @@ index 631829de9e..55625bc957 100644
          xRingbufferSendFromISR(p_usb_serial_jtag_obj->rx_ring_buf, buf, rx_fifo_len, &xTaskWoken);
  
          if (p_usb_serial_jtag_obj->usj_select_notif_callback) {
-diff --git a/components/esp_lcd/dsi/esp_lcd_mipi_dsi_bus.c b/components/esp_lcd/dsi/esp_lcd_mipi_dsi_bus.c
-index 33177a22e0..19b6701a97 100644
---- a/components/esp_lcd/dsi/esp_lcd_mipi_dsi_bus.c
-+++ b/components/esp_lcd/dsi/esp_lcd_mipi_dsi_bus.c
-@@ -5,6 +5,7 @@
-  */
- #include "freertos/FreeRTOS.h"
- #include "freertos/task.h"
-+#include <esp_rom_sys.h>
- #include "soc/soc_caps.h"
- #include "esp_check.h"
- #include "esp_lcd_mipi_dsi.h"
-@@ -91,10 +92,10 @@ esp_err_t esp_lcd_new_dsi_bus(const esp_lcd_dsi_bus_config_t *bus_config, esp_lc
  
-     // wait for PHY initialization done
-     while (!mipi_dsi_phy_ll_is_pll_locked(hal->host)) {
--        vTaskDelay(pdMS_TO_TICKS(1));
-+        esp_rom_delay_us(1000);
-     }
-     while (!mipi_dsi_phy_ll_are_lanes_stopped(hal->host, num_data_lanes)) {
--        vTaskDelay(pdMS_TO_TICKS(1));
-+        esp_rom_delay_us(1000);
-     }
  
-     // initialize the DSI operation mode: command mode
 diff --git a/components/freertos/FreeRTOS-Kernel/portable/riscv/portasm.S b/components/freertos/FreeRTOS-Kernel/portable/riscv/portasm.S
 index 1bccf990c6..039857bf63 100644
 --- a/components/freertos/FreeRTOS-Kernel/portable/riscv/portasm.S
