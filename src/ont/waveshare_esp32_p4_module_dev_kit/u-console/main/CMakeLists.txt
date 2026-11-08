@@ -17,6 +17,8 @@ idf_component_register(
     "../../../../onl/radio-stub.c"
     "../../../../onl/ipv6-stub.c"
 
+    "../../../../onl/esp32/dsi-jd9365/dsi.c"
+
     "../../../../lib/lib.c"
     "../../../../lib/chunkbuf.c"
     "../../../../lib/colours.c"
@@ -33,8 +35,6 @@ idf_component_register(
     "../../../../onp/onp.c"
     "../../../../onp/logic-evaluators.c"
     "../../../../onr/edit-rules.c"
-
-    "../../../../onl/esp32/dsi-jd9365/dsi.c"
 
     "../../../../ont/g3d.c"
     "../../../../ont/g2d.c"

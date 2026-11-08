@@ -17,9 +17,16 @@ bool user_in_touch_event_n(uint16_t x[], uint16_t y[], uint8_t n){
 
 #define NO_LOG_TOUCH_EVENTS
 #ifdef  DO_LOG_TOUCH_EVENTS
-  log_write("touched n=%d changed=%d\n", n, changed);
-  for(uint8_t i=0; i<n; i++){
-    log_write("touched: x=%d y=%d\n", x[i], y[i]);
+  if(changed){
+    static uint64_t last_change = 0;
+    uint64_t ct = time_us();
+    uint64_t d = (ct - last_change);
+    log_write("%lldms %ffps\n", d/1000, 1000000.0f/d);
+    last_change = ct;
+    log_write("touched n=%d\n", n);
+    for(uint8_t i=0; i<n; i++){
+      log_write("touched: x=%d y=%d\n", x[i], y[i]);
+    }
   }
 #endif
 
