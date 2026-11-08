@@ -27,7 +27,7 @@ bool g2d_buf_use_sram = true;
 
 // ---------------------------------
 
-void g2d_disp_init() {
+void g2d_disp_init(){
 
   dsi_init();
 
@@ -40,18 +40,18 @@ void g2d_disp_loop(){
   dsi_loop();
 }
 
-void g2d_disp_render(bool g2d_to_display) {
+void g2d_disp_render(bool g2d_to_display){
 
   g2d_buf_use_sram = g2d_to_display;
 
   if(g2d_to_display){
 
-    for (uint16_t y = 0; y < G2D_HEIGHT; y += G2D_LINES_PER_CHUNK) {
+    for(uint16_t y = 0; y < G2D_HEIGHT; y += G2D_LINES_PER_CHUNK){
 
         uint16_t rows = G2D_HEIGHT - y;
 
-        if (rows > G2D_LINES_PER_CHUNK)
-            rows = G2D_LINES_PER_CHUNK;
+        if(rows > G2D_LINES_PER_CHUNK)
+           rows = G2D_LINES_PER_CHUNK;
 
         g2d_render_rows(y, rows, G2D_BPP_DIRECT);
 
@@ -111,56 +111,50 @@ void g2d_disp_text(uint16_t first_y, uint16_t rows, uint8_t bpp,
                    int16_t ox, int16_t oy,
                    uint16_t cxtl, uint16_t cytl,
                    uint16_t cxbr, uint16_t cybr,
-                   char *text,
-                   uint16_t colour, uint8_t size) {
+                   char* text,
+                   uint16_t colour, uint8_t size){
 
-    if (text == NULL || size == 0) return;
+    if(!text || !size) return;
 
     char* g2d_buf_p = g2d_buf;
 
     const size_t text_length = strlen(text);
 
-    for (size_t p = 0; p < text_length; p++) {
-        int32_t xx = (int32_t)ox + (int32_t)p * 6 * size;
+    for(uint16_t p = 0; p < text_length; p++){
 
-        unsigned char c = (unsigned char)text[p];
+        int16_t xx = ox + (p * 6 * size);
 
-        if (c < 32 || c >= 127)
-            c = ' ';
+        unsigned char c = text[p];
 
-        for (uint8_t i = 0; i < 6; i++) {
-            uint8_t line = (i < 5) ? font57[c * 5 + i] : 0;
+        if(c < 32 || c >= 127) c = ' ';
 
-            int32_t rx = xx + (int32_t)i * size;
+        for(uint8_t i = 0; i < 6; i++){
+
+            uint8_t line = (i < 5)? font57[c * 5 + i]: 0;
+
+            int16_t rx = xx + i * size;
+
             int32_t rx_end = rx + size;
 
-            /* Skip only if the scaled pixel is completely clipped. */
-            if (rx_end <= cxtl || rx >= cxbr)
-                continue;
+        ;   if(rx_end <= cxtl || rx >= cxbr) continue;
 
             int32_t px_start = (rx < cxtl) ? cxtl : rx;
-            int32_t px_end = (rx_end > cxbr) ? cxbr : rx_end;
+            int32_t px_end   = (rx_end > cxbr) ? cxbr : rx_end;
 
-            for (uint8_t j = 0; j < 8; j++, line >>= 1) {
-                if (!(line & 1))
-                    continue;
+            for(uint8_t j = 0; j < 8; j++, line >>= 1){
+
+            ;   if(!(line & 1)) continue;
 
                 int32_t ry = (int32_t)oy + (int32_t)j * size;
                 int32_t ry_end = ry + size;
 
-                /*
-                 * Crucial for chunked rendering:
-                 * preserve any part of the scaled font pixel that
-                 * intersects this chunk, even if it starts above it.
-                 */
-                if (ry_end <= cytl || ry >= cybr)
-                    continue;
+            ;   if(ry_end <= cytl || ry >= cybr) continue;
 
                 int32_t py_start = (ry < cytl) ? cytl : ry;
                 int32_t py_end = (ry_end > cybr) ? cybr : ry_end;
 
-                for (int32_t py = py_start; py < py_end; py++) {
-                    for (int32_t px = px_start; px < px_end; px++) {
+                for(uint16_t py = py_start; py < py_end; py++){
+                    for(uint16_t px = px_start; px < px_end; px++){
                         set_pixel(first_y,rows, (uint16_t)px, (uint16_t)py, colour, bpp, g2d_buf_p);
                     }
                 }

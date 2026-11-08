@@ -17,14 +17,14 @@
 
 #define G2D_BUF_SIZE_SRAM   (G2D_WIDTH * G2D_HEIGHT * G2D_BPP_DIRECT)
 
-uint8_t* g2d_buf_psram = 0;
 uint8_t  g2d_buf_sram[G2D_BUF_SIZE_SRAM + 4] __attribute__((aligned(64)));
+uint8_t* g2d_buf_psram = 0; // not used
 
 bool g2d_buf_use_sram = true;
 
 // ---------------------------------
 
-void g2d_disp_init() {
+void g2d_disp_init(){
 
   display_init();
 }
@@ -32,7 +32,7 @@ void g2d_disp_init() {
 void g2d_disp_loop(){
 }
 
-void g2d_disp_render(bool g2d_to_display) {
+void g2d_disp_render(bool g2d_to_display){
 
   g2d_buf_use_sram = true;
 
@@ -70,21 +70,25 @@ void g2d_disp_text(uint16_t first_y, uint16_t rows, uint8_t bpp,
                    char* text,
                    uint16_t colour, uint8_t size){
 
-  for(uint16_t p = 0; p < strlen(text); p++){
+  if(!text || !size) return;
+
+  const size_t text_length = strlen(text);
+
+  for(uint16_t p = 0; p < text_length; p++){
 
     int16_t xx = ox + (p * 6 * size);
 
-    unsigned char c=text[p];
+    unsigned char c = text[p];
 
-    if(c < 32 || c >= 127) c=' ';
+    if(c < 32 || c >= 127) c = ' ';
 
-    for(uint8_t i = 0; i < 6; i++) {
+    for(uint8_t i = 0; i < 6; i++){
 
-      uint8_t line = i<5? font57[c * 5 + i]: 0;
+      uint8_t line = (i < 5)? font57[c * 5 + i]: 0;
 
-      int16_t rx=xx + i * size;
+      int16_t rx = xx + i * size;
 
-    ; if(rx<cxtl || rx>=cxbr) continue;
+    ; if(rx < cxtl || rx >= cxbr) continue;
 
       for(uint8_t j = 0; j < 8; j++, line >>= 1){
 
@@ -113,7 +117,7 @@ void g2d_disp_text(uint16_t first_y, uint16_t rows, uint8_t bpp,
 
 uint16_t g2d_disp_text_width(char* text, uint8_t size){
   if(!text) return 0;
-  uint16_t n=strlen(text);
+  uint32_t n=strlen(text);
   const uint32_t w = n * 6 * size;
   return w > 65535? 65535: (uint16_t)w;
 }

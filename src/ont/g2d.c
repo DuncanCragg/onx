@@ -411,6 +411,7 @@ const uint8_t* g2d_scene_sample(uint16_t x, uint16_t y) {
   if(x >= G2D_WIDTH || y >= G2D_HEIGHT) return 0;
 
   static const uint8_t* g2d_buf_p = 0;
+
   if(!g2d_buf_p) g2d_buf_p = (const uint8_t*)g2d_buf;
 
   return g2d_buf_p + ((uint32_t)y * G2D_WIDTH + x) * G2D_BPP_SAMPLED;
