@@ -11,7 +11,7 @@
 
 #define TIME_BLOCK_END(s,t) \
   uint64_t time_block_end=time_us(); \
-  if(time_block_end - time_block_last_logged > (t)){ \
+  if(time_block_end - time_block_last_logged > 1000 * (t)){ \
     uint64_t time_block_us=(time_block_end - time_block_start); \
     float time_block_fps = 1000000.0f / time_block_us; \
     log_write("time (%s): %lldms %.1ffps\n", (s), time_block_us/1000, time_block_fps); \

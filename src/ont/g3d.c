@@ -100,7 +100,7 @@ void g3d_render(bool g2d_to_display){
 
   g2d_render(g2d_to_display);
 
-  // TIME_BLOCK_END("g2d_render", 500*1000)
+  // TIME_BLOCK_END("g2d_render", 500)
 
   if(g2d_to_display){
     return;
@@ -109,6 +109,8 @@ void g3d_render(bool g2d_to_display){
   if(!g_ready){
     return;
   }
+
+  // TIME_BLOCK_START
 
   for (uint16_t y = 0; y < G3D_HEIGHT; y += G3D_LINES_PER_CHUNK) {
 
@@ -122,7 +124,7 @@ void g3d_render(bool g2d_to_display){
       g2d_display(g3d_buf, 0, y, G3D_WIDTH, rows);
   }
 
-  TIME_BLOCK_END("g3d_render", 500*1000)
+  TIME_BLOCK_END("g3d_render", 500)
 }
 
 
