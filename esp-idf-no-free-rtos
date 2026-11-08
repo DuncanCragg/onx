@@ -47,7 +47,25 @@ index 631829de9e..55625bc957 100644
          xRingbufferSendFromISR(p_usb_serial_jtag_obj->rx_ring_buf, buf, rx_fifo_len, &xTaskWoken);
  
          if (p_usb_serial_jtag_obj->usj_select_notif_callback) {
+diff --git a/components/freertos/FreeRTOS-Kernel-SMP/tasks.c b/components/freertos/FreeRTOS-Kernel-SMP/tasks.c
+index 29e1cd988a..5e31c07a4d 100644
+--- a/components/freertos/FreeRTOS-Kernel-SMP/tasks.c
++++ b/components/freertos/FreeRTOS-Kernel-SMP/tasks.c
+@@ -2445,7 +2445,14 @@ static void prvInitialiseNewTask( TaskFunction_t pxTaskCode,
  
+ #if ( INCLUDE_vTaskDelay == 1 )
+ 
+-    void vTaskDelay( const TickType_t xTicksToDelay )
++    void vTaskDelay(const TickType_t xTicksToDelay){
++        // usually called as: vTaskDelay(pdMS_TO_TICKS(ms));
++        // there's 10ms per tick by default, so 5ms >> 0
++        esp_rom_delay_us((uint32_t)xTicksToDelay * (1000000u / configTICK_RATE_HZ));
++   //   esp_rom_delay_us(          xTicksToDelay *  1000     * portTICK_PERIOD_MS);
++    }
++
++    void vTaskDelay_( const TickType_t xTicksToDelay )
+     {
+         BaseType_t xAlreadyYielded = pdFALSE;
  
 diff --git a/components/freertos/FreeRTOS-Kernel/portable/riscv/portasm.S b/components/freertos/FreeRTOS-Kernel/portable/riscv/portasm.S
 index 1bccf990c6..039857bf63 100644
@@ -134,3 +152,23 @@ index 1bccf990c6..039857bf63 100644
  
  #if ( SOC_CPU_COPROC_NUM > 0 )
      /* Keep the current TCB in a0 */
+diff --git a/components/freertos/FreeRTOS-Kernel/tasks.c b/components/freertos/FreeRTOS-Kernel/tasks.c
+index ee5b800eab..7323839952 100644
+--- a/components/freertos/FreeRTOS-Kernel/tasks.c
++++ b/components/freertos/FreeRTOS-Kernel/tasks.c
+@@ -1576,7 +1576,14 @@ static void prvAddNewTaskToReadyList( TCB_t * pxNewTCB )
+ 
+ #if ( INCLUDE_vTaskDelay == 1 )
+ 
+-    void vTaskDelay( const TickType_t xTicksToDelay )
++    void vTaskDelay(const TickType_t xTicksToDelay){
++        // usually called as: vTaskDelay(pdMS_TO_TICKS(ms));
++        // there's 10ms per tick by default, so 5ms >> 0
++        esp_rom_delay_us((uint32_t)xTicksToDelay * (1000000u / configTICK_RATE_HZ));
++   //   esp_rom_delay_us(          xTicksToDelay *  1000     * portTICK_PERIOD_MS);
++    }
++
++    void vTaskDelay_( const TickType_t xTicksToDelay )
+     {
+         BaseType_t xAlreadyYielded = pdFALSE;
+ 
