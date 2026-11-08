@@ -45,58 +45,6 @@ void g2d_disp_display(void* buf, uint16_t x, uint16_t y, uint16_t w, uint16_t h)
   display_write_out_buffer(buf, w * h * G2D_BPP_DIRECT);
 }
 
-void g2d_disp_text(uint16_t first_y, uint16_t rows, uint8_t bpp,
-                   int16_t ox, int16_t oy,
-                   uint16_t cxtl, uint16_t cytl,
-                   uint16_t cxbr, uint16_t cybr,
-                   char* text,
-                   uint16_t colour, uint8_t size){
-
-  if(!text || !size) return;
-
-  char* g2d_buf_p = g2d_buf;
-
-  const size_t text_length = strlen(text);
-
-  for(uint16_t p = 0; p < text_length; p++){
-
-    int16_t xx = ox + (p * 6 * size);
-
-    unsigned char c = text[p];
-
-    if(c < 32 || c >= 127) c = ' ';
-
-    for(uint8_t i = 0; i < 6; i++){
-
-      uint8_t line = (i < 5)? font57[c * 5 + i]: 0;
-
-      int16_t rx = xx + i * size;
-
-    ; if(rx < cxtl || rx >= cxbr) continue;
-
-      for(uint8_t j = 0; j < 8; j++, line >>= 1){
-
-        int16_t ry=oy + j * size;
-
-      ; if(ry<cytl || ry>=cybr) continue;
-
-      ; if(!(line & 1)) continue;
-
-        uint16_t yh=ry+size;
-        uint16_t xw=rx+size;
-
-        if(yh > cybr) yh=cybr;
-        if(xw > cxbr) xw=cxbr;
-
-        for(uint16_t py = ry; py < yh; py++){
-          for(uint16_t px = rx; px < xw; px++){
-            g2d_disp_set_pixel(first_y,rows, px, py, colour, 2, g2d_buf_p);
-          }
-        }
-      }
-    }
-  }
-}
 
 uint16_t g2d_disp_text_width(char* text, uint8_t size){
   if(!text) return 0;

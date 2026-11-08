@@ -68,62 +68,6 @@ void g2d_disp_display(void* buf, uint16_t x, uint16_t y, uint16_t w, uint16_t h)
   dsi_draw_bitmap(buf, x, y, w, h, 1000);
 }
 
-void g2d_disp_text(uint16_t first_y, uint16_t rows, uint8_t bpp,
-                   int16_t ox, int16_t oy,
-                   uint16_t cxtl, uint16_t cytl,
-                   uint16_t cxbr, uint16_t cybr,
-                   char* text,
-                   uint16_t colour, uint8_t size){
-
-    if(!text || !size) return;
-
-    char* g2d_buf_p = g2d_buf;
-
-    const size_t text_length = strlen(text);
-
-    for(uint16_t p = 0; p < text_length; p++){
-
-        int16_t xx = ox + (p * 6 * size);
-
-        unsigned char c = text[p];
-
-        if(c < 32 || c >= 127) c = ' ';
-
-        for(uint8_t i = 0; i < 6; i++){
-
-            uint8_t line = (i < 5)? font57[c * 5 + i]: 0;
-
-            int16_t rx = xx + i * size;
-
-            int32_t rx_end = rx + size;
-
-        ;   if(rx_end <= cxtl || rx >= cxbr) continue;
-
-            int32_t px_start = (rx < cxtl) ? cxtl : rx;
-            int32_t px_end   = (rx_end > cxbr) ? cxbr : rx_end;
-
-            for(uint8_t j = 0; j < 8; j++, line >>= 1){
-
-            ;   if(!(line & 1)) continue;
-
-                int32_t ry = (int32_t)oy + (int32_t)j * size;
-                int32_t ry_end = ry + size;
-
-            ;   if(ry_end <= cytl || ry >= cybr) continue;
-
-                int32_t py_start = (ry < cytl) ? cytl : ry;
-                int32_t py_end = (ry_end > cybr) ? cybr : ry_end;
-
-                for(uint16_t py = py_start; py < py_end; py++){
-                    for(uint16_t px = px_start; px < px_end; px++){
-                        g2d_disp_set_pixel(first_y,rows, px, py, colour, bpp, g2d_buf_p);
-                    }
-                }
-            }
-        }
-    }
-}
-
 uint16_t g2d_disp_text_width(char* text, uint8_t size){
   if(!text) return 0;
   uint32_t n=strlen(text);
