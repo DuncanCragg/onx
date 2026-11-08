@@ -68,12 +68,4 @@ void g2d_disp_display(void* buf, uint16_t x, uint16_t y, uint16_t w, uint16_t h)
   dsi_draw_bitmap(buf, x, y, w, h, 1000);
 }
 
-uint16_t g2d_disp_text_width(char* text, uint8_t size){
-  if(!text) return 0;
-  uint32_t n=strlen(text);
-  const uint32_t w = n * 6 * size;
-  return w > 65535? 65535: (uint16_t)w;
-}
-
-
 // ---------------------------------------------------

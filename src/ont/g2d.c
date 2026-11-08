@@ -602,7 +602,10 @@ bool g2d_pending(void) {
 }
 
 uint16_t g2d_text_width(char* text, uint8_t size){
-  return g2d_disp_text_width(text, size);
+  if(!text) return 0;
+  uint32_t n=strlen(text);
+  const uint32_t w = n * 6 * size;
+  return w > 65535? 65535: (uint16_t)w;
 }
 
 
