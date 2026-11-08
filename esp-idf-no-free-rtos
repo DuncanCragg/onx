@@ -1,16 +1,8 @@
 diff --git a/components/esp_driver_i2c/i2c_master.c b/components/esp_driver_i2c/i2c_master.c
-index 562e6788a3..70935ddaf2 100644
+index de52da6cf54..8c225610572 100644
 --- a/components/esp_driver_i2c/i2c_master.c
 +++ b/components/esp_driver_i2c/i2c_master.c
-@@ -16,6 +16,7 @@
- // Set the maximum log level for this source file
- #define LOG_LOCAL_LEVEL ESP_LOG_DEBUG
- #endif
-+#include <esp_rom_sys.h>
- #include "esp_log.h"
- #include "esp_intr_alloc.h"
- #include "freertos/FreeRTOS.h"
-@@ -487,6 +488,10 @@ static void s_i2c_send_commands(i2c_master_bus_handle_t i2c_master, TickType_t t
+@@ -536,6 +536,10 @@ static void s_i2c_send_commands(i2c_master_bus_handle_t i2c_master, TickType_t t
      xQueueReset(i2c_master->event_queue);
      i2c_master->event = I2C_EVENT_ALIVE;
      while (i2c_master->i2c_trans.cmd_count) {
@@ -21,7 +13,7 @@ index 562e6788a3..70935ddaf2 100644
          if (xSemaphoreTake(i2c_master->cmd_semphr, ticks_to_wait) != pdTRUE) {
              // Software timeout, clear the command link and finish this transaction.
              atomic_store(&i2c_master->status, I2C_STATUS_TIMEOUT);
-@@ -530,6 +535,9 @@ static void s_i2c_send_commands(i2c_master_bus_handle_t i2c_master, TickType_t t
+@@ -579,6 +583,9 @@ static void s_i2c_send_commands(i2c_master_bus_handle_t i2c_master, TickType_t t
      }
      i2c_hal_master_trans_start(hal);
  
@@ -32,10 +24,10 @@ index 562e6788a3..70935ddaf2 100644
      // Otherwise, update status to timeout.
      i2c_master_event_t event;
 diff --git a/components/esp_driver_usb_serial_jtag/src/usb_serial_jtag.c b/components/esp_driver_usb_serial_jtag/src/usb_serial_jtag.c
-index 631829de9e..55625bc957 100644
+index b3a45a4e5be..a7212427c08 100644
 --- a/components/esp_driver_usb_serial_jtag/src/usb_serial_jtag.c
 +++ b/components/esp_driver_usb_serial_jtag/src/usb_serial_jtag.c
-@@ -147,6 +147,11 @@ static void usb_serial_jtag_isr_handler_default(void *arg)
+@@ -141,6 +141,11 @@ static void usb_serial_jtag_isr_handler_default(void *arg)
          // Read RX FIFO and send available data to ringbuffer.
          uint8_t buf[USB_SER_JTAG_RX_MAX_SIZE];
          uint32_t rx_fifo_len = usb_serial_jtag_ll_read_rxfifo(buf, USB_SER_JTAG_RX_MAX_SIZE);
@@ -48,7 +40,7 @@ index 631829de9e..55625bc957 100644
  
          if (p_usb_serial_jtag_obj->usj_select_notif_callback) {
 diff --git a/components/freertos/FreeRTOS-Kernel-SMP/tasks.c b/components/freertos/FreeRTOS-Kernel-SMP/tasks.c
-index 29e1cd988a..5e31c07a4d 100644
+index 29e1cd988ae..5e31c07a4d4 100644
 --- a/components/freertos/FreeRTOS-Kernel-SMP/tasks.c
 +++ b/components/freertos/FreeRTOS-Kernel-SMP/tasks.c
 @@ -2445,7 +2445,14 @@ static void prvInitialiseNewTask( TaskFunction_t pxTaskCode,
@@ -68,10 +60,10 @@ index 29e1cd988a..5e31c07a4d 100644
          BaseType_t xAlreadyYielded = pdFALSE;
  
 diff --git a/components/freertos/FreeRTOS-Kernel/portable/riscv/portasm.S b/components/freertos/FreeRTOS-Kernel/portable/riscv/portasm.S
-index 1bccf990c6..039857bf63 100644
+index be5b80e8a37..cb7956054bc 100644
 --- a/components/freertos/FreeRTOS-Kernel/portable/riscv/portasm.S
 +++ b/components/freertos/FreeRTOS-Kernel/portable/riscv/portasm.S
-@@ -480,9 +480,18 @@ rtos_int_enter:
+@@ -607,9 +607,18 @@ rtos_int_enter:
      li      s2, 0
  #endif /* SOC_CPU_COPROC_NUM > 0 */
  
@@ -90,7 +82,7 @@ index 1bccf990c6..039857bf63 100644
      la      a0, port_xSchedulerRunning      /* a0 = &port_xSchedulerRunning */
      add     a0, a0, s0                      /* a0 = &port_xSchedulerRunning[coreID] */
      lw      a0, (a0)                        /* a0 = port_xSchedulerRunning[coreID] */
-@@ -492,15 +501,6 @@ rtos_int_enter:
+@@ -619,15 +628,6 @@ rtos_int_enter:
      /* In case we jump, return value (a0) is correct */
      beqz    a0, rtos_int_enter_end          /* if (port_xSchedulerRunning[coreID] == 0) jump to rtos_int_enter_end */
  
@@ -106,7 +98,7 @@ index 1bccf990c6..039857bf63 100644
      /* If we reached here from another low-priority ISR, i.e, port_uxInterruptNesting[coreID] > 0, then skip stack pushing to TCB */
      li      a0, 0                           /* return 0 in case we are going to branch */
      bnez    a1, rtos_int_enter_end          /* if (port_uxInterruptNesting[coreID] > 0) jump to rtos_int_enter_end */
-@@ -612,9 +612,22 @@ rtos_int_exit:
+@@ -745,9 +745,22 @@ rtos_int_exit:
      mv      s8, a1
  #endif
  
@@ -129,7 +121,7 @@ index 1bccf990c6..039857bf63 100644
      la      a0, port_xSchedulerRunning      /* a0 = &port_xSchedulerRunning */
      add     a0, a0, s7                      /* a0 = &port_xSchedulerRunning[coreID] */
      lw      a0, (a0)                        /* a0 = port_xSchedulerRunning[coreID] */
-@@ -623,21 +636,7 @@ rtos_int_exit:
+@@ -756,21 +769,7 @@ rtos_int_exit:
  #endif /* ( configNUM_CORES > 1 ) */
      beqz    a0, rtos_int_exit_end           /* if (port_uxSchedulerRunning == 0) jump to rtos_int_exit_end */
  
@@ -153,7 +145,7 @@ index 1bccf990c6..039857bf63 100644
  #if ( SOC_CPU_COPROC_NUM > 0 )
      /* Keep the current TCB in a0 */
 diff --git a/components/freertos/FreeRTOS-Kernel/tasks.c b/components/freertos/FreeRTOS-Kernel/tasks.c
-index ee5b800eab..7323839952 100644
+index ee5b800eabd..73238399526 100644
 --- a/components/freertos/FreeRTOS-Kernel/tasks.c
 +++ b/components/freertos/FreeRTOS-Kernel/tasks.c
 @@ -1576,7 +1576,14 @@ static void prvAddNewTaskToReadyList( TCB_t * pxNewTCB )

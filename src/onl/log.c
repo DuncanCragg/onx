@@ -18,11 +18,11 @@
 
 #include <onn.h>
 
-extern bool log_arch_init();
-extern bool log_arch_loop();
-extern bool log_arch_connected();
+extern bool log_arch_init();  // call down from onl/log.c
+extern bool log_arch_loop();  // call down from onl/log.c
+extern bool log_arch_connected();  // call down from onl/log.c
 extern void log_arch_rtt_init();
-extern void log_arch_rtt_log();
+extern void log_arch_rtt_log(const char *fmt, ...);
 extern void log_arch_rtt_flush();
 
 #define LOG_BUF_SIZE 2048

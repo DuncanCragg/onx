@@ -57,7 +57,7 @@ static void add_char(unsigned char c) {
   cursor=0;
 }
 
-static unsigned char kbd_pages[7][20]={
+static unsigned char kbd_pages[7][21]={
 
   { "     " },
   { "ERTIO"

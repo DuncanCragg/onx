@@ -37,7 +37,7 @@ void boot_init() {
 
 void boot_reset(bool enter_bootloader) {
   if(!enter_bootloader) esp_restart();
-  else ;
+  else  esp_restart();
 }
 
 void boot_feed_watchdog() {
