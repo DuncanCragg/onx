@@ -325,6 +325,21 @@ void g2d_display(void* buf, uint16_t x, uint16_t y, uint16_t w, uint16_t h){
   g2d_disp_display(buf, x,y, w,h);
 }
 
+static void IRAM_ATTR draw_rectangle(uint16_t first_y, uint16_t rows, uint8_t bpp,
+                                     uint16_t cxtl, uint16_t cytl,
+                                     uint16_t cxbr, uint16_t cybr,
+                                     uint16_t colour){
+
+  // sample/cache pointer value g2d_buf which is an expression:
+  char* g2d_buf_p = g2d_buf;
+
+  for(uint16_t py = cytl; py < cybr; py++){
+    for(uint16_t px = cxtl; px < cxbr; px++){
+      g2d_disp_set_pixel(first_y,rows, px,py, colour, bpp, g2d_buf_p);
+    }
+  }
+}
+
 void IRAM_ATTR g2d_render_rows(uint16_t first_y, uint16_t rows, uint8_t bpp) {
 
   if (rows == 0 || first_y >= G2D_HEIGHT) return;
@@ -367,7 +382,7 @@ void IRAM_ATTR g2d_render_rows(uint16_t first_y, uint16_t rows, uint8_t bpp) {
        * Draw only the part of this rectangle that intersects
        * the current chunk.
        */
-      g2d_disp_rectangle(
+      draw_rectangle(
         first_y, rows, bpp,
         clip_xtl,
         clip_ytl,

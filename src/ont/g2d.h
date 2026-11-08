@@ -4,8 +4,6 @@
 #include <stdint.h>
 #include <stdbool.h>
 
-#include <g2d-disp-props.h>
-
 // ----
 
 extern uint8_t* g2d_buf_psram;
@@ -99,5 +97,9 @@ void g2d_touch_event(bool down, uint16_t tx, uint16_t ty);
  Resets once it returns true.
 */
 bool g2d_pending();
+
+/* g2d-disp-props.h is display-dependent properties and inline functions. It depends on the
+   above, plus all g2d.h users depend on g2d-disp-props.h */
+#include <g2d-disp-props.h>
 
 #endif

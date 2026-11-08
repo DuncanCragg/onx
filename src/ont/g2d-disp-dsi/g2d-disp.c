@@ -68,45 +68,6 @@ void g2d_disp_display(void* buf, uint16_t x, uint16_t y, uint16_t w, uint16_t h)
   dsi_draw_bitmap(buf, x, y, w, h, 1000);
 }
 
-inline static void set_pixel(uint16_t first_y, uint16_t rows,
-                             uint16_t x, uint16_t y, uint16_t colour,
-                             uint8_t bpp, char* g2d_buf_p){
-
-    if(y < first_y) return;
-    if(y >= (uint32_t)first_y + rows) return;
-
-    const uint32_t i = ( (y - first_y) * G2D_WIDTH + x ) * bpp;
-
-    switch(bpp){
-        case 2: {
-            g2d_buf_p[i + 0] = colour & 0xff;
-            g2d_buf_p[i + 1] = colour >> 8;
-            return;
-        }
-        case 3: {
-            g2d_buf_p[i + 0] = RGB565_TO_B(colour);
-            g2d_buf_p[i + 1] = RGB565_TO_G(colour);
-            g2d_buf_p[i + 2] = RGB565_TO_R(colour);
-            return;
-        }
-    }
-}
-
-// rect up to but not including cxbr / cybr
-void g2d_disp_rectangle(uint16_t first_y, uint16_t rows, uint8_t bpp,
-                        uint16_t cxtl, uint16_t cytl,
-                        uint16_t cxbr, uint16_t cybr,
-                        uint16_t colour){
-
-  char* g2d_buf_p = g2d_buf;
-
-  for(uint16_t py = cytl; py < cybr; py++){
-    for(uint16_t px = cxtl; px < cxbr; px++){
-      set_pixel(first_y,rows, px,py, colour, bpp, g2d_buf_p);
-    }
-  }
-}
-
 void g2d_disp_text(uint16_t first_y, uint16_t rows, uint8_t bpp,
                    int16_t ox, int16_t oy,
                    uint16_t cxtl, uint16_t cytl,
@@ -155,7 +116,7 @@ void g2d_disp_text(uint16_t first_y, uint16_t rows, uint8_t bpp,
 
                 for(uint16_t py = py_start; py < py_end; py++){
                     for(uint16_t px = px_start; px < px_end; px++){
-                        set_pixel(first_y,rows, (uint16_t)px, (uint16_t)py, colour, bpp, g2d_buf_p);
+                        g2d_disp_set_pixel(first_y,rows, px, py, colour, bpp, g2d_buf_p);
                     }
                 }
             }
