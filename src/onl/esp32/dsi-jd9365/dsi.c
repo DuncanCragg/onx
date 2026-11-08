@@ -129,6 +129,7 @@ void dsi_init(){
 
   esp_lcd_panel_reset(panel);
   esp_lcd_panel_init(panel);
+  esp_lcd_dpi_panel_enable_dma2d(panel);
   esp_lcd_panel_disp_on_off(panel, true);
 
   // -----------------------------------
