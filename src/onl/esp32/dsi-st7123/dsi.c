@@ -1,70 +1,73 @@
 
 #include <sdkconfig.h>
+
+#include <driver/gpio.h>
+#include <driver/i2c_master.h>
+#include <driver/ledc.h>
+
+#include <soc/gpio_struct.h>
 #include <soc/soc_caps.h>
 
-#include <esp_private/startup_internal.h>
-#include <esp_private/periph_ctrl.h>
-#include <esp_private/esp_clk_tree_common.h>
+#include <esp_ldo_regulator.h>
+#include <hal/gpio_ll.h>
 
+#include <esp_log.h>
+#include <esp_memory_utils.h>
+#include <esp_pm.h>
+#include <esp_private/esp_clk_tree_common.h>
+#include <esp_private/periph_ctrl.h>
+#include <esp_private/startup_internal.h>
+#include <esp_psram.h>
+
+#include <esp_attr.h>
 #include <esp_bit_defs.h>
 #include <esp_check.h>
-#include <esp_psram.h>
-#include <esp_heap_caps_init.h>
-#include <esp_heap_caps.h>
-#include <esp_memory_utils.h>
-#include <esp_ldo_regulator.h>
 #include <esp_clk_tree.h>
-#include <esp_pm.h>
-#include <esp_log.h>
-#include <esp_attr.h>
+#include <esp_heap_caps.h>
+#include <esp_heap_caps_init.h>
+#include <esp_intr_alloc.h>
 
-#include <esp_lcd_panel_ops.h>
-#include <esp_lcd_panel_io_interface.h>
-#include <esp_lcd_panel_io.h>
-#include <esp_lcd_panel_interface.h>
-#include <esp_lcd_mipi_dsi.h>
-
-#include <esp_check.h>
 #include <esp_io_expander.h>
 #include <esp_io_expander_pi4ioe5v6408.h>
-#include <esp_ldo_regulator.h>
 
 #include <esp_lcd_mipi_dsi.h>
+#include <esp_lcd_panel_interface.h>
 #include <esp_lcd_panel_io.h>
+#include <esp_lcd_panel_io_interface.h>
 #include <esp_lcd_panel_ops.h>
 #include <esp_lcd_panel_vendor.h>
 #include <esp_lcd_st7123.h>
 #include <esp_lcd_touch_st7123.h>
 
-#include <driver/gpio.h>
-#include <driver/i2c_master.h>
-#include <driver/ledc.h>
-#include <driver/gpio.h>
-#include <esp_intr_alloc.h>
-#include <hal/gpio_ll.h>
-#include "soc/gpio_struct.h"
-
-#include <onx/log.h>
 #include <onx/dsi.h>
+#include <onx/log.h>
 #include <onx/time.h>
 #include <onx/user-in.h>
 
+// This ST7123 driver is Tab5-specific!
 
-#define TAB5_I2C_NUM        I2C_NUM_0           // check CONFIG_BSP_I2C_NUM default
+#define TAB5_I2C_NUM        I2C_NUM_0
 #define TAB5_I2C_SDA        GPIO_NUM_31
 #define TAB5_I2C_SCL        GPIO_NUM_32
 #define TAB5_LCD_BACKLIGHT  GPIO_NUM_22
 #define TAB5_TOUCH_INT      GPIO_NUM_23
+#define TAB5_TOUCH_INT_NUM  (1U << 23)
 #define TAB5_LCD_EN         IO_EXPANDER_PIN_NUM_4   // expander 0
 #define TAB5_TOUCH_EN       IO_EXPANDER_PIN_NUM_5   // expander 0
 
-#define TAB5_H_RES          720
-#define TAB5_V_RES          1280
 #define TAB5_LDO_CHAN       3
 #define TAB5_LDO_MV         2500
 #define TAB5_LANE_MBPS      1000
-#define TAB5_FB_COUNT       2                       // BSP Kconfig default; check yours
 #define TAB5_LEDC_CH        LEDC_CHANNEL_0          // BSP uses CONFIG_BSP_DISPLAY_BRIGHTNESS_LEDC_CH
+#define TAB5_FB_COUNT       2
+
+#define TAB5_HSYNC_BACK_PORCH   40
+#define TAB5_HSYNC_PULSE_WIDTH   2
+#define TAB5_HSYNC_FRONT_PORCH  40
+#define TAB5_VSYNC_BACK_PORCH    8
+#define TAB5_VSYNC_PULSE_WIDTH   2
+#define TAB5_VSYNC_FRONT_PORCH 220
+
 
 static const st7123_lcd_init_cmd_t disp_init_data_st7123[] = {
     // {cmd, { data }, data_size, delay_ms}
@@ -101,39 +104,42 @@ static const st7123_lcd_init_cmd_t disp_init_data_st7123[] = {
 
 static volatile bool dma_done = false;
 
-IRAM_ATTR static bool dma_done_cb(esp_lcd_panel_handle_t panel, esp_lcd_dpi_panel_event_data_t *edata, void *user_ctx){
+IRAM_ATTR static bool dma_done_cb(esp_lcd_panel_handle_t panel,
+                                  esp_lcd_dpi_panel_event_data_t *edata,
+                                  void *user_ctx){
   dma_done = true;
-  return false; // need yield
+  return false;
 }
 
-IRAM_ATTR static bool dma_vsyn_cb(esp_lcd_panel_handle_t panel, esp_lcd_dpi_panel_event_data_t *edata, void *user_ctx){
+IRAM_ATTR static bool dma_vsyn_cb(esp_lcd_panel_handle_t panel,
+                                  esp_lcd_dpi_panel_event_data_t *edata,
+                                  void *user_ctx){
   return false;
 }
 
 //---------------------------------------------------
 
-static volatile uint32_t touch_irq_count = 0;
+static volatile bool touch_pending = false;
 
-static void IRAM_ATTR touch_gpio_isr(void *arg) {
-    uint32_t status;
-    gpio_ll_get_intr_status(&GPIO, 0, &status);
-    if (status & (1U << 23)) {
-        gpio_ll_clear_intr_status(&GPIO, 1U << 23);
-        touch_irq_count++;
-    }
+static void IRAM_ATTR touch_gpio_isr(void *arg){
+  uint32_t status;
+  gpio_ll_get_intr_status(&GPIO, 0, &status);
+  if(status & TAB5_TOUCH_INT_NUM){
+    gpio_ll_clear_intr_status(&GPIO, TAB5_TOUCH_INT_NUM);
+    touch_pending = true;
+  }
 }
 
 static intr_handle_t touch_intr_handle;
 
 static esp_err_t touch_irq_init(){
-
-    return esp_intr_alloc(
-        GPIO_LL_INTR_SOURCE0,
-        ESP_INTR_FLAG_IRAM,
-        touch_gpio_isr,
-        NULL,
-        &touch_intr_handle
-    );
+  return esp_intr_alloc(
+    GPIO_LL_INTR_SOURCE0,
+    ESP_INTR_FLAG_IRAM,
+    touch_gpio_isr,
+    NULL,
+    &touch_intr_handle
+  );
 }
 
 //---------------------------------------------------
@@ -141,172 +147,190 @@ static esp_err_t touch_irq_init(){
 static i2c_master_bus_handle_t i2c_bus;
 static esp_io_expander_handle_t exp0;
 
-static esp_err_t tab5_i2c_and_expander(void)
-{
-    const i2c_master_bus_config_t cfg = {
-        .i2c_port = TAB5_I2C_NUM,
-        .sda_io_num = TAB5_I2C_SDA,
-        .scl_io_num = TAB5_I2C_SCL,
-        .clk_source = I2C_CLK_SRC_DEFAULT,
-        .flags.enable_internal_pullup = true,
-    };
-    ESP_RETURN_ON_ERROR(i2c_new_master_bus(&cfg, &i2c_bus), "tab5", "i2c");
-    return esp_io_expander_new_i2c_pi4ioe5v6408(
-        i2c_bus, ESP_IO_EXPANDER_I2C_PI4IOE5V6408_ADDRESS_LOW, &exp0);
+static esp_err_t i2c_and_expander(void){
+
+  const i2c_master_bus_config_t cfg = {
+      .i2c_port = TAB5_I2C_NUM,
+      .sda_io_num = TAB5_I2C_SDA,
+      .scl_io_num = TAB5_I2C_SCL,
+      .clk_source = I2C_CLK_SRC_DEFAULT,
+      .flags.enable_internal_pullup = true,
+  };
+  ESP_RETURN_ON_ERROR(
+    i2c_new_master_bus(&cfg, &i2c_bus),
+    "ST7123", "i2c_new_master_bus error"
+  );
+  return esp_io_expander_new_i2c_pi4ioe5v6408(i2c_bus, ESP_IO_EXPANDER_I2C_PI4IOE5V6408_ADDRESS_LOW, &exp0);
 }
 
-static esp_err_t tab5_lcd_enable(void)
-{
-    // "enabled" = line released: input, pull-up, open-drain (copied from BSP)
-    esp_err_t r = ESP_OK;
-    r |= esp_io_expander_set_pullupdown(exp0, TAB5_LCD_EN, IO_EXPANDER_PULL_UP);
-    r |= esp_io_expander_set_dir(exp0, TAB5_LCD_EN, IO_EXPANDER_INPUT);
-    r |= esp_io_expander_set_output_mode(exp0, TAB5_LCD_EN, IO_EXPANDER_OUTPUT_MODE_OPEN_DRAIN);
-    return r;
+static esp_err_t lcd_enable(void){
+  // "enabled" = line released: input, pull-up, open-drain (copied from BSP)
+  esp_err_t r = ESP_OK;
+  r |= esp_io_expander_set_pullupdown( exp0, TAB5_LCD_EN, IO_EXPANDER_PULL_UP);
+  r |= esp_io_expander_set_dir(        exp0, TAB5_LCD_EN, IO_EXPANDER_INPUT);
+  r |= esp_io_expander_set_output_mode(exp0, TAB5_LCD_EN, IO_EXPANDER_OUTPUT_MODE_OPEN_DRAIN);
+  return r;
 }
 
-static esp_err_t tab5_touch_enable(void)
-{
-    esp_err_t r = ESP_OK;
-    r |= esp_io_expander_set_dir(exp0, TAB5_TOUCH_EN, IO_EXPANDER_OUTPUT);
-    r |= esp_io_expander_set_level(exp0, TAB5_TOUCH_EN, 1);
-    r |= esp_io_expander_set_output_mode(exp0, TAB5_TOUCH_EN, IO_EXPANDER_OUTPUT_MODE_PUSH_PULL);
-    return r;
+static esp_err_t touch_enable(void){
+  esp_err_t r = ESP_OK;
+  r |= esp_io_expander_set_dir(        exp0, TAB5_TOUCH_EN, IO_EXPANDER_OUTPUT);
+  r |= esp_io_expander_set_level(      exp0, TAB5_TOUCH_EN, 1);
+  r |= esp_io_expander_set_output_mode(exp0, TAB5_TOUCH_EN, IO_EXPANDER_OUTPUT_MODE_PUSH_PULL);
+  return r;
 }
 
-static esp_err_t tab5_backlight_init(void)
-{
-    const ledc_timer_config_t t = {
-        .speed_mode = LEDC_LOW_SPEED_MODE, .duty_resolution = LEDC_TIMER_10_BIT,
-        .timer_num = LEDC_TIMER_0, .freq_hz = 5000, .clk_cfg = LEDC_AUTO_CLK,
-    };
-    const ledc_channel_config_t c = {
-        .gpio_num = TAB5_LCD_BACKLIGHT, .speed_mode = LEDC_LOW_SPEED_MODE,
-        .channel = TAB5_LEDC_CH, .intr_type = LEDC_INTR_DISABLE,
-        .timer_sel = LEDC_TIMER_0, .duty = 0, .hpoint = 0,
-    };
-    ESP_RETURN_ON_ERROR(ledc_timer_config(&t), "tab5", "ledc timer");
-    return ledc_channel_config(&c);
+static esp_err_t backlight_init(void){
+  const ledc_timer_config_t t = {
+      .speed_mode = LEDC_LOW_SPEED_MODE,
+      .duty_resolution = LEDC_TIMER_10_BIT,
+      .timer_num = LEDC_TIMER_0,
+      .freq_hz = 5000,
+      .clk_cfg = LEDC_AUTO_CLK,
+  };
+  const ledc_channel_config_t c = {
+      .gpio_num = TAB5_LCD_BACKLIGHT,
+      .speed_mode = LEDC_LOW_SPEED_MODE,
+      .channel = TAB5_LEDC_CH,
+      .intr_type = LEDC_INTR_DISABLE,
+      .timer_sel = LEDC_TIMER_0,
+      .duty = 0,
+      .hpoint = 0,
+  };
+  ESP_RETURN_ON_ERROR(
+    ledc_timer_config(&t),
+    "ST7123", "ledc timer"
+  );
+  return ledc_channel_config(&c);
 }
 
-esp_err_t tab5_backlight_set(int pct)
-{
-    if (pct < 0) pct = 0;
-    if (pct > 100) pct = 100;
-    ESP_RETURN_ON_ERROR(ledc_set_duty(LEDC_LOW_SPEED_MODE, TAB5_LEDC_CH, 1023 * pct / 100), "tab5", "duty");
-    return ledc_update_duty(LEDC_LOW_SPEED_MODE, TAB5_LEDC_CH);
+esp_err_t backlight_set(int pct){
+  if (pct < 0) pct = 0;
+  if (pct > 100) pct = 100;
+  ESP_RETURN_ON_ERROR(
+    ledc_set_duty(LEDC_LOW_SPEED_MODE, TAB5_LEDC_CH, 1023 * pct / 100),
+    "ST7123", "duty"
+  );
+  return ledc_update_duty(LEDC_LOW_SPEED_MODE, TAB5_LEDC_CH);
 }
 
-esp_err_t tab5_display_init(esp_lcd_panel_handle_t *out_panel,
-                            esp_lcd_touch_handle_t *out_touch)
-{
-    tab5_i2c_and_expander();
-    tab5_lcd_enable();
-    tab5_backlight_init();
+esp_err_t display_init(esp_lcd_panel_handle_t *out_panel,
+                       esp_lcd_touch_handle_t *out_touch){
 
-    // DSI PHY power
-    esp_ldo_channel_handle_t ldo = NULL;
-    const esp_ldo_channel_config_t ldo_cfg = { .chan_id = TAB5_LDO_CHAN, .voltage_mv = TAB5_LDO_MV };
-    esp_ldo_acquire_channel(&ldo_cfg, &ldo);
+  i2c_and_expander();
+  lcd_enable();
+  backlight_init();
 
-    // touch power before the panel, with the BSP's settle time
-    tab5_touch_enable();
-    time_delay_ms(500);
+  esp_ldo_channel_handle_t ldo = NULL;
+  const esp_ldo_channel_config_t ldo_cfg = {
+    .chan_id = TAB5_LDO_CHAN,
+    .voltage_mv = TAB5_LDO_MV
+  };
+  esp_ldo_acquire_channel(&ldo_cfg, &ldo);
 
-    // DSI bus + DBI IO
-    esp_lcd_dsi_bus_handle_t dsi = NULL;
-    const esp_lcd_dsi_bus_config_t bus_cfg = {
-        .bus_id = 0, .num_data_lanes = 2,
-        .phy_clk_src = 0, .lane_bit_rate_mbps = TAB5_LANE_MBPS,
-    };
-    esp_lcd_new_dsi_bus(&bus_cfg, &dsi);
+  // touch power before the panel, with the BSP's settle time
+  touch_enable();
+  time_delay_ms(500);
 
-    esp_lcd_panel_io_handle_t io = NULL;
-    const esp_lcd_dbi_io_config_t dbi = { .virtual_channel = 0, .lcd_cmd_bits = 8, .lcd_param_bits = 8 };
-    esp_lcd_new_panel_io_dbi(dsi, &dbi, &io);
+  esp_lcd_dsi_bus_handle_t dsi = NULL;
+  const esp_lcd_dsi_bus_config_t bus_cfg = {
+    .bus_id = 0,
+    .num_data_lanes = 2,
+    .phy_clk_src = 0,
+    .lane_bit_rate_mbps = TAB5_LANE_MBPS,
+  };
+  esp_lcd_new_dsi_bus(&bus_cfg, &dsi);
 
-    // ST7123 panel
-    const esp_lcd_dpi_panel_config_t dpi = {
-        .dpi_clk_src = MIPI_DSI_DPI_CLK_SRC_DEFAULT,
-        .dpi_clock_freq_mhz = 70,
-        .virtual_channel = 0,
-        .in_color_format = LCD_COLOR_FMT_RGB888,
-        .num_fbs = TAB5_FB_COUNT,
-        .video_timing = {
-            .h_size = TAB5_H_RES,
-            .v_size = TAB5_V_RES,
-            .hsync_back_porch = 40,
-            .hsync_pulse_width = 2,
-            .hsync_front_porch = 40,
-            .vsync_back_porch = 8,
-            .vsync_pulse_width = 2,
-            .vsync_front_porch = 220,
-        },
-    };
-    const st7123_vendor_config_t vendor = {
-        .init_cmds = disp_init_data_st7123,
-        .init_cmds_size = sizeof(disp_init_data_st7123) / sizeof(disp_init_data_st7123[0]),
-        .mipi_config = { .dsi_bus = dsi, .dpi_config = &dpi },
-    };
-    const esp_lcd_panel_dev_config_t pcfg = {
-        .reset_gpio_num = GPIO_NUM_NC,              // BSP_LCD_RST is NC on this board
-        .flags.reset_active_high = 0,
-        .rgb_ele_order = LCD_RGB_ELEMENT_ORDER_RGB,
-        .bits_per_pixel = 24,
-        .vendor_config = (void *)&vendor,
-    };
-    esp_lcd_panel_handle_t panel = NULL;
-    esp_lcd_new_panel_st7123(io, &pcfg, &panel);
+  esp_lcd_panel_io_handle_t io = NULL;
+  const esp_lcd_dbi_io_config_t dbi = {
+    .virtual_channel = 0,
+    .lcd_cmd_bits = 8,
+    .lcd_param_bits = 8
+  };
+  esp_lcd_new_panel_io_dbi(dsi, &dbi, &io);
 
-    esp_lcd_dpi_panel_event_callbacks_t cbs = {
-        .on_color_trans_done = dma_done_cb,
-        .on_refresh_done     = dma_vsyn_cb,
-    };
-    esp_lcd_dpi_panel_register_event_callbacks(panel, &cbs, 0);
+  const esp_lcd_dpi_panel_config_t dpi = {
+    .dpi_clk_src = MIPI_DSI_DPI_CLK_SRC_DEFAULT,
+    .dpi_clock_freq_mhz = 70,
+    .virtual_channel = 0,
+    .in_color_format = LCD_COLOR_FMT_RGB888,
+    .num_fbs = TAB5_FB_COUNT,
+    .video_timing = {
+      .h_size = SCREEN_HEIGHT,
+      .v_size = SCREEN_WIDTH,
+      .hsync_back_porch  = TAB5_HSYNC_BACK_PORCH,
+      .hsync_pulse_width = TAB5_HSYNC_PULSE_WIDTH,
+      .hsync_front_porch = TAB5_HSYNC_FRONT_PORCH,
+      .vsync_back_porch  = TAB5_VSYNC_BACK_PORCH,
+      .vsync_pulse_width = TAB5_VSYNC_PULSE_WIDTH,
+      .vsync_front_porch = TAB5_VSYNC_FRONT_PORCH,
+    },
+  };
+  const st7123_vendor_config_t vendor = {
+    .init_cmds = disp_init_data_st7123,
+    .init_cmds_size = sizeof(disp_init_data_st7123) / sizeof(disp_init_data_st7123[0]),
+    .mipi_config = {
+      .dsi_bus = dsi,
+      .dpi_config = &dpi
+    },
+  };
+  const esp_lcd_panel_dev_config_t pcfg = {
+    .reset_gpio_num = GPIO_NUM_NC,              // BSP_LCD_RST is NC on Tab5
+    .flags.reset_active_high = 0,
+    .rgb_ele_order = LCD_RGB_ELEMENT_ORDER_RGB,
+    .bits_per_pixel = 24,
+    .vendor_config = (void *)&vendor,
+  };
+  esp_lcd_panel_handle_t panel = NULL;
+  esp_lcd_new_panel_st7123(io, &pcfg, &panel);
 
-    esp_lcd_panel_reset(panel);
-    esp_lcd_panel_init(panel);
-    esp_lcd_dpi_panel_enable_dma2d(panel);
-    esp_lcd_panel_invert_color(panel, false);
-    esp_lcd_panel_mirror(panel, false, false);
-    esp_lcd_panel_disp_on_off(panel, true);
+  esp_lcd_dpi_panel_event_callbacks_t cbs = {
+    .on_color_trans_done = dma_done_cb,
+    .on_refresh_done     = dma_vsyn_cb,
+  };
+  esp_lcd_dpi_panel_register_event_callbacks(panel, &cbs, 0);
 
-    *out_panel = panel;
+  esp_lcd_panel_reset(panel);
+  esp_lcd_panel_init(panel);
+  esp_lcd_dpi_panel_enable_dma2d(panel);
+  esp_lcd_panel_invert_color(panel, false);
+  esp_lcd_panel_mirror(panel, false, false);
+  esp_lcd_panel_disp_on_off(panel, true);
 
-    tab5_backlight_set(100);
+  *out_panel = panel;
 
-    // touch
-    esp_lcd_panel_io_handle_t tio = NULL;
-    esp_lcd_panel_io_i2c_config_t tio_cfg = ESP_LCD_TOUCH_IO_I2C_ST7123_CONFIG();
-    tio_cfg.scl_speed_hz = 400*1000;
- // tio_cfg.transaction_timeout_ms = 100;
-    esp_lcd_new_panel_io_i2c(i2c_bus, &tio_cfg, &tio);
-    const esp_lcd_touch_config_t tcfg = {
-        .x_max = TAB5_H_RES,
-        .y_max = TAB5_V_RES,
-        .rst_gpio_num = GPIO_NUM_NC,
-        .int_gpio_num = TAB5_TOUCH_INT,
-        .levels = {
-            .reset     = 0,
-            .interrupt = 0
-        },
-        .flags = {
-            .swap_xy  = false,
-            .mirror_x = false,
-            .mirror_y = false
-        },
-    };
-    esp_lcd_touch_new_i2c_st7123(tio, &tcfg, out_touch);
-    gpio_pullup_en(TAB5_TOUCH_INT);
-    return ESP_OK;
+  backlight_set(100);
+
+  esp_lcd_panel_io_handle_t tio = NULL;
+  esp_lcd_panel_io_i2c_config_t tio_cfg = ESP_LCD_TOUCH_IO_I2C_ST7123_CONFIG();
+  tio_cfg.scl_speed_hz = 400*1000;
+//tio_cfg.transaction_timeout_ms = 100;
+  esp_lcd_new_panel_io_i2c(i2c_bus, &tio_cfg, &tio);
+  const esp_lcd_touch_config_t tcfg = {
+    .x_max = SCREEN_HEIGHT,
+    .y_max = SCREEN_WIDTH,
+    .rst_gpio_num = GPIO_NUM_NC,
+    .int_gpio_num = TAB5_TOUCH_INT,
+    .levels = {
+      .reset     = 0,
+      .interrupt = 0
+    },
+    .flags = {
+      .swap_xy  = false,
+      .mirror_x = false,
+      .mirror_y = false
+    },
+  };
+  esp_lcd_touch_new_i2c_st7123(tio, &tcfg, out_touch);
+  gpio_pullup_en(TAB5_TOUCH_INT);
+  return ESP_OK;
 }
-
 
 static esp_lcd_panel_handle_t panel;
 static esp_lcd_touch_handle_t touch;
 
 void dsi_init(){
-  esp_err_t err = tab5_display_init(&panel, &touch);
+  esp_err_t err = display_init(&panel, &touch);
   touch_irq_init();
 }
 

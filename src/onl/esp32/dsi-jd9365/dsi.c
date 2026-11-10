@@ -53,7 +53,7 @@ static volatile bool dma_done = false;
 
 IRAM_ATTR static bool dma_done_cb(esp_lcd_panel_handle_t panel, esp_lcd_dpi_panel_event_data_t *edata, void *user_ctx){
   dma_done = true;
-  return false; // need yield
+  return false;
 }
 
 IRAM_ATTR static bool dma_vsyn_cb(esp_lcd_panel_handle_t panel, esp_lcd_dpi_panel_event_data_t *edata, void *user_ctx){
