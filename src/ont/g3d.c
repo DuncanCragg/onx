@@ -121,7 +121,7 @@ void g3d_render(bool g2d_to_display){
 
       render_rows(y, rows);
 
-      g2d_display(g3d_buf, 0, y, G3D_WIDTH, rows);
+      g2d_display(g3d_buf, y, rows);
   }
 
   TIME_BLOCK_END("g3d_render", 500)

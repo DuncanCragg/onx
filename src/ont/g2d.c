@@ -321,8 +321,8 @@ void g2d_render(bool g2d_to_display){
   g2d_disp_render(g2d_to_display);
 }
 
-void g2d_display(void* buf, uint16_t x, uint16_t y, uint16_t w, uint16_t h){
-  g2d_disp_display(buf, x,y, w,h);
+void g2d_display(void* buf, uint16_t y, uint16_t h){
+  g2d_disp_display(buf, y, h);
 }
 
 static void IRAM_ATTR draw_rectangle(uint16_t first_y, uint16_t rows, uint8_t bpp,

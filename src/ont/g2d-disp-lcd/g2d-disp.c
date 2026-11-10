@@ -41,8 +41,8 @@ void g2d_disp_render(bool g2d_to_display){
   if(g2d_to_display) display_write_out_buffer(g2d_buf, (G2D_WIDTH * G2D_HEIGHT * G2D_BPP_DIRECT));
 }
 
-void g2d_disp_display(void* buf, uint16_t x, uint16_t y, uint16_t w, uint16_t h){
-  display_write_out_buffer(buf, w * h * G2D_BPP_DIRECT);
+void g2d_disp_display(void* buf, uint16_t y, uint16_t h){
+  display_write_out_buffer(buf, (G2D_WIDTH * h * G2D_BPP_DIRECT));
 }
 
 // ---------------------------------------------------

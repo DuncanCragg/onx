@@ -64,8 +64,8 @@ void g2d_disp_render(bool g2d_to_display){
   }
 }
 
-void g2d_disp_display(void* buf, uint16_t x, uint16_t y, uint16_t w, uint16_t h){
-  dsi_draw_bitmap(buf, x, y, w, h, 1000);
+void g2d_disp_display(void* buf, uint16_t y, uint16_t h){
+  dsi_draw_bitmap(buf, 0, y, G2D_WIDTH, h, 1000);
 }
 
 // ---------------------------------------------------
