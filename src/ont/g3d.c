@@ -14,12 +14,10 @@
 #include <g2d.h>
 
 // --------------------------------------------------------------
-// G3D_BUF_SIZE must be multiple of 64, which is true while G2D_WIDTH = 640!
 #define G3D_WIDTH           G2D_WIDTH
 #define G3D_HEIGHT          G2D_HEIGHT
 #define G3D_BPP             G2D_BPP_DIRECT
 #define G3D_LINES_PER_CHUNK G2D_LINES_PER_CHUNK
-#define G3D_BUF_SIZE       (G3D_WIDTH * G3D_LINES_PER_CHUNK * G3D_BPP)
 #define G3D_DISP_BIG_END    G2D_DISP_BIG_END
 #define G3D_DISP_BGR        G2D_DISP_BGR
 
@@ -90,11 +88,6 @@ static int    g_ao_n;
 
 static bool g_ready;
 
-DMA_ATTR uint8_t g3d_buf_0[G3D_BUF_SIZE] __attribute__((aligned(64)));
-DMA_ATTR uint8_t g3d_buf_1[G3D_BUF_SIZE] __attribute__((aligned(64)));
-bool             g3d_buf_draw = 0;
-#define g3d_buf (g3d_buf_draw? g3d_buf_1: g3d_buf_0)
-
 static void render_rows(uint16_t first_y, uint16_t rows);
 
 void g3d_render(bool g2d_to_display){
@@ -124,9 +117,9 @@ void g3d_render(bool g2d_to_display){
 
       render_rows(y, rows);
 
-      g2d_display(g3d_buf, y, rows);
+      g2d_display(g2d_buf_sram, y, rows);
 
-      g3d_buf_draw = !g3d_buf_draw;
+      g2d_buf_draw = !g2d_buf_draw;
   }
 
   TIME_BLOCK_END("g3d_render", 500)
@@ -969,7 +962,7 @@ void IRAM_ATTR render_rows(uint16_t first_y, uint16_t rows) {
 
     for (int y = (int)first_y; y < last_y; ++y) {
 
-        uint8_t *row = g3d_buf + (size_t)(y - first_y) * (G3D_WIDTH * G3D_BPP);
+        uint8_t *row = g2d_buf_sram + (size_t)(y - first_y) * (G3D_WIDTH * G3D_BPP);
 
         const float ry = (1.0f - (2.0f * (float)y + 1.0f) * INV_HEIGHT) * INV_SCALE;
         const bool y_parallel = fabsf(ry) < 1e-8f;
