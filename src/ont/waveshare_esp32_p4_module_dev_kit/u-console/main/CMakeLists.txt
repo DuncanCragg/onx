@@ -17,6 +17,7 @@ idf_component_register(
     "../../../../onl/radio-stub.c"
     "../../../../onl/ipv6-stub.c"
 
+    "../../../../onl/esp32/dsi.c"
     "../../../../onl/esp32/dsi-jd9365/dsi.c"
 
     "../../../../lib/lib.c"
@@ -58,6 +59,18 @@ idf_component_register(
     "../../../../../src/ont/g2d-disp-dsi"
 
   REQUIRES
+        bootloader_support
+        esp_hw_support
+        esp_system
+        esp_mm
+        esp_pm
+        esp_timer
+        esp_psram
+        esp_lcd
+        esp_driver_gpio
+        esp_driver_i2c
+        esp_driver_usb_serial_jtag
+        esp_driver_ppa
 )
 
 idf_build_set_property(C_COMPILE_OPTIONS "-Wno-discarded-qualifiers"   APPEND)

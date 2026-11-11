@@ -291,15 +291,20 @@ esp_err_t display_init(esp_lcd_panel_handle_t *out_panel,
   esp_lcd_panel_mirror(panel, false, false);
   esp_lcd_panel_disp_on_off(panel, true);
 
-  *out_panel = panel;
-
   backlight_set(100);
 
+  *out_panel = panel;
+
+  // -----------------------------------
+
   esp_lcd_panel_io_handle_t tio = NULL;
+
   esp_lcd_panel_io_i2c_config_t tio_cfg = ESP_LCD_TOUCH_IO_I2C_ST7123_CONFIG();
   tio_cfg.scl_speed_hz = 400*1000;
 //tio_cfg.transaction_timeout_ms = 100;
+
   esp_lcd_new_panel_io_i2c(i2c_bus, &tio_cfg, &tio);
+
   const esp_lcd_touch_config_t tcfg = {
     .x_max = SCREEN_HEIGHT,
     .y_max = SCREEN_WIDTH,
@@ -316,6 +321,7 @@ esp_err_t display_init(esp_lcd_panel_handle_t *out_panel,
     },
   };
   esp_lcd_touch_new_i2c_st7123(tio, &tcfg, out_touch);
+
   gpio_pullup_en(TAB5_TOUCH_INT);
 
   touch_irq_init();

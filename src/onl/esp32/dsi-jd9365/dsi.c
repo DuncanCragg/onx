@@ -6,7 +6,7 @@
 #include <esp_private/periph_ctrl.h>
 #include <esp_private/esp_clk_tree_common.h>
 
-#include <i2c_bus.h>
+#include <driver/i2c_master.h>
 
 #include <esp_bit_defs.h>
 #include <esp_check.h>
@@ -46,21 +46,20 @@
 #define MIPI_DSI_PHY_PWR_LDO_CHAN 3
 #define MIPI_DSI_PHY_PWR_LDO_VOLTAGE_MV 2500
 
-static esp_lcd_panel_handle_t panel = 0;
-static esp_lcd_touch_handle_t touch = 0;
+//---------------------------------------------------
 
-static volatile bool dma_done = false;
+bool dma_done_cb(esp_lcd_panel_handle_t panel,
+                 esp_lcd_dpi_panel_event_data_t *edata,
+                 void *user_ctx);
 
-IRAM_ATTR static bool dma_done_cb(esp_lcd_panel_handle_t panel, esp_lcd_dpi_panel_event_data_t *edata, void *user_ctx){
-  dma_done = true;
-  return false;
-}
+bool dma_vsyn_cb(esp_lcd_panel_handle_t panel,
+                 esp_lcd_dpi_panel_event_data_t *edata,
+                 void *user_ctx);
 
-IRAM_ATTR static bool dma_vsyn_cb(esp_lcd_panel_handle_t panel, esp_lcd_dpi_panel_event_data_t *edata, void *user_ctx){
-  return false;
-}
+//---------------------------------------------------
 
-void dsi_init(){
+esp_err_t display_init(esp_lcd_panel_handle_t* out_panel,
+                       esp_lcd_touch_handle_t* out_touch){
 
   esp_ldo_channel_config_t ldo_mipi_phy_config = {
     .chan_id = MIPI_DSI_PHY_PWR_LDO_CHAN,
@@ -117,9 +116,10 @@ void dsi_init(){
     .vendor_config = &vendor_config,
   };
 
+  esp_lcd_panel_handle_t panel = NULL;
   esp_lcd_new_panel_jd9365(mipi_dbi_io, &panel_config, &panel);
 
-; if(!panel){ log_write("can't create panel\n"); return; }
+; if(!panel){ log_write("can't create panel\n"); return 0; }
 
   esp_lcd_dpi_panel_event_callbacks_t cbs = {
       .on_color_trans_done = dma_done_cb,
@@ -131,6 +131,8 @@ void dsi_init(){
   esp_lcd_panel_init(panel);
   esp_lcd_dpi_panel_enable_dma2d(panel);
   esp_lcd_panel_disp_on_off(panel, true);
+
+  *out_panel = panel;
 
   // -----------------------------------
 
@@ -174,37 +176,14 @@ void dsi_init(){
       .driver_data = &touch_gt911_config,
   };
 
-  esp_lcd_touch_new_i2c_gt911(touch_i2c, &touch_config, &touch);
+  esp_lcd_touch_new_i2c_gt911(touch_i2c, &touch_config, out_touch);
+
+  return 0;
 }
 
-void dsi_loop(){
 
-  uint16_t x[5];
-  uint16_t y[5];
-  uint16_t s[5];
-  uint8_t  n = 0;
 
-  touch->read_data(touch);
 
-  bool touched = touch->get_xy(touch, x,y,s, &n, 5);
-
-  if(touched) user_in_touch_event_n(x,y,n);
-  else        user_in_touch_event_n(0,0,0);
-}
-
-void dsi_draw_bitmap(void* buf, uint16_t x, uint16_t y, uint16_t w, uint16_t h, uint32_t wait_for_us){
-  if(!panel) return;
-  dma_done=false;
-  esp_lcd_panel_draw_bitmap(panel, x, y, x+w, y+h, buf);
-  if(wait_for_us) for(uint32_t t=0; t< wait_for_us && !dma_done; t++) time_delay_us(1);
-  dma_done=false;
-}
-
-uint8_t* dsi_get_fb(uint8_t i){
-  uint8_t* fbs[2];
-  esp_lcd_dpi_panel_get_frame_buffer(panel, 2, (void**)&fbs[0], (void**)&fbs[1]);
-  return fbs[i];
-}
 
 
 

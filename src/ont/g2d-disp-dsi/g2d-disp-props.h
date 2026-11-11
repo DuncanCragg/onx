@@ -1,8 +1,8 @@
 
 #include <onx/dsi.h>
 
-#define G2D_WIDTH   640
-#define G2D_HEIGHT  360
+#define G2D_WIDTH   (SCREEN_WIDTH/2)
+#define G2D_HEIGHT  (SCREEN_HEIGHT/2)
 
 #define G2D_ASPECT 1.78f
 

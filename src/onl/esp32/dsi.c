@@ -3,7 +3,6 @@
 
 #include <driver/gpio.h>
 #include <driver/i2c_master.h>
-#include <driver/ledc.h>
 #include <driver/ppa.h>
 
 #include <soc/gpio_struct.h>
@@ -28,17 +27,13 @@
 #include <esp_heap_caps_init.h>
 #include <esp_intr_alloc.h>
 
-#include <esp_io_expander.h>
-#include <esp_io_expander_pi4ioe5v6408.h>
-
 #include <esp_lcd_mipi_dsi.h>
 #include <esp_lcd_panel_interface.h>
 #include <esp_lcd_panel_io.h>
 #include <esp_lcd_panel_io_interface.h>
 #include <esp_lcd_panel_ops.h>
 #include <esp_lcd_panel_vendor.h>
-#include <esp_lcd_st7123.h>
-#include <esp_lcd_touch_st7123.h>
+#include <esp_lcd_touch.h>
 
 #include <onx/dsi.h>
 #include <onx/log.h>
@@ -81,7 +76,6 @@ static esp_lcd_touch_handle_t touch;
 
 static ppa_client_handle_t    ppa_client;
 
-static uint8_t*  fb;
 static uint8_t*  fbs[2];
 static int       front = 0;
 static uint32_t  flip_refresh_mark;
@@ -98,12 +92,14 @@ static bool IRAM_ATTR ppa_done_cb(ppa_client_handle_t c, ppa_event_data_t *e, vo
 #define BPP                 3
 #define DSI_PPA_TIMEOUT_US  5000
 
+static bool ppa_ready = false;
+
 static void ppa_init(){
 
   void *p0 = 0, *p1 = 0;
   esp_lcd_dpi_panel_get_frame_buffer(panel, 2, &p0, &p1);
-  fbs[0] = p0; fbs[1] = p1;
-  fb = fbs[0];   // only used as an "initialised" check now
+  fbs[0] = p0;
+  fbs[1] = p1;
 
   ppa_client_config_t cc = {
     .oper_type = PPA_OPERATION_SRM,
@@ -111,7 +107,10 @@ static void ppa_init(){
   };
   ppa_register_client(&cc, &ppa_client);
   ppa_event_callbacks_t cbs = { .on_trans_done = ppa_done_cb };
-  ppa_client_register_event_callbacks(ppa_client, &cbs);
+
+  esp_err_t err = ppa_client_register_event_callbacks(ppa_client, &cbs);
+
+  ppa_ready = !!fbs[0] && (err == ESP_OK);
 }
 
 void dsi_init(){
@@ -180,7 +179,7 @@ static void wait_scanout_switch(void){
 
 void dsi_draw_strip(void* buf, uint16_t y, uint16_t h){
 
-  if(!panel || !fb) return;
+  if(!panel || !ppa_ready) return;
 
   if(!ppa_wait_idle()){ log_write("PPA wait timeout, dropping strip"); return; }
   wait_scanout_switch();
@@ -241,7 +240,7 @@ void dsi_draw_strip(void* buf, uint16_t y, uint16_t h){
 
 #ifdef DO_LOG_STRIP_STATS
   uint64_t e=time_us();
-  printf("ppa_done=%d SRM+wait=%lld\n----------\n", ppa_done, (e-s));
+  printf("SRM+wait=%lld\n----------\n", (e-s));
 #endif
 }
 
