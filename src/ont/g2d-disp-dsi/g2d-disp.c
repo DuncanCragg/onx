@@ -20,8 +20,10 @@
 #define G2D_BUF_SIZE_SRAM   (G2D_WIDTH * G2D_LINES_PER_CHUNK * G2D_BPP_DIRECT)
 #define G2D_BUF_SIZE_PSRAM  (G2D_WIDTH * G2D_HEIGHT          * G2D_BPP_SAMPLED)
 
-DMA_ATTR uint8_t  g2d_buf_sram[G2D_BUF_SIZE_SRAM ] __attribute__((aligned(64)));
-;        uint8_t* g2d_buf_psram = 0;
+DMA_ATTR uint8_t g2d_buf_sram_0[G2D_BUF_SIZE_SRAM] __attribute__((aligned(64)));
+DMA_ATTR uint8_t g2d_buf_sram_1[G2D_BUF_SIZE_SRAM] __attribute__((aligned(64)));
+bool             g2d_buf_draw = 0;
+uint8_t* g2d_buf_psram = 0;
 
 bool g2d_buf_use_sram = true;
 
@@ -56,6 +58,8 @@ void g2d_disp_render(bool g2d_to_display){
         g2d_render_rows(y, rows, G2D_BPP_DIRECT);
 
         dsi_draw_strip(g2d_buf, y, rows);
+
+        g2d_buf_draw = !g2d_buf_draw;
     }
 
   } else {

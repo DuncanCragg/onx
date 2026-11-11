@@ -90,7 +90,10 @@ static int    g_ao_n;
 
 static bool g_ready;
 
-DMA_ATTR uint8_t g3d_buf[G3D_BUF_SIZE] __attribute__((aligned(64)));
+DMA_ATTR uint8_t g3d_buf_0[G3D_BUF_SIZE] __attribute__((aligned(64)));
+DMA_ATTR uint8_t g3d_buf_1[G3D_BUF_SIZE] __attribute__((aligned(64)));
+bool             g3d_buf_draw = 0;
+#define g3d_buf (g3d_buf_draw? g3d_buf_1: g3d_buf_0)
 
 static void render_rows(uint16_t first_y, uint16_t rows);
 
@@ -122,6 +125,8 @@ void g3d_render(bool g2d_to_display){
       render_rows(y, rows);
 
       g2d_display(g3d_buf, y, rows);
+
+      g3d_buf_draw = !g3d_buf_draw;
   }
 
   TIME_BLOCK_END("g3d_render", 500)
