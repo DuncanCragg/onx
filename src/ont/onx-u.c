@@ -303,14 +303,13 @@ static void user_in_cb() {
   bool bottom_left  = false;
   bool bottom_right = false;
   #define BUTTON_SIZE (G2D_WIDTH/8)
-  if(touched && !pending_untouch){
-    if(screen_touch_x < BUTTON_SIZE &&
-       screen_touch_y > G2D_HEIGHT - BUTTON_SIZE   ){
+  bool touched_bottom_strip = (touched && !pending_untouch && (screen_touch_y > G2D_HEIGHT - BUTTON_SIZE));
+  if(touched_bottom_strip){
+    if(screen_touch_x < BUTTON_SIZE){
       bottom_left = true;
     }
     else
-    if(screen_touch_x > G2D_WIDTH  - BUTTON_SIZE &&
-       screen_touch_y > G2D_HEIGHT - BUTTON_SIZE   ){
+    if(screen_touch_x > G2D_WIDTH  - BUTTON_SIZE){
       bottom_right = true;
     }
   }
@@ -342,7 +341,7 @@ static void user_in_cb() {
     int obj = g3d_pick(screen_touch_x, screen_touch_y, &pr);
 
     if(obj == -1){
-      if(touched){
+      if(touched && !touched_bottom_strip){
          static float pos_d = 0.1f;
          static float yaw_d = 0.01f;
          camera_pos.x += pos_d;
