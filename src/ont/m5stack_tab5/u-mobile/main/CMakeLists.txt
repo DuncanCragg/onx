@@ -17,6 +17,7 @@ idf_component_register(
     "../../../../onl/radio-stub.c"
     "../../../../onl/ipv6-stub.c"
 
+    "../../../../onl/esp32/dsi.c"
     "../../../../onl/esp32/dsi-st7123/dsi.c"
 
     "../../../../lib/lib.c"
