@@ -114,9 +114,12 @@ IRAM_ATTR static bool dma_done_cb(esp_lcd_panel_handle_t panel,
   return false;
 }
 
+static volatile uint32_t refresh_count;    // bumped once per completed display refresh
+
 IRAM_ATTR static bool dma_vsyn_cb(esp_lcd_panel_handle_t panel,
                                   esp_lcd_dpi_panel_event_data_t *edata,
                                   void *user_ctx){
+  refresh_count++;
   return false;
 }
 
@@ -334,7 +337,12 @@ static esp_lcd_panel_handle_t panel;
 static esp_lcd_touch_handle_t touch;
 
 static ppa_client_handle_t    ppa_client;
-static uint8_t*               fb;
+
+static uint8_t*  fb;
+static uint8_t*  fbs[2];
+static int       front = 0;
+static uint32_t  flip_refresh_mark;
+static bool      flip_pending = false; // flipped, but the old front may still be scanned
 
 static ppa_srm_rotation_angle_t rot = PPA_SRM_ROTATION_ANGLE_270;
 
@@ -345,19 +353,14 @@ static bool IRAM_ATTR ppa_done_cb(ppa_client_handle_t c, ppa_event_data_t *e, vo
 }
 
 #define BPP                 3
-#define DSI_STRIP_MAX_ROWS  24  // ensure it fits G2D_LINES_PER_CHUNK!
 #define DSI_PPA_TIMEOUT_US  5000
-
-static uint8_t* ppa_stage;
 
 static void ppa_init(){
 
-  void* p = 0;
-  esp_lcd_dpi_panel_get_frame_buffer(panel, 1, &p);
-  fb = p;
-
-  size_t sz = ((SCREEN_WIDTH/2) * DSI_STRIP_MAX_ROWS * BPP + 63) & ~63u;
-  ppa_stage = heap_caps_aligned_alloc(64, sz, MALLOC_CAP_INTERNAL | MALLOC_CAP_DMA | MALLOC_CAP_8BIT);
+  void *p0 = 0, *p1 = 0;
+  esp_lcd_dpi_panel_get_frame_buffer(panel, 2, &p0, &p1);
+  fbs[0] = p0; fbs[1] = p1;
+  fb = fbs[0];   // only used as an "initialised" check now
 
   ppa_client_config_t cc = {
     .oper_type = PPA_OPERATION_SRM,
@@ -425,14 +428,22 @@ void dsi_wait_idle(){
   if(!ppa_wait_idle()) log_write("PPA wait timeout");
 }
 
+static void wait_scanout_switch(void){
+  if(!flip_pending) return;
+  uint32_t t = 0;
+  while(refresh_count == flip_refresh_mark && t < 40000){ time_delay_us(1); t++; }
+  if(refresh_count == flip_refresh_mark) log_write("no refresh_done after flip");
+  flip_pending = false;
+}
+
 void dsi_draw_strip(void* buf, uint16_t y, uint16_t h){
 
-  if(!panel || !fb || !ppa_stage) return;
-  if(h > DSI_STRIP_MAX_ROWS){ log_write("PPA strip too tall: %d", h); return; }
+  if(!panel || !fb) return;
 
   if(!ppa_wait_idle()){ log_write("PPA wait timeout, dropping strip"); return; }
+  wait_scanout_switch();
 
-  memcpy(ppa_stage, buf, (SCREEN_WIDTH/2) * h * BPP);
+  uint8_t* back = fbs[1 - front];
 
   int out_x = (rot == PPA_SRM_ROTATION_ANGLE_90)?
                              (y * 2):
@@ -440,7 +451,7 @@ void dsi_draw_strip(void* buf, uint16_t y, uint16_t h){
 
   ppa_srm_oper_config_t op = {
     .in  = {
-      .buffer = ppa_stage,
+      .buffer = buf,
       .pic_w = (SCREEN_WIDTH/2),
       .pic_h = h,
       .block_w = (SCREEN_WIDTH/2),
@@ -450,7 +461,7 @@ void dsi_draw_strip(void* buf, uint16_t y, uint16_t h){
       .srm_cm = PPA_SRM_COLOR_MODE_RGB888
     },
     .out = {
-      .buffer = fb,
+      .buffer = back,
       .buffer_size = SCREEN_HEIGHT * SCREEN_WIDTH * BPP,
       .pic_w = SCREEN_HEIGHT,
       .pic_h = SCREEN_WIDTH,
@@ -474,6 +485,16 @@ void dsi_draw_strip(void* buf, uint16_t y, uint16_t h){
   if(err != ESP_OK){
     ppa_done = true;    // otherwise the next call would wait for a completion that never comes
     log_write("PPA SRM failed: %s", esp_err_to_name(err));
+    return;
+  }
+
+  // last strip of the frame: let it finish, then show the finished buffer
+  if(y + h >= (SCREEN_HEIGHT/2)){
+    if(!ppa_wait_idle()) log_write("PPA wait timeout at frame end");
+    flip_refresh_mark = refresh_count;             // set before the flip so we can't miss a refresh
+    esp_lcd_panel_draw_bitmap(panel, 0, 0, SCREEN_HEIGHT, SCREEN_WIDTH, back);   // fb address => switch
+    front = 1 - front;
+    flip_pending = true;
   }
 
 #ifdef DO_LOG_STRIP_STATS
