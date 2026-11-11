@@ -4,8 +4,6 @@
 #define G2D_WIDTH   (SCREEN_WIDTH/2)
 #define G2D_HEIGHT  (SCREEN_HEIGHT/2)
 
-#define G2D_ASPECT 1.78f
-
 #define G2D_BPP_DIRECT  3
 #define G2D_BPP_SAMPLED 2
 

@@ -579,11 +579,13 @@ static bool do_evaluate_user_2d(object* usr, uint8_t user_event){
   static float angle =  0.00f; angle += 0.01f;
   static float sph_y = -3.50f; sph_y += 0.03f;
 
-  const float z_back = (G2D_ASPECT > 1.0f) ? 0.0f : 2.0f;
+  float g2d_aspect = (1.0f * G2D_WIDTH / G2D_HEIGHT);
+
+  const float z_back = (g2d_aspect > 1.0f) ? 0.0f : 2.0f;
 
   const cuboid scene[] = {
       // position                          half_size                  rotation UI     sphere
-      { {-0.75f,  0.33f, -2.5f - z_back }, { G2D_ASPECT, 1.0f, 0.02f }, 0.0f,  true,  false },
+      { {-0.75f,  0.33f, -2.5f - z_back }, { g2d_aspect, 1.0f, 0.02f }, 0.0f,  true,  false },
       { { 3.30f, -2.50f, -5.0f - z_back }, { 1.00f,      0.7f, 0.02f }, angle, true,  false },
       { { 2.80f,  1.00f, -5.0f - z_back }, { 0.80f,      0.2f, 0.8f  }, angle, false, false },
       { { 2.40f,  0.00f, -3.0f - z_back }, { 0.30f,      0.3f, 0.3f  }, angle, false, false },
