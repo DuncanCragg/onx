@@ -344,11 +344,20 @@ static bool IRAM_ATTR ppa_done_cb(ppa_client_handle_t c, ppa_event_data_t *e, vo
   return false;
 }
 
+#define BPP                 3
+#define DSI_STRIP_MAX_ROWS  24  // ensure it fits G2D_LINES_PER_CHUNK!
+#define DSI_PPA_TIMEOUT_US  5000
+
+static uint8_t* ppa_stage;
+
 static void ppa_init(){
 
   void* p = 0;
   esp_lcd_dpi_panel_get_frame_buffer(panel, 1, &p);
   fb = p;
+
+  size_t sz = ((SCREEN_WIDTH/2) * DSI_STRIP_MAX_ROWS * BPP + 63) & ~63u;
+  ppa_stage = heap_caps_aligned_alloc(64, sz, MALLOC_CAP_INTERNAL | MALLOC_CAP_DMA | MALLOC_CAP_8BIT);
 
   ppa_client_config_t cc = {
     .oper_type = PPA_OPERATION_SRM,
@@ -407,19 +416,31 @@ void dsi_loop(){
   else        user_in_touch_event_n(0,0,0);
 }
 
+static bool ppa_wait_idle(void){
+  for(uint32_t t = 0; t < DSI_PPA_TIMEOUT_US && !ppa_done; t++) time_delay_us(1);
+  return ppa_done;
+}
+
+void dsi_wait_idle(){
+  if(!ppa_wait_idle()) log_write("PPA wait timeout");
+}
 
 void dsi_draw_strip(void* buf, uint16_t y, uint16_t h){
 
-  if(!panel || !fb) return;
+  if(!panel || !fb || !ppa_stage) return;
+  if(h > DSI_STRIP_MAX_ROWS){ log_write("PPA strip too tall: %d", h); return; }
+
+  if(!ppa_wait_idle()){ log_write("PPA wait timeout, dropping strip"); return; }
+
+  memcpy(ppa_stage, buf, (SCREEN_WIDTH/2) * h * BPP);
 
   int out_x = (rot == PPA_SRM_ROTATION_ANGLE_90)?
                              (y * 2):
                              (((SCREEN_HEIGHT/2) - y - h) * 2);
 
-  #define BPP 3
   ppa_srm_oper_config_t op = {
     .in  = {
-      .buffer = buf,
+      .buffer = ppa_stage,
       .pic_w = (SCREEN_WIDTH/2),
       .pic_h = h,
       .block_w = (SCREEN_WIDTH/2),
@@ -449,12 +470,11 @@ void dsi_draw_strip(void* buf, uint16_t y, uint16_t h){
 #endif
 
   ppa_done = false;
-
   esp_err_t err = ppa_do_scale_rotate_mirror(ppa_client, &op);
-
-  if(err != ESP_OK){ log_write("PPA SRM failed: %s", esp_err_to_name(err)); return; }
-
-  for(uint32_t t = 0; t < 5000 && !ppa_done; t++) time_delay_us(1);
+  if(err != ESP_OK){
+    ppa_done = true;    // otherwise the next call would wait for a completion that never comes
+    log_write("PPA SRM failed: %s", esp_err_to_name(err));
+  }
 
 #ifdef DO_LOG_STRIP_STATS
   uint64_t e=time_us();
