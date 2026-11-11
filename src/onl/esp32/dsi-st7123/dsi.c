@@ -115,6 +115,12 @@ bool dma_vsyn_cb(esp_lcd_panel_handle_t panel,
 
 static volatile bool touch_pending = false;
 
+bool dsi_touch_ready(void){
+  if(!touch_pending) return false;
+  touch_pending = false;
+  return true;
+}
+
 static void IRAM_ATTR touch_gpio_isr(void *arg){
   uint32_t status;
   gpio_ll_get_intr_status(&GPIO, 0, &status);

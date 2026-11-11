@@ -143,7 +143,18 @@ static void rotate_touch_point(uint16_t* x, uint16_t* y){
   *y = sy;   // 0..359
 }
 
+__attribute__((weak))
+bool dsi_touch_ready(void){
+  static uint64_t next_us = 0;
+  uint64_t now = time_us();
+; if(now < next_us) return false;
+  next_us = now + 10000;
+  return true;
+}
+
 void dsi_loop(){
+
+  if(!dsi_touch_ready()) return;
 
   uint16_t x[5];
   uint16_t y[5];
