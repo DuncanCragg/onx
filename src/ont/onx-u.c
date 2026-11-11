@@ -299,15 +299,26 @@ static void user_in_cb() {
 
   static bool pending_untouch=false;
 
-#ifdef NRF5
-#ifdef DO_G3D
-  if(touched && !pending_untouch      &&
-     screen_touch_x > G2D_WIDTH  - 30 &&
-     screen_touch_y > G2D_HEIGHT - 30   ){
-
-    face_on = !face_on;
+  // Touch areas bottom left and right for back and face-on
+  bool bottom_left  = false;
+  bool bottom_right = false;
+  #define BUTTON_SIZE (G2D_WIDTH/8)
+  if(touched && !pending_untouch){
+    if(screen_touch_x < BUTTON_SIZE &&
+       screen_touch_y > G2D_HEIGHT - BUTTON_SIZE   ){
+      bottom_left = true;
+    }
+    else
+    if(screen_touch_x > G2D_WIDTH  - BUTTON_SIZE &&
+       screen_touch_y > G2D_HEIGHT - BUTTON_SIZE   ){
+      bottom_right = true;
+    }
   }
-#endif
+
+  bool back_button_down = bottom_left;
+
+#ifdef DO_G3D
+  if(bottom_right) face_on = !face_on;
 #endif
 
   uint16_t g2d_touch_x;
@@ -365,15 +376,10 @@ static void user_in_cb() {
 
   onn_run_evaluators(touchuid, 0); // REVISIT: don't use global user_in
 
-#ifdef ESP_PLATFORM
-  // Simulate physical back button with bottom-left of screen
-  if(touched && !button_pressed){
-    #define BACK_BUTTON_SIZE 200                            // SCREEN_HEIGHT not width!
-    if(user_in.touch_x < BACK_BUTTON_SIZE && user_in.touch_y > SCREEN_WIDTH - BACK_BUTTON_SIZE){
-      button_pressed=true;
-      onn_run_evaluators(buttonuid, 0);
-      onn_run_evaluators(useruid, (void*)USER_EVENT_BUTTON);
-    }
+  if(back_button_down){
+    button_pressed=true;
+    onn_run_evaluators(buttonuid, 0);
+    onn_run_evaluators(useruid, (void*)USER_EVENT_BUTTON);
   }
   else
   if(!touched && button_pressed){
@@ -381,7 +387,6 @@ static void user_in_cb() {
     onn_run_evaluators(buttonuid, 0);
     onn_run_evaluators(useruid, (void*)USER_EVENT_BUTTON);
   }
-#endif
 }
 
 // ------------------------------------------------------------
