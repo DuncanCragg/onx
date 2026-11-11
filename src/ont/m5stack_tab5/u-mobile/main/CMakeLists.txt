@@ -70,6 +70,7 @@ idf_component_register(
         esp_driver_i2c
         esp_driver_ledc
         esp_driver_usb_serial_jtag
+        esp_driver_ppa
 )
 
 idf_build_set_property(C_COMPILE_OPTIONS "-Wno-discarded-qualifiers"   APPEND)

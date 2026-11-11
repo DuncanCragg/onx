@@ -55,7 +55,7 @@ void g2d_disp_render(bool g2d_to_display){
 
         g2d_render_rows(y, rows, G2D_BPP_DIRECT);
 
-        dsi_draw_bitmap(g2d_buf, 0, y, G2D_WIDTH, rows, 1000);
+        dsi_draw_strip(g2d_buf, y, rows);
     }
 
   } else {
@@ -65,7 +65,7 @@ void g2d_disp_render(bool g2d_to_display){
 }
 
 void g2d_disp_display(void* buf, uint16_t y, uint16_t h){
-  dsi_draw_bitmap(buf, 0, y, G2D_WIDTH, h, 1000);
+  dsi_draw_strip(buf, y, h);
 }
 
 // ---------------------------------------------------

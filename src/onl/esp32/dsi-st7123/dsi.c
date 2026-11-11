@@ -4,6 +4,7 @@
 #include <driver/gpio.h>
 #include <driver/i2c_master.h>
 #include <driver/ledc.h>
+#include <driver/ppa.h>
 
 #include <soc/gpio_struct.h>
 #include <soc/soc_caps.h>
@@ -43,6 +44,8 @@
 #include <onx/log.h>
 #include <onx/time.h>
 #include <onx/user-in.h>
+
+#define NO_LOG_STRIP_STATS // DO_LOG_STRIP_STATS
 
 // This ST7123 driver is Tab5-specific!
 
@@ -323,15 +326,68 @@ esp_err_t display_init(esp_lcd_panel_handle_t *out_panel,
   };
   esp_lcd_touch_new_i2c_st7123(tio, &tcfg, out_touch);
   gpio_pullup_en(TAB5_TOUCH_INT);
+
   return ESP_OK;
 }
 
 static esp_lcd_panel_handle_t panel;
 static esp_lcd_touch_handle_t touch;
 
+static ppa_client_handle_t    ppa_client;
+static uint8_t*               fb;
+
+static ppa_srm_rotation_angle_t rot = PPA_SRM_ROTATION_ANGLE_270;
+
+static volatile bool ppa_done = true;
+static bool IRAM_ATTR ppa_done_cb(ppa_client_handle_t c, ppa_event_data_t *e, void *u){
+  ppa_done = true;
+  return false;
+}
+
+static void ppa_init(){
+
+  void* p = 0;
+  esp_lcd_dpi_panel_get_frame_buffer(panel, 1, &p);
+  fb = p;
+
+  ppa_client_config_t cc = {
+    .oper_type = PPA_OPERATION_SRM,
+    .max_pending_trans_num = 1,
+  };
+  ppa_register_client(&cc, &ppa_client);
+  ppa_event_callbacks_t cbs = { .on_trans_done = ppa_done_cb };
+  ppa_client_register_event_callbacks(ppa_client, &cbs);
+}
+
 void dsi_init(){
-  esp_err_t err = display_init(&panel, &touch);
+  display_init(&panel, &touch);
   touch_irq_init();
+  ppa_init();
+}
+
+void dsi_set_rotation(uint16_t r){
+  if(r== 90) rot = PPA_SRM_ROTATION_ANGLE_90;
+  if(r==270) rot = PPA_SRM_ROTATION_ANGLE_270;
+}
+
+static void rotate_touch_point(uint16_t* x, uint16_t* y){
+
+  int tx = *x, ty = *y;
+
+  if(tx > SCREEN_HEIGHT - 1) tx = SCREEN_HEIGHT - 1;   // 719
+  if(ty > SCREEN_WIDTH  - 1) ty = SCREEN_WIDTH  - 1;   // 1279
+
+  int sx, sy;
+  if(rot == PPA_SRM_ROTATION_ANGLE_90) {
+    sx = (SCREEN_WIDTH  - 1 - ty) / 2;
+    sy = tx / 2;
+  } else { // PPA_SRM_ROTATION_ANGLE_270
+    sx = ty / 2;
+    sy = (SCREEN_HEIGHT - 1 - tx) / 2;
+  }
+
+  *x = sx;   // 0..639
+  *y = sy;   // 0..359
 }
 
 void dsi_loop(){
@@ -345,8 +401,65 @@ void dsi_loop(){
 
   bool touched = touch->get_xy(touch, x,y,s, &n, 5);
 
+  for(uint8_t i=0; i<5; i++) rotate_touch_point(&x[i], &y[i]);
+
   if(touched) user_in_touch_event_n(x,y,n);
   else        user_in_touch_event_n(0,0,0);
+}
+
+
+void dsi_draw_strip(void* buf, uint16_t y, uint16_t h){
+
+  if(!panel || !fb) return;
+
+  int out_x = (rot == PPA_SRM_ROTATION_ANGLE_90)?
+                             (y * 2):
+                             (((SCREEN_HEIGHT/2) - y - h) * 2);
+
+  #define BPP 3
+  ppa_srm_oper_config_t op = {
+    .in  = {
+      .buffer = buf,
+      .pic_w = (SCREEN_WIDTH/2),
+      .pic_h = h,
+      .block_w = (SCREEN_WIDTH/2),
+      .block_h = h,
+      .block_offset_x = 0,
+      .block_offset_y = 0,
+      .srm_cm = PPA_SRM_COLOR_MODE_RGB888
+    },
+    .out = {
+      .buffer = fb,
+      .buffer_size = SCREEN_HEIGHT * SCREEN_WIDTH * BPP,
+      .pic_w = SCREEN_HEIGHT,
+      .pic_h = SCREEN_WIDTH,
+      .block_offset_x = out_x,
+      .block_offset_y = 0,
+      .srm_cm = PPA_SRM_COLOR_MODE_RGB888
+    },
+    .rotation_angle = rot,
+    .scale_x = 2,
+    .scale_y = 2,
+    .mode = PPA_TRANS_MODE_NON_BLOCKING,
+    .user_data = NULL,
+  };
+
+#ifdef DO_LOG_STRIP_STATS
+  uint64_t s=time_us();
+#endif
+
+  ppa_done = false;
+
+  esp_err_t err = ppa_do_scale_rotate_mirror(ppa_client, &op);
+
+  if(err != ESP_OK){ log_write("PPA SRM failed: %s", esp_err_to_name(err)); return; }
+
+  for(uint32_t t = 0; t < 5000 && !ppa_done; t++) time_delay_us(1);
+
+#ifdef DO_LOG_STRIP_STATS
+  uint64_t e=time_us();
+  printf("ppa_done=%d SRM+wait=%lld\n----------\n", ppa_done, (e-s));
+#endif
 }
 
 void dsi_draw_bitmap(void* buf, uint16_t x, uint16_t y, uint16_t w, uint16_t h, uint32_t wait_for_us){
@@ -358,7 +471,9 @@ void dsi_draw_bitmap(void* buf, uint16_t x, uint16_t y, uint16_t w, uint16_t h, 
 }
 
 uint8_t* dsi_get_fb(uint8_t i){
-  return 0;
+  uint8_t* fbs[2];
+  esp_lcd_dpi_panel_get_frame_buffer(panel, 2, (void**)&fbs[0], (void**)&fbs[1]);
+  return fbs[i];
 }
 
 
