@@ -325,6 +325,41 @@ void g2d_display(void* buf, uint16_t y, uint16_t h){
   g2d_disp_display(buf, y, h);
 }
 
+inline void g2d_disp_set_pixel(uint16_t first_y, uint16_t rows,
+                               uint16_t x, uint16_t y, uint16_t colour,
+                               uint8_t bpp, char* g2d_buf_p){
+
+  if(y < first_y) return;
+  if(y >= (uint32_t)first_y + rows) return;
+
+  const uint32_t i = ((y - first_y) * G2D_WIDTH + x) * bpp;
+
+  switch(bpp){
+    case 2: {
+#if G2D_DISP_BIG_END
+      g2d_buf_p[i + 0] = colour >> 8;
+      g2d_buf_p[i + 1] = colour & 0xff;
+#else
+      g2d_buf_p[i + 0] = colour & 0xff;
+      g2d_buf_p[i + 1] = colour >> 8;
+#endif
+      return;
+    }
+    case 3: {
+#if G2D_DISP_BGR
+      g2d_buf_p[i + 0] = RGB565_TO_B(colour);
+      g2d_buf_p[i + 1] = RGB565_TO_G(colour);
+      g2d_buf_p[i + 2] = RGB565_TO_R(colour);
+#else
+      g2d_buf_p[i + 0] = RGB565_TO_R(colour);
+      g2d_buf_p[i + 1] = RGB565_TO_G(colour);
+      g2d_buf_p[i + 2] = RGB565_TO_B(colour);
+#endif
+      return;
+    }
+  }
+}
+
 static void IRAM_ATTR draw_rectangle(uint16_t first_y, uint16_t rows, uint8_t bpp,
                                      uint16_t cxtl, uint16_t cytl,
                                      uint16_t cxbr, uint16_t cybr,
