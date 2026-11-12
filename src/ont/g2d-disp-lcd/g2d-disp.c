@@ -12,6 +12,9 @@
 
 #include <font57.h>
 
+#include <onx/log.h>
+#include <onx/mem.h>
+
 #include <g2d.h>
 #include <g2d-disp.h>
 
@@ -42,6 +45,7 @@ void g2d_disp_render(bool g2d_to_display){
 }
 
 void g2d_disp_display(void* buf, uint16_t y, uint16_t h){
+
   display_write_out_buffer(buf, (G2D_WIDTH * h * G2D_BPP_DIRECT));
 }
 

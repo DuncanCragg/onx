@@ -68,6 +68,7 @@ void g2d_disp_render(bool g2d_to_display){
 }
 
 void g2d_disp_display(void* buf, uint16_t y, uint16_t h){
+
   dsi_draw_strip(buf, y, h);
 }
 
