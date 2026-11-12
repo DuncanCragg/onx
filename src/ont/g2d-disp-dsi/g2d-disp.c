@@ -23,9 +23,8 @@
 DMA_ATTR uint8_t g2d_buf_sram_0[G2D_BUF_SIZE_SRAM] __attribute__((aligned(64)));
 DMA_ATTR uint8_t g2d_buf_sram_1[G2D_BUF_SIZE_SRAM] __attribute__((aligned(64)));
 bool             g2d_buf_draw = 0;
-uint8_t* g2d_buf_psram = 0;
-
-bool g2d_buf_use_sram = true;
+uint8_t*         g2d_buf_psram = 0;
+bool             g2d_buf_use_sram = true;
 
 // ---------------------------------
 
@@ -50,14 +49,13 @@ void g2d_disp_render(bool g2d_to_display){
 
     for(uint16_t y = 0; y < G2D_HEIGHT; y += G2D_LINES_PER_CHUNK){
 
-        uint16_t rows = G2D_HEIGHT - y;
+        uint16_t h = G2D_HEIGHT - y;
 
-        if(rows > G2D_LINES_PER_CHUNK)
-           rows = G2D_LINES_PER_CHUNK;
+        if(h > G2D_LINES_PER_CHUNK) h = G2D_LINES_PER_CHUNK;
 
-        g2d_render_rows(y, rows, G2D_BPP_DIRECT);
+        g2d_render_rows(y, h, G2D_BPP_DIRECT);
 
-        dsi_draw_strip(g2d_buf, y, rows);
+        dsi_draw_strip(g2d_buf, y, h);
 
         g2d_buf_draw = !g2d_buf_draw;
     }
@@ -65,6 +63,7 @@ void g2d_disp_render(bool g2d_to_display){
   } else {
 
     g2d_render_rows(0, G2D_HEIGHT, G2D_BPP_SAMPLED);
+
   }
 }
 

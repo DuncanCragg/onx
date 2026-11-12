@@ -110,14 +110,13 @@ void g3d_render(bool g2d_to_display){
 
   for (uint16_t y = 0; y < G3D_HEIGHT; y += G3D_LINES_PER_CHUNK) {
 
-      uint16_t rows = G3D_HEIGHT - y;
+      uint16_t h = G3D_HEIGHT - y;
 
-      if (rows > G3D_LINES_PER_CHUNK)
-          rows = G3D_LINES_PER_CHUNK;
+      if (h > G3D_LINES_PER_CHUNK) h = G3D_LINES_PER_CHUNK;
 
-      render_rows(y, rows);
+      render_rows(y, h);
 
-      g2d_display(g2d_buf_sram, y, rows);
+      g2d_display(g2d_buf_sram, y, h);
 
       g2d_buf_draw = !g2d_buf_draw;
   }
