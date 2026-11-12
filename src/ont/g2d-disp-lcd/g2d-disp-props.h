@@ -12,4 +12,13 @@
 
 #define G2D_LINES_PER_CHUNK  35
 
+// ----
+
+extern uint8_t  g2d_buf_strips[];
+extern bool     g2d_buf_draw; // not used for double buffering (yet!)
+extern uint8_t* g2d_buf_fullsc;
+extern bool     g2d_buf_use_strips;
+
+#define g2d_buf (g2d_buf_use_strips? g2d_buf_strips: g2d_buf_fullsc)
+
 

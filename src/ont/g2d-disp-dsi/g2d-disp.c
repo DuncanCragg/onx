@@ -16,15 +16,15 @@
 #include <g2d.h>
 #include <g2d-disp.h>
 
-// G2D_BUF_SIZE_SRAM must be multiple of 64, which is true while G2D_WIDTH = 640!
-#define G2D_BUF_SIZE_SRAM   (G2D_WIDTH * G2D_LINES_PER_CHUNK * G2D_BPP_DIRECT)
-#define G2D_BUF_SIZE_PSRAM  (G2D_WIDTH * G2D_HEIGHT          * G2D_BPP_SAMPLED)
+// G2D_BUF_SIZE_STRIPS must be multiple of 64, which is true while G2D_WIDTH = 640!
+#define G2D_BUF_SIZE_STRIPS  (G2D_WIDTH * G2D_LINES_PER_CHUNK * G2D_BPP_DIRECT)
+#define G2D_BUF_SIZE_FULLSC  (G2D_WIDTH * G2D_HEIGHT          * G2D_BPP_SAMPLED)
 
-DMA_ATTR uint8_t g2d_buf_sram_0[G2D_BUF_SIZE_SRAM] __attribute__((aligned(64)));
-DMA_ATTR uint8_t g2d_buf_sram_1[G2D_BUF_SIZE_SRAM] __attribute__((aligned(64)));
+DMA_ATTR uint8_t g2d_buf_strips_0[G2D_BUF_SIZE_STRIPS] __attribute__((aligned(64)));
+DMA_ATTR uint8_t g2d_buf_strips_1[G2D_BUF_SIZE_STRIPS] __attribute__((aligned(64)));
 bool             g2d_buf_draw = 0;
-uint8_t*         g2d_buf_psram = 0;
-bool             g2d_buf_use_sram = true;
+uint8_t*         g2d_buf_fullsc = 0;
+bool             g2d_buf_use_strips = true;
 
 // ---------------------------------
 
@@ -32,9 +32,9 @@ void g2d_disp_init(){
 
   dsi_init();
 
-  g2d_buf_psram = mem_alloc_psram(G2D_BUF_SIZE_PSRAM);
+  g2d_buf_fullsc = mem_alloc_psram(G2D_BUF_SIZE_FULLSC);
 
-  if(!g2d_buf_psram) log_write("couldn't alloc g2d_buf_psram of %d\n", G2D_BUF_SIZE_PSRAM);
+  if(!g2d_buf_fullsc) log_write("couldn't alloc g2d_buf_fullsc of %d\n", G2D_BUF_SIZE_FULLSC);
 }
 
 void g2d_disp_loop(){
@@ -43,7 +43,7 @@ void g2d_disp_loop(){
 
 void g2d_disp_render(bool g2d_to_display){
 
-  g2d_buf_use_sram = g2d_to_display;
+  g2d_buf_use_strips = g2d_to_display;
 
   if(g2d_to_display){
 

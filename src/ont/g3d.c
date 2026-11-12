@@ -116,7 +116,7 @@ void g3d_render(bool g2d_to_display){
 
       render_rows(y, h);
 
-      g2d_display(g2d_buf_sram, y, h);
+      g2d_display(g2d_buf_strips, y, h);
 
       g2d_buf_draw = !g2d_buf_draw;
   }
@@ -961,7 +961,7 @@ void IRAM_ATTR render_rows(uint16_t first_y, uint16_t rows) {
 
     for (int y = (int)first_y; y < last_y; ++y) {
 
-        uint8_t *row = g2d_buf_sram + (size_t)(y - first_y) * (G3D_WIDTH * G3D_BPP);
+        uint8_t *row = g2d_buf_strips + (size_t)(y - first_y) * (G3D_WIDTH * G3D_BPP);
 
         const float ry = (1.0f - (2.0f * (float)y + 1.0f) * INV_HEIGHT) * INV_SCALE;
         const bool y_parallel = fabsf(ry) < 1e-8f;

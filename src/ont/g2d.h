@@ -4,17 +4,6 @@
 #include <stdint.h>
 #include <stdbool.h>
 
-// ----
-
-extern uint8_t  g2d_buf_sram_0[];
-extern uint8_t  g2d_buf_sram_1[];
-extern bool     g2d_buf_draw;
-extern uint8_t* g2d_buf_psram;
-extern bool     g2d_buf_use_sram;
-
-#define g2d_buf_sram (g2d_buf_draw?     g2d_buf_sram_1: g2d_buf_sram_0)
-#define g2d_buf      (g2d_buf_use_sram? g2d_buf_sram: g2d_buf_psram)
-
 // --------------------------------------------
 
 #define RGB565_TO_R(c) ((uint8_t)(((c) & 0xf800) >>  8))

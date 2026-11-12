@@ -12,4 +12,15 @@
 
 #define G2D_LINES_PER_CHUNK  24
 
+// ----
+
+extern uint8_t  g2d_buf_strips_0[];
+extern uint8_t  g2d_buf_strips_1[];
+extern bool     g2d_buf_draw;
+extern uint8_t* g2d_buf_fullsc;
+extern bool     g2d_buf_use_strips;
+
+#define g2d_buf_strips (g2d_buf_draw?       g2d_buf_strips_1: g2d_buf_strips_0)
+#define g2d_buf        (g2d_buf_use_strips? g2d_buf_strips: g2d_buf_fullsc)
+
 
