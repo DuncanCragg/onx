@@ -250,7 +250,7 @@ uint8_t serial_status(){ return get_ready_state(); }
 
 uint8_t serial_ready_state(){
   uint32_t start=time_ms();
-  while(get_ready_state()!=SERIAL_READY && time_ms()-start < 100){
+  while(get_ready_state()!=SERIAL_READY && time_ms() - start < 100){
     serial_loop();
     time_delay_ms(1);
   }
