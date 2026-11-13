@@ -2,7 +2,6 @@
 #include <sdkconfig.h>
 
 #include <driver/gpio.h>
-#include <driver/i2c_master.h>
 #include <driver/ledc.h>
 #include <driver/ppa.h>
 
@@ -28,9 +27,6 @@
 #include <esp_heap_caps_init.h>
 #include <esp_intr_alloc.h>
 
-#include <esp_io_expander.h>
-#include <esp_io_expander_pi4ioe5v6408.h>
-
 #include <esp_lcd_mipi_dsi.h>
 #include <esp_lcd_panel_interface.h>
 #include <esp_lcd_panel_io.h>
@@ -40,6 +36,8 @@
 #include <esp_lcd_st7123.h>
 #include <esp_lcd_touch_st7123.h>
 
+#include <tab5-i2c.h>
+
 #include <onx/dsi.h>
 #include <onx/log.h>
 #include <onx/time.h>
@@ -47,14 +45,9 @@
 
 // This ST7123 driver is Tab5-specific!
 
-#define TAB5_I2C_NUM        I2C_NUM_0
-#define TAB5_I2C_SDA        GPIO_NUM_31
-#define TAB5_I2C_SCL        GPIO_NUM_32
 #define TAB5_LCD_BACKLIGHT  GPIO_NUM_22
 #define TAB5_TOUCH_INT      GPIO_NUM_23
 #define TAB5_TOUCH_INT_NUM  (1U << 23)
-#define TAB5_LCD_EN         IO_EXPANDER_PIN_NUM_4   // expander 0
-#define TAB5_TOUCH_EN       IO_EXPANDER_PIN_NUM_5   // expander 0
 
 #define TAB5_LDO_CHAN       3
 #define TAB5_LDO_MV         2500
@@ -144,42 +137,6 @@ static esp_err_t touch_irq_init(){
 
 //---------------------------------------------------
 
-static i2c_master_bus_handle_t i2c_bus;
-static esp_io_expander_handle_t exp0;
-
-static esp_err_t i2c_and_expander(void){
-
-  const i2c_master_bus_config_t cfg = {
-      .i2c_port = TAB5_I2C_NUM,
-      .sda_io_num = TAB5_I2C_SDA,
-      .scl_io_num = TAB5_I2C_SCL,
-      .clk_source = I2C_CLK_SRC_DEFAULT,
-      .flags.enable_internal_pullup = true,
-  };
-  ESP_RETURN_ON_ERROR(
-    i2c_new_master_bus(&cfg, &i2c_bus),
-    "ST7123", "i2c_new_master_bus error"
-  );
-  return esp_io_expander_new_i2c_pi4ioe5v6408(i2c_bus, ESP_IO_EXPANDER_I2C_PI4IOE5V6408_ADDRESS_LOW, &exp0);
-}
-
-static esp_err_t lcd_enable(void){
-  // "enabled" = line released: input, pull-up, open-drain (copied from BSP)
-  esp_err_t r = ESP_OK;
-  r |= esp_io_expander_set_pullupdown( exp0, TAB5_LCD_EN, IO_EXPANDER_PULL_UP);
-  r |= esp_io_expander_set_dir(        exp0, TAB5_LCD_EN, IO_EXPANDER_INPUT);
-  r |= esp_io_expander_set_output_mode(exp0, TAB5_LCD_EN, IO_EXPANDER_OUTPUT_MODE_OPEN_DRAIN);
-  return r;
-}
-
-static esp_err_t touch_enable(void){
-  esp_err_t r = ESP_OK;
-  r |= esp_io_expander_set_dir(        exp0, TAB5_TOUCH_EN, IO_EXPANDER_OUTPUT);
-  r |= esp_io_expander_set_level(      exp0, TAB5_TOUCH_EN, 1);
-  r |= esp_io_expander_set_output_mode(exp0, TAB5_TOUCH_EN, IO_EXPANDER_OUTPUT_MODE_PUSH_PULL);
-  return r;
-}
-
 static esp_err_t backlight_init(void){
   const ledc_timer_config_t t = {
       .speed_mode = LEDC_LOW_SPEED_MODE,
@@ -217,8 +174,8 @@ static esp_err_t backlight_set(int pct){
 esp_err_t display_init(esp_lcd_panel_handle_t *out_panel,
                        esp_lcd_touch_handle_t *out_touch){
 
-  i2c_and_expander();
-  lcd_enable();
+  tab5_i2c_init();
+  tab5_i2c_lcd_enable();
   backlight_init();
 
   esp_ldo_channel_handle_t ldo = NULL;
@@ -229,7 +186,7 @@ esp_err_t display_init(esp_lcd_panel_handle_t *out_panel,
   esp_ldo_acquire_channel(&ldo_cfg, &ldo);
 
   // touch power before the panel, with the BSP's settle time
-  touch_enable();
+  tab5_i2c_touch_enable();
   time_delay_ms(500);
 
   esp_lcd_dsi_bus_handle_t dsi = NULL;
@@ -309,6 +266,7 @@ esp_err_t display_init(esp_lcd_panel_handle_t *out_panel,
   tio_cfg.scl_speed_hz = 400*1000;
 //tio_cfg.transaction_timeout_ms = 100;
 
+  i2c_master_bus_handle_t i2c_bus = tab5_i2c_bus();
   esp_lcd_new_panel_io_i2c(i2c_bus, &tio_cfg, &tio);
 
   const esp_lcd_touch_config_t tcfg = {

@@ -46,6 +46,7 @@ idf_component_register(
 
     "../../../../ont/onx-u.c"
     "../../../../ont/esp32/onx-u.c"
+    "../tab5-i2c.c"
     "io-evaluators.c"
     "onx.c"
 
