@@ -4,6 +4,7 @@
 
 #include "stack_painting.h"
 
+#include <onx/time.h>
 #include <onx/log.h>
 
 #define PAINT_WORD   0xA5A5A5A5u

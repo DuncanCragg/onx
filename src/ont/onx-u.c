@@ -3,6 +3,7 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include <onx/time.h>
 #include <onx/log.h>
 #include <onx/gpio.h>
 #include <onx/items.h>

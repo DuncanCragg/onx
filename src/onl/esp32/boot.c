@@ -2,6 +2,7 @@
 #include <esp_system.h>
 #include <esp_cpu.h>
 
+#include <onx/time.h>
 #include <onx/log.h>
 #include <onx/boot.h>
 

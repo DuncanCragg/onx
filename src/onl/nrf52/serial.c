@@ -18,6 +18,7 @@
 
 #include <onx/serial.h>
 #include <onx/gpio.h>
+#include <onx/time.h>
 #include <onx/log.h>
 #include <onx/chunkbuf.h>
 

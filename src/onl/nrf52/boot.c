@@ -3,6 +3,8 @@
 #include <nrf_pwr_mgmt.h>
 #include <nrf_bootloader_info.h>
 #include <nrf_soc.h>
+
+#include <onx/time.h>
 #include <onx/log.h>
 #include <onx/boot.h>
 

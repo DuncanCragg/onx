@@ -7,6 +7,7 @@
 #include <driver/usb_serial_jtag.h>
 #include <driver/usb_serial_jtag_vfs.h>
 
+#include <onx/time.h>
 #include <onx/log.h>
 
 /*                            |<-- last_activity_seen

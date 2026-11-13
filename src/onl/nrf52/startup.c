@@ -6,6 +6,7 @@
 
 #include <onx/boot.h>
 #include <onx/random.h>
+#include <onx/time.h>
 #include <onx/log.h>
 #include <onx/gpio.h>
 #include <onx/serial.h>
