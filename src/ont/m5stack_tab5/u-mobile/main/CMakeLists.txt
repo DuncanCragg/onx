@@ -51,12 +51,13 @@ idf_component_register(
 
   INCLUDE_DIRS
     "../../../../../include"
-    "../../../../../src/onl/esp32"
-    "../../../../../src/onl/esp32/dsi-st7123"
-    "../../../../../src/onn"
-    "../../../../../src/onp"
-    "../../../../../src/ont"
-    "../../../../../src/ont/g2d-disp-dsi"
+    "../../../../onl/esp32"
+    "../../../../onl/esp32/dsi-st7123"
+    "../../../../onn"
+    "../../../../onp"
+    "../../../../ont"
+    "../../../g2d-disp-dsi"
+    "../"
 
   REQUIRES
         bootloader_support
