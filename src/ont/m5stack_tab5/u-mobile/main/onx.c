@@ -10,7 +10,7 @@ const bool log_to_rtt = false;
 const bool log_to_led = false;
 
 const bool  onp_log         = false;
-const char* onp_channels    = 0;
+const char* onp_channels    = "serial";
 const char* onp_serial_ttys = 0;
 const char* onp_ipv6_groups = 0;
 const char* onp_radio_bands = 0;

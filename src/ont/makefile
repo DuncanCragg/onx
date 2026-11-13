@@ -164,6 +164,12 @@ $(SDK_INCLUDES_DONGLE) \
 
 #-------------------------------------------------------------------------------
 
+DONGLE_PCR_INCLUDES = \
+$(INCLUDES_DONGLE) \
+-I. \
+-I./nordic_nrf52840_dongle/e-dongle/ \
+
+
 DONGLE_TESTS_INCLUDES = \
 $(INCLUDES_DONGLE) \
 -I. \

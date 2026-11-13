@@ -8,6 +8,8 @@
 #include <driver/usb_serial_jtag_vfs.h>
 
 #include <onx/time.h>
+#include <onx/serial.h>
+
 #include <onx/log.h>
 
 /*                            |<-- last_activity_seen
@@ -76,7 +78,10 @@ bool log_arch_init(){  // call down from onl/log.c
 }
 
 bool log_arch_loop(){  // call down from onl/log.c
-  usb_serial_jtag_connected_monitor();
+  if(log_to_std){
+    // the USB-C flash-n-debug port not USB-A host
+    usb_serial_jtag_connected_monitor();
+  }
   return true;
 }
 

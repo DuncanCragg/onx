@@ -8,12 +8,12 @@ idf_component_register(
     "../../../../onl/esp32/user-io.c"
     "../../../../onl/esp32/random.c"
     "../../../../onl/esp32/mem.c"
+    "../../../../onl/esp32/serial.c"
     "../../../../onl/esp32/stack_painting.c"
 
     "../../../../onl/log.c"
     "../../../../onl/persistence.c"
     "../../../../onl/user-in.c"
-    "../../../../onl/serial-stub.c"
     "../../../../onl/radio-stub.c"
     "../../../../onl/ipv6-stub.c"
 
@@ -62,6 +62,7 @@ idf_component_register(
 
   REQUIRES
         bootloader_support
+        usb
         esp_hw_support
         esp_system
         esp_mm

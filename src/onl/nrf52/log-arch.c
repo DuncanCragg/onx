@@ -6,6 +6,7 @@
 #include <nrf_log_default_backends.h>
 
 #include <onx/serial.h>
+
 #include <onx/log.h>
 
 void serial_cb(bool connect, char* tty){
@@ -28,6 +29,7 @@ bool log_arch_init(){  // call down from onl/log.c
 
 bool log_arch_loop(){  // call down from onl/log.c
   if(log_to_std){
+    // both logging and ONP use the same USB device serial
     serial_loop();
   }
   return true;

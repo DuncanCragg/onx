@@ -19,3 +19,4 @@ dependencies:
 
   espressif/esp_io_expander: '*'
   espressif/esp_io_expander_pi4ioe5v6408: '*'
+  espressif/usb: '*'

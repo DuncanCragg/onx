@@ -77,6 +77,23 @@ dependencies:
       registry_url: https://components.espressif.com/
       type: service
     version: 1.0.2
+  espressif/usb:
+    component_hash: 5bcbf1bde509faef0750bbae5595b38e91cbbbd9aa0e3d308be64f9279b78aa0
+    dependencies:
+    - name: idf
+      require: private
+      version: '>=5.5.3'
+    source:
+      registry_url: https://components.espressif.com/
+      type: service
+    targets:
+    - esp32s2
+    - esp32s3
+    - esp32s31
+    - esp32p4
+    - esp32h4
+    - linux
+    version: 1.6.1
   idf:
     source:
       type: idf
@@ -86,7 +103,8 @@ direct_dependencies:
 - espressif/esp_io_expander_pi4ioe5v6408
 - espressif/esp_lcd_st7123
 - espressif/esp_lcd_touch_st7123
+- espressif/usb
 - idf
-manifest_hash: 9be8d7fab47b3f8d1fe03643003b31f6cc127295097f24a2bb597f39f232f670
+manifest_hash: db6d4b7f9a263ec6c537004d060ea9c9ea671057fac90e3413d8019ed0f7a544
 target: esp32p4
 version: 3.0.0
