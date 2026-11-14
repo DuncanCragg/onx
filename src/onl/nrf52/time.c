@@ -140,9 +140,14 @@ void time_init() {
   nrf_drv_clock_lfclk_request(0);
   while(!nrf_drv_clock_lfclk_is_running());
 
-  NRF_CLOCK->EVENTS_HFCLKSTARTED = 0;
-  NRF_CLOCK->TASKS_HFCLKSTART = 1;
-  while(!NRF_CLOCK->EVENTS_HFCLKSTARTED);
+  const uint32_t got  = (NRF_CLOCK->HFCLKSTAT & (CLOCK_HFCLKSTAT_SRC_Msk | CLOCK_HFCLKSTAT_STATE_Msk));
+  const uint32_t want = (CLOCK_HFCLKSTAT_SRC_Xtal      << CLOCK_HFCLKSTAT_SRC_Pos) |
+                        (CLOCK_HFCLKSTAT_STATE_Running << CLOCK_HFCLKSTAT_STATE_Pos);
+  if(got != want){
+    NRF_CLOCK->EVENTS_HFCLKSTARTED = 0;
+    NRF_CLOCK->TASKS_HFCLKSTART = 1;
+    while(!NRF_CLOCK->EVENTS_HFCLKSTARTED);
+  }
 
   // ----------
 

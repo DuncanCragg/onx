@@ -495,11 +495,6 @@ $(SDK_C_SOURCES) \
 ./sdk/components/libraries/cli/uart/nrf_cli_uart.c \
 ./sdk/components/libraries/log/src/nrf_log_backend_uart.c \
 ./sdk/components/libraries/queue/nrf_queue.c \
-./sdk/components/libraries/usbd/app_usbd.c \
-./sdk/components/libraries/usbd/app_usbd_core.c \
-./sdk/components/libraries/usbd/app_usbd_serial_num.c \
-./sdk/components/libraries/usbd/app_usbd_string_desc.c \
-./sdk/components/libraries/usbd/class/cdc/acm/app_usbd_cdc_acm.c \
 ./sdk/integration/nrfx/legacy/nrf_drv_power.c \
 ./sdk/integration/nrfx/legacy/nrf_drv_uart.c \
 ./sdk/modules/nrfx/drivers/src/nrfx_power.c \
@@ -518,11 +513,6 @@ $(SDK_C_SOURCES) \
 ./sdk/components/libraries/cli/uart/nrf_cli_uart.c \
 ./sdk/components/libraries/log/src/nrf_log_backend_uart.c \
 ./sdk/components/libraries/queue/nrf_queue.c \
-./sdk/components/libraries/usbd/app_usbd.c \
-./sdk/components/libraries/usbd/app_usbd_core.c \
-./sdk/components/libraries/usbd/app_usbd_serial_num.c \
-./sdk/components/libraries/usbd/app_usbd_string_desc.c \
-./sdk/components/libraries/usbd/class/cdc/acm/app_usbd_cdc_acm.c \
 ./sdk/integration/nrfx/legacy/nrf_drv_power.c \
 ./sdk/integration/nrfx/legacy/nrf_drv_uart.c \
 ./sdk/modules/nrfx/drivers/src/nrfx_power.c \
@@ -541,11 +531,6 @@ $(SDK_C_SOURCES) \
 ./sdk/components/libraries/cli/uart/nrf_cli_uart.c \
 ./sdk/components/libraries/log/src/nrf_log_backend_uart.c \
 ./sdk/components/libraries/queue/nrf_queue.c \
-./sdk/components/libraries/usbd/app_usbd.c \
-./sdk/components/libraries/usbd/app_usbd_core.c \
-./sdk/components/libraries/usbd/app_usbd_serial_num.c \
-./sdk/components/libraries/usbd/app_usbd_string_desc.c \
-./sdk/components/libraries/usbd/class/cdc/acm/app_usbd_cdc_acm.c \
 ./sdk/integration/nrfx/legacy/nrf_drv_power.c \
 ./sdk/integration/nrfx/legacy/nrf_drv_uart.c \
 ./sdk/modules/nrfx/drivers/src/nrfx_power.c \
@@ -566,11 +551,6 @@ $(SDK_C_SOURCES) \
 ./sdk/components/libraries/cli/uart/nrf_cli_uart.c \
 ./sdk/components/libraries/log/src/nrf_log_backend_uart.c \
 ./sdk/components/libraries/queue/nrf_queue.c \
-./sdk/components/libraries/usbd/app_usbd.c \
-./sdk/components/libraries/usbd/app_usbd_core.c \
-./sdk/components/libraries/usbd/app_usbd_serial_num.c \
-./sdk/components/libraries/usbd/app_usbd_string_desc.c \
-./sdk/components/libraries/usbd/class/cdc/acm/app_usbd_cdc_acm.c \
 ./sdk/integration/nrfx/legacy/nrf_drv_power.c \
 ./sdk/integration/nrfx/legacy/nrf_drv_uart.c \
 ./sdk/modules/nrfx/drivers/src/nrfx_power.c \
