@@ -14,26 +14,21 @@
 
 #define ALIGNED __attribute__((aligned(4)))
 
-#define CRITICAL_SECTION uint32_t
+#define CRITICAL_SECTION uint8_t
 
-#define CRITICAL_SECTION_INIT(cs) \
+#define CRITICAL_SECTION_INIT(cs)           \
     do { (cs) = 0; } while(0)
 
-#define CRITICAL_SECTION_ENTER(cs) \
-    do {                            \
-        (cs) = __get_PRIMASK();     \
-        __disable_irq();            \
-    } while(0)
+#define CRITICAL_SECTION_ENTER(cs)          \
+    app_util_critical_region_enter(&(cs))
 
-#define CRITICAL_SECTION_EXIT(cs)   \
-    do {                            \
-        __set_PRIMASK((cs));        \
-    } while(0)
+#define CRITICAL_SECTION_EXIT(cs)           \
+    app_util_critical_region_exit(cs)
 
-#define CRITICAL_SECTION_RETURN(cs,x) \
-    do {                              \
-        __set_PRIMASK((cs));          \
-        return (x);                   \
+#define CRITICAL_SECTION_RETURN(cs,x)       \
+    do {                                    \
+        app_util_critical_region_exit(cs);  \
+        return (x);                         \
     } while(0)
 
 

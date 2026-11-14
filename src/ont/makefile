@@ -562,8 +562,12 @@ $(SDK_C_SOURCES) \
 ./sdk/modules/nrfx/mdk/system_nrf52840.c \
 
 
+MOD_SDK_C_SOURCES = \
+../onl/nrf52/mod-sdk/components/boards/boards.c \
+../onl/nrf52/mod-sdk/components/libraries/util/app_util_platform.c \
+
 SDK_C_SOURCES = \
-./../onl/nrf52/mod-sdk/components/boards/boards.c \
+$(MOD_SDK_C_SOURCES) \
 ./sdk/components/libraries/crypto/backend/nrf_hw/nrf_hw_backend_rng.c \
 ./sdk/components/libraries/crypto/backend/nrf_hw/nrf_hw_backend_init.c \
 ./sdk/components/libraries/crypto/nrf_crypto_init.c \
@@ -588,7 +592,6 @@ SDK_C_SOURCES = \
 ./sdk/components/libraries/util/app_error.c \
 ./sdk/components/libraries/util/app_error_handler_gcc.c \
 ./sdk/components/libraries/util/app_error_weak.c \
-./sdk/components/libraries/util/app_util_platform.c \
 ./sdk/components/libraries/util/nrf_assert.c \
 ./sdk/components/libraries/queue/nrf_queue.c \
 ./sdk/external/fprintf/nrf_fprintf.c \
