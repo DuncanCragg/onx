@@ -24,6 +24,8 @@
 #include <nrf.h>
 #include <nrfx_usbd.h>
 
+#include <sync-and-mem.h>
+
 #include <onx/time.h>
 #include <onx/log.h>
 #include <onx/chunkbuf.h>
@@ -487,10 +489,13 @@ static void rx_poll(void){
     rx_tail++;
   }
   if(usb_started){
-    uint32_t primask = __get_PRIMASK();
-    __disable_irq();
+    CRITICAL_SECTION c;
+    CRITICAL_SECTION_INIT(c);
+    CRITICAL_SECTION_ENTER(c);
+
     if(configured && !out_armed) try_arm_out();
-    __set_PRIMASK(primask);
+
+    CRITICAL_SECTION_EXIT(c);
   }
 }
 

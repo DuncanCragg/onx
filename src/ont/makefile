@@ -16,8 +16,6 @@ PRIVATE_PEM = ../../docs/local/private.pem
 #-------------------------------------------------------------------------------
 
 COMMON_DEFINES = \
--DAPP_TIMER_V2 \
--DAPP_TIMER_V2_RTC1_ENABLED \
 -DCONFIG_GPIO_AS_PINRESET \
 -DFLOAT_ABI_HARD \
 -DNRF5 \
@@ -581,10 +579,8 @@ SDK_C_SOURCES = \
 ./sdk/components/libraries/memobj/nrf_memobj.c \
 ./sdk/components/libraries/pwr_mgmt/nrf_pwr_mgmt.c \
 ./sdk/components/libraries/ringbuf/nrf_ringbuf.c \
-./sdk/components/libraries/scheduler/app_scheduler.c \
 ./sdk/components/libraries/sortlist/nrf_sortlist.c \
 ./sdk/components/libraries/strerror/nrf_strerror.c \
-./sdk/components/libraries/timer/app_timer2.c \
 ./sdk/components/libraries/timer/drv_rtc.c \
 ./sdk/components/libraries/util/app_error.c \
 ./sdk/components/libraries/util/app_error_handler_gcc.c \

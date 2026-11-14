@@ -205,12 +205,14 @@ uint64_t time_us(){
   uint32_t hi;
   uint32_t lo;
 
-  CRITICAL_REGION_ENTER();
+  CRITICAL_SECTION c;
+  CRITICAL_SECTION_INIT(c);
+  CRITICAL_SECTION_ENTER(c);
 
   hi = time_hi;
   lo = nrfx_timer_capture( &time_timer, TIME_CC_CAPTURE);
 
-  CRITICAL_REGION_EXIT();
+  CRITICAL_SECTION_EXIT(c);
 
   return ((uint64_t)hi << 32) | lo;
 }
@@ -255,13 +257,14 @@ uint16_t time_once_or_tick(time_up_cb cb, void* arg, uint32_t timeout_ms, bool p
 
   if(timeout_us >= 0x80000000UL) return 0;
 
-  CRITICAL_REGION_ENTER();
+  CRITICAL_SECTION c;
+  CRITICAL_SECTION_INIT(c);
+  CRITICAL_SECTION_ENTER(c);
 
   int n = time_alloc_slot();
 
   if (n < 0) {
-    CRITICAL_REGION_EXIT();
-    return 0;
+    CRITICAL_SECTION_RETURN(c,0);
   }
 
   uint32_t now = nrfx_timer_capture(&time_timer, TIME_CC_CAPTURE);
@@ -275,7 +278,7 @@ uint16_t time_once_or_tick(time_up_cb cb, void* arg, uint32_t timeout_ms, bool p
 
   time_program_next();
 
-  CRITICAL_REGION_EXIT();
+  CRITICAL_SECTION_EXIT(c);
 
   return (uint16_t)(n + 1);
 }
@@ -298,7 +301,9 @@ bool time_stop(uint16_t id) {
 
   bool cancelled = false;
 
-  CRITICAL_REGION_ENTER();
+  CRITICAL_SECTION c;
+  CRITICAL_SECTION_INIT(c);
+  CRITICAL_SECTION_ENTER(c);
 
   if (slots[n].active) {
 
@@ -311,7 +316,7 @@ bool time_stop(uint16_t id) {
       time_program_next();
   }
 
-  CRITICAL_REGION_EXIT();
+  CRITICAL_SECTION_EXIT(c);
 
   return cancelled;
 }
