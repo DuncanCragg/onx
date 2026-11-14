@@ -32,8 +32,6 @@
 
 #include <onx/serial.h>
 
-#if !defined(BOARD_MAGIC3)
-
 #define SERIAL_READ_BUFFER_SIZE  2048
 #define SERIAL_WRITE_BUFFER_SIZE 4096
 
@@ -721,17 +719,3 @@ static uint16_t serial_write_delim(char* tty, char* buf, uint16_t len, bool deli
   return len;
 }
 
-#else // BOARD_MAGIC3
-// use src/onl/serial-stub.c instead // REVISIT
-bool     serial_init(list* ttys, uint32_t baudrate, channel_recv_cb cb){ return false; }
-uint8_t  serial_ready_state(){ return SERIAL_NOT_POWERED_OR_READY; }
-uint8_t  serial_status(){      return SERIAL_NOT_POWERED_OR_READY; }
-bool     serial_connected(){   return false; }
-uint16_t serial_available(){ return 0; }
-int16_t  serial_read(char* buf, uint16_t len){ return 0; }
-uint16_t serial_write(char* tty, char* buf, uint16_t len){ return 0; }
-int16_t  serial_printf(const char* fmt, ...){ return 0; }
-int16_t  serial_vprintf(const char* fmt, va_list args){ return 0; }
-bool     serial_loop(){ return false; };
-
-#endif

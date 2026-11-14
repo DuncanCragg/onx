@@ -244,11 +244,11 @@ NRF5_SOURCES = \
 ../onl/nrf52/gpio.c \
 ../onl/nrf52/user-io.c \
 ../onl/nrf52/log-arch.c \
-../onl/nrf52/serial.c \
 ../onl/nrf52/radio.c \
 
 
 MAGIC3_SOURCES = \
+../onl/serial-stub.c \
 ../onl/nrf52/boot.c \
 ../onl/nrf52/i2c.c \
 ../onl/nrf52/spi.c \
@@ -266,16 +266,19 @@ ADAFRUIT_TFT_SOURCES = \
 
 
 ADAFRUIT_DONGLE_SOURCES = \
+../onl/nrf52/serial.c \
 $(NRF5_SOURCES) \
 
 
 ITSYBITSY_SOURCES = \
+../onl/nrf52/serial.c \
 $(NRF5_SOURCES) \
 
 
 FEATHER_SENSE_SOURCES = \
 ../onl/nrf52/i2c.c \
 ../onl/nrf52/spi.c \
+../onl/nrf52/serial.c \
 ../onl/nrf52/qspi-flash.c \
 ../onl/nrf52/led-strip-neopixel.c \
 ../onl/seesaw.c \
@@ -285,6 +288,7 @@ $(NRF5_SOURCES) \
 
 
 DONGLE_SOURCES = \
+../onl/nrf52/serial.c \
 $(NRF5_SOURCES) \
 
 
