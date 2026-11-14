@@ -29,7 +29,7 @@ esp_err_t tab5_i2c_init(void){
 
   if(!i2c_bus){
     const i2c_master_bus_config_t cfg = {
-        .i2c_port = TAB5_I2C_NUM,
+        .i2c_port   = TAB5_I2C_NUM,
         .sda_io_num = TAB5_I2C_SDA,
         .scl_io_num = TAB5_I2C_SCL,
         .clk_source = I2C_CLK_SRC_DEFAULT,

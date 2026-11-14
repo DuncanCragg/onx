@@ -1314,38 +1314,48 @@ void onn_init() {
   initialised=true;
 }
 
-#define NO_LOG_ONN_LOOP
+#define NO_LOG_ONN_LOOP // DO_LOG_ONN_LOOP
+
 bool onn_loop() {
+
   bool lka=false, pka=false, oka=false, eka=false;
-#if defined(LOG_ONN_LOOP)
+
+#if defined(DO_LOG_ONN_LOOP)
   uint32_t zt=time_ms();
 #endif
+
   lka = log_loop();
-#if defined(LOG_ONN_LOOP)
+
+#if defined(DO_LOG_ONN_LOOP)
   uint32_t lt=time_ms();
 #endif
+
   pka = persist_loop();
-#if defined(LOG_ONN_LOOP)
+
+#if defined(DO_LOG_ONN_LOOP)
   uint32_t pt=time_ms();
 #endif
 
   oka = onp_loop();
-#if defined(LOG_ONN_LOOP)
+
+#if defined(DO_LOG_ONN_LOOP)
   uint32_t ot=time_ms();
 #endif
 
   eka = run_any_evaluators();
-#if defined(LOG_ONN_LOOP)
+
+#if defined(DO_LOG_ONN_LOOP)
   uint32_t et=time_ms();
 #endif
 
-#if defined(LOG_ONN_LOOP)
+#if defined(DO_LOG_ONN_LOOP)
   log_write("l=%ld p=%ld o=%ld e=%ld\n", lt-zt, pt-lt, ot-pt, et-ot);
   if(lka) log_write("keep awake by log_loop\n");
   if(pka) log_write("keep awake by persist_loop\n");
   if(oka) log_write("keep awake by onp_loop\n");
   if(eka) log_write("keep awake by run_any_evaluators\n");
 #endif
+
   return lka||pka||oka||eka;
 }
 
