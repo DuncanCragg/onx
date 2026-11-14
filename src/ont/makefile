@@ -332,7 +332,6 @@ MAGIC3_WATCH_SOURCES = \
 #-------------------------------------------------------------------------------
 
 SDK_INCLUDES_MAGIC3 = \
--I./../onl/nrf52/mod-sdk/components/libraries/gfx  \
 -I./sdk/external/thedotfactory_fonts  \
 -I./sdk/components/drivers_nrf/nrf_soc_nosd/ \
 -I./sdk/components/softdevice/mbr/headers/ \
