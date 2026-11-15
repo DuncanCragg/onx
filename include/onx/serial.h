@@ -41,7 +41,7 @@ int16_t  serial_read(char* buf, uint16_t len);
 /* tty not used yet */
 uint16_t serial_write(char* tty, char* buf, uint16_t len);
 
-#if defined(NRF5)
+#if defined(NRF5) // ugh REVISIT; ifndef printf would do
 // following are used by log.c:
 #define printf  serial_printf
 #define vprintf serial_vprintf

@@ -972,6 +972,7 @@ LD_FILES_DONGLE          = -L./sdk/modules/nrfx/mdk -T../onl/nrf52/nordic_nrf528
 
 clean:
 	find ../../src ../onl/nrf52/mod-sdk -name '*.o' -o -name '*.d' | xargs rm -f
+	rm -f *.a
 	rm -f *.bin *.elf *.hex *.map *.out *.uf2
 	find . -name onx.ondb | xargs rm -f
 	find ./sdk/ -name '*.o' | xargs -r rm

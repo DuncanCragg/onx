@@ -126,6 +126,8 @@ void time_init_set(uint64_t es) {
   time_init();
 }
 
+#define CLOCK_SPIN_LIMIT 200000u
+
 void time_init() {
 
   if(initialised) return;
@@ -135,10 +137,13 @@ void time_init() {
   // ----------
 
   err = nrf_drv_clock_init();
-  if (err != NRF_SUCCESS) return;
+  if(err != NRF_SUCCESS){ log_write("nrf_drv_clock_init failed\n"); return; }
 
   nrf_drv_clock_lfclk_request(0);
-  while(!nrf_drv_clock_lfclk_is_running());
+  for(uint32_t i = 0; i < CLOCK_SPIN_LIMIT && !nrf_drv_clock_lfclk_is_running(); i++);
+  if(!nrf_drv_clock_lfclk_is_running()){ log_write("LF clock not started\n"); return; }
+
+  // ----------
 
   const uint32_t got  = (NRF_CLOCK->HFCLKSTAT & (CLOCK_HFCLKSTAT_SRC_Msk | CLOCK_HFCLKSTAT_STATE_Msk));
   const uint32_t want = (CLOCK_HFCLKSTAT_SRC_Xtal      << CLOCK_HFCLKSTAT_SRC_Pos) |
@@ -146,7 +151,8 @@ void time_init() {
   if(got != want){
     NRF_CLOCK->EVENTS_HFCLKSTARTED = 0;
     NRF_CLOCK->TASKS_HFCLKSTART = 1;
-    while(!NRF_CLOCK->EVENTS_HFCLKSTARTED);
+    for(uint32_t i = 0; i < CLOCK_SPIN_LIMIT && !NRF_CLOCK->EVENTS_HFCLKSTARTED; i++);
+    if(!NRF_CLOCK->EVENTS_HFCLKSTARTED){ log_write("HF clock not started\n"); return; }
   }
 
   // ----------
@@ -158,7 +164,7 @@ void time_init() {
   config.interrupt_priority  = APP_IRQ_PRIORITY_LOW;
 
   err = nrfx_timer_init(&time_timer, &config, time_timer_handler);
-  if (err != NRF_SUCCESS) return;
+  if(err != NRF_SUCCESS){ log_write("nrfx_timer_init failed\n"); return; }
 
   for (unsigned i = 0; i < TIME_MAX_TIMERS; i++) {
     slots[i].active = false;
