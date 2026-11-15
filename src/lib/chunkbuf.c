@@ -4,7 +4,7 @@
 #include <onx/chunkbuf.h>
 
 typedef struct chunkbuf {
-  uint16_t buf_size;
+  uint16_t buf_size; // max 32768
   char*    buffer;
   uint16_t current_write;
   uint16_t current_read;
@@ -14,7 +14,7 @@ typedef struct chunkbuf {
 chunkbuf* chunkbuf_new(uint16_t buf_size, bool checksumming){
   chunkbuf* cb=(chunkbuf*)mem_alloc(sizeof(chunkbuf)); if(!cb) return 0;
   cb->buf_size=buf_size;
-  cb->buffer=(char*)mem_alloc(buf_size); if(!cb->buffer) return 0;
+  cb->buffer=(char*)mem_alloc(buf_size); if(!cb->buffer){ mem_free(cb); return 0; }
   cb->current_write=0;
   cb->current_read=0;
   cb->checksumming=checksumming;
@@ -133,11 +133,13 @@ void chunkbuf_dump(chunkbuf* cb){
     if(c>=' ' && c<=126) n+=snprintf(b+n,BUFLENDUMP-n,"%c",       c);
     else                 n+=snprintf(b+n,BUFLENDUMP-n,"<0x%02x>", c);
   ; if(n>=BUFLENDUMP){ b[BUFLENDUMP-2]='#'; b[BUFLENDUMP-1]=0; break; }
-    if(IS_NL_DELIM(c)) n+=snprintf(b+n,BUFLENDUMP-n,"]\n[");
+    if(IS_NL_DELIM(c))   n+=snprintf(b+n,BUFLENDUMP-n,"]\n[");
+  ; if(n>=BUFLENDUMP){ b[BUFLENDUMP-2]='#'; b[BUFLENDUMP-1]=0; break; }
   }
   log_write("chunkbuf:[%s]\n",b);
 }
 
+// not ISR safe
 void chunkbuf_clear(chunkbuf* cb){
   cb->current_write=0;
   cb->current_read=0;
