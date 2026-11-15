@@ -11,6 +11,7 @@
 #include <onx/channels.h>
 
 bool     radio_init(channel_recv_cb cb);
+void     radio_loop();
 int16_t  radio_read(char* buf, uint16_t len);
 uint16_t radio_write(char* band, char* buf, uint16_t len);
 int8_t   radio_last_rssi();

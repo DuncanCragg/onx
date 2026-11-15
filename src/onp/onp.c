@@ -271,8 +271,8 @@ bool handle_all_send(){
 
 bool onp_loop() {
 
-  // Only serial has a loop call, not radio or ipv6:
   serial_loop();
+  radio_loop();
 
   bool ka=false;
 
