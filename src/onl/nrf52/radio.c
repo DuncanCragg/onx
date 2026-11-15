@@ -99,6 +99,10 @@ static volatile int8_t last_rssi = -127;
    pending then belongs to a complete received packet, not to the old mode. */
 static volatile bool disabling_from_rx = false;
 
+/* radio_write() found a packet part-way through being received and chose to let
+   it finish: the ISR switches to TX once its END arrives. */
+static volatile bool tx_deferred = false;
+
 /* Packets stored by the ISR that radio_loop() hasn't yet announced. */
 static volatile uint16_t rx_packets_pending = 0;
 
@@ -140,6 +144,18 @@ static inline void radio_clear_rx_events(void)
     NRF_RADIO->EVENTS_END = 0;
     NRF_RADIO->EVENTS_READY = 0;
     NRF_RADIO->EVENTS_RSSIEND = 0;
+    NRF_RADIO->EVENTS_ADDRESS = 0;
+    NRF_RADIO->EVENTS_PAYLOAD = 0;
+}
+
+/*
+ * True if a packet is part-way through being received: its address has matched
+ * (so it's one of ours) but END hasn't happened yet. Lock held, or ISR. Doesn't
+ * see a packet whose preamble/address is still arriving (~50us window).
+ */
+static inline bool radio_rx_in_flight(void)
+{
+    return NRF_RADIO->EVENTS_ADDRESS && !NRF_RADIO->EVENTS_END;
 }
 
 /* ------------------------------------------------------------------------ */
@@ -225,6 +241,7 @@ static void radio_resume_from_disabled_locked(bool finish_requested_tx)
 static void radio_request_disable_locked(radio_state_t next_state)
 {
     disabling_from_rx = (radio_state == RADIO_STATE_RX);
+    tx_deferred = false;
     radio_set_state(next_state);
     NRF_RADIO->SHORTS = 0;
     NRF_RADIO->EVENTS_DISABLED = 0;
@@ -242,6 +259,7 @@ static void radio_recover_locked(void)
     NRF_RADIO->EVENTS_DISABLED = 0;
     NRF_RADIO->EVENTS_END = 0;
     disabling_from_rx = false;
+    tx_deferred = false;
     radio_watchdog_resets++;
     radio_resume_from_disabled_locked(false);
 }
@@ -274,6 +292,8 @@ static void radio_rx_packet_done(bool rearm)
     }
 
     if (rearm) {
+        NRF_RADIO->EVENTS_ADDRESS = 0;
+        NRF_RADIO->EVENTS_PAYLOAD = 0;
         rx_cur ^= 1u;
         NRF_RADIO->PACKETPTR = (uint32_t)(uintptr_t)rx_packet_buffer[rx_cur];
         __DMB();
@@ -431,7 +451,7 @@ void radio_loop(void)
 
         /* RX and SLEEP can legitimately sit idle; everything else must keep moving */
         if (radio_progress != wd_progress ||
-            radio_state == RADIO_STATE_RX ||
+            (radio_state == RADIO_STATE_RX && !tx_deferred) ||
             radio_state == RADIO_STATE_SLEEP) {
             wd_progress = radio_progress;
             wd_since = now;
@@ -518,8 +538,16 @@ uint16_t radio_write(char *band, char *buf, uint16_t len)
 
     switch (radio_state) {
         case RADIO_STATE_RX:
-            /* Abort any in-flight RX packet and switch asynchronously to TX. */
-            radio_request_disable_locked(RADIO_STATE_SWITCH_TO_TX);
+            if (radio_rx_in_flight()) {
+                /* Be polite: let the packet being received finish (at most ~2ms);
+                   the ISR switches to TX when its END arrives. */
+                tx_deferred = true;
+            }
+            else {
+                /* Idle (or END already pending, which the ISR still keeps):
+                   switch asynchronously to TX. */
+                radio_request_disable_locked(RADIO_STATE_SWITCH_TO_TX);
+            }
             break;
 
         case RADIO_STATE_SLEEP:
@@ -603,7 +631,15 @@ void RADIO_IRQHandler(void)
         radio_state_t st = radio_state;
 
         if (st == RADIO_STATE_RX) {
-            radio_rx_packet_done(true);
+            if (tx_deferred) {
+                /* A write was waiting for this packet to finish: keep the
+                   packet, but go to TX rather than re-arming RX */
+                radio_rx_packet_done(false);
+                radio_request_disable_locked(RADIO_STATE_SWITCH_TO_TX);
+            }
+            else {
+                radio_rx_packet_done(true); /* re-arms before it copies */
+            }
         }
         else if (st == RADIO_STATE_TX) {
             NRF_RADIO->EVENTS_END = 0;
@@ -647,3 +683,6 @@ void RADIO_IRQHandler(void)
        otherwise the interrupt can re-enter spuriously. */
     (void)NRF_RADIO->EVENTS_DISABLED;
 }
+
+
+
