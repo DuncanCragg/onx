@@ -136,7 +136,7 @@ bool evaluate_light_logic(object* o, void* d){
 }
 
 void set_bcs_from_gamepad(object* bcs, char* abxy_colour){
-  uint8_t brightness = (uint8_t)255;
+  uint8_t brightness = (uint8_t)55;
   polar_t p=cartesian_to_polar((int16_t)object_property_int32(bcs, "gamepad:joystick-x"),
                                (int16_t)object_property_int32(bcs, "gamepad:joystick-y"));
   object_property_set_fmt(bcs, "brightness", "%d", brightness);

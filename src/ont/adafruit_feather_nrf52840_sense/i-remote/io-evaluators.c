@@ -17,8 +17,6 @@
 #include <onx/motion.h>
 #include <onx/user-in.h>
 
-#include "onx-u.h"
-
 #include <io-evaluators.h>
 
 // ------------------- evaluators ----------------
@@ -155,7 +153,9 @@ bool evaluate_gamepad_in(object* gmp, void* d){
   int16_t x = 512 - seesaw_analog_read(GAMEPAD_ADDRESS, GAMEPAD_JOYSTICK_X);
   int16_t y = 512 - seesaw_analog_read(GAMEPAD_ADDRESS, GAMEPAD_JOYSTICK_Y);
 
-  if(x != last_x || y != last_y){
+  int16_t dx = x - last_x;
+  int16_t dy = y - last_y;
+  if(dx*dx > 4 || dy*dy > 4){
 
     last_x = x; last_y = y;
 
