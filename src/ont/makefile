@@ -174,6 +174,12 @@ $(INCLUDES_DONGLE) \
 -I./nordic_nrf52840_dongle/t-tests \
 
 
+FEATHER_SENSE_PCR_INCLUDES = \
+$(INCLUDES_FEATHER_SENSE) \
+-I. \
+-I./adafruit_feather_nrf52840_sense/e-dongle/ \
+
+
 FEATHER_SENSE_TESTS_INCLUDES = \
 $(INCLUDES_FEATHER_SENSE) \
 -I. \
@@ -296,12 +302,16 @@ DONGLE_TEST_SOURCES = \
 ./nordic_nrf52840_dongle/t-tests/onx.c \
 
 
+DONGLE_PCR_SOURCES = \
+./nordic_nrf52840_dongle/e-dongle/onx.c \
+
+
 FEATHER_SENSE_TEST_SOURCES = \
 ./adafruit_feather_nrf52840_sense/t-tests/onx.c \
 
 
-PCR_SOURCES = \
-./nordic_nrf52840_dongle/e-dongle/onx.c \
+FEATHER_SENSE_PCR_SOURCES = \
+./adafruit_feather_nrf52840_sense/e-dongle/onx.c \
 
 
 MOON_SOURCES = \
@@ -723,7 +733,7 @@ nrf.tests.itsybitsy.hex: libonx-kernel-itsybitsy.a $(TESTS_SOURCES:.c=.o)
 
 dongle-pcr.hex: ASSEMBLER_LINE=$(M4_CPU) $(ASSEMBLER_DEFINES_DONGLE)
 dongle-pcr.hex: COMPILE_LINE=$(M4_CC_FLAGS) $(COMPILER_DEFINES_DONGLE) $(DONGLE_PCR_INCLUDES)
-dongle-pcr.hex: libonx-kernel-dongle.a $(PCR_SOURCES:.c=.o)
+dongle-pcr.hex: libonx-kernel-dongle.a $(DONGLE_PCR_SOURCES:.c=.o)
 	$(GCC_ARM_TOOLCHAIN)$(GCC_ARM_PREFIX)-gcc $(M4_LD_FLAGS) $(LD_FILES_DONGLE) \
 		-Wl,-Map=./$(@:.hex=.map) -o ./$(@:.hex=.out) \
 		$(filter %.o,$^) \
@@ -735,7 +745,7 @@ dongle-pcr.hex: libonx-kernel-dongle.a $(PCR_SOURCES:.c=.o)
 
 feather-pcr.hex: ASSEMBLER_LINE=$(M4_CPU) $(ASSEMBLER_DEFINES_FEATHER_SENSE)
 feather-pcr.hex: COMPILE_LINE=$(M4_CC_FLAGS) $(COMPILER_DEFINES_FEATHER_SENSE) $(FEATHER_SENSE_PCR_INCLUDES)
-feather-pcr.hex: libonx-kernel-feather-sense.a $(PCR_SOURCES:.c=.o)
+feather-pcr.hex: libonx-kernel-feather-sense.a $(FEATHER_SENSE_PCR_SOURCES:.c=.o)
 	$(GCC_ARM_TOOLCHAIN)$(GCC_ARM_PREFIX)-gcc $(M4_LD_FLAGS) $(LD_FILES_FEATHER_SENSE) \
 		-Wl,-Map=./$(@:.hex=.map) -o ./$(@:.hex=.out) \
 		$(filter %.o,$^) \
@@ -836,10 +846,10 @@ itsybitsy-tests-flash: nrf.tests.itsybitsy.hex
 feather-pcr-button-flash: feather-pcr-button.hex
 	uf2conv.py $^ --family 0xada52840 --output $(<:.hex=.uf2)
 
-feather-pcr-flash: feather-pcr.hex
+feather-pcr-light-flash: feather-pcr-light.hex
 	uf2conv.py $^ --family 0xada52840 --output $(<:.hex=.uf2)
 
-feather-pcr-light-flash: feather-pcr-light.hex
+feather-pcr-flash: feather-pcr.hex
 	uf2conv.py $^ --family 0xada52840 --output $(<:.hex=.uf2)
 
 dongle-pcr-flash: dongle-pcr.hex
