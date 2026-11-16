@@ -59,6 +59,7 @@ idf_component_register(
     "../../../../ont"
     "../../../g2d-disp-dsi"
     "../"
+    "./"
 
   REQUIRES
         bootloader_support

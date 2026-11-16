@@ -20,7 +20,8 @@ const char* onp_radio_bands = 0;
 const char* onn_test_uid_prefix = "pcr-";
 
 void startup_core0_init(){
-  log_write("\n------Starting PCR Test Server-----\n");
+  log_write("\n------ PCR e-dongle -----\n");
+  object_property_set(onn_device_object, "name", "Nordic dongle");
 }
 
 void startup_core0_loop(){

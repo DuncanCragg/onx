@@ -3,6 +3,7 @@
 
 #include <onn.h>
 #include <g3d.h>
+#include <onx.h>
 
 extern void onx_u_init();
 extern void onx_u_loop();

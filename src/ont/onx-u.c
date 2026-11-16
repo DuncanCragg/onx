@@ -254,7 +254,7 @@ void init_onx(){
 
     object_property_set(user, "viewing", watchuid);
 
-    object_property_set(onn_device_object, "name", "MobCon5");
+    object_property_set(onn_device_object, "name", ONX_DEVICE_NAME);
     object_property_add(onn_device_object, "user", useruid);
     object_property_add(onn_device_object, "io",   batteryuid);
     object_property_add(onn_device_object, "io",   touchuid);

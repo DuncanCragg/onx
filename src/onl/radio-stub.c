@@ -10,6 +10,8 @@ bool radio_init(channel_recv_cb cb){
   return true;
 }
 
+void radio_loop(){}
+
 int16_t radio_read(char* buf, uint16_t len){
   return -1;
 }
