@@ -286,11 +286,8 @@ bool onp_loop() {
 #define CONNECT_DELAY_MS 1000
 
 void on_connect(char* channel) {
-
-  // REVISIT: using up a timer for every channel; free timer once cb called!
   time_once(connect_time_cb, mem_strdup(channel), CONNECT_DELAY_MS);
   num_waiting_on_connect++;
-  time_delay_ms(10); // REVISIT
   log_write("%s%son_connect(%s) %d\n",
              onn_test_uid_prefix? onn_test_uid_prefix: "",
              onn_test_uid_prefix? " ":             "",
