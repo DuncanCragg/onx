@@ -5,9 +5,9 @@
 #include <nrfx_qspi.h>
 #endif
 
-#define QSPI_FLASH_ERASE_LEN_4KB   1
-#define QSPI_FLASH_ERASE_LEN_64KB  2
-#define QSPI_FLASH_ERASE_LEN_ALL   3
+#define QSPI_FLASH_ERASE_LEN_4KB   NRF_QSPI_ERASE_LEN_4KB
+#define QSPI_FLASH_ERASE_LEN_64KB  NRF_QSPI_ERASE_LEN_64KB
+#define QSPI_FLASH_ERASE_LEN_ALL   NRF_QSPI_ERASE_LEN_ALL
 
 typedef int qspi_flash_erase_len;
 

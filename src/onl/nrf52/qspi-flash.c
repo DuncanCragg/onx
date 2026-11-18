@@ -117,14 +117,14 @@ char* qspi_flash_erase(uint32_t            address,
 }
 
 char* qspi_flash_write(uint32_t address,
-                       uint8_t* data,
+                       uint8_t* buf,
                        uint32_t len,
                        void (*cb)()){
 
   if(busy) return "busy!write";
   busy=true;
   qspi_flash_done_cb=cb;
-  if(nrfx_qspi_write(data, len, address)) return "write!nrfx";
+  if(nrfx_qspi_write(buf, len, address)) return "write!nrfx";
   if(!qspi_flash_done_cb) while(busy);
   return 0;
 }
