@@ -16,7 +16,8 @@
 #include <onx/compass.h>
 #include <onx/led-strip.h>
 #include <onx/led-matrix.h>
-#if defined(NRF_DO_FLASH_TESTS)
+#define NO_FLASH_TESTS // DO_FLASH_TESTS
+#ifdef  DO_FLASH_TESTS
 #include <onx/qspi-flash.h>
 #endif
 #include <onx/serial.h>
@@ -129,7 +130,7 @@ void sprintf_battery(char* buf, uint16_t len) {
 
 // -----------------------------------------------------
 
-#if defined(NRF_DO_FLASH_TESTS)
+#if defined(DO_FLASH_TESTS)
 
 #define FLASH_TEST_DATA_START 0x34000
 #define FLASH_TEST_DATA_SIZE  4096
@@ -184,17 +185,17 @@ void run_tests() {
   run_list_tests();
   run_properties_tests();
 
+#if defined(DO_FLASH_TESTS)
+  char allids[64];
+  char* flash_result=run_flash_tests(allids);
+  log_write("flash tests: (%s) (%s)\n", flash_result, allids);
+#endif
+
   run_database_tests();
   run_chunkbuf_tests();
 
   run_onn_tests();
   run_evaluate_edit_rule_tests();
-
-#if defined(NRF_DO_FLASH_TESTS)
-  char allids[64];
-  char* flash_result=run_flash_tests(allids);
-  log_write("flash tests: %s %s\n", flash_result, allids);
-#endif
 
   int failures=tests_assert_summary();
   if(!failures) user_io_led_set(1,0,0,1);

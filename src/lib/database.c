@@ -44,7 +44,7 @@ Still to do:
  - tenancy/GC/etc refinements
 */
 
-bool get_next_uid_ver_cache(char* p, char* uid, char* ver, char* cch){
+static bool get_next_uid_ver_cache(char* p, char* uid, char* ver, char* cch){
 
 ; if(strncmp(p, "UID: ", 5)) return false;
   p += 5;
@@ -227,7 +227,7 @@ void database_free(database_storage* db){
   free_uid_to_obj_info(db);
 }
 
-void erase_tail_for_new_head(database_storage* db){
+static void erase_tail_for_new_head(database_storage* db){
 
   uint16_t tail_sector = db->head_sector + 1;
   if(tail_sector==db->sector_count) tail_sector=0;
@@ -244,7 +244,7 @@ void erase_tail_for_new_head(database_storage* db){
   db->head_sector_offset = sizeof(database_sector_info);
 }
 
-void write_to_db_and_record_info(database_storage* db, char* uid, uint32_t ver, uint8_t* buf, uint16_t size){
+static void write_to_db_and_record_info(database_storage* db, char* uid, uint32_t ver, uint8_t* buf, uint16_t size){
 
   uint32_t w_point = db->sector_size * db->head_sector + db->head_sector_offset;
 
@@ -268,7 +268,7 @@ void write_to_db_and_record_info(database_storage* db, char* uid, uint32_t ver, 
   db->head_sector_offset += size_aligned;
 }
 
-void save_latest_versions(database_storage* db){
+static void save_latest_versions(database_storage* db){
 
   uint16_t tail_sector = db->head_sector + 1;
   if(tail_sector==db->sector_count) tail_sector=0;
