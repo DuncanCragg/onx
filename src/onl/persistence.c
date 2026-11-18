@@ -3,7 +3,7 @@
 // move code to ONN?
 
 #if defined(BOARD_MAGIC3) || defined(BOARD_FEATHER_SENSE)
-#define FLASH_NOT_FAKEx
+#define NO_FLASH_NOT_FAKE // DO_FLASH_NOT_FAKE
 #endif
 
 #include <inttypes.h>
@@ -14,7 +14,7 @@
 #include <onx/boot.h>
 #include <onx/mem.h>
 #include <onx/log.h>
-#if defined(FLASH_NOT_FAKE)
+#if defined(DO_FLASH_NOT_FAKE)
 #include <onx/qspi-flash.h>
 #include <onx/database.h>
 #endif
@@ -23,7 +23,7 @@
 
 #define MAX_OBJECTS 64
 
-#if defined(FLASH_NOT_FAKE)
+#if defined(DO_FLASH_NOT_FAKE)
 
 static database_storage* db = 0;
 
@@ -90,7 +90,7 @@ static list* keep_actives = 0;
 
 list* persistence_init(){
 
-#if defined(FLASH_NOT_FAKE)
+#if defined(DO_FLASH_NOT_FAKE)
 
   char allids[64];
   char* err = qspi_flash_init(allids);
@@ -110,7 +110,7 @@ list* persistence_init(){
 
 // for testing
 list* persistence_reload(){
-#if defined(FLASH_NOT_FAKE)
+#if defined(DO_FLASH_NOT_FAKE)
   database_free(db);
   keep_actives = database_init(db, false);
 #endif
@@ -118,7 +118,7 @@ list* persistence_reload(){
 }
 
 void  persistence_wipe(){
-#if defined(FLASH_NOT_FAKE)
+#if defined(DO_FLASH_NOT_FAKE)
   if(db) database_wipe(db);
   else log_write("persistence_wipe but no db\n");
 #else
@@ -127,7 +127,7 @@ void  persistence_wipe(){
 }
 
 void persistence_dump(){
-#if defined(FLASH_NOT_FAKE)
+#if defined(DO_FLASH_NOT_FAKE)
   if(db) database_dump(db);
   else log_write("persistence_dump but no db\n");
 #else
@@ -136,7 +136,7 @@ void persistence_dump(){
 }
 
 char* persistence_get(char* uid){
-#if defined(FLASH_NOT_FAKE)
+#if defined(DO_FLASH_NOT_FAKE)
   static char obj_text[2048];
   uint16_t s = database_get(db, uid, 0, (uint8_t*)obj_text, 2048);
   return obj_text; // REVISIT: hmmmmm
@@ -146,7 +146,7 @@ char* persistence_get(char* uid){
 }
 
 void persistence_put(char* uid, uint32_t ver, char* text) {
-#if defined(FLASH_NOT_FAKE)
+#if defined(DO_FLASH_NOT_FAKE)
   if(!text || !(*text)) return;
   bool ok=database_put(db, uid, ver, (uint8_t*)text, strlen(text)+1);
 #else
