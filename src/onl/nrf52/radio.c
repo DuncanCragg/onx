@@ -28,10 +28,7 @@
  *     and copy a frame, during which END events (and so RX re-arming) wait.
  *     radio_write_buf is the other way round (main produces, ISR consumes)
  *     and is lock-free too: radio_write() appends unmasked, and takes the lock
- *     only for the state decision afterwards. The ISR may therefore pick up a
- *     message that is only partly appended; the receiver reassembles the
- *     stream, so that is harmless. If chunkbuf's index handling ever changes,
- *     revisit this.
+ *     only for the state decision afterwards.
  *
  *   - The ISR never calls application code; callbacks and logging happen
  *     in radio_loop().

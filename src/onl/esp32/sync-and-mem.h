@@ -8,6 +8,8 @@
 #include <esp_attr.h>
 #include <esp_cpu.h>
 
+#define COMPILER_BARRIER() __asm volatile("" ::: "memory")
+
 #define ALIGNED __attribute__((aligned(4)))
 
 static inline uint32_t save_and_disable_interrupts(){
