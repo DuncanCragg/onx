@@ -62,7 +62,6 @@ static void    set_to_notify(value* uid, void* data, value* alerted, uint64_t ti
 static void    persist_init();
 static void    persist_put(object* o, bool saving_metadata);
 static bool    persist_loop();
-static void    persist_flush();
 static void    persist_pull_keep_active(list* keep_actives);
 
 static void    device_init();
@@ -1409,7 +1408,6 @@ void onn_show_cache() {
 // currently only exists to give some testability of persistence
 // but still leaves database as text serialisations
 void onn_un_cache(char* uid) {
-  persist_flush();
   object_free(properties_del(objects_cache, uid));
 }
 
@@ -1470,7 +1468,7 @@ void persist_init(){
   persist_pull_keep_active(keep_actives);
 }
 
-void persist_reload(){
+void onn_persist_reload(){
   list* keep_actives = persistence_reload();
   persist_pull_keep_active(keep_actives);
 }
@@ -1484,7 +1482,7 @@ bool persist_loop() {
   if(!objects_to_save) return false;
   uint64_t curtime = time_ms();
   if(curtime > lasttime+FLUSH_RATE_MS){
-    persist_flush();
+    onn_persist_flush();
     lasttime = curtime;
   }
   return false;
@@ -1502,7 +1500,7 @@ void persist_put(object* o, bool saving_metadata) {
   properties_set(objects_to_save, uid, uid);
 }
 
-void persist_flush() {
+void onn_persist_flush() {
 
   if(!objects_to_save) return;
 

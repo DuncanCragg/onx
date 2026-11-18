@@ -800,6 +800,8 @@ void test_persistence() {
 
   onn_show_cache();
 
+  onn_persist_flush();
+
   onn_un_cache("uid-n");
   onn_un_cache("uid-5");
   onn_un_cache("uid-4");
@@ -809,7 +811,7 @@ void test_persistence() {
 
   onn_show_cache();
 
-  persist_reload();
+  onn_persist_reload();
 }
 
 uint8_t evaluate_timer_n4_called=0;

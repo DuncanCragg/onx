@@ -67,9 +67,6 @@ void object_set_persist(object* n, char* persist);
 /** read persist prop */
 char* object_get_persist(object* n);
 
-/** for testing */
-void persist_reload();
-
 /** set property value. only use inside an evaluator for 'n' */
 bool  object_property_set(object* n, char* path, char* val);
 
@@ -237,6 +234,12 @@ void onn_show_notify();
 
 /** remove Object from the cache. */
 void onn_un_cache(char* uid);
+
+/** force immediate persist of pending object changes */
+void onn_persist_flush();
+
+/** for testing */
+void onn_persist_reload();
 
 // --------------------------------------------------------------------
 
