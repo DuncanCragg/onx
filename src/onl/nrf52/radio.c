@@ -26,9 +26,12 @@
  *     the consumer only frees space, and each index has a single writer.
  *     Taking the lock there would mask RADIO for the ~100us+ it takes to scan
  *     and copy a frame, during which END events (and so RX re-arming) wait.
- *     radio_write_buf is the other way round (main produces, ISR consumes),
- *     so radio_write() DOES hold the lock while it appends. If chunkbuf's
- *     index handling ever changes, revisit this.
+ *     radio_write_buf is the other way round (main produces, ISR consumes)
+ *     and is lock-free too: radio_write() appends unmasked, and takes the lock
+ *     only for the state decision afterwards. The ISR may therefore pick up a
+ *     message that is only partly appended; the receiver reassembles the
+ *     stream, so that is harmless. If chunkbuf's index handling ever changes,
+ *     revisit this.
  *
  *   - The ISR never calls application code; callbacks and logging happen
  *     in radio_loop().
@@ -47,6 +50,7 @@
 #include <onx/log.h>
 #include <onx/chunkbuf.h>
 #include <onx/channels.h>
+
 #include <onx/radio.h>
 
 #define RADIO_READ_BUFFER_SIZE       2048u
@@ -56,7 +60,7 @@
 #define RADIO_FREQUENCY              7u       /* 2407 MHz */
 #define RADIO_BASE_ADDRESS           0x75626974u
 #define RADIO_DEFAULT_GROUP          0u
-#define RADIO_MAX_PACKET_SIZE        252u /* <=255 */
+#define RADIO_MAX_PACKET_SIZE        252u /* <= 255 */
 #define RADIO_PACKET_BUFFER_SIZE     (1u + RADIO_MAX_PACKET_SIZE)
 
 #define RADIO_RX_SHORTS              (RADIO_SHORTS_READY_START_Msk | \
@@ -69,6 +73,14 @@
 #define RADIO_SPIN_LIMIT             200000u  /* bound on every busy-wait */
 #define RADIO_CALLBACKS_PER_LOOP     32u      /* recv_cb calls per radio_loop() */
 #define RADIO_WATCHDOG_MS            100u     /* 0 disables the watchdog */
+
+/* A write waits for an incoming message to finish rather than talking over it.
+   A full-length packet is one fragment of a longer message and the sender
+   follows up within ~0.1ms, so after one we wait for the air to be quiet this
+   long (the ms clock makes it 1-2ms)... */
+#define RADIO_QUIET_MS               2u
+/* ...but never defer a write longer than this. */
+#define RADIO_HOLD_MAX_MS            30u
 
 typedef enum {
     RADIO_STATE_UNINITIALISED = 0,
@@ -102,6 +114,15 @@ static volatile bool disabling_from_rx = false;
 /* radio_write() found a packet part-way through being received and chose to let
    it finish: the ISR switches to TX once its END arrives. */
 static volatile bool tx_deferred = false;
+
+/* The ISR notes whether more of the same message is likely to follow the packet
+   it just received (full length, or corrupted) and counts RX packets; main uses
+   them to decide how long to hold off transmitting. */
+static volatile bool     rx_cont_likely = false;
+static volatile uint16_t rx_end_count = 0;
+static uint16_t seen_end_count = 0;   /* main only */
+static uint32_t quiet_since_ms = 0;   /* main only */
+static uint32_t defer_since_ms = 0;   /* main only */
 
 /* Packets stored by the ISR that radio_loop() hasn't yet announced. */
 static volatile uint16_t rx_packets_pending = 0;
@@ -158,6 +179,23 @@ static inline bool radio_rx_in_flight(void)
     return NRF_RADIO->EVENTS_ADDRESS && !NRF_RADIO->EVENTS_END;
 }
 
+/* Main context, lock held: note when we first see that RX has received a packet */
+static void radio_note_rx_end(void)
+{
+    if (rx_end_count != seen_end_count) {
+        seen_end_count = rx_end_count;
+        quiet_since_ms = time_ms();
+    }
+}
+
+/* Main context, lock held: was the last packet probably not the end of its
+   message, and has the air not yet been quiet for long enough to be sure? */
+static bool radio_continuation_expected(void)
+{
+    radio_note_rx_end();
+    return rx_cont_likely && (uint32_t)(time_ms() - quiet_since_ms) < RADIO_QUIET_MS;
+}
+
 /* ------------------------------------------------------------------------ */
 /* State machine helpers (lock held, or in the ISR) */
 
@@ -186,6 +224,7 @@ static bool radio_load_tx_packet_locked(void)
 static void radio_start_rx_locked(void)
 {
     radio_clear_rx_events();
+    rx_cont_likely = false;
     NRF_RADIO->PACKETPTR = (uint32_t)(uintptr_t)rx_packet_buffer[rx_cur];
     NRF_RADIO->SHORTS = RADIO_RX_SHORTS;
     radio_set_state(RADIO_STATE_RX);
@@ -246,6 +285,20 @@ static void radio_request_disable_locked(radio_state_t next_state)
     NRF_RADIO->SHORTS = 0;
     NRF_RADIO->EVENTS_DISABLED = 0;
     NRF_RADIO->TASKS_DISABLE = 1;
+}
+
+/* Main context, lock held: if a write is waiting for RX to go quiet, and it
+   has (or has waited long enough), switch to TX. */
+static void radio_release_deferred_tx_locked(void)
+{
+    if (!tx_deferred || radio_state != RADIO_STATE_RX)
+        return;
+    if (radio_rx_in_flight())
+        return;
+    if (radio_continuation_expected() &&
+        (uint32_t)(time_ms() - defer_since_ms) < RADIO_HOLD_MAX_MS)
+        return;
+    radio_request_disable_locked(RADIO_STATE_SWITCH_TO_TX);
 }
 
 /* Last resort if the state machine stops making progress. */
@@ -465,6 +518,9 @@ void radio_loop(void)
     }
 #endif
 
+    radio_note_rx_end();
+    radio_release_deferred_tx_locked();
+
     radio_unlock(irq);
 
     if (cb) {
@@ -525,23 +581,35 @@ uint16_t radio_write(char *band, char *buf, uint16_t len)
         len > (RADIO_WRITE_BUFFER_SIZE - 3u))
         return 0;
 
-    irq = radio_lock();
-
+    /*
+     * Append to the queue WITHOUT masking RADIO: copying a few hundred bytes
+     * takes 50-100us, and an END landing in that window would have its re-arm
+     * delayed past the sender's next packet. This is safe because main is the
+     * only producer of radio_write_buf and the ISR the only consumer (see the
+     * concurrency notes at the top).
+     */
     if (!chunkbuf_writable(radio_write_buf, len, RADIO_NL_DELIM)) {
-        radio_unlock(irq);
         log_flash(1, 0, 0);
         return 0;
     }
-
     chunkbuf_write(radio_write_buf, buf, len, RADIO_NL_DELIM);
+
+    /* The state decision does need the lock. */
+    irq = radio_lock();
+
     sleeping = false; /* A write implicitly wakes the radio. */
 
     switch (radio_state) {
         case RADIO_STATE_RX:
-            if (radio_rx_in_flight()) {
-                /* Be polite: let the packet being received finish (at most ~2ms);
-                   the ISR switches to TX when its END arrives. */
-                tx_deferred = true;
+            if (radio_rx_in_flight() || radio_continuation_expected()) {
+                /* Be polite: wait for the packet being received to finish and,
+                   if it was a full-length fragment, for the rest of its message.
+                   The ISR (after a short packet) or radio_loop() (once the air
+                   has been quiet, or after RADIO_HOLD_MAX_MS) switches to TX. */
+                if (!tx_deferred) {
+                    tx_deferred = true;
+                    defer_since_ms = time_ms();
+                }
             }
             else {
                 /* Idle (or END already pending, which the ISR still keeps):
@@ -631,14 +699,24 @@ void RADIO_IRQHandler(void)
         radio_state_t st = radio_state;
 
         if (st == RADIO_STATE_RX) {
-            if (tx_deferred) {
-                /* A write was waiting for this packet to finish: keep the
-                   packet, but go to TX rather than re-arming RX */
-                radio_rx_packet_done(false);
+            /* Is more of this message likely to follow? A full-length packet is
+               one fragment of a longer message; a corrupted one might have been.
+               Look before re-arming, which flips to the other buffer. */
+            bool more;
+
+            __DMB();
+            more = !(NRF_RADIO->CRCSTATUS & 1u) ||
+                   rx_packet_buffer[rx_cur][0] >= RADIO_MAX_PACKET_SIZE;
+            rx_cont_likely = more;
+            rx_end_count++;
+
+            radio_rx_packet_done(true); /* re-arms before it copies */
+
+            if (tx_deferred && !more && !radio_rx_in_flight()) {
+                /* A short packet ends a message, and nothing else is arriving:
+                   it's our turn. (After a full-length one, radio_loop() releases
+                   the write once the air has been quiet.) */
                 radio_request_disable_locked(RADIO_STATE_SWITCH_TO_TX);
-            }
-            else {
-                radio_rx_packet_done(true); /* re-arms before it copies */
             }
         }
         else if (st == RADIO_STATE_TX) {
