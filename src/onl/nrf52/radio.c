@@ -61,7 +61,7 @@
 #define RADIO_BASE_ADDRESS           0x75626974u
 #define RADIO_DEFAULT_GROUP          0u
 #define RADIO_MAX_PACKET_SIZE        252u /* <= 255 */
-#define RADIO_PACKET_BUFFER_SIZE     (1u + RADIO_MAX_PACKET_SIZE)
+#define RADIO_PACKET_BUFFER_SIZE     ((1u + RADIO_MAX_PACKET_SIZE + 3u) & ~3u)
 
 #define RADIO_RX_SHORTS              (RADIO_SHORTS_READY_START_Msk | \
                                       RADIO_SHORTS_ADDRESS_RSSISTART_Msk)
@@ -301,20 +301,33 @@ static void radio_release_deferred_tx_locked(void)
     radio_request_disable_locked(RADIO_STATE_SWITCH_TO_TX);
 }
 
-/* Last resort if the state machine stops making progress. */
-static void radio_recover_locked(void)
+/*
+ * Last resort if the state machine stops making progress. Waits on the STATE
+ * register rather than EVENTS_DISABLED, so it also works if the radio was
+ * already disabled. Returns false, changing nothing else, if the radio won't
+ * disable: starting RX/TX on a radio that hasn't stopped would be worse than
+ * doing nothing, and the watchdog simply tries again next period.
+ */
+static bool radio_recover_locked(void)
 {
+    uint32_t i;
+
     NRF_RADIO->SHORTS = 0;
     NRF_RADIO->EVENTS_DISABLED = 0;
     NRF_RADIO->TASKS_DISABLE = 1;
-    for (uint32_t i = 0; i < RADIO_SPIN_LIMIT && !NRF_RADIO->EVENTS_DISABLED; i++) {
+    for (i = 0; i < RADIO_SPIN_LIMIT &&
+                (NRF_RADIO->STATE & RADIO_STATE_STATE_Msk) != RADIO_STATE_STATE_Disabled; i++) {
     }
+    if ((NRF_RADIO->STATE & RADIO_STATE_STATE_Msk) != RADIO_STATE_STATE_Disabled)
+        return false;
+
     NRF_RADIO->EVENTS_DISABLED = 0;
     NRF_RADIO->EVENTS_END = 0;
     disabling_from_rx = false;
     tx_deferred = false;
     radio_watchdog_resets++;
     radio_resume_from_disabled_locked(false);
+    return true;
 }
 
 /*
@@ -342,6 +355,7 @@ static void radio_rx_packet_done(bool rearm)
     if (NRF_RADIO->EVENTS_RSSIEND) {
         NRF_RADIO->EVENTS_RSSIEND = 0;
         last_rssi = (int8_t)-(int16_t)NRF_RADIO->RSSISAMPLE;
+        // REVISIT: "last" in what sense? what if RSSIEND doesn't?
     }
 
     if (rearm) {
@@ -451,10 +465,17 @@ bool radio_init(channel_recv_cb cb)
     for (uint32_t i = 0; i < RADIO_SPIN_LIMIT && !NRF_RADIO->EVENTS_READY; i++) {
     }
     if (!NRF_RADIO->EVENTS_READY) {
+        /* Undo everything. POWER = 0 resets the peripheral (stops it, clears its
+           events, interrupts, shorts and config), so a later radio_init() starts
+           clean. HFCLK is left running: USB shares it. */
         NVIC_DisableIRQ(RADIO_IRQn);
-        NRF_RADIO->SHORTS = 0;
-        NRF_RADIO->TASKS_DISABLE = 1;
+        NRF_RADIO->POWER = 0;
+        NVIC_ClearPendingIRQ(RADIO_IRQn);
         radio_set_state(RADIO_STATE_UNINITIALISED);
+        chunkbuf_free(radio_read_buf);
+        radio_read_buf = NULL;
+        chunkbuf_free(radio_write_buf);
+        radio_write_buf = NULL;
         return false;
     }
     NRF_RADIO->EVENTS_READY = 0;
@@ -481,7 +502,7 @@ void radio_loop(void)
     uint32_t irq;
     uint16_t n, full, bad;
     channel_recv_cb cb;
-    bool watchdog_fired = false;
+    bool watchdog_fired = false, watchdog_failed = false;
 
     if (!initialised)
         return;
@@ -510,10 +531,12 @@ void radio_loop(void)
             wd_since = now;
         }
         else if (now - wd_since > RADIO_WATCHDOG_MS) {
-            radio_recover_locked();
+            if (radio_recover_locked())
+                watchdog_fired = true;
+            else
+                watchdog_failed = true;
             wd_progress = radio_progress;
             wd_since = now;
-            watchdog_fired = true;
         }
     }
 #endif
@@ -539,6 +562,8 @@ void radio_loop(void)
 
     if (watchdog_fired)
         log_write("radio: watchdog restarted the radio\n");
+    if (watchdog_failed)
+        log_write("radio: watchdog could not disable the radio, will retry\n");
 }
 
 int16_t radio_read(char *buf, uint16_t len)
