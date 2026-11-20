@@ -24,7 +24,7 @@ database_storage* flash_db_storage_new();
 
 list* persistence_init(){
   db = flash_db_storage_new();
-  keep_actives = database_init(db, false);
+  keep_actives = database_init(db, onn_test_clear_db);
   return keep_actives;
 }
 

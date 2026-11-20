@@ -28,8 +28,6 @@ extern const char* onp_ipv6_groups;
 extern const char* onp_radio_bands;
 extern const bool  onp_log;
 
-extern const char* onn_test_uid_prefix;
-
 // -------------------------------------------
 
 static properties*    serial_pending_obs = 0;

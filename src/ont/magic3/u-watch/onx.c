@@ -16,6 +16,7 @@ const char* onp_ipv6_groups = 0;
 const char* onp_radio_bands = 0;
 
 const char* onn_test_uid_prefix = "magic";
+const bool  onn_test_clear_db = false;
 
 // -----------------------------------------------------
 

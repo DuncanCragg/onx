@@ -33,6 +33,7 @@ const char* onp_ipv6_groups = 0;
 const char* onp_radio_bands = 0;
 
 const char* onn_test_uid_prefix = "moon";
+const bool  onn_test_clear_db = false;
 
 const int8_t led_matrix_dotstar_sck_pin  = SPIM_SCK_PIN;
 const int8_t led_matrix_dotstar_mosi_pin = SPIM_MOSI_PIN;

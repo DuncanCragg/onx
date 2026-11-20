@@ -86,8 +86,6 @@ typedef struct object {
 
 // ---------------------------------
 
-extern const char* onn_test_uid_prefix;
-
 object* onn_device_object=0;
 
 // ---------------------------------

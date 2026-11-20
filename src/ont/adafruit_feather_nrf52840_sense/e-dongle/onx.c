@@ -18,6 +18,7 @@ const char* onp_ipv6_groups = 0;
 const char* onp_radio_bands = 0;
 
 const char* onn_test_uid_prefix = "pcr-";
+const bool  onn_test_clear_db = false;
 
 void startup_core0_init(){
   log_write("\n------ PCR e-dongle -----\n");

@@ -205,13 +205,9 @@ void object_free(object* n);
 /** the device Object for this device. */
 extern object* onn_device_object;
 
-/** set things up. example config:
-               {
-                 db-path: ./my.ondb
-                 channels: radio ipv6
-                 ipv6_groups: ff12::1234 ff12::4321
-               }
- */
+// --------------------------------------------------------------------
+
+/** set things up. */
 void onn_init();
 
 /** call when you want your evaluator run
@@ -237,6 +233,14 @@ void onn_un_cache(char* uid);
 
 /** force immediate persist of pending object changes */
 void onn_persist_flush();
+
+// --------------------------------------------------------------------
+
+/** UIDs generated as "uid-<prefix>-xxxx-xxxx-xxxx" */
+extern const char* onn_test_uid_prefix;
+
+/** flag to clear the database prior to testing, etc. */
+extern const bool  onn_test_clear_db;
 
 /** for testing */
 void onn_persist_reload();
