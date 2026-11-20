@@ -231,6 +231,9 @@ void onn_show_notify();
 /** remove Object from the cache. */
 void onn_un_cache(char* uid);
 
+/** remove all Objects from the cache; flushes to persistence first. */
+void onn_clear_cache();
+
 /** force immediate persist of pending object changes */
 void onn_persist_flush();
 

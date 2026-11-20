@@ -1369,6 +1369,11 @@ bool add_to_cache(object* n) {
   return true;
 }
 
+void onn_clear_cache(){
+  onn_persist_flush();
+  properties_clear(objects_cache, false);
+}
+
 object* onn_get_from_cache(char* uid) {
 
   if(!uid || !(*uid)) return 0;
