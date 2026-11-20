@@ -78,8 +78,9 @@ char* qspi_flash_init(char* allids) {
                        idnums2[3], idnums2[4]);
 
   // Quad Enable!
-  // Nordic DK: bit 6 of one-byte status register = 0x40
-  // Magic 3:   bit 9 of two-byte status register = 0x0200
+  // Magic 3:   bit 9 of two-byte status register = 0x0200 \__ luckily these are my 2
+  // Feather S: bit 9 of two-byte status register = 0x0200 /
+  // Nordic DK: bit 6 of one-byte status register =   0x40
   // Rock:      none? of one-byte status register .. seems 0x00 OK / 0x02 dropped
   // we have mfr ids so can switch on them to give one byte/0x40 if needed
   cinstr_cfg.opcode = SPI_NOR_CMD_WRSR;

@@ -242,7 +242,6 @@ NRF5_SOURCES = \
 ../onl/log.c \
 ../onl/mem.c \
 ../onl/ipv6-stub.c \
-../onl/persistence.c \
 ../onl/nrf52/boot.c \
 ../onl/nrf52/startup.c \
 ../onl/nrf52/time.c \
@@ -259,6 +258,8 @@ MAGIC3_SOURCES = \
 ../onl/nrf52/i2c.c \
 ../onl/nrf52/spi.c \
 ../onl/nrf52/qspi-flash.c \
+../onl/flash-db.c \
+../onl/persistence.c \
 ../onl/touch-cst816s.c \
 ../onl/display-st7789/display.c \
 ../onl/motion-lisndh-sc7a20.c \
@@ -273,11 +274,13 @@ ADAFRUIT_TFT_SOURCES = \
 
 ADAFRUIT_DONGLE_SOURCES = \
 ../onl/nrf52/serial.c \
+../onl/persistence-stub.c \
 $(NRF5_SOURCES) \
 
 
 ITSYBITSY_SOURCES = \
 ../onl/nrf52/serial.c \
+../onl/persistence-stub.c \
 $(NRF5_SOURCES) \
 
 
@@ -287,6 +290,8 @@ FEATHER_SENSE_SOURCES = \
 ../onl/nrf52/serial.c \
 ../onl/nrf52/qspi-flash.c \
 ../onl/nrf52/led-strip-neopixel.c \
+../onl/flash-db.c \
+../onl/persistence.c \
 ../onl/seesaw.c \
 ../onl/led-matrix-dotstar.c \
 ../onl/compass-lis3mdl.c \
@@ -295,6 +300,7 @@ $(NRF5_SOURCES) \
 
 DONGLE_SOURCES = \
 ../onl/nrf52/serial.c \
+../onl/persistence-stub.c \
 $(NRF5_SOURCES) \
 
 

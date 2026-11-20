@@ -5,6 +5,7 @@
 #define FMT_UINT32 PRIu32
 
 #include <onx/boot.h>
+#include <onx/serial.h>
 #include <onx/log.h>
 #include <onx/lib.h>
 #include <onx/mem.h>
@@ -391,6 +392,7 @@ void database_dump(database_storage* db){
       uint16_t offset = c * chunk_size;
       show_bytes_and_chars(db->sector_size * s + offset, buf + offset, chunk_size);
       boot_feed_watchdog(); // REVISIT: why is serial print so slowww?
+      serial_loop();
     }
 
     if(*(buf+sizeof(database_sector_info))==0xff) empty_sectors++;

@@ -12,7 +12,7 @@ idf_component_register(
     "../../../../onl/esp32/stack_painting.c"
 
     "../../../../onl/log.c"
-    "../../../../onl/persistence.c"
+    "../../../../onl/persistence-stub.c"
     "../../../../onl/user-in.c"
     "../../../../onl/radio-stub.c"
     "../../../../onl/ipv6-stub.c"
