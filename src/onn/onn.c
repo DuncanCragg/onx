@@ -1289,9 +1289,10 @@ char* observe_uid_to_text(char* uid, char* b, uint16_t s){
   return b;
 }
 
+static char obj_text[MAX_OBJ_TEXT_LEN];
+
 void object_log(object* o) {
-  char buff[MAX_OBJ_TEXT_LEN];
-  log_write("{ %s }\n", object_to_text(o,buff,MAX_OBJ_TEXT_LEN,OBJECT_TO_TEXT_LOG));
+  log_write("{ %s }\n", object_to_text(o,obj_text,MAX_OBJ_TEXT_LEN,OBJECT_TO_TEXT_LOG));
 }
 
 // -----------------------------------------------------------------------
@@ -1377,10 +1378,10 @@ object* onn_get_from_cache(char* uid) {
   object* o=properties_get(objects_cache, uid);
   if(o) return o;
 
-  char* text=persistence_get(uid);
-  if(!text || !(*text)) return 0;
+  persistence_get(uid, obj_text);
+  if(!(*obj_text)) return 0;
 
-  o=object_from_text(text, true, MAX_OBJECT_SIZE);
+  o=object_from_text(obj_text, true, MAX_OBJECT_SIZE);
 
   if(!o || !add_to_cache(o)){
     object_free(o);
@@ -1397,10 +1398,9 @@ bool add_to_cache_and_persist(object* n) {
 
 void onn_show_cache() {
   log_write("+-----------cache dump------------\n");
-  char buff[MAX_OBJ_TEXT_LEN * 8]; // REVISIT!!!
   for(int n=1; n<=properties_size(objects_cache); n++){
     object* o=properties_get_n(objects_cache,n);
-    log_write("| %s\n", object_to_text(o,buff,MAX_OBJ_TEXT_LEN * 8,OBJECT_TO_TEXT_LOG));
+    log_write("| %s\n", object_to_text(o,obj_text,MAX_OBJ_TEXT_LEN,OBJECT_TO_TEXT_LOG));
   }
   log_write("+---------------------------------\n");
 }
@@ -1510,8 +1510,7 @@ void onn_persist_flush() {
     char* uid=properties_get_n(objects_to_save, j);
     object* o=onn_get_from_cache(uid);
     int32_t ver = value_int32(o->version);
-    static char buff[MAX_OBJ_TEXT_LEN]; // REVISIT: why static
-    char* text=object_to_text(o,buff,MAX_OBJ_TEXT_LEN,OBJECT_TO_TEXT_PERSIST);
+    char* text=object_to_text(o,obj_text,MAX_OBJ_TEXT_LEN,OBJECT_TO_TEXT_PERSIST);
     persistence_put(uid, ver, text);
   }
   properties_clear(objects_to_save, false);

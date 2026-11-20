@@ -19,6 +19,7 @@
 #include <onx/database.h>
 #endif
 
+#include <onn.h>
 #include <persistence.h>
 
 #define MAX_OBJECTS 64
@@ -135,13 +136,12 @@ void persistence_dump(){
 #endif
 }
 
-char* persistence_get(char* uid){
+void persistence_get(char* uid, char* obj_text){
 #if defined(DO_FLASH_NOT_FAKE)
-  static char obj_text[2048];
-  uint16_t s = database_get(db, uid, 0, (uint8_t*)obj_text, 2048);
-  return obj_text; // REVISIT: hmmmmm
+  uint16_t s = database_get(db, uid, 0, (uint8_t*)obj_text, MAX_OBJ_TEXT_LEN);
 #else
-  return properties_get(persistence_objects_text, uid);
+  char* ot = properties_get(persistence_objects_text, uid);
+  mem_strncpy(obj_text, ot, MAX_OBJ_TEXT_LEN);
 #endif
 }
 
