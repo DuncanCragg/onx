@@ -49,9 +49,9 @@ void persistence_get(char* uid, char* obj_text){
   uint16_t s = database_get(db, uid, 0, (uint8_t*)obj_text, MAX_OBJ_TEXT_LEN);
 }
 
-void persistence_put(char* uid, uint32_t ver, char* text) {
-  if(!text || !(*text)) return;
-  bool ok=database_put(db, uid, ver, (uint8_t*)text, strlen(text)+1);
+void persistence_put(char* uid, uint32_t ver, char* obj_text) {
+  if(!obj_text || !(*obj_text)) return;
+  bool ok=database_put(db, uid, ver, (uint8_t*)obj_text, strlen(obj_text)+1);
 }
 
 

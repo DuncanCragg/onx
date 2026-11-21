@@ -45,10 +45,10 @@ void persistence_get(char* uid, char* obj_text){
   mem_strncpy(obj_text, ot, MAX_OBJ_TEXT_LEN);
 }
 
-void persistence_put(char* uid, uint32_t ver, char* text) {
+void persistence_put(char* uid, uint32_t ver, char* obj_text) {
   mem_freestr(properties_del(persistence_objects_text, uid));
-  properties_set(persistence_objects_text, uid, mem_strdup(text));
-  bool ka = strstr(text, "Cache: keep-active");
+  properties_set(persistence_objects_text, uid, mem_strdup(obj_text));
+  bool ka = strstr(obj_text, "Cache: keep-active");
   if(ka) list_vals_set_add(keep_actives, uid);
 }
 

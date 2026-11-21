@@ -6,7 +6,7 @@ list* persistence_reload();
 void  persistence_wipe();
 
 void  persistence_get(char* uid, char* obj_text);
-void  persistence_put(char* uid, uint32_t ver, char* text);
+void  persistence_put(char* uid, uint32_t ver, char* obj_text);
 
 void  persistence_dump();
 

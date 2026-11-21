@@ -151,8 +151,8 @@ bool object_is_remote_device(object* o){
 
 // ----------------------------------------------------------
 
-object* object_new_from(char* text, uint8_t max_size) {
-  object* n=object_from_text(text, false, max_size);
+object* object_new_from(char* obj_text, uint8_t max_size) {
+  object* n=object_from_text(obj_text, false, max_size);
   if(!n) return 0;
   char* uid=value_string(n->uid);
   if(onn_get_from_cache(uid)){
@@ -194,7 +194,7 @@ void log_syntax_fl(char* fi, int li, char* t, char* p){
 
 #define log_syntax(t,p) log_syntax_fl(__FILE__,__LINE__, t,p)
 
-object* object_from_text(char* text, bool need_uid_ver, uint8_t max_size){
+object* object_from_text(char* obj_text, bool need_uid_ver, uint8_t max_size){
 
   object* n=0;
 
@@ -207,7 +207,7 @@ object* object_from_text(char* text, bool need_uid_ver, uint8_t max_size){
   value* persist=0;
 
   // REVISIT: presumably to allow read-only strings, but seems expensive and risky
-  size_t m=strlen(text)+1; char t[m]; memcpy(t, text, m);
+  size_t m=strlen(obj_text)+1; char t[m]; memcpy(t, obj_text, m);
   char* p=t;
 
   char* key=0; char* val=0;
@@ -1513,8 +1513,8 @@ void onn_persist_flush() {
     char* uid=properties_get_n(objects_to_save, j);
     object* o=onn_get_from_cache(uid);
     int32_t ver = value_int32(o->version);
-    char* text=object_to_text(o,obj_text,MAX_OBJ_TEXT_LEN,OBJECT_TO_TEXT_PERSIST);
-    persistence_put(uid, ver, text);
+    object_to_text(o,obj_text,MAX_OBJ_TEXT_LEN,OBJECT_TO_TEXT_PERSIST);
+    persistence_put(uid, ver, obj_text);
   }
   properties_clear(objects_to_save, false);
 }

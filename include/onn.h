@@ -160,7 +160,7 @@ char* object_property_key_esc(object* n, char* path, uint16_t index, char* keyes
 #define OBJECT_TO_TEXT_PERSIST 2
 #define OBJECT_TO_TEXT_LOG     3
 
-/** Object to text; supply your own buffer, b, of length s. */
+/** Object to text; supply your own buffer, b, of length s, which is returned. */
 char* object_to_text(object* n, char* b, uint16_t s, int style);
 
 /** Object uid to text; supply your own buffer, b, of length s. */
