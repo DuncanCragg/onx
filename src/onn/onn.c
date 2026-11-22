@@ -1457,13 +1457,14 @@ static properties* objects_to_save=0;
 
 static database_storage* ds = 0;
 
-extern database_storage* database_storage_flash_new(uint16_t sector_size, uint16_t sector_count);
-extern database_storage* database_storage_test_new(uint16_t sector_size, uint16_t sector_count);
+extern database_storage* database_storage_new(uint16_t sector_size, uint16_t sector_count);
 
 static void persistence_init(){
+
   objects_to_save=properties_new(MAX_OBJECTS);
-  ds = database_storage_flash_new(4096, 16); // 512 for 2Mb flash
-//ds = database_storage_test_new(2048, 8);
+
+  ds = database_storage_new(onn_database_storage_sector_size, onn_database_storage_sector_count);
+
   list* keep_actives = database_init(ds, onn_test_clear_db);
   persistence_pull_keep_active(keep_actives);
 }

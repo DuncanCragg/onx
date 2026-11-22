@@ -393,6 +393,7 @@ void database_show(database_storage* ds){
 
     uint32_t data_start = sector_start + sizeof(database_sector_info);
     uint16_t size       = ds->sector_size - sizeof(database_sector_info);
+
     uint8_t b[size]; ds->read(data_start, b, size, 0);
 
     uint16_t o=0;

@@ -38,7 +38,7 @@ static void db_storage_flash_read(uint32_t address, uint8_t* buf, uint16_t size,
   if(err){ log_write("db_storage_flash_read error: %s", err); return; }
 }
 
-database_storage* database_storage_flash_new(uint16_t sector_size, uint16_t sector_count){
+database_storage* database_storage_new(uint16_t sector_size, uint16_t sector_count){
 
   database_storage* ds=mem_alloc(sizeof(database_storage));
   if(!ds) return 0;

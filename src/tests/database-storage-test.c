@@ -51,6 +51,10 @@ database_storage* database_storage_test_new(uint16_t sector_size, uint16_t secto
   return ds;
 }
 
+__attribute__((weak)) // can be overridden by real flash for test if device has it
+database_storage* database_storage_new(uint16_t sector_size, uint16_t sector_count){
+  return database_storage_test_new(sector_size, sector_count);
+}
 
 
 

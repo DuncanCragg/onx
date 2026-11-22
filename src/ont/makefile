@@ -244,7 +244,6 @@ $(NRF5_SOURCES) \
 ../onl/nrf52/qspi-flash.c \
 $(ONX_SOURCES) \
 ../onl/serial-stub.c \
-../onl/database-storage-flash.c \
 ../onl/touch-cst816s.c \
 ../onl/display-st7789/display.c \
 ../onl/motion-lisndh-sc7a20.c \
@@ -260,7 +259,6 @@ $(NRF5_SOURCES) \
 ../onl/nrf52/qspi-flash.c \
 ../onl/nrf52/led-strip-neopixel.c \
 $(ONX_SOURCES) \
-../onl/database-storage-flash.c \
 ../onl/seesaw.c \
 ../onl/led-matrix-dotstar.c \
 ../onl/compass-lis3mdl.c \
@@ -293,7 +291,6 @@ TESTS_SOURCES = \
 ../tests/test-list.c \
 ../tests/test-value.c \
 ../tests/test-database.c \
-../tests/database-storage-test.c \
 ../tests/test-onn.c \
 ../tests/test-chunkbuf.c \
 ../tests/test-colours.c \
@@ -302,25 +299,31 @@ TESTS_SOURCES = \
 
 FEATHER_SENSE_TEST_SOURCES = \
 $(TESTS_SOURCES) \
+../onl/database-storage-flash.c \
+../tests/database-storage-test.c \
 ./adafruit_feather_nrf52840_sense/t-tests/onx.c \
 
 
 DONGLE_TEST_SOURCES = \
 $(TESTS_SOURCES) \
+../tests/database-storage-test.c \
 ./nordic_nrf52840_dongle/t-tests/onx.c \
 
 #-------------------------------------------------------------------------------
 
 FEATHER_SENSE_PCR_SOURCES = \
+../onl/database-storage-flash.c \
 ./adafruit_feather_nrf52840_sense/e-dongle/onx.c \
 
 
 DONGLE_PCR_SOURCES = \
+../onl/database-storage-null.c \
 ./nordic_nrf52840_dongle/e-dongle/onx.c \
 
 #-------------------------------------------------------------------------------
 
 MAGIC3_WATCH_SOURCES = \
+../onl/database-storage-flash.c \
 ./g2d.c \
 ./g3d.c \
 ./g2d-disp-lcd/g2d-disp.c \
@@ -334,12 +337,14 @@ MAGIC3_WATCH_SOURCES = \
 
 
 MOON_SOURCES = \
+../onl/database-storage-flash.c \
 ./logic-evaluators.c \
 ./adafruit_feather_nrf52840_sense/o-moon/io-evaluators.c \
 ./adafruit_feather_nrf52840_sense/o-moon/onx.c \
 
 
 REMOTE_SOURCES = \
+../onl/database-storage-flash.c \
 ./logic-evaluators.c \
 ./adafruit_feather_nrf52840_sense/i-remote/io-evaluators.c \
 ./adafruit_feather_nrf52840_sense/i-remote/onx.c \

@@ -17,8 +17,11 @@ const char* onp_serial_ttys = 0;
 const char* onp_ipv6_groups = 0;
 const char* onp_radio_bands = 0;
 
-const char* onn_test_uid_prefix = "pcr-";
-const bool  onn_test_clear_db = false;
+const char*    onn_test_uid_prefix = "pcr-";
+const bool     onn_test_clear_db    = false;
+
+const uint16_t onn_database_storage_sector_size  = 0;
+const uint16_t onn_database_storage_sector_count = 0;
 
 void startup_core0_init(){
   log_write("\n------ PCR e-dongle -----\n");

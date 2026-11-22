@@ -239,6 +239,10 @@ void onn_persist_flush();
 
 // --------------------------------------------------------------------
 
+/** sector size and count for the database storage implementation. */
+extern const uint16_t onn_database_storage_sector_size;
+extern const uint16_t onn_database_storage_sector_count;
+
 /** UIDs generated as "uid-<prefix>-xxxx-xxxx-xxxx" */
 extern const char* onn_test_uid_prefix;
 
