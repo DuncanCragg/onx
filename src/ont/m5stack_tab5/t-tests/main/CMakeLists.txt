@@ -10,7 +10,6 @@ idf_component_register(
     "../../../../onl/esp32/mem.c"
 
     "../../../../onl/log.c"
-    "../../../../onl/persistence-stub.c"
     "../../../../onl/user-in.c"
     "../../../../onl/serial-stub.c"
     "../../../../onl/radio-stub.c"

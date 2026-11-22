@@ -247,6 +247,8 @@ extern const bool  onn_test_clear_db;
 
 /** for testing */
 void onn_persist_reload();
+void onn_persist_wipe();
+void onn_persist_show();
 
 // --------------------------------------------------------------------
 

@@ -7,7 +7,6 @@
 #include <onx/log.h>
 #include <onx/time.h>
 
-#include <persistence.h>
 #include <onn.h>
 
 #include <tests.h>
@@ -773,8 +772,6 @@ void test_persistence() {
 
   log_write("\n------------ Persistence ----------------\n\n");
 
-  onn_show_cache();
-
   object* n4=onn_get_from_cache("uid-4");
   object* n1=onn_get_from_cache("uid-1");
 
@@ -799,6 +796,7 @@ void test_persistence() {
   object_set_persist(nn, "none");
 
   onn_show_cache();
+  onn_persist_show();
 
   onn_persist_flush();
 
@@ -810,6 +808,7 @@ void test_persistence() {
   onn_un_cache("uid-1");
 
   onn_show_cache();
+  onn_persist_show();
 
   onn_persist_reload();
 }
@@ -902,9 +901,6 @@ void run_onn_tests() {
   tests_assert_equal_num(evaluate_persistence_n4_before_called, 1, "evaluate_persistence_n4_before was called");
   tests_assert_equal_num(evaluate_persistence_n4_after_called, 1,  "evaluate_persistence_n4_after was called");
   tests_assert_equal_num(evaluate_local_notify_n3_called, 6,       "evaluate_local_notify_n3 was called six times");
-
-  onn_show_cache();
-  persistence_dump();
 
   uint32_t s=(uint32_t)time_ms();
   uint32_t e;

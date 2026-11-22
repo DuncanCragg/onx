@@ -44,6 +44,7 @@ void log_char_recvd(uint8_t ch);
 #define log_write_2(...) log_write_mode(2, __FILE__, __LINE__, __VA_ARGS__)
 #define log_write_3(...) log_write_mode(3, __FILE__, __LINE__, __VA_ARGS__)
 int16_t log_write_mode(uint8_t mode, char* file, uint32_t line, const char* fmt, ...);
+#define ____ log_write_1("\n"); // for quick tracing, showing time, file and line
 
 #define log_flash(r,g,b) log_flash_current_file_line(__FILE__, __LINE__, (r),(g),(b))
 void log_flash_current_file_line(char* file, uint32_t line, uint8_t r, uint8_t g, uint8_t b);

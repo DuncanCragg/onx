@@ -9,17 +9,6 @@
 
 #include <sync-and-mem.h>
 
-// if any of these linker-fixen actually gets called, we should find out soon enough when
-// it hangs there and I debug it...
-__attribute__((weak)) void _close() { while (1); }
-__attribute__((weak)) void _fstat() { while (1); }
-__attribute__((weak)) void _getpid(){ while (1); }
-__attribute__((weak)) void _isatty(){ while (1); }
-__attribute__((weak)) void _kill()  { while (1); }
-__attribute__((weak)) void _lseek() { while (1); }
-__attribute__((weak)) void _read()  { while (1); }
-__attribute__((weak)) void _write() { while (1); }
-
 #include <onx/mem.h>
 #include <onx/lib.h>
 #include <onx/log.h>
@@ -27,7 +16,7 @@ __attribute__((weak)) void _write() { while (1); }
 #include <onx/time.h>
 #include <onx/items.h>
 
-#include <persistence.h>
+#include <onx/database.h>
 
 #include <onp.h>
 #include <onn.h>
@@ -59,10 +48,11 @@ static void    run_evaluators(object* o, void* data, value* alerted, bool timedo
 static bool    run_any_evaluators();
 static void    set_to_notify(value* uid, void* data, value* alerted, uint64_t timeout);
 
-static void    persist_init();
-static void    persist_put(object* o, bool saving_metadata);
-static bool    persist_loop();
-static void    persist_pull_keep_active(list* keep_actives);
+static void    persistence_init();
+static void    persistence_save(object* o, bool saving_metadata);
+static bool    persistence_loop();
+static void    persistence_pull_keep_active(list* keep_actives);
+static void    persistence_get(char* uid, char* obj_text);
 
 static void    device_init();
 
@@ -369,7 +359,7 @@ char* get_val(char** sp) {
 
 void object_set_evaluator(object* n, char* evaluator) {
   n->evaluator=value_new(evaluator);
-  persist_put(n, true);
+  persistence_save(n, true);
 }
 
 // ------------------------------------------------------
@@ -381,7 +371,7 @@ void object_set_cache(object* n, char* cache) {
   else{
     n->cache=value_new(cache);
   }
-  persist_put(n, true);
+  persistence_save(n, true);
 }
 
 char* object_get_cache(object* n) {
@@ -395,7 +385,7 @@ void object_set_persist(object* n, char* persist){
   else{
     n->persist=value_new(persist);
   }
-  persist_put(n, true);
+  persistence_save(n, true);
 }
 
 char* object_get_persist(object* n){
@@ -1202,7 +1192,7 @@ void save_and_notify(object* o){
     o->version = value_new_fmt("%ld", v+1);
   }
 
-  persist_put(o, false);
+  persistence_save(o, false);
 
   for(int i=1; i<=list_size(o->notifies); i++){
     set_to_notify(list_get_n(o->notifies,i), 0, o->uid, 0);
@@ -1305,7 +1295,7 @@ void onn_init() {
 
   CRITICAL_SECTION_INIT(cs);
 
-  persist_init();
+  persistence_init();
   device_init();
   onp_init();
 
@@ -1328,7 +1318,7 @@ bool onn_loop() {
   uint32_t lt=time_ms();
 #endif
 
-  pka = persist_loop();
+  pka = persistence_loop();
 
 #if defined(DO_LOG_ONN_LOOP)
   uint32_t pt=time_ms();
@@ -1349,7 +1339,7 @@ bool onn_loop() {
 #if defined(DO_LOG_ONN_LOOP)
   log_write("l=%ld p=%ld o=%ld e=%ld\n", lt-zt, pt-lt, ot-pt, et-ot);
   if(lka) log_write("keep awake by log_loop\n");
-  if(pka) log_write("keep awake by persist_loop\n");
+  if(pka) log_write("keep awake by persistence_loop\n");
   if(oka) log_write("keep awake by onp_loop\n");
   if(eka) log_write("keep awake by run_any_evaluators\n");
 #endif
@@ -1395,7 +1385,7 @@ object* onn_get_from_cache(char* uid) {
 
 bool add_to_cache_and_persist(object* n) {
   if(!add_to_cache(n)) return false;
-  persist_put(n, true);
+  persistence_save(n, true);
   return true;
 }
 
@@ -1465,22 +1455,48 @@ void run_evaluators(object* o, void* data, value* alerted, bool timedout){
 
 static properties* objects_to_save=0;
 
-void persist_init(){
+static database_storage* ds = 0;
+
+extern database_storage* database_storage_flash_new(uint16_t sector_size, uint16_t sector_count);
+extern database_storage* database_storage_test_new(uint16_t sector_size, uint16_t sector_count);
+
+static void persistence_init(){
   objects_to_save=properties_new(MAX_OBJECTS);
-  list* keep_actives = persistence_init();
-  persist_pull_keep_active(keep_actives);
+  ds = database_storage_flash_new(4096, 16); // 512 for 2Mb flash
+//ds = database_storage_test_new(2048, 8);
+  list* keep_actives = database_init(ds, onn_test_clear_db);
+  persistence_pull_keep_active(keep_actives);
 }
 
 void onn_persist_reload(){
-  list* keep_actives = persistence_reload();
-  persist_pull_keep_active(keep_actives);
+  database_free(ds);
+  list* keep_actives = database_init(ds, false);
+  persistence_pull_keep_active(keep_actives);
+}
+
+void onn_persist_wipe(){
+  database_wipe(ds);
+}
+
+void onn_persist_show(){
+  database_show(ds);
+  database_dump(ds);
+}
+
+static void persistence_get(char* uid, char* obj_text){
+  uint16_t s = database_get(ds, uid, 0, (uint8_t*)obj_text, MAX_OBJ_TEXT_LEN);
+}
+
+static void persistence_put(char* uid, uint32_t ver, char* obj_text) {
+  if(!obj_text || !(*obj_text)) return;
+  bool ok=database_put(ds, uid, ver, (uint8_t*)obj_text, strlen(obj_text)+1);
 }
 
 static uint32_t lasttime=0;
 
 #define FLUSH_RATE_MS 1000
 
-bool persist_loop() {
+static bool persistence_loop() {
 
   if(!objects_to_save) return false;
   uint64_t curtime = time_ms();
@@ -1491,7 +1507,7 @@ bool persist_loop() {
   return false;
 }
 
-void persist_put(object* o, bool saving_metadata) {
+static void persistence_save(object* o, bool saving_metadata) {
 
   if(!objects_to_save) return;
 
@@ -1519,7 +1535,7 @@ void onn_persist_flush() {
   properties_clear(objects_to_save, false);
 }
 
-void persist_pull_keep_active(list* keep_actives) {
+static void persistence_pull_keep_active(list* keep_actives) {
 
   if(!keep_actives) return;
 

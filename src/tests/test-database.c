@@ -7,61 +7,12 @@
 #include <onx/database.h>
 #include <onx/log.h>
 
+#include <onn.h>
+
 #include <tests.h>
+#include "database-storage-test.h"
 
 // ----------- database tests --------------------
-
-#define TEST_SECTOR_SIZE  64
-#define TEST_SECTOR_COUNT  4
-
-static uint8_t test_db_storage[TEST_SECTOR_SIZE*TEST_SECTOR_COUNT];
-
-static void test_stub_init(database_storage* db){
-}
-
-static void test_stub_format(database_storage* db){
-  log_write("test_stub_format\n");
-  for(uint32_t i=0; i<TEST_SECTOR_SIZE*TEST_SECTOR_COUNT; i++){
-    test_db_storage[i]=0xff;
-  }
-  database_sector_info* dsi0 = (database_sector_info*)(test_db_storage+TEST_SECTOR_SIZE*0);
-  (*dsi0).erase_count=2; (*dsi0).zero_term=0;
-  database_sector_info* dsi1 = (database_sector_info*)(test_db_storage+TEST_SECTOR_SIZE*1);
-  (*dsi1).erase_count=1; (*dsi1).zero_term=0;;
-  database_sector_info* dsi2 = (database_sector_info*)(test_db_storage+TEST_SECTOR_SIZE*2);
-  (*dsi2).erase_count=1; (*dsi2).zero_term=0;;
-  database_sector_info* dsi3 = (database_sector_info*)(test_db_storage+TEST_SECTOR_SIZE*3);
-  (*dsi3).erase_count=1; (*dsi3).zero_term=0;;
-}
-
-static void test_stub_erase(database_storage* db, uint32_t address, uint16_t size, void (*cb)()){
-  for(uint16_t i=0; i<size; i++) test_db_storage[address+i]=0xff;
-}
-
-static void test_stub_write(database_storage* db, uint32_t address, uint8_t* buf, uint16_t size, void (*cb)()){
-  for(uint16_t i=0; i<size; i++) test_db_storage[address+i]=buf[i];
-}
-
-static void test_stub_read(database_storage* db, uint32_t address, uint8_t* buf, uint16_t size, void (*cb)()){
-  for(uint16_t i=0; i<size; i++) buf[i]=test_db_storage[address+i];
-}
-
-static database_storage* test_stub_storage_new(){
-
-  database_storage* db=mem_alloc(sizeof(database_storage));
-  if(!db) return 0;
-
-  (*db).sector_size  = TEST_SECTOR_SIZE;
-  (*db).sector_count = TEST_SECTOR_COUNT;
-
-  (*db).init   = test_stub_init;
-  (*db).format = test_stub_format;
-  (*db).erase  = test_stub_erase;
-  (*db).write  = test_stub_write;
-  (*db).read   = test_stub_read;
-
-  return db;
-}
 
 /*
       2/ww        2/ww        2/ww/head   1/tail
@@ -95,6 +46,10 @@ static database_storage* test_stub_storage_new(){
     | uid-456/1 | uid-abc/4 | uid-123/1 |*uid-456/1*|
 */
 
+
+#define DB_STORAGE_TEST_SECTOR_SIZE  64
+#define DB_STORAGE_TEST_SECTOR_COUNT  4
+
 void run_database_tests(){
 
   log_write("----------- database tests --------------------\n");
@@ -126,84 +81,84 @@ void run_database_tests(){
 
 
   // ----- Initialisation
-  database_storage* db = test_stub_storage_new();
-  list_free(database_init(db, true), false);
+  database_storage* ds = database_storage_test_new(DB_STORAGE_TEST_SECTOR_SIZE, DB_STORAGE_TEST_SECTOR_COUNT);
+  list_free(database_init(ds, true), false);
 
-  char* base = (char*)test_db_storage + sizeof(database_sector_info);
+  char* base = (char*)database_storage_test + sizeof(database_sector_info);
   uint16_t w_point;
 
   // ----- Sector 0 Object 1
-  database_put(db, "uid-123", 1, (uint8_t*)test_object_123_1, test_object_len);
+  database_put(ds, "uid-123", 1, (uint8_t*)test_object_123_1, test_object_len);
   w_point = 0;
   tests_assert_equal(base + w_point, test_object_123_1, "uid-123/1 written to correct place");
 
   // ----- Sector 0 Object 2
-  database_put(db, "uid-abc", 1, (uint8_t*)test_object_abc_1, test_object_len);
-  w_point = TEST_SECTOR_SIZE * 0 + test_object_len_aligned;
+  database_put(ds, "uid-abc", 1, (uint8_t*)test_object_abc_1, test_object_len);
+  w_point = DB_STORAGE_TEST_SECTOR_SIZE * 0 + test_object_len_aligned;
   tests_assert_equal(base + w_point, test_object_abc_1, "uid-abc/1 written to correct place");
 
   // ----- Sector 1 Object 1
-  database_put(db, "uid-456", 1, (uint8_t*)test_object_456_1, test_object_len);
-  w_point = TEST_SECTOR_SIZE;
+  database_put(ds, "uid-456", 1, (uint8_t*)test_object_456_1, test_object_len);
+  w_point = DB_STORAGE_TEST_SECTOR_SIZE;
   tests_assert_equal(base + w_point, test_object_456_1, "uid-456/1 written to correct place");
 
   // ----- Sector 1 Object 2
-  database_put(db, "uid-def", 1, (uint8_t*)test_object_def_1, test_object_len);
-  w_point = TEST_SECTOR_SIZE * 1 + test_object_len_aligned;
+  database_put(ds, "uid-def", 1, (uint8_t*)test_object_def_1, test_object_len);
+  w_point = DB_STORAGE_TEST_SECTOR_SIZE * 1 + test_object_len_aligned;
   tests_assert_equal(base + w_point, test_object_def_1, "uid-def/1 written to correct place");
 
   // ----- Sector 2 Object 1
-  database_put(db, "uid-abc", 2, (uint8_t*)test_object_abc_2, test_object_len);
-  w_point = TEST_SECTOR_SIZE * 2;
+  database_put(ds, "uid-abc", 2, (uint8_t*)test_object_abc_2, test_object_len);
+  w_point = DB_STORAGE_TEST_SECTOR_SIZE * 2;
   tests_assert_equal(base + w_point, test_object_abc_2, "uid-abc/2 written to correct place");
 
   // ----- Sector 2 Object 2
-  database_put(db, "uid-def", 2, (uint8_t*)test_object_def_2, test_object_len);
-  w_point = TEST_SECTOR_SIZE * 2 + test_object_len_aligned;
+  database_put(ds, "uid-def", 2, (uint8_t*)test_object_def_2, test_object_len);
+  w_point = DB_STORAGE_TEST_SECTOR_SIZE * 2 + test_object_len_aligned;
   tests_assert_equal(base + w_point, test_object_def_2, "uid-def/2 written to correct place");
 
   // ----- Sector 3 Object 1
-  database_put(db, "uid-abc", 3, (uint8_t*)test_object_abc_3, test_object_len);
-  w_point = TEST_SECTOR_SIZE * 3;
+  database_put(ds, "uid-abc", 3, (uint8_t*)test_object_abc_3, test_object_len);
+  w_point = DB_STORAGE_TEST_SECTOR_SIZE * 3;
   tests_assert_equal(base + w_point, test_object_123_1, "uid-123 safe from erase");
-  w_point = TEST_SECTOR_SIZE * 3 + test_object_len_aligned;
+  w_point = DB_STORAGE_TEST_SECTOR_SIZE * 3 + test_object_len_aligned;
   tests_assert_equal(base + w_point, test_object_abc_3, "uid-abc/3 written to correct place");
 
   // ----- Sector 0 Object 1
-  database_put(db, "uid-def", 3, (uint8_t*)test_object_def_3, test_object_len);
+  database_put(ds, "uid-def", 3, (uint8_t*)test_object_def_3, test_object_len);
   w_point = 0;
   tests_assert_equal(base + w_point, test_object_456_1, "uid-456 safe from erase");
-  w_point = TEST_SECTOR_SIZE * 0 + test_object_len_aligned;
+  w_point = DB_STORAGE_TEST_SECTOR_SIZE * 0 + test_object_len_aligned;
   tests_assert_equal(base + w_point, test_object_def_3, "uid-def/3 written to correct place");
 
   // ----- Sector 1 Object 1
-  database_put(db, "uid-abc", 4, (uint8_t*)test_object_abc_4, test_object_len);
-  w_point = TEST_SECTOR_SIZE;
+  database_put(ds, "uid-abc", 4, (uint8_t*)test_object_abc_4, test_object_len);
+  w_point = DB_STORAGE_TEST_SECTOR_SIZE;
   tests_assert_equal(base + w_point, test_object_abc_4, "uid-abc/4 written to correct place");
 
   // ----- Re-initialisation
-  database_show(db);
-  database_free(db);
-  list_free(database_init(db, false), false);
-  database_show(db);
+  database_show(ds);
+  database_free(ds);
+  list_free(database_init(ds, false), false);
+  database_show(ds);
 
   // ----- Sector 1 Object 2
-  database_put(db, "uid-def", 4, (uint8_t*)test_object_def_4, test_object_len);
-  w_point = TEST_SECTOR_SIZE * 1 + test_object_len_aligned;
+  database_put(ds, "uid-def", 4, (uint8_t*)test_object_def_4, test_object_len);
+  w_point = DB_STORAGE_TEST_SECTOR_SIZE * 1 + test_object_len_aligned;
   tests_assert_equal(base + w_point, test_object_def_4, "uid-def/4 written to correct place");
 
   // ----- Sector 2 Object 1
-  database_put(db, "uid-abc", 5, (uint8_t*)test_object_abc_5, test_object_len);
-  w_point = TEST_SECTOR_SIZE * 2;
+  database_put(ds, "uid-abc", 5, (uint8_t*)test_object_abc_5, test_object_len);
+  w_point = DB_STORAGE_TEST_SECTOR_SIZE * 2;
   tests_assert_equal(base + w_point, test_object_123_1, "uid-123 safe from erase");
-  w_point = TEST_SECTOR_SIZE * 2 + test_object_len_aligned;
+  w_point = DB_STORAGE_TEST_SECTOR_SIZE * 2 + test_object_len_aligned;
   tests_assert_equal(base + w_point, test_object_abc_5, "uid-abc/5 written to correct place");
 
   // ----- Sector 3 Object 1
-  database_put(db, "uid-def", 5, (uint8_t*)test_object_def_5, test_object_len);
-  w_point = TEST_SECTOR_SIZE * 3;
+  database_put(ds, "uid-def", 5, (uint8_t*)test_object_def_5, test_object_len);
+  w_point = DB_STORAGE_TEST_SECTOR_SIZE * 3;
   tests_assert_equal(base + w_point, test_object_456_1, "uid-456 safe from erase");
-  w_point = TEST_SECTOR_SIZE * 3 + test_object_len_aligned;
+  w_point = DB_STORAGE_TEST_SECTOR_SIZE * 3 + test_object_len_aligned;
   tests_assert_equal(base + w_point, test_object_def_5, "uid-def/5 written to correct place");
 
   // -------------------------------------------------------
@@ -211,39 +166,42 @@ void run_database_tests(){
   char b[128];
   uint16_t s;
 
-  s=database_get(db, "uid-123", 0, (uint8_t*)b, 128);
+  s=database_get(ds, "uid-123", 0, (uint8_t*)b, 128);
   tests_assert_equal(b, "UID: uid-123 Ver: 1 is: x", "can get uid-123");
   tests_assert_equal_num(s, test_object_len_aligned, "length correct");
 
-  s=database_get(db, "uid-456", 0, (uint8_t*)b, 128);
+  s=database_get(ds, "uid-456", 0, (uint8_t*)b, 128);
   tests_assert_equal(b, "UID: uid-456 Ver: 1 is: x", "can get uid-456");
   tests_assert_equal_num(s, test_object_len_aligned, "length correct");
 
-  s=database_get(db, "uid-abc", 0, (uint8_t*)b, 128);
+  s=database_get(ds, "uid-abc", 0, (uint8_t*)b, 128);
   tests_assert_equal(b, "UID: uid-abc Ver: 5 is: x", "can get uid-abc");
   tests_assert_equal_num(s, test_object_len_aligned, "length correct");
 
-  s=database_get(db, "uid-def", 0, (uint8_t*)b, 128);
+  s=database_get(ds, "uid-def", 0, (uint8_t*)b, 128);
   tests_assert_equal(b, "UID: uid-def Ver: 5 is: x", "can get uid-def");
   tests_assert_equal_num(s, test_object_len_aligned, "length correct");
 
   // ------------------------------------------
 
-  database_show(db);
+  database_show(ds);
 
   bool ok;
-  ok=database_put(db, "uid-aaa", 1, (uint8_t*)test_object_aaa_1, test_object_len);
+  ok=database_put(ds, "uid-aaa", 1, (uint8_t*)test_object_aaa_1, test_object_len);
   tests_assert(ok, "can add 1 more");
-  ok=database_put(db, "uid-bbb", 1, (uint8_t*)test_object_bbb_1, test_object_len);
+  ok=database_put(ds, "uid-bbb", 1, (uint8_t*)test_object_bbb_1, test_object_len);
   tests_assert(ok, "can add 2 more");
-  ok=database_put(db, "uid-ccc", 1, (uint8_t*)test_object_ccc_1, test_object_len);
+  ok=database_put(ds, "uid-ccc", 1, (uint8_t*)test_object_ccc_1, test_object_len);
   tests_assert(!ok, "can't add 3 more");
 
   // ------------------------------------------
 
-  database_show(db);
-  database_free(db);
-  mem_free(db);
+  database_show(ds);
+
+  database_free(ds);
+  mem_free(ds);
+
+  onn_persist_wipe();
 }
 
 // ----------- end database tests --------------------

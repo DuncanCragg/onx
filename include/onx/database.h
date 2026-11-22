@@ -8,19 +8,7 @@
 
 /** round-robin database like append-only but circular. */
 
-/* pointers to functions for flash (M-class), mmap (A-class) or test stub (both) */
-
-typedef struct obj_info {
-
-  uint32_t ver;
-  uint16_t sector;
-  uint16_t sector_offset;
-  uint16_t size;
-  uint16_t pad;
-
-} obj_info;
-
-typedef struct database_storage database_storage;
+/* pointers to functions for flash or test stub */
 
 typedef struct database_storage {
 
@@ -36,11 +24,10 @@ typedef struct database_storage {
   uint16_t sector_size;  // 4096 for mmap and qspi_flash; 64 for test
   uint16_t sector_count; //  512 for 16Mbit qspi_flash; 5 for test
 
-  void (*init)  (database_storage* db);
-  void (*format)(database_storage* db);
-  void (*erase) (database_storage* db, uint32_t address,               uint16_t size, void (*cb)());
-  void (*write) (database_storage* db, uint32_t address, uint8_t* buf, uint16_t size, void (*cb)());
-  void (*read)  (database_storage* db, uint32_t address, uint8_t* buf, uint16_t size, void (*cb)());
+  void (*init)  (void);
+  void (*erase) (uint32_t address,               uint16_t size, void (*cb)());
+  void (*write) (uint32_t address, uint8_t* buf, uint16_t size, void (*cb)());
+  void (*read)  (uint32_t address, uint8_t* buf, uint16_t size, void (*cb)());
 
 } database_storage;
 

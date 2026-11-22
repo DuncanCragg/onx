@@ -244,8 +244,7 @@ $(NRF5_SOURCES) \
 ../onl/nrf52/qspi-flash.c \
 $(ONX_SOURCES) \
 ../onl/serial-stub.c \
-../onl/flash-db.c \
-../onl/persistence.c \
+../onl/database-storage-flash.c \
 ../onl/touch-cst816s.c \
 ../onl/display-st7789/display.c \
 ../onl/motion-lisndh-sc7a20.c \
@@ -261,8 +260,7 @@ $(NRF5_SOURCES) \
 ../onl/nrf52/qspi-flash.c \
 ../onl/nrf52/led-strip-neopixel.c \
 $(ONX_SOURCES) \
-../onl/flash-db.c \
-../onl/persistence.c \
+../onl/database-storage-flash.c \
 ../onl/seesaw.c \
 ../onl/led-matrix-dotstar.c \
 ../onl/compass-lis3mdl.c \
@@ -273,7 +271,6 @@ $(LIB_SOURCES) \
 $(NRF5_SOURCES) \
 ../onl/nrf52/serial.c \
 $(ONX_SOURCES) \
-../onl/persistence-stub.c \
 
 
 ADAFRUIT_DONGLE_SOURCES = \
@@ -281,7 +278,6 @@ $(LIB_SOURCES) \
 $(NRF5_SOURCES) \
 ../onl/nrf52/serial.c \
 $(ONX_SOURCES) \
-../onl/persistence-stub.c \
 
 
 ITSYBITSY_SOURCES = \
@@ -289,7 +285,6 @@ $(LIB_SOURCES) \
 $(NRF5_SOURCES) \
 ../onl/nrf52/serial.c \
 $(ONX_SOURCES) \
-../onl/persistence-stub.c \
 
 #-------------------------------------------------------------------------------
 
@@ -298,6 +293,7 @@ TESTS_SOURCES = \
 ../tests/test-list.c \
 ../tests/test-value.c \
 ../tests/test-database.c \
+../tests/database-storage-test.c \
 ../tests/test-onn.c \
 ../tests/test-chunkbuf.c \
 ../tests/test-colours.c \

@@ -45,6 +45,16 @@ Still to do:
  - tenancy/GC/etc refinements
 */
 
+typedef struct obj_info {
+
+  uint32_t ver;
+  uint16_t sector;
+  uint16_t sector_offset;
+  uint16_t size;
+  uint16_t pad;
+
+} obj_info;
+
 static bool get_next_uid_ver_cache(char* p, char* uid, char* ver, char* cch){
 
 ; if(strncmp(p, "UID: ", 5)) return false;
@@ -80,17 +90,18 @@ static bool get_next_uid_ver_cache(char* p, char* uid, char* ver, char* cch){
   return true;
 }
 
-static list* get_uid_to_obj_info(database_storage* db){
+static list* get_uid_to_obj_info(database_storage* ds){
 
   list* keep_actives = list_new(64);
 
   uint16_t empty_sectors=0;
 
-  for(uint16_t s=0; s < db->sector_count; s++){
+  for(uint16_t s=0; s < ds->sector_count; s++){
 
-    uint32_t data_start = db->sector_size * s + sizeof(database_sector_info);
-    uint16_t size       = db->sector_size - sizeof(database_sector_info);
-    uint8_t b[size]; db->read(db, data_start, b, size, 0);
+    uint32_t data_start = ds->sector_size * s + sizeof(database_sector_info);
+    uint16_t size       = ds->sector_size - sizeof(database_sector_info);
+
+    uint8_t b[size]; ds->read(data_start, b, size, 0);
 
     char uid[MAX_UID_LEN];
     char ver[MAX_VER_LEN];
@@ -103,11 +114,11 @@ static list* get_uid_to_obj_info(database_storage* db){
 
     ; if(!get_next_uid_ver_cache(obj, uid, ver, cch)) break;
 
-      obj_info* oi = properties_get(db->uid_to_obj_info, uid);
+      obj_info* oi = properties_get(ds->uid_to_obj_info, uid);
 
       if(!oi){
         oi = mem_alloc(sizeof(obj_info));
-        properties_set(db->uid_to_obj_info, uid, oi);
+        properties_set(ds->uid_to_obj_info, uid, oi);
         (*oi).ver = 0;
       }
       uint32_t vers = strto_int32(ver);
@@ -140,50 +151,50 @@ static list* get_uid_to_obj_info(database_storage* db){
       }
     }
   }
-  log_write("number of objects in DB: %d\n", properties_size(db->uid_to_obj_info));
+  log_write("number of objects in DB: %d\n", properties_size(ds->uid_to_obj_info));
   return keep_actives;
 }
 
-static void find_head_sector_and_offset(database_storage* db){
+static void find_head_sector_and_offset(database_storage* ds){
 
   database_sector_info dbsi_0;
-  db->read(db, 0, (uint8_t*)(&dbsi_0), sizeof(database_sector_info), 0);
+  ds->read(0, (uint8_t*)(&dbsi_0), sizeof(database_sector_info), 0);
 
   uint16_t s;
-  for(s=1; s < db->sector_count; s++){
+  for(s=1; s < ds->sector_count; s++){
     database_sector_info dbsi_s;
-    db->read(db, s * db->sector_size, (uint8_t*)(&dbsi_s), sizeof(database_sector_info), 0);
+    ds->read(s * ds->sector_size, (uint8_t*)(&dbsi_s), sizeof(database_sector_info), 0);
   ; if(dbsi_s.erase_count < dbsi_0.erase_count) break;
   }
-  db->head_sector = s-1;
+  ds->head_sector = s-1;
 
-  uint32_t start = db->head_sector * db->sector_size + sizeof(database_sector_info);
-  uint16_t size  = db->sector_size - sizeof(database_sector_info);
+  uint32_t start = ds->head_sector * ds->sector_size + sizeof(database_sector_info);
+  uint16_t size  = ds->sector_size - sizeof(database_sector_info);
 
-  uint8_t b[size]; db->read(db, start, b, size, 0);
+  uint8_t b[size]; ds->read(start, b, size, 0);
 
-  db->head_sector_offset = db->sector_size;
+  ds->head_sector_offset = ds->sector_size;
   for(uint16_t o=0; o<size; o++){
     if(b[o] == 0xff){
-      db->head_sector_offset = o + sizeof(database_sector_info);
+      ds->head_sector_offset = o + sizeof(database_sector_info);
 ;     return;
     }
   }
-  log_write("head sector is        %d\n", db->head_sector);
-  log_write("head sector offset is %d\n", db->head_sector_offset);
+  log_write("head sector is        %d\n", ds->head_sector);
+  log_write("head sector offset is %d\n", ds->head_sector_offset);
 }
 
 #define MIN_OBJ_SIZE_ROUGHLY 32
 
-static void new_uid_to_obj_info(database_storage* db){
-  uint32_t max_objects = (db->sector_size * db->sector_count) / MIN_OBJ_SIZE_ROUGHLY;
+static void new_uid_to_obj_info(database_storage* ds){
+  uint32_t max_objects = (ds->sector_size * ds->sector_count) / MIN_OBJ_SIZE_ROUGHLY;
   if(max_objects > MAX_DB_OBJECTS) max_objects = MAX_DB_OBJECTS;
   log_write("database max objects=%d\n", max_objects);
-  db->uid_to_obj_info = properties_new(max_objects);
+  ds->uid_to_obj_info = properties_new(max_objects);
 }
 
-static void free_uid_to_obj_info(database_storage* db){
-  properties* p = db->uid_to_obj_info;
+static void free_uid_to_obj_info(database_storage* ds){
+  properties* p = ds->uid_to_obj_info;
   if(!p) return;
   uint16_t n = properties_size(p);
   for(uint16_t i=n; i>=1; i--){
@@ -191,172 +202,198 @@ static void free_uid_to_obj_info(database_storage* db){
     mem_free(oi);
   }
   properties_free(p, false);
-  db->uid_to_obj_info=0;
+  ds->uid_to_obj_info=0;
 }
 
-list* database_init(database_storage* db, bool format_db){
+list* database_init(database_storage* ds, bool format_db){
 
-  (*db).init(db);
+  ds->init();
 
   if(format_db){
-    database_wipe(db);
+
+    database_wipe(ds);
+
 ;   return 0;
   }
-  new_uid_to_obj_info(db);
+  new_uid_to_obj_info(ds);
 
-  list* keep_actives = get_uid_to_obj_info(db);
+  list* keep_actives = get_uid_to_obj_info(ds);
 
-  find_head_sector_and_offset(db);
+  find_head_sector_and_offset(ds);
 
   return keep_actives;
 }
 
-void database_wipe(database_storage* db){
+static void db_format(database_storage* ds){
+
+  for(uint16_t s=0; s < ds->sector_count; s++){
+
+    ds->erase(ds->sector_size * s, ds->sector_size, 0);
+
+    database_sector_info dsi;
+    dsi.erase_count = (s==0? 2: 1);
+    dsi.zero_term = 0;
+
+    ds->write(ds->sector_size * s, (uint8_t*)&dsi, sizeof(database_sector_info), 0);
+
+    boot_feed_watchdog(); // REVISIT: use the callbacks, duh
+    log_write(".");
+    serial_loop();        // REVISIT
+  }
+}
+
+void database_wipe(database_storage* ds){
 
   log_write("formatting DB!\n");
 
-  free_uid_to_obj_info(db);
+  free_uid_to_obj_info(ds);
 
-  db->format(db);
+  db_format(ds);
 
-  new_uid_to_obj_info(db);
+  new_uid_to_obj_info(ds);
 
-  find_head_sector_and_offset(db);
+  find_head_sector_and_offset(ds);
+
+  log_write("DB format done\n");
 }
 
-void database_free(database_storage* db){
-  free_uid_to_obj_info(db);
+void database_free(database_storage* ds){
+  free_uid_to_obj_info(ds);
 }
 
-static void erase_tail_for_new_head(database_storage* db){
+static void erase_tail_for_new_head(database_storage* ds){
 
-  uint16_t tail_sector = db->head_sector + 1;
-  if(tail_sector==db->sector_count) tail_sector=0;
+  uint16_t tail_sector = ds->head_sector + 1;
+  if(tail_sector==ds->sector_count) tail_sector=0;
 
-  uint32_t e_point = db->sector_size * tail_sector;
+  uint32_t e_point = ds->sector_size * tail_sector;
 
   database_sector_info dbsi_t;
-  db->read(db, e_point, (uint8_t*)(&dbsi_t), sizeof(database_sector_info), 0);
-  db->erase(db, e_point, db->sector_size, 0);
+  ds->read(e_point, (uint8_t*)(&dbsi_t), sizeof(database_sector_info), 0);
+  ds->erase(e_point, ds->sector_size, 0);
   dbsi_t.erase_count++;
-  db->write(db, e_point, (uint8_t*)(&dbsi_t), sizeof(database_sector_info), 0);
+  ds->write(e_point, (uint8_t*)(&dbsi_t), sizeof(database_sector_info), 0);
 
-  db->head_sector = tail_sector;
-  db->head_sector_offset = sizeof(database_sector_info);
+  ds->head_sector = tail_sector;
+  ds->head_sector_offset = sizeof(database_sector_info);
 }
 
-static void write_to_db_and_record_info(database_storage* db, char* uid, uint32_t ver, uint8_t* buf, uint16_t size){
+static void write_to_db_and_record_info(database_storage* ds, char* uid, uint32_t ver, uint8_t* buf, uint16_t size){
 
-  uint32_t w_point = db->sector_size * db->head_sector + db->head_sector_offset;
+  uint32_t w_point = ds->sector_size * ds->head_sector + ds->head_sector_offset;
 
   uint16_t                    size_aligned = ALIGN_RH_TO_32_BIT(size);
   ALIGN_LH_TO_32_BIT(uint8_t) buf_aligned[size_aligned];     // REVISIT: ensure size on stack is OK
   mem_strncpy((char*)buf_aligned, (char*)buf, size_aligned); // pads with zeroes up to size_aligned
 
-  db->write(db, w_point, buf_aligned, size_aligned, 0);
+  ds->write(w_point, buf_aligned, size_aligned, 0);
 
-  obj_info* oi = properties_get(db->uid_to_obj_info, uid);
+  obj_info* oi = properties_get(ds->uid_to_obj_info, uid);
 
   if(!oi){
     oi = mem_alloc(sizeof(obj_info));
-    properties_set(db->uid_to_obj_info, uid, oi);
+    properties_set(ds->uid_to_obj_info, uid, oi);
   }
   (*oi).ver           = ver;
-  (*oi).sector        = db->head_sector;
-  (*oi).sector_offset = db->head_sector_offset;
+  (*oi).sector        = ds->head_sector;
+  (*oi).sector_offset = ds->head_sector_offset;
   (*oi).size          = size_aligned;
 
-  db->head_sector_offset += size_aligned;
+  ds->head_sector_offset += size_aligned;
 }
 
-static void save_latest_versions(database_storage* db){
+static void save_latest_versions(database_storage* ds){
 
-  uint16_t tail_sector = db->head_sector + 1;
-  if(tail_sector==db->sector_count) tail_sector=0;
+  uint16_t tail_sector = ds->head_sector + 1;
+  if(tail_sector==ds->sector_count) tail_sector=0;
 
-  uint32_t r_point = db->sector_size * tail_sector + sizeof(database_sector_info);
-  uint16_t size    = db->sector_size - sizeof(database_sector_info);
+  uint32_t r_point = ds->sector_size * tail_sector + sizeof(database_sector_info);
+  uint16_t size    = ds->sector_size - sizeof(database_sector_info);
 
-  uint8_t tail[size]; db->read(db, r_point, tail, size, 0);
+  uint8_t tail[size]; ds->read(r_point, tail, size, 0);
 
-  char* obj = (char*)tail;
   char  uid[MAX_UID_LEN];
   char  ver[MAX_VER_LEN];
 
-  while(1){
+  uint16_t o=0;
+  while(o < size){
+
+    char* obj = (char*)(tail + o);
 
   ; if(!get_next_uid_ver_cache(obj, uid, ver, 0)) break;
 
-    obj_info* oi = properties_get(db->uid_to_obj_info, uid);
+    obj_info* oi = properties_get(ds->uid_to_obj_info, uid);
 
     char oi_ver[16]; snprintf(oi_ver, 16, "%"FMT_UINT32, (*oi).ver);
 
     if((*oi).sector==tail_sector && !strcmp(oi_ver, ver)){
 
       uint16_t size_aligned = ALIGN_RH_TO_32_BIT(strlen(obj)+1);
+
       if(size_aligned==(*oi).size){
-        write_to_db_and_record_info(db, uid, (*oi).ver, (uint8_t*)obj, (*oi).size);
+        write_to_db_and_record_info(ds, uid, (*oi).ver, (uint8_t*)obj, (*oi).size);
       }
       else{
-        log_write("sizes differ! len in db=%d info size=%d\n", size_aligned, (*oi).size);
+        log_write("sizes differ! len in ds=%d info size=%d\n", size_aligned, (*oi).size);
       }
     }
-    obj += (*oi).size;
+    o += (*oi).size;
   }
 }
 
 // size includes term 0
-bool database_put(database_storage* db, char* uid, uint32_t ver, uint8_t* buf, uint16_t size){
+bool database_put(database_storage* ds, char* uid, uint32_t ver, uint8_t* buf, uint16_t size){
 
   uint16_t s;
-  for(s=0; s < db->sector_count; s++){
+  for(s=0; s < ds->sector_count; s++){
 
-    uint16_t space = db->sector_size - db->head_sector_offset;
+    uint16_t space = ds->sector_size - ds->head_sector_offset;
 
   ; if(space >= size) break;
 
-    erase_tail_for_new_head(db);
-    save_latest_versions(db);
+    erase_tail_for_new_head(ds);
+    save_latest_versions(ds);
   }
-  if(s==db->sector_count){
+  if(s==ds->sector_count){
     log_write("********** DB full!\n");
     return false;
   }
-  write_to_db_and_record_info(db, uid, ver, buf, size);
+  write_to_db_and_record_info(ds, uid, ver, buf, size);
 
   return true;
 }
 
 // ver == 0 for latest (shells with Ver: 0 should not be persisted)
-uint16_t database_get(database_storage* db, char* uid, uint32_t ver, uint8_t* buf, uint16_t size){
+uint16_t database_get(database_storage* ds, char* uid, uint32_t ver, uint8_t* buf, uint16_t size){
 
-  obj_info* oi = properties_get(db->uid_to_obj_info, uid);
+  obj_info* oi = properties_get(ds->uid_to_obj_info, uid);
 
   if(!oi || (ver && ver != (*oi).ver) || (size < (*oi).size)){
     *buf=0;
 ;   return 0;
   }
-  uint32_t r_point = db->sector_size * (*oi).sector + (*oi).sector_offset;
-  db->read(db, r_point, buf, (*oi).size, 0);
+  uint32_t r_point = ds->sector_size * (*oi).sector + (*oi).sector_offset;
+  ds->read(r_point, buf, (*oi).size, 0);
 
   return (*oi).size;
 }
 
-void database_show(database_storage* db){
+void database_show(database_storage* ds){
 
   log_write("+------------ DB ---------------------------------------------------------------\n");
 
-  for(uint16_t s=0; s < db->sector_count; s++){
+  for(uint16_t s=0; s < ds->sector_count; s++){
 
-    uint32_t sector_start = db->sector_size * s;
+    uint32_t sector_start = ds->sector_size * s;
 
     database_sector_info dbsi_s;
-    db->read(db, sector_start, (uint8_t*)(&dbsi_s), sizeof(database_sector_info), 0);
-    log_write("| Sector %d, Erase count %d\n", s, dbsi_s.erase_count);
+    ds->read(sector_start, (uint8_t*)(&dbsi_s), sizeof(database_sector_info), 0);
+    if(dbsi_s.erase_count > 1) log_write("| Sector %d, Erase count %d\n", s, dbsi_s.erase_count);
+    else continue;
 
     uint32_t data_start = sector_start + sizeof(database_sector_info);
-    uint16_t size       = db->sector_size - sizeof(database_sector_info);
-    uint8_t b[size]; db->read(db, data_start, b, size, 0);
+    uint16_t size       = ds->sector_size - sizeof(database_sector_info);
+    uint8_t b[size]; ds->read(data_start, b, size, 0);
 
     uint16_t o=0;
     while(o < size && *(b+o)!=0xff){
@@ -368,7 +405,7 @@ void database_show(database_storage* db){
     log_write("+-------------------------------------------------------------------------------\n");
   }
   log_write("+------------ objects ----------------------------------------------------------\n");
-  properties* p = db->uid_to_obj_info;
+  properties* p = ds->uid_to_obj_info;
   for(uint16_t i=1; i<=properties_size(p); i++){
     char*     uid = properties_key_n(p,i);
     obj_info* oi  = properties_get_n(p,i);
@@ -378,19 +415,19 @@ void database_show(database_storage* db){
 
 }
 
-void database_dump(database_storage* db){
+void database_dump(database_storage* ds){
   uint8_t empty_sectors=0;
-  log_write("+-------- database: %d sectors --------------------------------------------\n", db->sector_count);
-  uint8_t buf[db->sector_size];
-  for(uint16_t s=0; s < db->sector_count; s++){
+  log_write("+-------- database: %d sectors --------------------------------------------\n", ds->sector_count);
+  uint8_t buf[ds->sector_size];
+  for(uint16_t s=0; s < ds->sector_count; s++){
     log_write("------ sector %d -------\n", s);
-    db->read(db, db->sector_size * s, buf, db->sector_size, 0);
+    ds->read(ds->sector_size * s, buf, ds->sector_size, 0);
 
     #define NUM_CHUNKS 16
-    uint16_t chunk_size=db->sector_size/NUM_CHUNKS;
+    uint16_t chunk_size=ds->sector_size/NUM_CHUNKS;
     for(uint16_t c=0; c<NUM_CHUNKS; c++){
       uint16_t offset = c * chunk_size;
-      show_bytes_and_chars(db->sector_size * s + offset, buf + offset, chunk_size);
+      show_bytes_and_chars(ds->sector_size * s + offset, buf + offset, chunk_size);
       boot_feed_watchdog(); // REVISIT: why is serial print so slowww?
       serial_loop();
     }

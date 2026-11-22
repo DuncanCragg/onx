@@ -17,8 +17,6 @@
 
 #include <onn.h>
 
-#include <persistence.h>
-
 #include <onx/items.h>
 
 #include <tests.h>
@@ -132,8 +130,8 @@ void startup_core0_loop(){
     if(char_recvd=='n') onn_show_notify();
     if(char_recvd=='v') value_dump_small();
     if(char_recvd=='V') value_dump();
-    if(char_recvd=='f') persistence_dump();
-    if(char_recvd=='F') persistence_wipe();
+    if(char_recvd=='f') onn_persist_show();
+    if(char_recvd=='F') onn_persist_wipe();
     if(char_recvd=='m') mem_show_allocated(true);
     if(char_recvd=='e') log_write("epoch time: %llds\n", time_es());
 //  if(char_recvd=='p') gpio_show_power_status(); // PORT
