@@ -5,6 +5,7 @@
 
 #include <boards.h>
 
+#include <onx/log.h>
 #include <onx/qspi-flash.h>
 
 #define SPI_NOR_CMD_RSTEN    0x66    /* reset enable */
@@ -45,6 +46,41 @@ char* qspi_flash_init(char* allids) {
 
   nrfx_qspi_config_t config = NRFX_QSPI_DEFAULT_CONFIG;
   if(nrfx_qspi_init(&config, qspi_handler, 0)) return "init!nrfx";
+
+  /*
+  1. Adjust IFTIMING.RXDELAY (Keep 32 MHz)
+
+  Valid values 0–7 in steps of 15.625 ns.
+
+  - Check what rx_delay is currently set to (the nrfx default is usually 2).
+  - Try incrementing it to 3 (or testing 1, 2, 3, 4) to shift the nRF52840's sampling point
+    slightly later into the valid data eye of the GD25Q16.
+  - Note: Verify whether the error occurs during read or write by writing a known pattern
+    at 8 MHz / 16 MHz first, then reading it back at 32 MHz.
+
+  2. Drop QSPI Clock to 16 MHz (NRFX_QSPI_CONFIG_FREQUENCY 1)
+
+  Adafruit's own Arduino/CircuitPython BSPs for the Feather nRF52840 family
+  routinely cap QSPI at 16 MHz (SCKFREQ = 1) rather than 32 MHz (SCKFREQ = 0)
+  because the Feather's 2-layer PCB routing lacks the controlled impedance of
+  Nordic's 4-layer DK. At 16 MHz in Quad mode (Read4IO), you still get 64 Mbps (8
+  MB/s) raw throughput with massive timing margin.
+
+  3. Test Read4O (0x6B) vs. Read4IO (0xEB)
+
+  Some GD25Q16 revisions have slightly different dummy-cycle or mode-bit (M7-M0)
+  expectations on 0xEB (Read4IO) at high frequencies compared to 0x6B (Read4O).
+  Switching to Read4O eliminates the 4-pin bus turnaround right before data
+  output and only costs ~18 clock cycles per read transaction.
+  */
+  uint32_t rx_delay = 1;
+  NRF_QSPI->IFTIMING = (NRF_QSPI->IFTIMING & ~QSPI_IFTIMING_RXDELAY_Msk) |
+                       ((rx_delay << QSPI_IFTIMING_RXDELAY_Pos) & QSPI_IFTIMING_RXDELAY_Msk);
+
+//rx_delay = (NRF_QSPI->IFTIMING & QSPI_IFTIMING_RXDELAY_Msk) >> QSPI_IFTIMING_RXDELAY_Pos;
+//log_write("rx_delay = %ld\n", rx_delay);
+
+  // -------------
 
   initialised=true;
 

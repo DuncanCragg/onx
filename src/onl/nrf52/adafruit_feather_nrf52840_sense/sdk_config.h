@@ -2740,7 +2740,7 @@
 // <4=> Read4IO 
 
 #ifndef NRFX_QSPI_CONFIG_READOC
-#define NRFX_QSPI_CONFIG_READOC 4
+#define NRFX_QSPI_CONFIG_READOC 4 // Adafruit has 3, Read4O
 #endif
 
 // <o> NRFX_QSPI_CONFIG_WRITEOC  - Number of data lines and opcode used for writing.
@@ -2791,7 +2791,7 @@
 // <14=> 32MHz/15 
 // <15=> 32MHz/16 
 
-// https://github.com/adafruit/Adafruit_SPIFlash/blob/master/src/qspi/Adafruit_FlashTransport_QSPI_NRF.cpp#L83
+// https://github.com/adafruit/Adafruit_SPIFlash/blob/master/src/qspi/Adafruit_FlashTransport_QSPI_NRF.cpp
 
 #ifndef NRFX_QSPI_CONFIG_FREQUENCY
 #define NRFX_QSPI_CONFIG_FREQUENCY 0  // but ... see above link
