@@ -37,6 +37,8 @@ static void db_storage_test_read(uint32_t address, uint8_t* buf, uint16_t size, 
 
 database_storage* database_storage_test_new(uint16_t sector_size, uint16_t sector_count){
 
+  log_write("New database storage 'test'\n");
+
   database_storage* ds=mem_alloc(sizeof(database_storage));
   if(!ds) return 0;
 
@@ -53,6 +55,7 @@ database_storage* database_storage_test_new(uint16_t sector_size, uint16_t secto
 
 __attribute__((weak)) // can be overridden by real flash for test if device has it
 database_storage* database_storage_new(uint16_t sector_size, uint16_t sector_count){
+
   return database_storage_test_new(sector_size, sector_count);
 }
 

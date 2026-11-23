@@ -14,10 +14,12 @@ idf_component_register(
     "../../../../onl/serial-stub.c"
     "../../../../onl/radio-stub.c"
     "../../../../onl/ipv6-stub.c"
+    "../../../../onl/database-storage-null.c"
 
     "../../../../lib/lib.c"
     "../../../../lib/chunkbuf.c"
     "../../../../lib/colours.c"
+    "../../../../lib/show-bytes-n-chars.c"
 
     "../../../../lib/database.c"
 
@@ -36,6 +38,7 @@ idf_component_register(
     "../../../../tests/test-list.c"
     "../../../../tests/test-properties.c"
     "../../../../tests/test-database.c"
+    "../../../../tests/database-storage-test.c"
     "../../../../tests/test-chunkbuf.c"
     "../../../../tests/test-colours.c"
     "../../../../tests/test-onn.c"

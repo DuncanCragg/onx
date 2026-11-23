@@ -15,6 +15,7 @@ idf_component_register(
     "../../../../onl/user-in.c"
     "../../../../onl/radio-stub.c"
     "../../../../onl/ipv6-stub.c"
+    "../../../../onl/database-storage-null.c"
 
     "../../../../onl/esp32/dsi.c"
     "../../../../onl/esp32/dsi-st7123/dsi.c"
@@ -22,6 +23,7 @@ idf_component_register(
     "../../../../lib/lib.c"
     "../../../../lib/chunkbuf.c"
     "../../../../lib/colours.c"
+    "../../../../lib/show-bytes-n-chars.c"
 
     "../../../../lib/database.c"
 
