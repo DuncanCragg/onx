@@ -7,6 +7,7 @@
 #include <onn.h>
 
 #include <onx/gpio.h>
+#include <onx/time.h>
 #include <onx/log.h>
 #include <onx/touch.h>
 #include <onx/motion.h>
