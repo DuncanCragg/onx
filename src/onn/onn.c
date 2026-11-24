@@ -802,7 +802,10 @@ bool object_property_setwise_insert(object* n, char* path, char* val){
 // ------------------------------------------------------
 
 bool object_property_edit(object* n, char* path, char* val, uint8_t mode) {
-
+  if(!n){
+    log_write("null object passed to object_property_edit(%s %s %d)\n", path, val, mode);
+    return false;
+  }
   if(!n->running_evals && list_size(n->notifies)){
     NOT_IN_EVAL(n, "Editing", "E!");
   }
@@ -1213,7 +1216,7 @@ void show_notifies(object* o) {
 
 char* object_to_text(object* n, char* b, uint16_t s, int target) {
 
-  if(!n){ *b = 0; return b; }
+  if(!n){ *b = '0'; *(b+1)=0; return b; }
 
   int ln=0;
 
@@ -1481,7 +1484,7 @@ void onn_persist_wipe(){
 
 void onn_persist_show(){
   database_show(ds);
-  database_dump(ds);
+  // database_dump(ds);
 }
 
 static void persistence_get(char* uid, char* obj_text){

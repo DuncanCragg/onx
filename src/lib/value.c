@@ -59,7 +59,7 @@ value* value_new(char* val) {
                        && strncmp(val,"uid-",4)
                        && strcmp(val,"editable") // static candidates
                        && !strchr(val, ' ')){
-      log_write("VREF!%s %d\n", ours->val, ours->refs);
+      log_write("VREF! #%d %s\n", ours->refs, ours->val);
     }
     if(ours->refs==0){  log_write("V00!%s\n", ours->val); ours->refs++; }
     CRITICAL_SECTION_RETURN(cs,ours);

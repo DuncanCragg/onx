@@ -33,8 +33,8 @@ static void db_storage_flash_write(uint32_t address, uint8_t* buf, uint16_t size
 
 static void db_storage_flash_read(uint32_t address, uint8_t* buf, uint16_t size, void (*cb)()){
   char* err = qspi_flash_read(address, buf, size, 0);
-  if(decent_string((char*)buf)) log_write("db_storage_flash_read: size=%d strlen=%d [%s]\n",
-                                                                  size, strlen((char*)buf), buf);
+//if(decent_string((char*)buf)) log_write("db_storage_flash_read: size=%d strlen=%d [%s]\n",
+//                                                                size, strlen((char*)buf), buf);
   if(err){ log_write("db_storage_flash_read error: %s", err); return; }
 }
 

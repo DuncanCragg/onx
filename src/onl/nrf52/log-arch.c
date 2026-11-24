@@ -52,7 +52,7 @@ void log_arch_rtt_init(){
   NRF_LOG_PROCESS();
 }
 
-#define MAX_RTT_LOG_LEN 128
+#define MAX_RTT_LOG_LEN 512
 
 void log_arch_rtt_log(const char *fmt, ...) {
 
@@ -73,7 +73,7 @@ void log_arch_rtt_log(const char *fmt, ...) {
   NRF_LOG_INFO("%s", NRF_LOG_PUSH(text));
 
   if (r >= (int)sizeof text) {
-    NRF_LOG_INFO("[previous message truncated]");
+    // NRF_LOG_INFO("[previous message truncated]");
   }
 }
 
