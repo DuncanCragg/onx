@@ -8,13 +8,11 @@
 extern void onx_u_init();
 extern void onx_u_loop();
 
-extern char* touchuid;
-extern char* motionuid;
-extern char* buttonuid;
-extern char* batteryuid;
 extern char* useruid;
 extern char* homeuid;
 extern char* inventoryuid;
+extern char* buttonuid;
+extern char* batteryuid;
 
 extern object* user;
 extern object* responses;

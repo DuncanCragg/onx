@@ -25,19 +25,35 @@
 
 // -----------------------------------------------------
 
-char* useruid;
+// UIDs used outside this module, needing to be grabbed from persistence
+char* useruid;              // eval run on init
 char* homeuid;
 char* inventoryuid;
-char* batteryuid;
-char* touchuid;
-char* motionuid;
 char* buttonuid;
-char* backlightuid;
-char* clockuid;
-char* aboutuid;
+char* batteryuid;           // eval run on init
+
+// UIDs used outside initialisation, needing to be grabbed from persistence
+static char* responsesuid;
+static char* clockuid;      // eval run on init
+static char* backlightuid;  // eval run on init
+static char* aboutuid;      // eval run on init
+static char* motionuid;     // eval run on init
+static char* touchuid;
+
+// UIDs only used in the setup part of the init function
+static char* deviceuid;
+static char* allobjectsuid;
+static char* bcsuid;
+static char* watchfaceuid;
+static char* watchuid;
+static char* note1uid;
+static char* note2uid;
+static char* notesuid;
 
 object* user;
 object* responses;
+
+// -----------------------------------------------------
 
 volatile uint8_t  pending_user_event;
 volatile uint32_t pending_user_event_time;
@@ -131,16 +147,6 @@ void init_onx(){
   object* note2;
   object* notes;
   object* about;
-
-  char* allobjectsuid;
-  char* responsesuid;
-  char* deviceuid;
-  char* bcsuid;
-  char* watchfaceuid;
-  char* watchuid;
-  char* note1uid;
-  char* note2uid;
-  char* notesuid;
 
   object* uid_0=onn_get_from_cache("uid-0");
   if(!uid_0){
@@ -270,13 +276,35 @@ void init_onx(){
     object_set_persist(about,   "none");
 
     uid_0=object_new("uid-0", 0, "config", 10);
-    object_property_set(uid_0, "user", useruid);
+
+    object_property_set(uid_0, "user",      useruid);
+    object_property_set(uid_0, "responses", responsesuid);
+    object_property_set(uid_0, "home",      homeuid);
+    object_property_set(uid_0, "inventory", inventoryuid);
+    object_property_set(uid_0, "button",    buttonuid);
+    object_property_set(uid_0, "battery",   batteryuid);
+    object_property_set(uid_0, "clock",     clockuid);
+    object_property_set(uid_0, "backlight", backlightuid);
+    object_property_set(uid_0, "about",     aboutuid);
+    object_property_set(uid_0, "motion",    motionuid);
+    object_property_set(uid_0, "touch",     touchuid);
 
   } else {
 
-    useruid = object_property(uid_0, "user");
+    useruid      = object_property(uid_0, "user");
+    responsesuid = object_property(uid_0, "responses");
+    homeuid      = object_property(uid_0, "home");
+    inventoryuid = object_property(uid_0, "inventory");
+    buttonuid    = object_property(uid_0, "button");
+    batteryuid   = object_property(uid_0, "battery");
+    clockuid     = object_property(uid_0, "clock");
+    backlightuid = object_property(uid_0, "backlight");
+    aboutuid     = object_property(uid_0, "about");
+    motionuid    = object_property(uid_0, "motion");
+    touchuid     = object_property(uid_0, "touch");
 
-    user = onn_get_from_cache(useruid);
+    user      = onn_get_from_cache(useruid);
+    responses = onn_get_from_cache(responsesuid);
   }
   onn_run_evaluators(batteryuid, 0);
   onn_run_evaluators(clockuid, 0);
