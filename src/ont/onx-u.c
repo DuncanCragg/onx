@@ -275,7 +275,7 @@ void init_onx(){
     object_set_persist(button,  "none");
     object_set_persist(about,   "none");
 
-    uid_0=object_new("uid-0", 0, "config", 10);
+    uid_0=object_new("uid-0", 0, "config", 16);
 
     object_property_set(uid_0, "user",      useruid);
     object_property_set(uid_0, "responses", responsesuid);
