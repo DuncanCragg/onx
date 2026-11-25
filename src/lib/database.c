@@ -688,10 +688,11 @@ int database_wipe(database_storage* ds){
     log_write(".");
     serial_loop();        // REVISIT
   }
+  // sector 0 gets the highest seq so it is the head: the first writes land there
   for(uint16_t s = 0; s < ds->sector_count; s++){
-    if(!write_sector_hdr(ds, s, (uint32_t)s + 1)) return DB_ERR_IO;
+    if(!write_sector_hdr(ds, s, s? (uint32_t)s: (uint32_t)ds->sector_count)) return DB_ERR_IO;
   }
-  st->head        = ds->sector_count - 1;
+  st->head        = 0;
   st->head_seq    = ds->sector_count;
   st->head_offset = SECTOR_HDR_SIZE;
 
