@@ -12,10 +12,10 @@
 
 #include <lib/database.h>
 
-static bool db_storage_null_init(){ }
-static bool db_storage_null_erase(uint32_t address, uint16_t size){ }
-static bool db_storage_null_write(uint32_t address, uint8_t* buf, uint16_t size){ }
-static bool db_storage_null_read(uint32_t address, uint8_t* buf, uint16_t size){ buf[0]=0x0; }
+static bool db_storage_null_init(){ return true; }
+static bool db_storage_null_erase(uint32_t address, uint16_t size){ return true; }
+static bool db_storage_null_write(uint32_t address, const uint8_t* buf, uint16_t size){ return true; }
+static bool db_storage_null_read(uint32_t address, uint8_t* buf, uint16_t size){ buf[0]=0x0; return true; }
 
 database_storage* database_storage_new(uint16_t sector_size, uint16_t sector_count){
 
