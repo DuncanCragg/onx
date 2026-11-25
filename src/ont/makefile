@@ -916,6 +916,6 @@ clean:
 	rm -rf dfu.zip core
 	@echo "------------------------------"
 	@echo "files not cleaned:"
-	@git ls-files --others --exclude-from=.git/info/exclude | xargs -r ls -Flad
+	@git ls-files --others --exclude-from=.git/info/exclude ../.. | grep -v docs/local | xargs -r ls -Flad
 
 #-------------------------------------------------------------------------------
