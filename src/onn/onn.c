@@ -51,8 +51,7 @@ static void    set_to_notify(value* uid, void* data, value* alerted, uint64_t ti
 static void    persistence_init();
 static void    persistence_save(object* o, bool saving_metadata);
 static bool    persistence_loop();
-static void    persistence_pull_keep_active(list* keep_actives);
-static void    persistence_get(char* uid, char* obj_text);
+static bool    persistence_get(char* uid, char* buf, uint16_t size);
 
 static void    device_init();
 
@@ -184,9 +183,22 @@ void log_syntax_fl(char* fi, int li, char* t, char* p){
 
 #define log_syntax(t,p) log_syntax_fl(__FILE__,__LINE__, t,p)
 
+static object* object_from_parts(value* uid, value* version, char* devices, char* notifies,
+                                 value* evaluator, value* cache, value* persist, uint8_t max_size){
+  object* n=new_object(uid, version, 0, 0, max_size);
+  if(devices)   n->devices  = list_vals_new_from(devices,  OBJECT_MAX_DEVICES);
+  ;             n->notifies = list_vals_new_from(notifies, OBJECT_MAX_NOTIFIES);
+  if(evaluator) n->evaluator=evaluator;
+  if(cache)     n->cache=cache;
+  if(persist)   n->persist=persist;
+  return n;
+}
+
 object* object_from_text(char* obj_text, bool need_uid_ver, uint8_t max_size){
 
   object* n=0;
+  bool    failed=false;
+  bool    owned=false;      // true once n owns uid/version/evaluator/cache/persist
 
   value* uid=0;
   value* version=0;
@@ -201,7 +213,7 @@ object* object_from_text(char* obj_text, bool need_uid_ver, uint8_t max_size){
   char* p=t;
 
   char* key=0; char* val=0;
-  #define FREE_BREAK_1 { log_syntax(t,p); mem_freestr(key); mem_freestr(val); object_free(n); n=0; break; }
+  #define FREE_BREAK_1 { log_syntax(t,p); mem_freestr(key); mem_freestr(val); object_free(n); n=0; failed=true; break; }
   while(true){
 
     key=get_key(&p); if(!key) break; if(!*key) FREE_BREAK_1;
@@ -225,17 +237,20 @@ object* object_from_text(char* obj_text, bool need_uid_ver, uint8_t max_size){
     else {
       if(!n){
         if(need_uid_ver && (!uid || !version)) FREE_BREAK_1;
-        n=new_object(uid, version, 0, 0, max_size);
-        if(devices)   n->devices  = list_vals_new_from(devices,  OBJECT_MAX_DEVICES);
-        ;             n->notifies = list_vals_new_from(notifies, OBJECT_MAX_NOTIFIES);
-        if(evaluator) n->evaluator=evaluator;
-        if(cache)     n->cache=cache;
-        if(persist)   n->persist=persist;
+        n=object_from_parts(uid, version, devices, notifies, evaluator, cache, persist, max_size);
+        owned=true;
       }
       if(!property_edit(n, key, val, LIST_EDIT_MODE_SET)) FREE_BREAK_1;
     }
     mem_freestr(key); key=0;
     mem_freestr(val); val=0;
+  }
+  if(!n && !failed && uid && (version || !need_uid_ver)){
+    n=object_from_parts(uid, version, devices, notifies, evaluator, cache, persist, max_size);
+    owned=true;
+  }
+  if(!owned){
+    value_free(uid); value_free(version); value_free(evaluator); value_free(cache); value_free(persist);
   }
   mem_freestr(devices);
   mem_freestr(notifies);
@@ -1374,8 +1389,7 @@ object* onn_get_from_cache(char* uid) {
   object* o=properties_get(objects_cache, uid);
   if(o) return o;
 
-  persistence_get(uid, obj_text);
-  if(!(*obj_text)) return 0;
+  if(!persistence_get(uid, obj_text, MAX_OBJ_TEXT_LEN)) return 0;
 
   o=object_from_text(obj_text, true, MAX_OBJECT_SIZE);
 
@@ -1404,6 +1418,7 @@ void onn_show_cache() {
 // currently only exists to give some testability of persistence
 // but still leaves database as text serialisations
 void onn_un_cache(char* uid) {
+  onn_persist_flush();
   object_free(properties_del(objects_cache, uid));
 }
 
@@ -1462,41 +1477,59 @@ static database_storage* ds = 0;
 
 extern database_storage* database_storage_new(uint16_t sector_size, uint16_t sector_count);
 
+// flush-only buffer. obj_text (load/log) is a different buffer, so nothing that runs while
+// we are flushing can scribble on what we are about to write.
+static char persist_buf[MAX_OBJ_TEXT_LEN];
+
+static void keep_active_cb(const char* uid, void* ctx){
+  log_write("keep_active: %s\n", uid);
+  object* o=onn_get_from_cache((char*)uid);
+  if(!o){ log_write("keep_active: could not load %s\n", uid); return; }
+  if(object_is_local_device(o)) onn_device_object = o;
+  set_to_notify(o->uid, 0, 0, 0);
+}
+
 static void persistence_init(){
 
   objects_to_save=properties_new(MAX_OBJECTS);
 
   ds = database_storage_new(onn_database_storage_sector_size, onn_database_storage_sector_count);
+  if(!ds){ log_write("no database storage!\n"); return; }
 
-  list* keep_actives = database_init(ds, onn_test_clear_db);
-  persistence_pull_keep_active(keep_actives);
+  int rc = database_init(ds, onn_test_clear_db);
+  if(rc) log_write("database_init: %s\n", database_strerror(rc));
+
+  database_keep_actives(ds, keep_active_cb, 0);
 }
 
 void onn_persist_reload(){
+  if(!ds) return;
   database_free(ds);
-  list* keep_actives = database_init(ds, false);
-  persistence_pull_keep_active(keep_actives);
+  int rc = database_init(ds, false);
+  if(rc) log_write("database_init: %s\n", database_strerror(rc));
+  database_keep_actives(ds, keep_active_cb, 0);
 }
 
 void onn_persist_wipe(){
-  database_wipe(ds);
+  if(ds) database_wipe(ds);
 }
 
 void onn_persist_show(){
-  database_show(ds);
-  // database_dump(ds);
+  if(ds) database_show(ds);
+  if(ds) database_dump(ds);
 }
 
-static void persistence_get(char* uid, char* obj_text){
-  uint16_t s = database_get(ds, uid, 0, (uint8_t*)obj_text, MAX_OBJ_TEXT_LEN);
+static bool persistence_get(char* uid, char* buf, uint16_t size){
+  *buf=0;
+  if(!ds) return false;
+  int rc = database_get(ds, uid, (uint8_t*)buf, size);
+  if(rc > 0) return true;
+  if(rc != DB_ERR_NOT_FOUND) log_write("persistence_get %s: %s\n", uid, database_strerror(rc));
+  *buf=0;
+  return false;
 }
 
-static void persistence_put(char* uid, uint32_t ver, char* obj_text) {
-  if(!obj_text || !(*obj_text)) return;
-  bool ok=database_put(ds, uid, ver, (uint8_t*)obj_text, strlen(obj_text)+1);
-}
-
-static uint32_t lasttime=0;
+static uint64_t lasttime=0;
 
 #define FLUSH_RATE_MS 1000
 
@@ -1504,7 +1537,7 @@ static bool persistence_loop() {
 
   if(!objects_to_save) return false;
   uint64_t curtime = time_ms();
-  if(curtime > lasttime+FLUSH_RATE_MS){
+  if(curtime - lasttime >= FLUSH_RATE_MS){
     onn_persist_flush();
     lasttime = curtime;
   }
@@ -1513,44 +1546,71 @@ static bool persistence_loop() {
 
 static void persistence_save(object* o, bool saving_metadata) {
 
-  if(!objects_to_save) return;
+  if(!objects_to_save || !o) return;
 
   char* uid=value_string(o->uid);
   if(!saving_metadata){
     char* p=object_get_persist(o);
     if(p && !strcmp(p, "none")) return;
   }
-  properties_set(objects_to_save, uid, uid);
+  if(properties_get(objects_to_save, uid)) return;       // already dirty
+  if(!properties_set(objects_to_save, uid, uid)){
+    log_write("persist: dirty list full, %s will NOT be saved\n", uid);
+  }
 }
 
+static int last_persist_err = DB_OK;
+
+// Writes every dirty object. An object leaves the dirty list only once the database has
+// accepted it. Transient errors (full, I/O) leave it dirty to be retried next time round.
 void onn_persist_flush() {
 
-  if(!objects_to_save) return;
+  if(!objects_to_save || !ds) return;
 
-  uint16_t sz=properties_size(objects_to_save);
-  if(!sz) return;
-  for(int j=1; j<=sz; j++){
-    char* uid=properties_get_n(objects_to_save, j);
-    object* o=onn_get_from_cache(uid);
-    int32_t ver = value_int32(o->version);
-    object_to_text(o,obj_text,MAX_OBJ_TEXT_LEN,OBJECT_TO_TEXT_PERSIST);
-    persistence_put(uid, ver, obj_text);
+  // walk backwards so removing an entry never disturbs the ones still to visit
+  for(int j=properties_size(objects_to_save); j>=1; j--){
+
+    char uid[MAX_UID_LEN];
+    char* key=properties_key_n(objects_to_save, j);
+    if(!key) continue;
+    mem_strncpy(uid, key, MAX_UID_LEN);
+
+    object* o=properties_get(objects_cache, uid);      // not onn_get_from_cache: never resurrect a stale copy
+    if(!o){
+      log_write("persist: %s was dirty but is not cached, dropped\n", uid);
+      properties_del(objects_to_save, uid);
+      continue;
+    }
+
+    object_to_text(o, persist_buf, MAX_OBJ_TEXT_LEN, OBJECT_TO_TEXT_PERSIST);
+    size_t len=strlen(persist_buf);
+    if(len >= MAX_OBJ_TEXT_LEN-1){                      // object_to_text truncates silently
+      log_write("persist: %s does not fit in MAX_OBJ_TEXT_LEN, NOT SAVED\n", uid);
+      properties_del(objects_to_save, uid);
+      continue;
+    }
+
+    char* cch=object_get_cache(o);
+    uint8_t flags=(cch && !strcmp(cch, "keep-active"))? DB_FLAG_KEEP_ACTIVE: 0;
+
+    int rc=database_put(ds, uid, (uint32_t)value_int32(o->version), flags,
+                        (uint8_t*)persist_buf, (uint16_t)(len+1));
+    if(rc==DB_OK){
+      properties_del(objects_to_save, uid);
+      last_persist_err=DB_OK;
+      continue;
+    }
+    if(rc==DB_ERR_TOO_BIG || rc==DB_ERR_BAD_ARG){       // will never succeed: don't retry forever
+      log_write("persist: %s NOT SAVED: %s\n", uid, database_strerror(rc));
+      properties_del(objects_to_save, uid);
+      continue;
+    }
+    if(rc!=last_persist_err){                           // log changes only: this retries every second
+      log_write("persist: %s not saved (%s), will retry\n", uid, database_strerror(rc));
+      last_persist_err=rc;
+    }
+    return;
   }
-  properties_clear(objects_to_save, false);
-}
-
-static void persistence_pull_keep_active(list* keep_actives) {
-
-  if(!keep_actives) return;
-
-  for(uint16_t n=1; n<=list_size(keep_actives); n++){
-    char* uid = value_string(list_get_n(keep_actives, n));
-    log_write("keep_active: %s\n", uid);
-    object* o=onn_get_from_cache(uid);
-    if(object_is_local_device(o)) onn_device_object = o;
-    set_to_notify(o->uid, 0, 0, 0);
-  }
-//list_free(keep_actives, false); // REVISIT: don't need to? crashes fake db
 }
 
 // -----------------------------------------------------------------------
