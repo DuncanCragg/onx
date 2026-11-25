@@ -6,7 +6,7 @@
 #include <onx/log.h>
 #include <onx/time.h>
 
-#include <tests.h>
+#include <lib/tests.h>
 
 // -----------------------------------------------------------------------
 

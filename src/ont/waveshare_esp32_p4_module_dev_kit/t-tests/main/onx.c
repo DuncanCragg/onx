@@ -12,14 +12,14 @@
 #include <onx/gpio.h>
 #include <onx/user-in.h>
 
-#include <onx/chunkbuf.h>
-#include <onx/colours.h>
+#include <lib/chunkbuf.h>
+#include <lib/colours.h>
 
 #include <onn.h>
 
-#include <onx/items.h>
+#include <lib/items.h>
 
-#include <tests.h>
+#include <lib/tests.h>
 
 // -----------------------------------------------------
 

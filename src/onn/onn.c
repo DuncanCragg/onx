@@ -10,13 +10,13 @@
 #include <sync-and-mem.h>
 
 #include <onx/mem.h>
-#include <onx/lib.h>
+#include <lib/lib.h>
 #include <onx/log.h>
 #include <onx/random.h>
 #include <onx/time.h>
-#include <onx/items.h>
+#include <lib/items.h>
 
-#include <onx/database.h>
+#include <lib/database.h>
 
 #include <onp.h>
 #include <onn.h>

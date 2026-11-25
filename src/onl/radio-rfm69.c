@@ -13,7 +13,7 @@
 #include <onx/gpio.h>
 #include <onx/spi.h>
 #include <onx/radio.h>
-#include <onx/chunkbuf.h>
+#include <lib/chunkbuf.h>
 #include <onx/show_bytes_n_chars.h>
 
 #define NO_TRACK_CHUNK_ASSEMBLY

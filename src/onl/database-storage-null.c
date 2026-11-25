@@ -3,14 +3,14 @@
 
 #include <inttypes.h>
 
-#include <onx/items.h>
-#include <onx/lib.h>
+#include <lib/items.h>
+#include <lib/lib.h>
 #include <onx/boot.h>
 #include <onx/serial.h>
 #include <onx/mem.h>
 #include <onx/log.h>
 
-#include <onx/database.h>
+#include <lib/database.h>
 
 static bool db_storage_null_init(){ }
 static bool db_storage_null_erase(uint32_t address, uint16_t size){ }

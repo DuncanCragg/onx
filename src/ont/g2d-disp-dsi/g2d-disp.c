@@ -4,7 +4,7 @@
 #include <stdbool.h>
 #include <stdarg.h>
 
-#include <mathlib.h>
+#include <lib/maths.h>
 
 #include <font57.h>
 

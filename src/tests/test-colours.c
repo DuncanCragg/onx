@@ -5,11 +5,11 @@
 
 #include <onx/time.h>
 #include <onx/log.h>
-#include <onx/colours.h>
+#include <lib/colours.h>
 #include <onx/led-strip.h>
 #include <onx/led-matrix.h>
 
-#include <tests.h>
+#include <lib/tests.h>
 
 void run_colour_tests(){
 

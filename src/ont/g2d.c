@@ -6,7 +6,7 @@
 #include <stdarg.h>
 
 #include <font57.h>
-#include <mathlib.h>
+#include <lib/maths.h>
 
 // ------------
 

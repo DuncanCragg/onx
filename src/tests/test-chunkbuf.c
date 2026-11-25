@@ -4,9 +4,9 @@
 #include <string.h>
 
 #include <onx/log.h>
-#include <onx/chunkbuf.h>
+#include <lib/chunkbuf.h>
 
-#include <tests.h>
+#include <lib/tests.h>
 
 void run_chunkbuf_tests(){
 

@@ -1,7 +1,7 @@
 #ifndef STARTUP_H
 #define STARTUP_H
 
-#include <onx/items.h>
+#include <lib/items.h>
 
 // the following are defined by board-determined peer modules within lib_onx, or
 // users of lib_onx (build targets)

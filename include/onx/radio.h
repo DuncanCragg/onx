@@ -6,7 +6,7 @@
 #include <stddef.h>
 #include <stdarg.h>
 
-#include <onx/items.h>
+#include <lib/items.h>
 
 #include <onx/channels.h>
 

@@ -1,7 +1,7 @@
 
-#include <tests.h>
+#include <lib/tests.h>
 #include <onx/log.h>
-#include <onx/items.h>
+#include <lib/items.h>
 
 // ---------------------------------------------------------------------------------
 

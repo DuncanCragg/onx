@@ -1,7 +1,7 @@
 #ifndef LED_STRIP_H
 #define LED_STRIP_H
 
-#include <onx/colours.h>
+#include <lib/colours.h>
 
 void led_strip_init();
 void led_strip_fill_hsv(colours_hsv hsv);

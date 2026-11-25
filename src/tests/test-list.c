@@ -2,9 +2,9 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include <tests.h>
+#include <lib/tests.h>
 #include <onx/log.h>
-#include <onx/items.h>
+#include <lib/items.h>
 
 // ---------------------------------------------------------------------------------
 

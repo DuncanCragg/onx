@@ -2,14 +2,14 @@
 #include <stdlib.h>
 #include <stdio.h>
 
-#include <onx/lib.h>
+#include <lib/lib.h>
 #include <onx/mem.h>
-#include <onx/database.h>
+#include <lib/database.h>
 #include <onx/log.h>
 
 #include <onn.h>
 
-#include <tests.h>
+#include <lib/tests.h>
 #include "database-storage-test.h"
 
 // ----------- database tests --------------------

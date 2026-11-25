@@ -4,15 +4,15 @@
 #include <inttypes.h>
 #include <string.h>
 
-#include <onx/items.h>
-#include <onx/lib.h>
+#include <lib/items.h>
+#include <lib/lib.h>
 #include <onx/boot.h>
 #include <onx/serial.h>
 #include <onx/mem.h>
 #include <onx/log.h>
 
 #include <onx/qspi-flash.h>
-#include <onx/database.h>
+#include <lib/database.h>
 
 #define QSPI_ERASE_BYTES 4096
 

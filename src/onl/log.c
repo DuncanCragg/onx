@@ -5,7 +5,7 @@
 
 #include <sync-and-mem.h>
 
-#include <onx/lib.h>
+#include <lib/lib.h>
 #include <onx/boot.h>
 #include <onx/mem.h>
 #include <onx/time.h>

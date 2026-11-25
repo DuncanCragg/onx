@@ -9,7 +9,7 @@
 #include <math.h>
 
 #include <onx/mem.h>
-#include <onx/lib.h>
+#include <lib/lib.h>
 
 char* find_unescaped_colon(char* p){
   char* c;

@@ -7,18 +7,18 @@
 #include <string.h>
 #include <time.h>
 
-#include <onx/items.h>
+#include <lib/items.h>
 #include <onx/mem.h>
-#include <onx/lib.h>
+#include <lib/lib.h>
 #include <onx/time.h>
 #include <onx/log.h>
 #include <onx/user-in.h>
 
-#include <onx/colours.h>
+#include <lib/colours.h>
 
 #include <onn.h>
 
-#include <mathlib.h>
+#include <lib/maths.h>
 
 #include <g2d.h>
 #include <g3d.h>

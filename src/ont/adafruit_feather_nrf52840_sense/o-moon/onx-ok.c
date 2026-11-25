@@ -15,7 +15,7 @@
 
 #include <onx/seesaw.h>
 #include <onx/compass.h>
-#include <onx/colours.h>
+#include <lib/colours.h>
 #include <onx/led-strip.h>
 #include <onx/led-matrix.h>
 

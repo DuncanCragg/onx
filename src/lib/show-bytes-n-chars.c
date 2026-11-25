@@ -5,7 +5,7 @@
 #define FMT_UINT32 PRIu32
 
 #include <onx/log.h>
-#include <onx/lib.h>
+#include <lib/lib.h>
 #include <onx/mem.h>
 
 #define LINE_LEN 32

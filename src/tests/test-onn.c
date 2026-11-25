@@ -3,13 +3,13 @@
 #include <stdio.h>
 #include <string.h>
 
-#include <onx/lib.h>
+#include <lib/lib.h>
 #include <onx/log.h>
 #include <onx/time.h>
 
 #include <onn.h>
 
-#include <tests.h>
+#include <lib/tests.h>
 
 // ---------------------------------------------------------------------------------
 
@@ -331,7 +331,7 @@ bool evaluate_local_state_n2(object* n2, void* d) {
 
 uint8_t evaluate_local_state_n3_called=0;
 
-#include <onx/items.h>
+#include <lib/items.h>
 
 bool evaluate_local_state_n3(object* n3, void* d) {
 

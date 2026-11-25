@@ -2,9 +2,8 @@
 #include <string.h>
 #include <strings.h>
 
-#include "x11-colour-table.h"
-
-#include <onx/colours.h>
+#include <lib/x11-colour-table.h>
+#include <lib/colours.h>
 
 colours_rgb colours_bcs_to_rgb(colours_bcs bcs) {
   return colours_hsv_to_rgb((colours_hsv){ bcs.c, 255-bcs.s, bcs.b });

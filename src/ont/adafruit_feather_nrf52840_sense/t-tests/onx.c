@@ -21,15 +21,15 @@
 #include <onx/qspi-flash.h>
 #endif
 #include <onx/serial.h>
-#include <onx/chunkbuf.h>
-#include <onx/colours.h>
+#include <lib/chunkbuf.h>
+#include <lib/colours.h>
 #include <onx/random.h>
 #include <onx/time.h>
 #include <onx/log.h>
 
 #include <onn.h>
 
-#include <tests.h>
+#include <lib/tests.h>
 
 // -----------------------------------------------------
 

@@ -3,11 +3,11 @@
 #include <stdlib.h>
 #include <inttypes.h>
 
-#include <tests.h>
+#include <lib/tests.h>
 
 #include <onx/log.h>
 #include <onx/time.h>
-#include <onx/items.h>
+#include <lib/items.h>
 
 #include <onr.h>
 

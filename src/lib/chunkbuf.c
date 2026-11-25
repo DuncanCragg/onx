@@ -5,7 +5,7 @@
 #include <onx/log.h>
 #include <sync-and-mem.h>
 
-#include <onx/chunkbuf.h>
+#include <lib/chunkbuf.h>
 
 typedef struct chunkbuf {
   uint16_t          buf_size;

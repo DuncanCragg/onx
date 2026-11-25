@@ -8,10 +8,10 @@
 
 #include <sync-and-mem.h>
 
-#include <onx/items.h>
+#include <lib/items.h>
 
 #include <onx/mem.h>
-#include <onx/lib.h>
+#include <lib/lib.h>
 #include <onx/log.h>
 
 #define UNK_TO_TXT_CHK if(ln>=s){ *b = 0; return b; }

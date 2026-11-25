@@ -5,8 +5,8 @@
 #include <onx/serial.h>
 #include <onx/log.h>
 #include <onx/mem.h>
-#include <onx/show-bytes-n-chars.h>
-#include <onx/database.h>
+#include <lib/show-bytes-n-chars.h>
+#include <lib/database.h>
 
 #include <onn.h>   // MAX_UID_LEN, MAX_DB_OBJECTS
 

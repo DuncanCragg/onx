@@ -1,10 +1,10 @@
 
 #include <stdlib.h>
 #include <string.h>
-#include <onx/items.h>
+#include <lib/items.h>
 
 #include <onx/mem.h>
-#include <onx/lib.h>
+#include <lib/lib.h>
 #include <onx/log.h>
 
 // REVISIT: lists for M-class really - consider other data structures and algos

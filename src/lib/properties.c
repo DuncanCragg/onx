@@ -1,7 +1,7 @@
 
 #include <stdlib.h>
 #include <string.h>
-#include <onx/items.h>
+#include <lib/items.h>
 #include <ctype.h>
 
 #include <onx/mem.h>

@@ -1,7 +1,7 @@
 #ifndef LED_MATRIX_H
 #define LED_MATRIX_H
 
-#include <onx/colours.h>
+#include <lib/colours.h>
 
 #define LED_MATRIX_WIDTH  12
 #define LED_MATRIX_HEIGHT  6

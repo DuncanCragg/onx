@@ -10,8 +10,8 @@
 #include <onx/mem.h>
 #include <onx/gpio.h>
 #include <onx/spi.h>
-#include <onx/chunkbuf.h>
-#include <onx/show-bytes-n-chars.h>
+#include <lib/chunkbuf.h>
+#include <lib/show-bytes-n-chars.h>
 #include <onx/storage.h>
 
 char* storage_init(char* allids){

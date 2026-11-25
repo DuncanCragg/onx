@@ -8,7 +8,7 @@
 
 #include <boards.h>
 
-#include <mathlib.h>
+#include <lib/maths.h>
 
 #include <font57.h>
 

@@ -45,7 +45,7 @@
 
 #include <onx/time.h>
 #include <onx/log.h>
-#include <onx/chunkbuf.h>
+#include <lib/chunkbuf.h>
 #include <onx/channels.h>
 
 #include <onx/radio.h>
