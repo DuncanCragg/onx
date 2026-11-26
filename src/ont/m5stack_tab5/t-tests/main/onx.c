@@ -76,7 +76,7 @@ void run_tests() {
 
 static void tick_cb(void* arg){
   static uint8_t numtix=0;
-  if(numtix<20){
+  if(numtix<8){
     numtix++;
     log_write("tick_cb #%d \"%s\" in_interrupt_context=%d core_id=%d\n",
                numtix, (char*)arg, in_interrupt_context(), boot_core_id());
