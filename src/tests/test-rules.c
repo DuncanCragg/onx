@@ -262,6 +262,8 @@ void run_evaluate_edit_rule_tests() {
 
 void run_evaluate_onr_rule_tests() {
 
+  {
+
   log_write("------ONR rule tests-----\n");
 
   onn_set_evaluators("eval_onr_rule", evaluate_onr_rule, 0);
@@ -296,9 +298,43 @@ void run_evaluate_onr_rule_tests() {
 
   tests_assert_equal(object_property(target,"x"),"40",
                     "that 30 now rewrites to 40");
+
+  } /* ---------------- */ {
+
+  log_write("------peer observation tests-----\n");
+
+  onn_set_evaluators("eval_onr_rule", evaluate_onr_rule, 0);
+
+  object* rule=object_new(0,0,"onr test rule",8);
+  char* ruleuid=object_property(rule,"UID");
+
+  object_property_set(rule,"y","=> @peer:x");
+
+  object* peer=object_new(0,0,"peer",8);
+  char* peeruid=object_property(peer,"UID");
+
+  object_property_set(peer,"x","20");
+
+  object* observer=object_new(0,"eval_onr_rule","onr test",8);
+  char* observeruid=object_property(observer,"UID");
+
+  object_property_set(observer,"Rules",ruleuid);
+  object_property_set(observer,"peer", peeruid);
+
+  onn_run_evaluators(observeruid,0);
+  onn_loop();
+
+  tests_assert_equal(object_property(observer,"y"),"20",
+                     "observer reads peer x=20 and sets own y to 20");
+
+  object_property_set(peer,"x","30");
+  onn_loop();
+
+  tests_assert_equal(object_property(observer,"y"),"30",
+                     "observer reacts to peer x changing to 30");
+
+  }
 }
-
-
 
 
 

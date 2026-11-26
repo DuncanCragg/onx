@@ -59,23 +59,52 @@ static void evaluate_literal_rule(object* o, char* rulepath) {
 
     snprintf(path, sizeof(path), "%s%s", rulepath, key);
 
-    if(object_property_length(o,path)!=3)
-      return;
+    uint16_t len=object_property_length(o,path);
 
-    char* lhs=object_property_get_n(o,path,1);
-    char* op =object_property_get_n(o,path,2);
-    char* rhs=object_property_get_n(o,path,3);
+    if(len!=2 && len!=3) return;
 
-    if(!lhs || !op || !rhs || strcmp(op,"=>"))
-      return;
+    char* lhs=0;
+    char* op=0;
+    char* rhs=0;
 
-    if(object_property_length(o,key)!=1)
-      return;
+    if(len==2) {
+      op =object_property_get_n(o,path,1);
+      rhs=object_property_get_n(o,path,2);
 
-    char* actual=object_property_get_n(o,key,1);
+      if(!op || strcmp(op,"=>")) return;
+    }
+    else if(len==3) {
+      lhs=object_property_get_n(o,path,1);
+      op =object_property_get_n(o,path,2);
+      rhs=object_property_get_n(o,path,3);
 
-    if(!actual || strcmp(actual,lhs))
-      return;
+      if(!lhs || !op || !rhs || strcmp(op,"=>"))
+        return;
+
+      if(object_property_length(o,key)!=1)
+        return;
+
+      char* actual=object_property_get_n(o,key,1);
+      if(!actual || strcmp(actual,lhs))
+        return;
+    }
+    else return;
+
+    /* Resolve references. */
+
+    char resolved[128];
+
+    if(rhs[0]=='@') {
+
+
+      char* v=object_property(o,rhs+1);
+
+
+      if(!v) return;
+
+      snprintf(resolved,sizeof(resolved),"%s",v);
+      rhs=resolved;
+    }
 
     snprintf(key_to_set,sizeof(key_to_set),"%s",key);
     snprintf(value_to_set,sizeof(value_to_set),"%s",rhs);
