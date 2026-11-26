@@ -260,6 +260,44 @@ void run_evaluate_edit_rule_tests() {
   onn_loop(); time_delay_ms(150);
 }
 
+void run_evaluate_onr_rule_tests() {
+
+  log_write("------ONR rule tests-----\n");
+
+  onn_set_evaluators("eval_onr_rule", evaluate_onr_rule, 0);
+
+  object* rule=object_new(0,0,"onr test rule",8);
+  char* ruleuid=object_property(rule, "UID");
+
+  object_property_set(rule,"x","20 => 30");
+
+  object* target=object_new(0,"eval_onr_rule","onr test",8);
+  char* targetuid=object_property(target,"UID");
+
+  object_property_set(target, "Rules", ruleuid);
+  object_property_set(target, "x", "20");
+
+  onn_run_evaluators(targetuid, 0);
+  onn_loop();
+
+  tests_assert_equal(object_property(target,"x"),"30",
+                    "20 rewrites to 30");
+
+  object_property_set(rule,"x","99 => 40");
+
+  onn_loop();
+
+  tests_assert_equal(object_property(target,"x"),"30",
+                    "not 20 (99) doesn't rewrite to 40");
+
+  object_property_set(rule,"x","30 => 40");
+
+  onn_loop();
+
+  tests_assert_equal(object_property(target,"x"),"40",
+                    "that 30 now rewrites to 40");
+}
+
 
 
 

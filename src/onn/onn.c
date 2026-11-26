@@ -497,7 +497,7 @@ item* nested_property_item(object* n, char* path, object* t, bool notify) {
   char p[m]; memcpy(p, path, m);
   char* c=find_unescaped_colon(p);
   *c=0; c++;
-  bool notify2=notify && !isupper((unsigned char)(*p));
+  bool notify2=notify && (!isupper((unsigned char)(*p)) || !strcmp(p,"Rules"));
   item* i=property_item(n,p,t,notify2);
   if(!i) return 0;
   if(i->type==ITEM_VALUE){
