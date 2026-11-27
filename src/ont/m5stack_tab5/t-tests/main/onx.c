@@ -74,18 +74,20 @@ void run_tests() {
 
 // -----------------------------------------------------
 
-static void tick_cb(void* arg){
-  static uint8_t numtix=0;
-  if(numtix<8){
-    numtix++;
-    log_write("tick_cb #%d \"%s\" in_interrupt_context=%d core_id=%ld\n",
-               numtix, (char*)arg, in_interrupt_context(), boot_core_id());
-  }
+static volatile char* tick_cb_arg = 0;
+static volatile char* once_cb_arg = 0;
+
+static volatile _Atomic uint32_t num_tick=0;
+static volatile _Atomic uint32_t num_once=0;
+
+static void IRAM_ATTR tick_cb(void* arg){
+  tick_cb_arg = (char*)arg;
+  atomic_fetch_add_explicit(&num_tick, 1, memory_order_relaxed);
 }
 
-static void once_cb(void* arg){
-  log_write("once_cb \"%s\" in_interrupt_context=%d core_id=%ld\n",
-             (char*)arg, in_interrupt_context(), boot_core_id());
+static void IRAM_ATTR once_cb(void* arg){
+  once_cb_arg = (char*)arg;
+  atomic_fetch_add_explicit(&num_once, 1, memory_order_relaxed);
 }
 
 // -----------------------------------------------------
@@ -118,6 +120,18 @@ void startup_core0_init(){
 // -----------------------------------------------------
 
 void startup_core0_loop(){
+
+  static uint32_t num_tick_seen = 0;
+  static uint32_t num_once_seen = 0;
+
+  if(num_tick != num_tick_seen && num_tick < 8){
+    log_write("tick_cb #%ld \"%s\"\n", num_tick, tick_cb_arg);
+    num_tick_seen = num_tick;
+  }
+  if(num_once != num_once_seen){
+    log_write("once_cb #%ld \"%s\"\n", num_once, once_cb_arg);
+    num_once_seen = num_once;
+  }
 
   static uint32_t disconn=0; if(!log_connected()) disconn++;
 

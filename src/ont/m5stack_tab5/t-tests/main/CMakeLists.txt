@@ -1,6 +1,7 @@
 idf_component_register(
   SRCS
     "../../../../onl/esp32/startup.c"
+    "../../../../onl/esp32/sync-and-mem.c"
     "../../../../onl/esp32/boot.c"
     "../../../../onl/esp32/time.c"
     "../../../../onl/esp32/log-arch.c"
@@ -8,13 +9,13 @@ idf_component_register(
     "../../../../onl/esp32/user-io.c"
     "../../../../onl/esp32/random.c"
     "../../../../onl/esp32/mem.c"
+    "../../../../onl/esp32/database-storage-flash.c"
 
     "../../../../onl/log.c"
     "../../../../onl/user-in.c"
     "../../../../onl/serial-stub.c"
     "../../../../onl/radio-stub.c"
     "../../../../onl/ipv6-stub.c"
-    "../../../../onl/database-storage-null.c"
 
     "../../../../lib/lib.c"
     "../../../../lib/chunkbuf.c"
@@ -54,6 +55,8 @@ idf_component_register(
 
   REQUIRES
 )
+
+target_link_libraries(${COMPONENT_LIB} INTERFACE "-u database_storage_flash")
 
 idf_build_set_property(C_COMPILE_OPTIONS "-Wno-discarded-qualifiers" APPEND)
 idf_build_set_property(C_COMPILE_OPTIONS "-Wno-pointer-sign"         APPEND)

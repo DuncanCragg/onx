@@ -12,6 +12,9 @@
 
 #define ALIGNED __attribute__((aligned(4)))
 
+void signal_flag(_Atomic uint32_t* flag);
+bool wait_4_flag(_Atomic uint32_t* flag, char* what, uint64_t wait_time);
+
 static inline uint32_t save_and_disable_interrupts(){
   uint32_t mstatus;
   asm volatile(
