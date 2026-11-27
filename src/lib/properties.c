@@ -38,7 +38,7 @@ unsigned int string_hash(char* p) {
  static uint16_t warned_size=0; \
  if(op->size > warned_size && (op->size % NUM_BUX)==0){ \
    warned_size=op->size; \
-   log_write("%s:%d{%s:%d/%d}\n", op->func, op->line, key, op->size, op->max_size); \
+   log_write("%s:%ld{%s:%d/%d}\n", op->func, op->line, key, op->size, op->max_size); \
  }
 
 properties* properties_new_(char* func, uint32_t line, uint16_t max_size){
@@ -70,7 +70,7 @@ bool properties_set(properties* op, char* key, void* i) {
   }
   if(!(*lisp)){
     if(op->size==op->max_size){
-      log_write("properties hit max_size %s:%d{%s:%d/%d}\n", op->func, op->line, key, op->size, op->max_size);
+      log_write("properties hit max_size %s:%ld{%s:%d/%d}\n", op->func, op->line, key, op->size, op->max_size);
       return false;
     }
     (*lisp)=mem_alloc(sizeof(hash_item));

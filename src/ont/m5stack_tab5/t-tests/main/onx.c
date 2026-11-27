@@ -78,13 +78,13 @@ static void tick_cb(void* arg){
   static uint8_t numtix=0;
   if(numtix<8){
     numtix++;
-    log_write("tick_cb #%d \"%s\" in_interrupt_context=%d core_id=%d\n",
+    log_write("tick_cb #%d \"%s\" in_interrupt_context=%d core_id=%ld\n",
                numtix, (char*)arg, in_interrupt_context(), boot_core_id());
   }
 }
 
 static void once_cb(void* arg){
-  log_write("once_cb \"%s\" in_interrupt_context=%d core_id=%d\n",
+  log_write("once_cb \"%s\" in_interrupt_context=%d core_id=%ld\n",
              (char*)arg, in_interrupt_context(), boot_core_id());
 }
 
@@ -102,7 +102,7 @@ void user_in_cb(){
 
 void startup_core0_init(){
 
-  log_write("core %d init\n", boot_core_id());
+  log_write("core %ld init\n", boot_core_id());
 
   log_set_usb_cb(char_received);
 
@@ -127,7 +127,7 @@ void startup_core0_loop(){
     if(char_recvd=='l') run_colour_tests();
     // ------ same as log.c ------------
     if(char_recvd=='u') log_user_key_cb();
-    if(char_recvd=='d') log_write("%d\n", disconn);
+    if(char_recvd=='d') log_write("%ld\n", disconn);
     if(char_recvd=='c') onn_show_cache();
     if(char_recvd=='n') onn_show_notify();
     if(char_recvd=='v') value_dump_small();
@@ -146,7 +146,7 @@ void startup_core0_loop(){
 }
 
 void startup_core1_init(){
-  log_write("core %d init\n", boot_core_id());
+  log_write("core %ld init, starting tickers\n", boot_core_id());
   time_tick(tick_cb, "core-1-banana", 1000);
   time_once(once_cb, "core-1-mango!", 2800);
 }

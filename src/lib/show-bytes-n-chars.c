@@ -11,7 +11,7 @@
 #define LINE_LEN 32
 
 static void log_line(uint32_t addr, const uint8_t* buf, uint16_t len) {
-    log_write("%08x:", addr);
+    log_write("%08lx:", addr);
     for(uint16_t i = 0; i < LINE_LEN; i++){
         if(i < len) log_write(" %02x", buf[i]);
         else        log_write("   ");

@@ -1178,7 +1178,7 @@ void onn_show_notify(){
       }
       case(TO_NOTIFY_DATA): {
         void* data = to_notify[n].details.data;
-        log_write("%s data %x\n", uid, data);
+        log_write("%s data %p\n", uid, data);
         break;
       }
       case(TO_NOTIFY_ALERTED): {

@@ -165,8 +165,8 @@ bool handle_all_recv(){
         else                       log_write("**/%.16s//%.32s/\n", recv_buff, isp? isp: "");
 #else
         static uint32_t radio_read_errors=0; radio_read_errors++;
-        log_write("\n*** radio_read error: %d %d { %s }\n\n", len, radio_read_errors,
-                                                    bytes_to_chars_or_hex(recv_buff));
+        log_write("\n*** radio_read error: %d %ld { %s }\n\n", len, radio_read_errors,
+                                                     bytes_to_chars_or_hex(recv_buff));
 #endif
         continue;
       }

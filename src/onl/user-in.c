@@ -55,7 +55,7 @@ bool user_in_touch_event_1(uint16_t x, uint16_t y, bool touched){
 void user_in_state_show(){
   log_write("user_in: { touch=(%d %d %d) D-pad=(%d %d %d %d) head=(%f %f %f) "
                   "joy 1=(%f %f) joy 2=(%f %f) "
-                  "mouse pos=(%d %d %d) mouse buttons=(%d %d %d) key=%d }\n",
+                  "mouse pos=(%ld %ld %ld) mouse buttons=(%d %d %d) key=%d }\n",
                    user_in.touched, user_in.touch_x, user_in.touch_y,
                    user_in.d_pad_left, user_in.d_pad_right, user_in.d_pad_up, user_in.d_pad_down,
                    user_in.yaw, user_in.pitch, user_in.roll,

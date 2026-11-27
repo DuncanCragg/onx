@@ -91,13 +91,13 @@ void *mem_alloc_conf(size_t size, mem_region_t region, size_t align, uint32_t fl
 void* mem_alloc_fl(char* func, int line, size_t n) {
   if(!n) return 0;
   void* p=mem_alloc_zero(n);
-  if(LOG_MEM) log_write("mem_alloc   %p %lu %s:%d\n", p, n, func, line);
+  if(LOG_MEM) log_write("mem_alloc   %p %u %s:%d\n", p, n, func, line);
   return p;
 }
 
 void mem_free_fl(char* func, int line, void* p) {
   if(!p) return;
-  if(LOG_MEM) log_write("mem_free    %p %lu %s:%d\n", p, (size_t)0, func, line);
+  if(LOG_MEM) log_write("mem_free    %p %u %s:%d\n", p, (size_t)0, func, line);
 #if MEM_DEBUG
   if(p) assert(esp_ptr_internal(p) || esp_ptr_external_ram(p));
 #endif
@@ -109,13 +109,13 @@ char* mem_strdup_fl(char* func, int line, const char* s) {
   size_t n=strlen(s)+1;
   void* p=mem_alloc_gen(n);
   if(p) memcpy(p,s,n);
-  if(LOG_MEM) log_write("mem_strdup  %p %lu [%.20s] %s:%d\n", p, n, p, func, line);
+  if(LOG_MEM) log_write("mem_strdup  %p %u [%.20s] %s:%d\n", p, n, (char*)p, func, line);
   return (char*)p;
 }
 
 void mem_freestr_fl(char* func, int line, char* p) {
   if(!p) return;
-  if(LOG_MEM) log_write("mem_freestr %p %lu [%.20s] %s:%d\n", p, strlen(p)+1, p, func, line);
+  if(LOG_MEM) log_write("mem_freestr %p %u [%.20s] %s:%d\n", p, strlen(p)+1, p, func, line);
 #if MEM_DEBUG
   if(p) assert(esp_ptr_internal(p) || esp_ptr_external_ram(p));
 #endif

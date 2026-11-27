@@ -908,7 +908,7 @@ void run_onn_tests() {
   test_timer();
 
   e=(uint32_t)time_ms()-s;
-  log_write(">>>> time passed after test_timer %ud\n", e);
+  log_write(">>>> time passed after test_timer %lu\n", e);
 
   onn_loop();
   onn_loop();
@@ -916,13 +916,13 @@ void run_onn_tests() {
   tests_assert_equal_num(evaluate_timer_n4_called, 1, "evaluate_timer_n4 was not called immediately");
 
   e=(uint32_t)time_ms()-s;
-  log_write(">>>> time passed after evaluators %ud\n", e);
+  log_write(">>>> time passed after evaluators %lu\n", e);
 
   e=(uint32_t)time_ms()-s;
   time_delay_ms(100-e);
 
   e=(uint32_t)time_ms()-s;
-  log_write(">>>> time passed after waiting %ud\n", e);
+  log_write(">>>> time passed after waiting %lu\n", e);
 
   tests_assert_equal_num(evaluate_timer_n4_called, 1, "evaluate_timer_n4 was not called after 100");
 
@@ -930,7 +930,7 @@ void run_onn_tests() {
   time_delay_ms(180-e);
 
   e=(uint32_t)time_ms()-s;
-  log_write(">>>> time passed after waiting %ud\n", e);
+  log_write(">>>> time passed after waiting %lu\n", e);
 
   onn_loop();
 

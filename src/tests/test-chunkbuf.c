@@ -43,8 +43,8 @@ void run_chunkbuf_tests(){
     if(n>0) tests_assert_equal_num(chunkbuf_readable(wside, -1), n, "wside readable");
     int16_t rn = chunkbuf_read(wside, pkt, 7, -1);
   ; if(!rn) break;
-    if(i==23){ log_write("ohh nooo! packet loossss!! %^#!&*~ (%.7s)\n", pkt); continue; }
-    if(i==27){ log_write("ohh nooo! corrupptiooion!! %^#!&*~\n"); pkt[1]='#'; }
+    if(i==23){ log_write("ohh nooo! packet loossss!! ^#!&*~ (%.7s)\n", pkt); continue; }
+    if(i==27){ log_write("ohh nooo! corrupptiooion!! ^#!&*~\n"); pkt[1]='#'; }
     tests_assert(chunkbuf_writable(rside, rn, -1), "---- rside writable");
     chunkbuf_write(rside, pkt, rn, -1);
   }
