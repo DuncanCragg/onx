@@ -1,6 +1,7 @@
 idf_component_register(
   SRCS
     "../../../../onl/esp32/startup.c"
+    "../../../../onl/esp32/sync-and-mem.c"
     "../../../../onl/esp32/boot.c"
     "../../../../onl/esp32/time.c"
     "../../../../onl/esp32/log-arch.c"
@@ -10,12 +11,12 @@ idf_component_register(
     "../../../../onl/esp32/mem.c"
     "../../../../onl/esp32/serial.c"
     "../../../../onl/esp32/stack_painting.c"
+    "../../../../onl/esp32/database-storage-flash.c"
 
     "../../../../onl/log.c"
     "../../../../onl/user-in.c"
     "../../../../onl/radio-stub.c"
     "../../../../onl/ipv6-stub.c"
-    "../../../../onl/database-storage-null.c"
 
     "../../../../onl/esp32/dsi.c"
     "../../../../onl/esp32/dsi-st7123/dsi.c"
@@ -71,6 +72,7 @@ idf_component_register(
         esp_pm
         esp_timer
         esp_psram
+        esp_partition
         esp_lcd
         esp_driver_gpio
         esp_driver_i2c

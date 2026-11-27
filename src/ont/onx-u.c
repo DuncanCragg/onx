@@ -3,6 +3,8 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include <sync-and-mem.h>
+
 #include <onx/time.h>
 #include <onx/log.h>
 #include <onx/gpio.h>
@@ -64,14 +66,10 @@ bool face_on = false;
 
 // ------------------------------------------------------------------------
 
-static void every_second(void*){
-  onn_run_evaluators(clockuid, 0);
-  onn_run_evaluators(aboutuid, 0);
-  onn_run_evaluators(motionuid, 0);
-}
+static volatile _Atomic uint32_t num_seconds=0;
 
-static void every_10s(void*){
-  onn_run_evaluators(batteryuid, 0);
+static void IRAM_ATTR every_second(void*){
+  atomic_fetch_add_explicit(&num_seconds, 1, memory_order_relaxed);
 }
 
 // ------------------------------------------------------------------------
@@ -428,7 +426,6 @@ void onx_u_init(){
   init_onx();
 
   time_tick(every_second, 0,  1000);
-  time_tick(every_10s,    0, 10000);
 }
 
 uint32_t loop_time=0;
@@ -441,6 +438,18 @@ void onx_u_loop(){
   lt=ct;
 
   g2d_loop();
+
+  static uint32_t num_seconds_seen = 0;
+
+  if(num_seconds != num_seconds_seen){
+
+    num_seconds_seen = num_seconds;
+
+    onn_run_evaluators(clockuid, 0);
+    onn_run_evaluators(aboutuid, 0);
+    onn_run_evaluators(motionuid, 0);
+    onn_run_evaluators(batteryuid, 0); // every 10s?
+  }
 
   if(g2d_pending()){
     onn_run_evaluators(useruid, (void*)USER_EVENT_TOUCH);

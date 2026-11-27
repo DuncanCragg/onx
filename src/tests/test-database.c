@@ -442,7 +442,7 @@ static bool db_test_op(int maxlen){
   int u = filling? db_test_op_index: (int)(db_test_rand() % db_test_hot);
   int r = filling? 0: (int)(db_test_rand() % 100);
   db_test_op_index++;
-  char uid[16]; snprintf(uid, 16, "uid-t%02d", u);
+  char uid[24]; snprintf(uid, 24, "uid-t%02d", u);
   db_test_have_in_flight=false;
 
   if(r<70){
