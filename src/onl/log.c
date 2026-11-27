@@ -86,7 +86,7 @@ static bool already_in_log_write = false;
 static char* get_reason_to_save_logs(){
   if(!initialised)                        return "INI ";
   if(log_to_std && !log_arch_connected()) return "CON ";
-  if(time_ms() < LOG_EARLY_MS)            return "ERL ";
+//if(time_ms() < LOG_EARLY_MS)            return "ERL ";
   if(in_interrupt_context())              return "INT ";
   if(already_in_log_write)                return "LOG ";
   return 0;

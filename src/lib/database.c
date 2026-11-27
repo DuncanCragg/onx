@@ -879,8 +879,8 @@ void database_dump(database_storage* ds){
     for(uint16_t c = 0; c < NUM_CHUNKS; c++){
       uint16_t offset = c * chunk_size;
       show_bytes_and_chars(ds->sector_size * s + offset, st->scratch + offset, chunk_size);
-      boot_feed_watchdog();
-      serial_loop();
+      boot_feed_watchdog(); // REVISIT
+      serial_loop();        // REVISIT
     }
   }
   log_write("+------------------------------------------------------------------------------\n");

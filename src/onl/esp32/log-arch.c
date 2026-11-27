@@ -21,7 +21,7 @@
  *  connected:                     \________________________/
  *
  */
-static bool connected = false;
+static bool connected = true;
 
 #define STILL_ALIVE_TIMEOUT 200
 #define CONNECTED_TEST_TIME 900
