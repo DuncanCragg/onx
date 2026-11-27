@@ -107,7 +107,7 @@ bool database_storage_test_dead(void){ return dead; }
 
 database_storage* database_storage_test_new(uint16_t sector_size, uint16_t sector_count){
 
-  log_write("New database storage 'test'\n");
+  log_write("New database storage \"test\"\n");
 
   if((uint32_t)sector_size*sector_count > DB_MAX_SIZE){
     log_write("database_storage_test_new: %d x %d is too big for the test region\n", sector_size, sector_count);
