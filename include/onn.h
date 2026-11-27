@@ -254,6 +254,9 @@ void onn_persist_reload();
 void onn_persist_wipe();
 void onn_persist_show();
 
+// "flash", "test", "null" are current choices
+char* onn_persist_type();
+
 // --------------------------------------------------------------------
 
 /** return property value, or space-separated list of values, excluding uids and sub-properties. */

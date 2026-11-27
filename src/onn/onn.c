@@ -1519,6 +1519,10 @@ void onn_persist_show(){
   if(ds) database_dump(ds);
 }
 
+char* onn_persist_type(){
+  return ds? ds->storage_type: "no storage";
+}
+
 static bool persistence_get(char* uid, char* buf, uint16_t size){
   *buf=0;
   if(!ds) return false;

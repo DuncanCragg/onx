@@ -118,6 +118,8 @@ database_storage* database_storage_test_new(uint16_t sector_size, uint16_t secto
   if(!ds) return 0;
   memset(ds, 0, sizeof(*ds));            // st must start out 0
 
+  ds->storage_type = "test";
+
   ds->sector_size  = sector_size;
   ds->sector_count = sector_count;
 

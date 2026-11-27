@@ -55,7 +55,7 @@ struct database_state;
 
 typedef struct database_storage {
 
-  // set by the backing store manager
+  char* storage_type; // "flash", "test", "null" are current choices
 
   uint16_t sector_size;   // 4096 for qspi_flash / mmap; >= 256 for tests
   uint16_t sector_count;  //  512 for 16Mbit qspi_flash
@@ -64,8 +64,6 @@ typedef struct database_storage {
   bool (*erase)(uint32_t address,                      uint16_t size);
   bool (*write)(uint32_t address, const uint8_t* buf,  uint16_t size);
   bool (*read) (uint32_t address,       uint8_t* buf,  uint16_t size);
-
-  // owned by database.c
 
   struct database_state* st;
 

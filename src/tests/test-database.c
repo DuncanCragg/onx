@@ -641,8 +641,9 @@ void run_database_tests(){
   database_test_power_cut();
 #endif
 
-  // the shared test region now holds our scribbles: put the real database back in order
-  onn_persist_wipe();
+  // the shared test region now holds our scribbles: put the real database back in order if
+  // it's a shared "test" storage type
+  if(!strcmp(onn_persist_type(), "test")) onn_persist_wipe();
 }
 
 // ----------- end database tests --------------------

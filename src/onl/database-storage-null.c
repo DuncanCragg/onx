@@ -25,6 +25,8 @@ database_storage* database_storage_new(uint16_t sector_size, uint16_t sector_cou
   if(!ds) return 0;
   memset(ds, 0, sizeof(*ds));            // st must start out 0
 
+  ds->storage_type = "null";
+
   ds->sector_size  = sector_size;
   ds->sector_count = sector_count;
 
