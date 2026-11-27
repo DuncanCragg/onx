@@ -84,6 +84,7 @@ static bool already_in_log_write = false;
 
 // no logging in here obvs
 static char* get_reason_to_save_logs(){
+  if(!initialised)                        return "INI ";
   if(log_to_std && !log_arch_connected()) return "CON ";
   if(time_ms() < LOG_EARLY_MS)            return "ERL ";
   if(in_interrupt_context())              return "INT ";
@@ -183,7 +184,7 @@ int16_t log_write_mode(uint8_t mode, char* file, uint32_t line, const char* fmt,
   int16_t r=0;
 
   va_list args;
-  va_start(args, fmt);
+  va_start(args, fmt); // REVISIT: technically va_end() should precede each early return
 
   bool fl=(mode==1 || mode==3);
 #ifdef NARROW_LOGGING

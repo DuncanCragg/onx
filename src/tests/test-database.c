@@ -600,7 +600,7 @@ static uint32_t db_test_crash_run(int seed, uint32_t crash_at, int maxlen){
   return ops;
 }
 
-static void database_test_crash_sweep(){
+static void database_test_power_cut(){
 
   log_write("----------- database power cut tests --------------------\n");
 
@@ -636,9 +636,9 @@ void run_database_tests(){
   database_test_full();
   database_test_corruption();
   database_test_long_run();
-#define NO_DATABASE_TEST_CRASH_SWEEP
-#ifdef DO_DATABASE_TEST_CRASH_SWEEP
-  database_test_crash_sweep();
+#define NO_DATABASE_TEST_POWER_CUT // don't forget to do one before checking in
+#ifdef  DO_DATABASE_TEST_POWER_CUT
+  database_test_power_cut();
 #endif
 
   // the shared test region now holds our scribbles: put the real database back in order

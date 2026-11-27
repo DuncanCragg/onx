@@ -686,6 +686,7 @@ int database_wipe(database_storage* ds){
   for(uint16_t s = 0; s < ds->sector_count; s++){
     if(!io_erase(ds, s)) return DB_ERR_IO;
     log_write(".");
+    if(!((s+1)%80)) log_write("\n");
     serial_loop();        // REVISIT
   }
   // sector 0 gets the highest seq so it is the head: the first writes land there
@@ -767,6 +768,7 @@ int database_init(database_storage* ds, bool format_db){
   memset(st->slots, 0, st->nslots * sizeof(idx_slot));
 
   log_write("database max objects=%"PRIu32"\n", st->max_objects);
+  log_write("%s the database\n", format_db? "formatting": "mounting");
 
   int rc = format_db? database_wipe(ds): mount(ds);
 

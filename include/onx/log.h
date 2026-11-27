@@ -38,6 +38,7 @@ void log_char_recvd(uint8_t ch);
 // mode 1 is current with prefixes
 // mode 2 is new simple one
 // mode 3 is new one with prefixes
+// #define log_write printf
 #define log_write log_write_0
 #define log_write_0(...) log_write_mode(0, __FILE__, __LINE__, __VA_ARGS__)
 #define log_write_1(...) log_write_mode(1, __FILE__, __LINE__, __VA_ARGS__)
