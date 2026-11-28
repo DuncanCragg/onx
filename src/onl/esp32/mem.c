@@ -41,14 +41,19 @@ static bool find_main_ram_region(intptr_t* start_ram, intptr_t* end_ram){
       intptr_t rs = regions[i].start;
       intptr_t re = rs + regions[i].size;
       if (rs <= hs && hs < re) {
-          // heap_init coalesces adjacent same-type regions; do the same
           for (size_t j = i + 1; j < n; j++) {
               if (regions[j].start == re && regions[j].type == regions[i].type) {
                   re += regions[j].size;
               }
           }
-          *start_ram = rs;
-          *end_ram   = re;
+          intptr_t s = (rs > hs) ? rs : hs;
+          s = (s + 127) & ~(intptr_t)127;
+          intptr_t e = (re - 128) & ~(intptr_t)127;
+          if (e <= s || (e - s) < 64 * 1024) {
+              return false;
+          }
+          *start_ram = s;
+          *end_ram   = e;
           return true;
       }
   }
@@ -59,19 +64,15 @@ void mem_init(){
 
   intptr_t start_ram, end_ram;
 
-  assert(find_main_ram_region(&start_ram, &end_ram));
+  bool ok = find_main_ram_region(&start_ram, &end_ram);
+  assert(ok);
 
-  assert(end_ram > start_ram && (end_ram - start_ram) > 64*1024);
-  assert(esp_ptr_in_dram((void*)start_ram));
   register uintptr_t sp asm("sp");
   assert(sp < start_ram || sp >= end_ram); // this is just core 0 REVISIT
 
-  // the region is tagged startup_stack and never registered, so add it
-  // (minus 128 B to dodge the exact-match overlap check)
+  esp_err_t r = heap_caps_add_region(start_ram, end_ram);
 
-  esp_err_t r = heap_caps_add_region(start_ram, end_ram - 128);
-
-  log_write("heap_caps_add_region(%p, %p): %s\n", start_ram, end_ram - 128, esp_err_to_name(r));
+  log_write("heap_caps_add_region(%p, %p): %s\n", start_ram, end_ram, esp_err_to_name(r));
 }
 
 static inline uint32_t region_cap(mem_region_t region)
