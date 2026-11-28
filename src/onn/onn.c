@@ -743,8 +743,8 @@ bool stop_timer(object* n) {
 // ----------------------------------------------
 
 void device_init() {
-  if(onn_device_object) return;
   onn_set_evaluators("eval_device", evaluate_device_logic, 0);
+  if(onn_device_object) return;
   onn_device_object=object_new(0, "eval_device", "device", 8);
   object_set_cache(onn_device_object, "keep-active");
 }
