@@ -66,7 +66,7 @@ bool face_on = false;
 
 // ------------------------------------------------------------------------
 
-static volatile _Atomic uint32_t num_seconds=0;
+static _Atomic uint32_t num_seconds=0;
 
 static void IRAM_ATTR every_second(void*){
   atomic_fetch_add_explicit(&num_seconds, 1, memory_order_relaxed);
@@ -441,9 +441,11 @@ void onx_u_loop(){
 
   static uint32_t num_seconds_seen = 0;
 
-  if(num_seconds != num_seconds_seen){
+  uint32_t num_seconds_ = atomic_load_explicit(&num_seconds, memory_order_relaxed);
 
-    num_seconds_seen = num_seconds;
+  if(num_seconds_ != num_seconds_seen){
+
+    num_seconds_seen = num_seconds_;
 
     onn_run_evaluators(clockuid, 0);
     onn_run_evaluators(aboutuid, 0);
