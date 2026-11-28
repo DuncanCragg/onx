@@ -5,6 +5,8 @@
 
 #include <sdkconfig.h>
 
+#include <heap_memory_layout.h>
+
 #include <esp_err.h>
 #include <esp_cache.h>
 #include <esp_private/esp_cache_private.h>
@@ -26,20 +28,50 @@
 
 #define ALIGN_UP(x, a) (((x) + ((a) - 1)) & ~((size_t)(a) - 1))
 
+extern char _heap_start_high;
+
+static bool find_main_ram_region(intptr_t* start_ram, intptr_t* end_ram){
+
+  size_t n = soc_get_available_memory_region_max_count();
+  soc_memory_region_t regions[n];
+  n = soc_get_available_memory_regions(regions);
+
+  intptr_t hs = (intptr_t)&_heap_start_high;
+  for (size_t i = 0; i < n; i++) {
+      intptr_t rs = regions[i].start;
+      intptr_t re = rs + regions[i].size;
+      if (rs <= hs && hs < re) {
+          // heap_init coalesces adjacent same-type regions; do the same
+          for (size_t j = i + 1; j < n; j++) {
+              if (regions[j].start == re && regions[j].type == regions[i].type) {
+                  re += regions[j].size;
+              }
+          }
+          *start_ram = rs;
+          *end_ram   = re;
+          return true;
+      }
+  }
+  return false;
+}
+
 void mem_init(){
 
-  extern char _heap_start_high;
-  intptr_t start_ram = (intptr_t)&_heap_start_high;
-  intptr_t end_ram = (intptr_t)(0x4ffa0000 - 128);
+  intptr_t start_ram, end_ram;
 
-  _Static_assert(CONFIG_CACHE_L2_CACHE_SIZE == 0x20000, "revisit high-heap end");
+  assert(find_main_ram_region(&start_ram, &end_ram));
+
   assert(end_ram > start_ram && (end_ram - start_ram) > 64*1024);
   assert(esp_ptr_in_dram((void*)start_ram));
+  register uintptr_t sp asm("sp");
+  assert(sp < start_ram || sp >= end_ram); // this is just core 0 REVISIT
 
-  esp_err_t r = heap_caps_add_region(start_ram, end_ram);
+  // the region is tagged startup_stack and never registered, so add it
+  // (minus 128 B to dodge the exact-match overlap check)
 
-  log_write("heap_caps_add_region(0x4ff59bc0, 0X4ffa0000 - 128) <- prev\n");
-  log_write("heap_caps_add_region(%p, %p): %s\n", start_ram, end_ram, esp_err_to_name(r));
+  esp_err_t r = heap_caps_add_region(start_ram, end_ram - 128);
+
+  log_write("heap_caps_add_region(%p, %p): %s\n", start_ram, end_ram - 128, esp_err_to_name(r));
 }
 
 static inline uint32_t region_cap(mem_region_t region)
