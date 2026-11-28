@@ -71,6 +71,15 @@ ESP_SYSTEM_INIT_FN(onx_startup_core_0, SECONDARY, BIT(0), 1000){
 
   log_init();
 
+//register uintptr_t sp asm("sp");
+//uint8_t testme = 0;
+//log_write("core 0 sp=%p testme=%p\n", sp, &testme);
+
+  /* core 1's sp is 0x4ff3ef40, which is 0x4B0 below the region end, so its
+   * stack is only about 1.2 KB deep from the top of the 18 KiB region at most.
+   * If either core ever needs a much deeper stack, it would grow downward toward
+   * 4FF3AFC0, and you have only ~18 KiB shared between both cores. */
+
   log_write("=============================== core 0 start ===============================\n");
 
   random_init();
@@ -106,6 +115,10 @@ ESP_SYSTEM_INIT_FN(onx_startup_core_1, SECONDARY, BIT(1), 1000){
   esp_crosscore_int_init();
 
   wait_4_flag(&core0_ready, "core 0 to init everything", CORE_SYNC_WAIT_US);
+
+//register uintptr_t sp asm("sp");
+//uint8_t testme = 0;
+//log_write("core 1 sp=%p testme=%p\n", sp, &testme);
 
   log_write("------------------------------- core 1 start -------------------------------\n");
 
