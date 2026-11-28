@@ -152,10 +152,6 @@ void mem_get_stats(mem_region_t region, mem_stats_t *o)
     o->min_free_ever = i.minimum_free_bytes;
 }
 
-//uint32_t lfb = heap_caps_get_largest_free_block(MALLOC_CAP_DMA);
-//uint32_t fsz = heap_caps_get_free_size(MALLOC_CAP_DMA);
-//log_write("DMA SRAM: largest free block %ld; free size %ld\n", lfb, fsz);
-
 int mem_region_of(const void *p, mem_region_t *out)
 {
     if (esp_ptr_external_ram(p)) { *out = MEM_PSRAM; return 0; }
@@ -167,6 +163,54 @@ uint32_t mem_used(){
   return 0;
 }
 
+
+static void probe_caps(void) {
+  for (int b = 0; b < 32; b++) {
+    uint32_t cap = 1u << b;
+    size_t free_b = heap_caps_get_free_size(cap | MALLOC_CAP_INTERNAL);
+    if(free_b) {
+      log_write("bit %2d (0x%08x): free=%u largest=%u\n",
+                 b, (unsigned)cap,
+                (unsigned)free_b,
+                (unsigned)heap_caps_get_largest_free_block(cap | MALLOC_CAP_INTERNAL));
+    }
+  }
+}
+
+static void print_region(const char *name, uint32_t caps){
+  multi_heap_info_t i;
+  heap_caps_get_info(&i, caps);
+  log_write("%-8s free=%7u largest=%7u min_free=%7u used=%7u\n",
+             name, i.total_free_bytes, i.largest_free_block,
+             i.minimum_free_bytes, i.total_allocated_bytes);
+}
+
+void mem_show_all_region_stats(char* where) {
+
+  log_write("------------ mem stats %s -------\n", where);
+
+  log_write("INTERNAL\n"); heap_caps_print_heap_info(MALLOC_CAP_INTERNAL);
+//log_write("DMA\n");      heap_caps_print_heap_info(MALLOC_CAP_DMA);
+//log_write("SIMD\n");     heap_caps_print_heap_info(MALLOC_CAP_SIMD);
+//log_write("DEFAULT\n");  heap_caps_print_heap_info(MALLOC_CAP_DEFAULT);
+//log_write("32BIT\n");    heap_caps_print_heap_info(MALLOC_CAP_32BIT);
+//log_write("8BIT\n");     heap_caps_print_heap_info(MALLOC_CAP_8BIT);
+//log_write("EXEC\n");     heap_caps_print_heap_info(MALLOC_CAP_EXEC);
+
+  log_write("\n");
+//probe_caps();
+//log_write("\n");
+
+//uint32_t lfb = heap_caps_get_largest_free_block(MALLOC_CAP_DMA);
+//uint32_t fsz = heap_caps_get_free_size(MALLOC_CAP_DMA);
+//log_write("DMA SRAM: largest free block %ld; free size %ld\n\n", lfb, fsz);
+
+  print_region("internal", MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT);
+  print_region("dma",      MALLOC_CAP_DMA);
+  print_region("psram",    MALLOC_CAP_SPIRAM);
+}
+
 void mem_show_allocated(bool clear){
+  mem_show_all_region_stats("mem_show_allocated() call");
 }
 

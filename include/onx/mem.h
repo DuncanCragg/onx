@@ -79,4 +79,6 @@ void mem_get_stats(mem_region_t region, mem_stats_t* out);
 /* Which region a pointer is in; returns 0 and sets *out, or -1 if neither. */
 int mem_region_of(const void *p, mem_region_t* out);
 
+void mem_show_all_region_stats(char* where);
+
 #endif
