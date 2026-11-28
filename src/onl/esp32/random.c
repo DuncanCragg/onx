@@ -1,6 +1,7 @@
 
 #include <stdbool.h>
 #include <stdlib.h>
+#include <string.h>
 
 #include <esp_random.h>
 #include <bootloader_random.h>
@@ -49,6 +50,30 @@ void random_init() {
 
 uint8_t random_ish_byte() {
   return gen_rand() & 0xFF;
+}
+
+value* random_uid(char* uid_prefix){
+  char b[24];
+  if(uid_prefix && strlen(uid_prefix) >= 4){
+    snprintf(b, 24, "uid-%.4s-%02x%02x-%02x%02x-%02x%02x",
+      uid_prefix,
+      random_ish_byte(), random_ish_byte(),
+      random_ish_byte(), random_ish_byte(),
+      random_ish_byte(), random_ish_byte()
+    );
+  } else {
+    snprintf(b, 24, "uid-%02x%02x-%02x%02x-%02x%02x-%02x%02x",
+      random_ish_byte(), random_ish_byte(),
+      random_ish_byte(), random_ish_byte(),
+      random_ish_byte(), random_ish_byte(),
+      random_ish_byte(), random_ish_byte()
+    );
+  }
+  return value_new(b);
+}
+
+value* random_device_uid(char* uid_prefix){
+  return random_uid(uid_prefix);
 }
 
 

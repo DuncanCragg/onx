@@ -28,7 +28,6 @@
 #define LIST_EDIT_MODE_APPEND  3
 #define LIST_EDIT_MODE_DELETE  4
 
-static value*  generate_uid();
 static char*   get_key(char** p);
 static char*   get_val(char** p);
 static bool    add_to_cache(object* n);
@@ -42,6 +41,7 @@ static bool    property_edit(object* n, char* key, char* val, uint8_t mode);
 static bool    add_notify(object* o, char* notifyuid);
 static void    save_and_notify(object* n);
 static void    show_notifies(object* o);
+static object* object_new_with_uid(value* uid, char* evaluator, char* is, uint8_t max_size);
 static object* new_object(value* uid, value* version, char* evaluator, char* is, uint8_t max_size);
 static object* new_shell(value* uid);
 static void    run_evaluators(object* o, void* data, value* alerted, bool timedout);
@@ -76,27 +76,6 @@ typedef struct object {
 // ---------------------------------
 
 object* onn_device_object=0;
-
-// ---------------------------------
-
-value* generate_uid() {
-  char b[24];
-  if(onn_test_uid_prefix && strlen(onn_test_uid_prefix) >= 4)
-  snprintf(b, 24, "uid-%.4s-%02x%02x-%02x%02x-%02x%02x",
-    onn_test_uid_prefix,
-    random_ish_byte(), random_ish_byte(),
-    random_ish_byte(), random_ish_byte(),
-    random_ish_byte(), random_ish_byte()
-  );
-  else
-  snprintf(b, 24, "uid-%02x%02x-%02x%02x-%02x%02x-%02x%02x",
-    random_ish_byte(), random_ish_byte(),
-    random_ish_byte(), random_ish_byte(),
-    random_ish_byte(), random_ish_byte(),
-    random_ish_byte(), random_ish_byte()
-  );
-  return value_new(b);
-}
 
 // ----------------------------------------------------------
 
@@ -153,12 +132,8 @@ object* object_new_from(char* obj_text, uint8_t max_size) {
   return n;
 }
 
-object* object_new(char* uid, char* evaluator, char* is, uint8_t max_size) {
-  if(onn_get_from_cache(uid)){
-    log_write("Attempt to create an object with UID %s that already exists\n", uid);
-    return 0;
-  }
-  object* n=new_object(value_new(uid), value_new("1"), evaluator, is, max_size);
+static object* object_new_with_uid(value* uid, char* evaluator, char* is, uint8_t max_size) {
+  object* n=new_object(uid, value_new("1"), evaluator, is, max_size);
   if(!n) return 0;
   n->devices  = 0;  // none for new locals: only when off net/remote
   n->notifies = list_new(OBJECT_MAX_NOTIFIES);
@@ -166,14 +141,23 @@ object* object_new(char* uid, char* evaluator, char* is, uint8_t max_size) {
   return n;
 }
 
-object* new_object(value* uid, value* version, char* evaluator, char* is, uint8_t max_size) {
+static object* new_object(value* uid, value* version, char* evaluator, char* is, uint8_t max_size) {
   object* n=(object*)mem_alloc(sizeof(object));
-  n->uid    =uid?     uid: generate_uid();
+  n->uid=uid;
   n->version=version? version: value_new("1");
   n->properties=properties_new(max_size);
   if(evaluator) n->evaluator=value_new(evaluator);
   if(is) property_edit(n, "is", is, LIST_EDIT_MODE_SET);
   return n;
+}
+
+object* object_new(char* uid, char* evaluator, char* is, uint8_t max_size) {
+  if(onn_get_from_cache(uid)){
+    log_write("Attempt to create an object with UID %s that already exists\n", uid);
+    return 0;
+  }
+  value* uid_v = uid? value_new(uid): random_uid(onn_test_uid_prefix);
+  return object_new_with_uid(uid_v, evaluator, is, max_size);
 }
 
 void log_syntax_fl(char* fi, int li, char* t, char* p){
@@ -745,7 +729,8 @@ bool stop_timer(object* n) {
 void device_init() {
   onn_set_evaluators("eval_device", evaluate_device_logic, 0);
   if(onn_device_object) return;
-  onn_device_object=object_new(0, "eval_device", "device", 8);
+  value* uid_v = random_device_uid(onn_test_uid_prefix);
+  onn_device_object=object_new_with_uid(uid_v, "eval_device", "device", 8);
   object_set_cache(onn_device_object, "keep-active");
 }
 

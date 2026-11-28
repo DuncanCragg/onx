@@ -53,4 +53,46 @@ uint8_t random_ish_byte() {
   return gen_rand() & 0xFF;
 }
 
+value* random_uid(char* uid_prefix){
+  char b[24];
+  if(uid_prefix && strlen(uid_prefix) >= 4){
+    snprintf(b, 24, "uid-%.4s-%02x%02x-%02x%02x-%02x%02x",
+      uid_prefix,
+      random_ish_byte(), random_ish_byte(),
+      random_ish_byte(), random_ish_byte(),
+      random_ish_byte(), random_ish_byte()
+    );
+  } else {
+    snprintf(b, 24, "uid-%02x%02x-%02x%02x-%02x%02x-%02x%02x",
+      random_ish_byte(), random_ish_byte(),
+      random_ish_byte(), random_ish_byte(),
+      random_ish_byte(), random_ish_byte(),
+      random_ish_byte(), random_ish_byte()
+    );
+  }
+  return value_new(b);
+}
+
+value* random_device_uid(char* uid_prefix){
+  char b[24];
+  uint32_t id1 = NRF_FICR->DEVICEID[1];
+  uint32_t id0 = NRF_FICR->DEVICEID[0];
+  if(uid_prefix && strlen(uid_prefix) >= 4){
+    snprintf(b, 24, "uid-%.4s-%02x%02x-%02x%02x-%02x%02x",
+      uid_prefix,
+      (uint8_t)(id1 >> 8),  (uint8_t)(id1 >> 0),
+      (uint8_t)(id0 >> 24), (uint8_t)(id0 >> 16),
+      (uint8_t)(id0 >> 8),  (uint8_t)(id0 >> 0)
+    );
+  } else {
+    snprintf(b, 24, "uid-%02x%02x-%02x%02x-%02x%02x-%02x%02x",
+      (uint8_t)(id1 >> 24), (uint8_t)(id1 >> 16),
+      (uint8_t)(id1 >> 8),  (uint8_t)(id1 >> 0),
+      (uint8_t)(id0 >> 24), (uint8_t)(id0 >> 16),
+      (uint8_t)(id0 >> 8),  (uint8_t)(id0 >> 0)
+    );
+  }
+  return value_new(b);
+}
+
 
