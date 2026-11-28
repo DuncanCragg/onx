@@ -72,10 +72,9 @@ ESP_SYSTEM_INIT_FN(onx_startup_core_0, SECONDARY, BIT(0), 1000){
 
   log_init();
 
-  esp_err_t r = heap_caps_add_region(0x4FF59BC0, 0x4FFA0000 - 128);
-  log_write("heap_caps_add_region(0x4FF59BC0, 0x4FFA0000 - 128): %s\n", esp_err_to_name(r));
+  mem_init();
 
-  mem_show_all_region_stats("once logging is up");
+  mem_show_all_region_stats("once mem set up");
 
 //register uintptr_t sp asm("sp");
 //uint8_t testme = 0;

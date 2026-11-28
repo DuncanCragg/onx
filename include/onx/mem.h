@@ -5,6 +5,8 @@
 #include <stdint.h>
 #include <stdbool.h>
 
+void    mem_init();
+
 void*   mem_alloc_fl(  char* func, int line, size_t n);
 void    mem_free_fl(   char* func, int line, void* p);
 char*   mem_strdup_fl( char* func, int line, const char* s);

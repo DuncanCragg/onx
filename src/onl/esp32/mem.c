@@ -26,6 +26,22 @@
 
 #define ALIGN_UP(x, a) (((x) + ((a) - 1)) & ~((size_t)(a) - 1))
 
+void mem_init(){
+
+  extern char _heap_start_high;
+  intptr_t start_ram = (intptr_t)&_heap_start_high;
+  intptr_t end_ram = (intptr_t)(0x4ffa0000 - 128);
+
+  _Static_assert(CONFIG_CACHE_L2_CACHE_SIZE == 0x20000, "revisit high-heap end");
+  assert(end_ram > start_ram && (end_ram - start_ram) > 64*1024);
+  assert(esp_ptr_in_dram((void*)start_ram));
+
+  esp_err_t r = heap_caps_add_region(start_ram, end_ram);
+
+  log_write("heap_caps_add_region(0x4ff59bc0, 0X4ffa0000 - 128) <- prev\n");
+  log_write("heap_caps_add_region(%p, %p): %s\n", start_ram, end_ram, esp_err_to_name(r));
+}
+
 static inline uint32_t region_cap(mem_region_t region)
 {
     return (region == MEM_PSRAM) ? MALLOC_CAP_SPIRAM : MALLOC_CAP_INTERNAL;
