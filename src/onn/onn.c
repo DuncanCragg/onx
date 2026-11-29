@@ -1357,7 +1357,8 @@ bool add_to_cache(object* n) {
   if(!objects_cache) objects_cache=properties_new(MAX_OBJECTS);
   if(!properties_set(objects_cache, value_string(n->uid), n)){
     log_flash(1,0,0);
-    log_write("No more room for objects!!\n");
+    log_write(n->uid? "No more room for objects!! %s\n": "No UID!! %s\n",
+              object_to_text(n, obj_text, MAX_OBJ_TEXT_LEN, OBJECT_TO_TEXT_LOG));
     return false;
   }
   return true;
