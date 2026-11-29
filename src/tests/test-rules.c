@@ -262,11 +262,13 @@ void run_evaluate_edit_rule_tests() {
 
 void run_evaluate_onr_rule_tests() {
 
+  log_write("------ONR rule tests-----\n");
+
   onn_set_evaluators("eval_onr_rule", evaluate_onr_rule, 0);
 
   {
 
-  log_write("------ONR rule tests-----\n");
+  log_write("------basic token rewrite test-----\n");
 
   object* rule=object_new(0,0,"onr test rule",8);
   char* ruleuid=object_property(rule, "UID");
@@ -301,7 +303,7 @@ void run_evaluate_onr_rule_tests() {
 
   } /* ---------------- */ {
 
-  log_write("------peer observation tests-----\n");
+  log_write("------peer observation test-----\n");
 
   object* rule=object_new(0,0,"onr test rule",8);
   char* ruleuid=object_property(rule,"UID");
@@ -333,7 +335,7 @@ void run_evaluate_onr_rule_tests() {
 
   } /* ---------------- */ {
 
-  log_write("------multiple condition tests-----\n");
+  log_write("------multiple condition test-----\n");
 
   object* rule=object_new(0,0,"onr test rule",8);
   char* ruleuid=object_property(rule,"UID");
