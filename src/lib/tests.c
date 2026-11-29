@@ -12,6 +12,7 @@
 
 static uint16_t success=0;
 static uint16_t failure=0;
+static uint16_t last_failure=0;
 
 bool exit_on_fail=false;
 
@@ -23,6 +24,7 @@ bool tests_assert_i(bool condition, const char* fail_message, char* actual, char
   else {
     failure++;
     log_write("%d **** Failed to ensure %s ********\n",  success+failure, fail_message);
+    last_failure = success+failure;
   }
   if(expected) log_write("    Expected: [%s]\n",  expected);
   if(actual  ) log_write("    Actual:   [%s]\n",  actual);
@@ -51,7 +53,7 @@ bool tests_assert_equal_num(int actual, int expected, const char* fail_message) 
 int tests_assert_summary() {
   char s[128];
   if(!failure) sprintf(s, "---------------------\nTests done: %d OK, 0 failed\n---------------------\n", success);
-  else         sprintf(s, "---------------------\nTests done: %d OK, %d FAILED\n-----------------------\n", success, failure);
+  else         sprintf(s, "---------------------\nTests done: %d OK, %d FAILED (last=%d)\n-----------------------\n", success, failure, last_failure);
   log_write("%s", s);
   return failure;
 }
