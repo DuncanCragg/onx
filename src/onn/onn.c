@@ -221,6 +221,7 @@ object* object_from_text(char* obj_text, bool need_uid_ver, uint8_t max_size){
     else {
       if(!n){
         if(need_uid_ver && (!uid || !version)) FREE_BREAK_1;
+        if(!uid) uid=random_uid(onn_test_uid_prefix);
         n=object_from_parts(uid, version, devices, notifies, evaluator, cache, persist, max_size);
         owned=true;
       }
