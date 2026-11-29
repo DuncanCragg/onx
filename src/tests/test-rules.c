@@ -331,6 +331,38 @@ void run_evaluate_onr_rule_tests() {
   tests_assert_equal(object_property(observer,"y"),"30",
                      "observer reacts to peer x changing to 30");
 
+  } /* ---------------- */ {
+
+  log_write("------multiple condition tests-----\n");
+
+  object* rule=object_new(0,0,"onr test rule",8);
+  char* ruleuid=object_property(rule,"UID");
+
+  /* rewrite condition deliberately first, failing condition second */
+  object_property_set(rule,"x","20 => 30");
+  object_property_set(rule,"state","ready");
+
+  object* target=object_new(0,"eval_onr_rule","onr test",8);
+  char* targetuid=object_property(target,"UID");
+
+  object_property_set(target,"Rules",ruleuid);
+  object_property_set(target,"x","20");
+  object_property_set(target,"state","blocked");
+
+  onn_run_evaluators(targetuid,0);
+  onn_loop();
+
+  tests_assert_equal(object_property(target,"x"),"20",
+                     "x not rewritten while state condition fails");
+
+  object_property_set(target,"state","ready");
+
+  onn_run_evaluators(targetuid,0);
+  onn_loop();
+
+  tests_assert_equal(object_property(target,"x"),"30",
+                     "x rewritten once all conditions match");
+
   }
 }
 
