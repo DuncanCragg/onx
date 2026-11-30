@@ -36,30 +36,42 @@ static bool rule_is_applicable(object* o, char* rulepath) {
 
 typedef struct {
   char key[RULE_STR_LEN];
-  char value[RULE_STR_LEN];
+  char value[RULE_STR_LEN];   /* empty string means delete the property */
 } pending_rewrite;
 
+/** Top-level rule keys that are not conditions on the target (cf. Java ignoreTopLevelNoise). */
 static bool is_reserved_rule_key(const char* key) {
-  return !strcmp(key,"is") || !strcmp(key,"when") ||
-         !strcmp(key,"Rules") || !strcmp(key,"Rule");
+  return !strcmp(key,"is")       || !strcmp(key,"when")     ||
+         !strcmp(key,"Rules")    || !strcmp(key,"Rule")     ||
+         !strcmp(key,"watching") || !strcmp(key,"editable") ||
+         !strcmp(key,"user");
 }
 
-/** Target property `key` is a single value equal to `expected`. */
-static bool target_is_single(object* o, char* key, char* expected) {
-  if(object_property_length(o,key)!=1) return false;
-  char* actual=object_property_get_n(o,key,1);
-  return actual && !strcmp(actual,expected);
-}
+/** Does target property `key` match rule values [from..to] (1-based, inclusive)
+    of the rule property at `rulepath`? Pure check: reads only, writes nothing.
 
-/** Target property `key` has the same values, in order, as the rule's
-    property at `rulepropath` (which has `len` values). */
-static bool target_equals_rule_value(object* o, char* key,
-                                     char* rulepropath, uint16_t len) {
-  if(object_property_length(o,key)!=len) return false;
+      #       target property is absent
+      *       target property is present (any value)
+      v1 v2.. target holds exactly these values, in order
 
-  for(uint16_t i=1; i<=len; i++) {
-    char* a=object_property_get_n(o,key,i);
-    char* b=object_property_get_n(o,rulepropath,i);
+    This is the single place new condition forms get added. */
+static bool match_values(object* o, char* key, char* rulepath,
+                         uint16_t from, uint16_t to) {
+
+  uint16_t count=to-from+1;
+  uint16_t have=object_property_length(o,key);
+
+  if(count==1) {
+    char* v=object_property_get_n(o,rulepath,from);
+    if(v && !strcmp(v,"#")) return have==0;
+    if(v && !strcmp(v,"*")) return have!=0;
+  }
+
+  if(have!=count) return false;
+
+  for(uint16_t i=0; i<count; i++) {
+    char* a=object_property_get_n(o,key,i+1);
+    char* b=object_property_get_n(o,rulepath,from+i);
     if(!a || !b || strcmp(a,b)) return false;
   }
   return true;
@@ -95,33 +107,29 @@ static bool scan_literal_rule(object* o, char* rulepath,
       if(e && !strcmp(e,"=>")){ arrow=j; break; }
     }
 
-    /* Plain condition: target must hold exactly these values. */
+    /* Plain condition. */
 
     if(!arrow) {
-      if(!target_equals_rule_value(o,key,path,len)) return false;
+      if(!match_values(o,key,path,1,len)) return false;
       continue;
     }
 
-    /* Rewrite: "=> rhs" or "lhs => rhs". */
+    /* Rewrite: "=> rhs" or "lhs... => rhs" with a single-value rhs. */
 
-    char* lhs=0;
-    char* rhs=0;
+    if(len!=arrow+1) return false;
 
-    if(len==2 && arrow==1) {
-      rhs=object_property_get_n(o,path,2);
-    }
-    else if(len==3 && arrow==2) {
-      lhs=object_property_get_n(o,path,1);
-      rhs=object_property_get_n(o,path,3);
-      if(!lhs || !target_is_single(o,key,lhs)) return false;
-    }
-    else return false;
+    if(arrow>1 && !match_values(o,key,path,1,arrow-1)) return false;
 
+    char* rhs=object_property_get_n(o,path,len);
     if(!rhs) return false;
 
     char resolved[RULE_STR_LEN];
 
-    if(rhs[0]=='@') {
+    if(!strcmp(rhs,"#")) {
+      resolved[0]=0;                       /* "=> #" deletes the target property */
+      rhs=resolved;
+    }
+    else if(rhs[0]=='@') {
       char* v=object_property(o,rhs+1);
       if(!v) return false;
       snprintf(resolved,sizeof(resolved),"%s",v);

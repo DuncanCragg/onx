@@ -365,6 +365,113 @@ void run_evaluate_onr_rule_tests() {
   tests_assert_equal(object_property(target,"x"),"30",
                      "x rewritten once all conditions match");
 
+  } /* ---------------- */ {
+
+  log_write("------all-or-none with two rewrites test-----\n");
+
+  object* rule=object_new(0,0,"onr test rule",8);
+  char* ruleuid=object_property(rule,"UID");
+
+  object_property_set(rule,"x","20 => 30");
+  object_property_set(rule,"y","5 => 6");
+
+  object* target=object_new(0,"eval_onr_rule","onr test",8);
+  char* targetuid=object_property(target,"UID");
+
+  object_property_set(target,"Rules",ruleuid);
+  object_property_set(target,"x","20");
+  object_property_set(target,"y","7");
+
+  onn_run_evaluators(targetuid,0);
+  onn_loop();
+
+  tests_assert_equal(object_property(target,"x"),"20",
+                     "x not rewritten when y's rewrite condition fails");
+  tests_assert_equal(object_property(target,"y"),"7",
+                     "y left alone when it doesn't match");
+
+  object_property_set(target,"y","5");
+
+  onn_run_evaluators(targetuid,0);
+  onn_loop();
+
+  tests_assert_equal(object_property(target,"x"),"30",
+                     "both rewrites commit: x");
+  tests_assert_equal(object_property(target,"y"),"6",
+                     "both rewrites commit: y");
+
+  } /* ---------------- */ {
+
+  log_write("------absent (#) and present (*) conditions test-----\n");
+
+  object* rule=object_new(0,0,"onr test rule",8);
+  char* ruleuid=object_property(rule,"UID");
+
+  object_property_set(rule,"x","20 => 30");
+  object_property_set(rule,"flag","#");
+  object_property_set(rule,"owner","*");
+
+  object* target=object_new(0,"eval_onr_rule","onr test",8);
+  char* targetuid=object_property(target,"UID");
+
+  object_property_set(target,"Rules",ruleuid);
+  object_property_set(target,"x","20");
+  object_property_set(target,"flag","on");
+
+  onn_run_evaluators(targetuid,0);
+  onn_loop();
+
+  tests_assert_equal(object_property(target,"x"),"20",
+                     "flag present and owner absent: no rewrite");
+
+  object_property_set(target,"flag",0);
+
+  onn_run_evaluators(targetuid,0);
+  onn_loop();
+
+  tests_assert_equal(object_property(target,"x"),"20",
+                     "flag now absent but owner still absent: no rewrite");
+
+  object_property_set(target,"owner","bob");
+
+  onn_run_evaluators(targetuid,0);
+  onn_loop();
+
+  tests_assert_equal(object_property(target,"x"),"30",
+                     "flag absent and owner present: rewrite");
+
+  } /* ---------------- */ {
+
+  log_write("------# and * on the left of a rewrite test-----\n");
+
+  object* rule=object_new(0,0,"onr test rule",8);
+  char* ruleuid=object_property(rule,"UID");
+
+  object_property_set(rule,"mode","# => auto");
+  object_property_set(rule,"tmp","* => #");
+
+  object* target=object_new(0,"eval_onr_rule","onr test",8);
+  char* targetuid=object_property(target,"UID");
+
+  object_property_set(target,"Rules",ruleuid);
+  object_property_set(target,"tmp","junk");
+
+  onn_run_evaluators(targetuid,0);
+  onn_loop();
+
+  tests_assert_equal(object_property(target,"mode"),"auto",
+                     "# => auto sets an absent property");
+  tests_assert(     !object_property(target,"tmp"),
+                     "* => # deletes a present property");
+
+  object_property_set(target,"mode","manual");
+
+  onn_run_evaluators(targetuid,0);
+  onn_loop();
+
+  tests_assert_equal(object_property(target,"mode"),"manual",
+                     "# => auto leaves a present property alone");
+
   }
 }
 
