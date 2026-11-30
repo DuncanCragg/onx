@@ -1,5 +1,5 @@
-target extended-remote localhost:3333
 file ./magic3.out
+target extended-remote localhost:3333
 set print pretty on
 break HardFault_Handler
 set unwindonsignal on
