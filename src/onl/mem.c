@@ -15,7 +15,9 @@ bool mem_fillin_up=false;
 static void* bot_alloc=0;
 static void* top_alloc=0;
 
-#ifdef  GRIND_THE_MEM
+#define NO_GRIND_THE_MEM // DO_GRIND_THE_MEM
+
+#ifdef  DO_GRIND_THE_MEM
 #define MEMGRIND_ENTRIES 2048
 static void*    memgrind_pntr[MEMGRIND_ENTRIES];
 static char*    memgrind_file[MEMGRIND_ENTRIES];
@@ -32,7 +34,7 @@ static void memgrind_alloc(void* pntr, char* file, uint16_t line, uint16_t size)
     top_alloc=pntr;
     if(top_alloc - bot_alloc > 70000) mem_fillin_up = true;
   }
-#ifdef GRIND_THE_MEM
+#ifdef DO_GRIND_THE_MEM
   if(memgrind_top==MEMGRIND_ENTRIES) return;
   uint16_t i=0;
   while(i<memgrind_top && memgrind_pntr[i]) i++;
@@ -54,7 +56,7 @@ static void memgrind_alloc(void* pntr, char* file, uint16_t line, uint16_t size)
 
 static void memgrind_free(void* pntr){
   if(in_interrupt_context()) log_write("mem_free INT CTXT!!\n");
-#ifdef GRIND_THE_MEM
+#ifdef DO_GRIND_THE_MEM
   for(uint16_t i=0; i<memgrind_top; i++){
     if(memgrind_pntr[i]==pntr){
       memgrind_tot -= memgrind_size[i];
@@ -73,7 +75,7 @@ uint32_t mem_used(){
 }
 
 void mem_show_allocated(bool clear){
-#ifdef GRIND_THE_MEM
+#ifdef DO_GRIND_THE_MEM
   for(uint16_t i=0; i<memgrind_top; i++){
     if(memgrind_pntr[i]){
       bool suppress =

@@ -6,6 +6,7 @@
 #include <sync-and-mem.h>
 
 #include <onx/time.h>
+#include <onx/mem.h>
 #include <onx/log.h>
 #include <onx/gpio.h>
 #include <lib/items.h>
