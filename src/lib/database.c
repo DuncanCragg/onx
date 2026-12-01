@@ -78,7 +78,8 @@ typedef struct database_state {
   uint8_t*   scratch;       // one sector. all flash reads/record building go through this
   uint16_t*  sector_live;   // live record bytes per sector
   idx_slot*  slots;         // open-addressing hash, linear probing, backward-shift delete
-  uint32_t   nslots;        // power of two, >= 2 * max_objects
+  uint32_t   nslots;        // power of two; grows on demand, never above max_slots
+  uint32_t   max_slots;     // power of two, >= 2 * max_objects
   uint32_t   count;
   uint32_t   max_objects;
   uint32_t   live_bytes;
@@ -177,6 +178,31 @@ static void idx_remove(database_state* st, idx_slot* s){
     st->slots[i] = st->slots[j];
     i = j;
   }
+}
+
+// Make sure one more entry can be inserted without the table passing 50% full.
+// The table starts small and doubles, so RAM follows the number of objects, not the limit.
+// Never needed (and never fails) once nslots == max_slots: count < max_objects <= max_slots/2.
+static bool idx_reserve(database_state* st){
+  while((st->count + 1) * 2 > st->nslots){
+    if(st->nslots >= st->max_slots) return false;
+
+    uint32_t   n  = st->nslots * 2;
+    idx_slot*  ns = mem_alloc(n * sizeof(idx_slot));
+    if(!ns) return false;
+    memset(ns, 0, n * sizeof(idx_slot));
+
+    for(uint32_t i = 0; i < st->nslots; i++){
+      if(!st->slots[i].uid) continue;
+      uint32_t j = hash_str(st->slots[i].uid) & (n - 1);
+      while(ns[j].uid) j = (j + 1) & (n - 1);
+      ns[j] = st->slots[i];
+    }
+    mem_free(st->slots);
+    st->slots  = ns;
+    st->nslots = n;
+  }
+  return true;
 }
 
 static void idx_clear(database_state* st){
@@ -279,7 +305,7 @@ static void apply_record(database_storage* ds, const uint8_t* rec, const rec_hdr
   }
   if(!e){
     char* u = 0;
-    if(st->count >= st->max_objects || !(u = dup_str(uid, h->uid_len))){
+    if(st->count >= st->max_objects || !idx_reserve(st) || !(u = dup_str(uid, h->uid_len))){
       st->stats.records_dropped++;
       log_write("db: index full, dropping %s\n", uid);
       return;
@@ -520,7 +546,7 @@ static int write_record(database_storage* ds, const char* uid, uint32_t ver, uin
     if(!slot && st->count >= st->max_objects) return DB_ERR_INDEX_FULL;
     uint32_t newlive = st->live_bytes - (slot? slot->size: 0) + rec_len;
     if(newlive > st->capacity_bytes) return DB_ERR_FULL;
-    if(!slot && !(owned = dup_str(uid, ulen))) return DB_ERR_NOMEM;
+    if(!slot && (!idx_reserve(st) || !(owned = dup_str(uid, ulen)))) return DB_ERR_NOMEM;
   }
 
   int rolls = plan_rolls(ds, rec_len);
@@ -645,6 +671,7 @@ void database_get_stats(database_storage* ds, database_stats* out){
   *out = st->stats;
   out->objects        = st->count;
   out->max_objects    = st->max_objects;
+  out->index_bytes    = st->nslots * sizeof(idx_slot);
   out->live_bytes     = st->live_bytes;
   out->capacity_bytes = st->capacity_bytes;
   out->head_sector    = st->head;
@@ -751,8 +778,9 @@ int database_init(database_storage* ds, bool format_db){
   st->max_objects = total / MIN_OBJ_SIZE_ROUGHLY;
   if(st->max_objects > MAX_DB_OBJECTS) st->max_objects = MAX_DB_OBJECTS;
   if(st->max_objects < 8) st->max_objects = 8;
-  st->nslots = 16;
-  while(st->nslots < 2 * st->max_objects) st->nslots <<= 1;
+  st->max_slots = 16;
+  while(st->max_slots < 2 * st->max_objects) st->max_slots <<= 1;
+  st->nslots = 64 < st->max_slots? 64: st->max_slots;     // grows as objects arrive
 
   st->capacity_bytes = (uint32_t)(ds->sector_count - DB_RESERVE_SECTORS)
                      * (ds->sector_size - SECTOR_HDR_SIZE) / 100 * DB_MAX_FILL_PERCENT;

@@ -72,6 +72,7 @@ typedef struct database_storage {
 typedef struct database_stats {
   uint32_t objects;
   uint32_t max_objects;
+  uint32_t index_bytes;      // RAM currently used by the uid index (grows with object count)
   uint32_t live_bytes;
   uint32_t capacity_bytes;   // live_bytes is never allowed to exceed this
   uint32_t head_sector;
