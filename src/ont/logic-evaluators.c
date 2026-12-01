@@ -182,9 +182,9 @@ bool evaluate_bcs_logic(object* bcs, void* d){
     object_property_set(bcs, "Timer", STEP_TIME);
     return true;
   }
-  if(!object_property(  bcs, "abxy-colour")){
-    object_property_set(bcs, "abxy-colour", "a-colour");
+  if(!object_property(  bcs, "Timer")){
     object_property_set(bcs, "Timer", STEP_TIME);
+    object_property_set(bcs, "abxy-colour", "a-colour");
   }
 
   return true;
