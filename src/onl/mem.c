@@ -104,6 +104,7 @@ void mem_show_allocated(bool clear){
     }
     if(clear) memgrind_pntr[i]=0; // REVISIT: may warn about freeing unalloc'd
   }
+  log_write("\n");
   log_write("memgrind_top=%d tot=%ld\n", memgrind_top, memgrind_tot);
 #endif
   log_write("mem used %ld\n", mem_used());
