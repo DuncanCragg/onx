@@ -40,7 +40,7 @@ const char*    onn_test_uid_prefix = "test";
 const bool     onn_test_clear_db    = true;
 
 const uint16_t onn_database_storage_sector_size  = 2048;
-const uint16_t onn_database_storage_sector_count =    4;
+const uint16_t onn_database_storage_sector_count =    8;
 
 // -----------------------------------------------------
 
@@ -91,6 +91,7 @@ void run_tests() {
   run_chunkbuf_tests();
 
   run_onn_tests();
+
   run_evaluate_edit_rule_tests();
   run_evaluate_onr_rule_tests();
 

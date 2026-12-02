@@ -167,14 +167,23 @@ void log_syntax_fl(char* fi, int li, char* t, char* p){
 
 #define log_syntax(t,p) log_syntax_fl(__FILE__,__LINE__, t,p)
 
-static object* object_from_parts(value* uid, value* version, char* devices, char* notifies,
-                                 value* evaluator, value* cache, value* persist, uint8_t max_size){
+static object* object_from_parts(value* uid,
+                                 value* version,
+                                 char*  devices,
+                                 char*  notifies,
+                                 value* evaluator,
+                                 value* cache,
+                                 value* persist,
+                                 uint8_t max_size){
+
   object* n=new_object(uid, version, 0, 0, max_size);
+
   if(devices)   n->devices  = list_vals_new_from(devices,  OBJECT_MAX_DEVICES);
   ;             n->notifies = list_vals_new_from(notifies, OBJECT_MAX_NOTIFIES);
   if(evaluator) n->evaluator=evaluator;
   if(cache)     n->cache=cache;
   if(persist)   n->persist=persist;
+
   return n;
 }
 
@@ -701,8 +710,7 @@ bool object_property_contains_peek(object* n, char* path, char* expected) {
 
 // ---------------------------------------------------------------------------------
 
-
-bool set_timer(object* n, char* timer) {
+static bool set_timer(object* n, char* timer) {
   value_free(n->timer);
   n->timer=value_new(timer);
   char* e; uint32_t tm=strtol(timer,&e,10);
@@ -711,14 +719,14 @@ bool set_timer(object* n, char* timer) {
   return true;
 }
 
-bool zero_timer(object* n) {
+static bool zero_timer(object* n) {
   value_free(n->timer);
   n->timer=value_new("0");
   save_and_notify(n);
   return true;
 }
 
-bool stop_timer(object* n) {
+static bool stop_timer(object* n) {
   value_free(n->timer);
   n->timer=0;
   save_and_notify(n);
@@ -1018,6 +1026,17 @@ bool object_property_set_fmt(object* n, char* path, char* fmt, ... /* <any> val,
 #define TO_NOTIFY_ALERTED 3
 #define TO_NOTIFY_TIMEOUT 4
 
+char* to_notify_string(uint8_t type){
+  switch(type){
+    case TO_NOTIFY_FREE:    return "free";
+    case TO_NOTIFY_NONE:    return "none";
+    case TO_NOTIFY_DATA:    return "data";
+    case TO_NOTIFY_ALERTED: return "alerted";
+    case TO_NOTIFY_TIMEOUT: return "timeout";
+    default: return "-";
+  }
+}
+
 typedef struct notification {
   uint8_t type;
   value*  uid;
@@ -1152,6 +1171,21 @@ bool run_any_evaluators() {
   return keep_awake;
 }
 
+void remove_to_notify(char* rem_uid){
+  for(uint16_t n=0; n< MAX_TO_NOTIFY; n++){
+  ; if(to_notify[n].type == TO_NOTIFY_FREE) continue;
+    char* uid=value_string(to_notify[n].uid);
+  ; if(strcmp(uid, rem_uid)) continue;
+    log_write("removing %s %s\n", uid, to_notify_string(to_notify[n].type));
+    to_notify[n].details.data=0;
+    to_notify[n].details.alerted=0;
+    to_notify[n].details.timeout=0;
+    to_notify[n].uid=0;
+    to_notify[n].type = TO_NOTIFY_FREE;
+;   return;
+  }
+}
+
 void onn_show_notify(){
   log_write("onn_show_notify\n");
   for(uint16_t n=0; n< MAX_TO_NOTIFY; n++){
@@ -1159,22 +1193,22 @@ void onn_show_notify(){
     uint8_t type=to_notify[n].type;
     switch(type){
       case(TO_NOTIFY_NONE): {
-        log_write("%s none\n", uid);
+        log_write("%s %s\n", uid, to_notify_string(type));
         break;
       }
       case(TO_NOTIFY_DATA): {
         void* data = to_notify[n].details.data;
-        log_write("%s data %p\n", uid, data);
+        log_write("%s %s %p\n", uid, to_notify_string(type), data);
         break;
       }
       case(TO_NOTIFY_ALERTED): {
         value* alerted = to_notify[n].details.alerted;
-        log_write("%s alerted %s\n", uid, value_string(alerted));
+        log_write("%s %s %s\n", uid, to_notify_string(type), value_string(alerted));
         break;
       }
       case(TO_NOTIFY_TIMEOUT): {
         uint64_t timeout = to_notify[n].details.timeout;
-        log_write("%s timeout %ld\n", uid, (uint32_t)timeout);
+        log_write("%s %s %ld\n", uid, to_notify_string(type), (int32_t)timeout-(int32_t)time_ms());
         break;
       }
     }
@@ -1406,6 +1440,7 @@ void onn_show_cache() {
 // but still leaves database as text serialisations
 void onn_un_cache(char* uid) {
   onn_persist_flush();
+  remove_to_notify(uid);
   object_free(properties_del(objects_cache, uid));
 }
 
@@ -1446,7 +1481,7 @@ void run_evaluators(object* o, void* data, value* alerted, bool timedout){
   }
   o->running_evals=true;
   o->alerted=alerted? alerted: 0;
-  if(timedout) object_property_set(o, "Timer", "0");
+  if(timedout) zero_timer(o);
   list* evals = (list*)properties_get(evaluators, value_string(o->evaluator));
   for(int i=1; i<=list_size(evals); i++){
     onn_evaluator eval=(onn_evaluator)list_get_n(evals, i);

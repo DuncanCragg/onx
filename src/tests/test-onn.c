@@ -892,49 +892,49 @@ void run_onn_tests() {
   tests_assert_equal_num(evaluate_remote_notify_n4_called, 1, "evaluate_remote_notify_n4 was called");
   tests_assert_equal_num(evaluate_local_notify_n3_called,  4, "evaluate_local_notify_n3 was called four times");
 
+  /* -------------------------------- */ {
+
   test_persistence();
 
   onn_loop();
   onn_loop();
 
-  tests_assert_equal_num(evaluate_persistence_n1_called, 1,        "evaluate_persistence_n1 was called");
+  tests_assert_equal_num(evaluate_persistence_n1_called,        1, "evaluate_persistence_n1 was called");
   tests_assert_equal_num(evaluate_persistence_n4_before_called, 1, "evaluate_persistence_n4_before was called");
-  tests_assert_equal_num(evaluate_persistence_n4_after_called, 1,  "evaluate_persistence_n4_after was called");
-  tests_assert_equal_num(evaluate_local_notify_n3_called, 6,       "evaluate_local_notify_n3 was called six times");
+  tests_assert_equal_num(evaluate_persistence_n4_after_called,  1, "evaluate_persistence_n4_after was called");
+  tests_assert_equal_num(evaluate_local_notify_n3_called,       6, "evaluate_local_notify_n3 was called 6 times");
+
+  } /* -------------------------------- */ {
 
   uint32_t s=(uint32_t)time_ms();
   uint32_t e;
 
   test_timer();
 
-  e=(uint32_t)time_ms()-s;
-  log_write(">>>> time passed after test_timer %lu\n", e);
+  e=(uint32_t)time_ms() - s; log_write(">>>> time passed after test_timer %lu\n", e);
 
   onn_loop();
   onn_loop();
 
   tests_assert_equal_num(evaluate_timer_n4_called, 1, "evaluate_timer_n4 was not called immediately");
 
-  e=(uint32_t)time_ms()-s;
-  log_write(">>>> time passed after evaluators %lu\n", e);
+  e=(uint32_t)time_ms() - s; log_write(">>>> time passed after evaluators %lu\n", e);
 
-  e=(uint32_t)time_ms()-s;
   time_delay_ms(100-e);
 
-  e=(uint32_t)time_ms()-s;
-  log_write(">>>> time passed after waiting %lu\n", e);
+  e=(uint32_t)time_ms() - s; log_write(">>>> time passed after waiting %lu\n", e);
 
   tests_assert_equal_num(evaluate_timer_n4_called, 1, "evaluate_timer_n4 was not called after 100");
 
-  e=(uint32_t)time_ms()-s;
   time_delay_ms(180-e);
 
-  e=(uint32_t)time_ms()-s;
-  log_write(">>>> time passed after waiting %lu\n", e);
+  e=(uint32_t)time_ms() - s; log_write(">>>> time passed after waiting %lu\n", e);
 
   onn_loop();
 
   tests_assert_equal_num(evaluate_timer_n4_called, 2, "evaluate_timer_n4 was called again, after 180");
+
+  } /* -------------------------------- */
 }
 
 // ---------------------------------------------------------------------------------
