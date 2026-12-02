@@ -768,6 +768,16 @@ bool evaluate_persistence_n4_after(object* n4, void* d) {
   return true;
 }
 
+uint32_t start_persist_timer = 0;
+
+uint8_t evaluate_persistence_timer_called=0;
+
+bool evaluate_persistence_timer(object* n4, void* d) {
+  uint32_t e = (uint32_t)time_ms() - start_persist_timer; log_write(">>>> evaluate_persistence_timer %ld\n", e);
+  evaluate_persistence_timer_called++;
+  return true;
+}
+
 void test_persistence() {
 
   log_write("\n------------ Persistence ----------------\n\n");
@@ -795,11 +805,28 @@ void test_persistence() {
   object* nn=object_new("uid-n", "eval_default", "volatile", 4);
   object_set_persist(nn, "none");
 
+  onn_set_evaluators("eval_persistence_timer", evaluate_persistence_timer, 0);
+  object* nt=object_new("uid-t", "eval_persistence_timer", "timer persist", 4);
+  object_set_cache(nt, "keep-active");
+
+  start_persist_timer=(uint32_t)time_ms();
+  uint32_t e;
+
+  object_property_set(nt, "Timer", "1000");
+
+  onn_loop();
+
+  tests_assert_equal(object_property(nt, "Timer"), "1000", "Timer is 1000");
+  onn_show_notify();
+
   onn_show_cache();
   onn_persist_show();
 
+  onn_loop();
+
   onn_persist_flush();
 
+  onn_un_cache("uid-t");
   onn_un_cache("uid-n");
   onn_un_cache("uid-5");
   onn_un_cache("uid-4");
@@ -808,9 +835,15 @@ void test_persistence() {
   onn_un_cache("uid-1");
 
   onn_show_cache();
+  onn_show_notify();
+
   onn_persist_show();
 
   onn_persist_reload();
+  onn_show_cache();
+  onn_show_notify();
+
+  e=(uint32_t)time_ms() - start_persist_timer; log_write(">>>> time passed after persist reload %lu\n", e);
 }
 
 uint8_t evaluate_timer_n4_called=0;
@@ -896,6 +929,9 @@ void run_onn_tests() {
 
   test_persistence();
 
+  start_persist_timer=(uint32_t)time_ms(); // restart from the reload
+  uint32_t e;
+
   onn_loop();
   onn_loop();
 
@@ -903,6 +939,19 @@ void run_onn_tests() {
   tests_assert_equal_num(evaluate_persistence_n4_before_called, 1, "evaluate_persistence_n4_before was called");
   tests_assert_equal_num(evaluate_persistence_n4_after_called,  1, "evaluate_persistence_n4_after was called");
   tests_assert_equal_num(evaluate_local_notify_n3_called,       6, "evaluate_local_notify_n3 was called 6 times");
+  tests_assert_equal_num(evaluate_persistence_timer_called,     1, "evaluate_persistence_timer not called yet");
+
+  e=(uint32_t)time_ms() - start_persist_timer; log_write(">>>> time passed after looping and asserting %lu\n", e);
+
+  int32_t d = (1100 - (int32_t)e);
+  time_delay_ms(d < 0? 0: d);
+
+  onn_loop();
+
+  e=(uint32_t)time_ms() - start_persist_timer; log_write(">>>> time passed after waiting %lu\n", e);
+
+  tests_assert_equal_num(evaluate_persistence_timer_called,     2,
+                           "evaluate_persistence_timer_called was called after 1100ms after persist reload");
 
   } /* -------------------------------- */ {
 

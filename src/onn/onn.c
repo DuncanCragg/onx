@@ -47,6 +47,7 @@ static object* new_shell(value* uid);
 static void    run_evaluators(object* o, void* data, value* alerted, bool timedout);
 static bool    run_any_evaluators();
 static void    set_to_notify(value* uid, void* data, value* alerted, uint64_t timeout);
+static void    run_timer(object* n);
 
 static void    persistence_init();
 static void    persistence_save(object* o, bool saving_metadata);
@@ -174,6 +175,7 @@ static object* object_from_parts(value* uid,
                                  value* evaluator,
                                  value* cache,
                                  value* persist,
+                                 value* timer,
                                  uint8_t max_size){
 
   object* n=new_object(uid, version, 0, 0, max_size);
@@ -183,6 +185,7 @@ static object* object_from_parts(value* uid,
   if(evaluator) n->evaluator=evaluator;
   if(cache)     n->cache=cache;
   if(persist)   n->persist=persist;
+  if(timer)   { n->timer=timer; run_timer(n); }
 
   return n;
 }
@@ -200,6 +203,7 @@ object* object_from_text(char* obj_text, bool need_uid_ver, uint8_t max_size){
   value* evaluator=0;
   value* cache=0;
   value* persist=0;
+  value* timer=0;
 
   // REVISIT: presumably to allow read-only strings, but seems expensive and risky
   size_t m=strlen(obj_text)+1; char t[m]; memcpy(t, obj_text, m);
@@ -226,12 +230,14 @@ object* object_from_text(char* obj_text, bool need_uid_ver, uint8_t max_size){
     else
     if(!strcmp(key,"Persist")) persist=value_new(val);
     else
+    if(!strcmp(key,"Timer")) timer=value_new(val);
+    else
     if(isupper((unsigned char)(*key)));
     else {
       if(!n){
         if(need_uid_ver && (!uid || !version)) FREE_BREAK_1;
         if(!uid) uid=random_uid(onn_test_uid_prefix);
-        n=object_from_parts(uid, version, devices, notifies, evaluator, cache, persist, max_size);
+        n=object_from_parts(uid, version, devices, notifies, evaluator, cache, persist, timer, max_size);
         owned=true;
       }
       if(!property_edit(n, key, val, LIST_EDIT_MODE_SET)) FREE_BREAK_1;
@@ -240,7 +246,7 @@ object* object_from_text(char* obj_text, bool need_uid_ver, uint8_t max_size){
     mem_freestr(val); val=0;
   }
   if(!n && !failed && uid && (version || !need_uid_ver)){
-    n=object_from_parts(uid, version, devices, notifies, evaluator, cache, persist, max_size);
+    n=object_from_parts(uid, version, devices, notifies, evaluator, cache, persist, timer, max_size);
     owned=true;
   }
   if(!owned){
@@ -717,6 +723,11 @@ static bool set_timer(object* n, char* timer) {
   if(*e) return false;
   set_to_notify(n->uid, 0, 0, time_ms()+tm);
   return true;
+}
+
+static void run_timer(object* n){
+  char* e; uint32_t tm=strtol(value_string(n->timer),&e,10);
+  if(!*e) set_to_notify(n->uid, 0, 0, time_ms()+tm);
 }
 
 static bool zero_timer(object* n) {
@@ -1290,8 +1301,12 @@ char* object_to_text(object* n, char* b, uint16_t s, int target) {
     ln+=snprintf(b+ln, s-ln, " Alerted: %s", value_string(n->alerted)); BUFCHK
   }
 
-  if(n->timer && target==OBJECT_TO_TEXT_LOG){
-    ln+=snprintf(b+ln, s-ln, " Timer: %s", value_string(n->timer)); BUFCHK
+  if(n->timer){
+    if((target==OBJECT_TO_TEXT_LOG) ||
+       (value_is(n->cache, "keep-active") && !value_is(n->timer, "0"))){
+      ln+=snprintf(b+ln, s-ln, " Timer: %s", value_string(n->timer)); BUFCHK
+      // go get abs timeout instead from to_notify land
+    }
   }
 
   properties* p=n->properties;
