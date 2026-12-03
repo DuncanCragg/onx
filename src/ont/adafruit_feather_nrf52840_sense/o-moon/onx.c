@@ -107,9 +107,6 @@ void startup_core0_init(){
     compassuid =object_property(compass, "UID");
     ledmxuid   =object_property(ledmx, "UID");
 
-    object_set_persist(battery, "none");
-    object_set_persist(compass, "none");
-
     char* deviceuid=object_property(onn_device_object, "UID");
 
     object_property_set(ledmx, "light", "on");

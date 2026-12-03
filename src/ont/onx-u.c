@@ -203,7 +203,6 @@ void init_onx(){
     object_property_set(bcs, "colour",     "128");
     object_property_set(bcs, "softness",   "128");
 
-    object_set_persist(oclock, "none");
     object_property_set(oclock, "title", "ONX Clock");
     object_property_set(oclock, "ts", "%unknown");
     object_property_set(oclock, "tz", "%unknown");
@@ -267,12 +266,6 @@ void init_onx(){
     object_property_add(onn_device_object, "io",   buttonuid);
     object_property_add(onn_device_object, "io",   backlightuid);
     object_property_add(onn_device_object, "io",   clockuid);
-
-    object_set_persist(battery, "none");
-    object_set_persist(touch,   "none");
-    object_set_persist(motion,  "none");
-    object_set_persist(button,  "none");
-    object_set_persist(about,   "none");
 
     uid_0=object_new("uid-0", 0, "config", 16);
 

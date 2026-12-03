@@ -86,8 +86,6 @@ void startup_core0_init(){
     bcsuid     =object_property(bcs, "UID");
     gamepaduid =object_property(gamepad, "UID");
 
-    object_set_persist(battery, "none");
-    object_set_persist(bcs, "none");
 
     object_property_set(bcs, "brightness", " 63");
     object_property_set(bcs, "colour",     "171");

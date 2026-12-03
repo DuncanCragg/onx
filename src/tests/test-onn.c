@@ -801,9 +801,9 @@ void test_persistence() {
 
   onn_set_evaluators("eval_persistence_n4", evaluate_persistence_n4_after, 0);
 
-  // not currently testing anything here tbh
-  object* nn=object_new("uid-n", "eval_default", "volatile", 4);
-  object_set_persist(nn, "none");
+  // not currently testing anything here REVISIT
+//object* nn=object_new("uid-n", "eval_default", "volatile", 4);
+//object_set_persist(nn, "none");
 
   onn_set_evaluators("eval_persistence_timer", evaluate_persistence_timer, 0);
   object* nt=object_new("uid-t", "eval_persistence_timer", "timer persist", 4);
