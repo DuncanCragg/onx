@@ -1,0 +1,174 @@
+#ifndef USER_2D_INTERNAL_H
+#define USER_2D_INTERNAL_H
+
+/*
+ * Private to the user-2d module: included by user-2d*.c only.
+ * Anything other modules need goes in user-2d.h.
+ */
+
+#include <stdint.h>
+#include <stdbool.h>
+#include <stdlib.h>
+#include <stdio.h>
+#include <stdarg.h>
+#include <string.h>
+#include <time.h>
+
+#include <lib/items.h>
+#include <onx/mem.h>
+#include <lib/lib.h>
+#include <onx/time.h>
+#include <onx/log.h>
+#include <onx/user-in.h>
+
+#include <lib/colours.h>
+
+#include <onn.h>
+
+#include <lib/maths.h>
+
+#include <g2d.h>
+
+#include "onx-u.h"
+#include "user-2d.h"
+
+// -------------------- Defined elsewhere (keyboard etc.) --------------------
+
+extern uint16_t word_index;
+extern bool     in_word;
+extern char     edit_word[];
+extern uint8_t  cursor;
+
+#define KBDSTART_X 0
+#define KBDSTART_Y 120
+extern uint8_t kbd_page;
+extern int16_t kbd_x;
+extern int16_t kbd_y;
+
+extern int16_t text_scroll_offset;
+
+extern char*    add_this_word;
+extern uint16_t del_this_word;
+
+extern void show_keyboard(uint8_t g2d_node);
+
+extern uint32_t loop_time;
+
+// -------------------- Shared constants --------------------
+
+#define LIST_ADD_NEW_TOP 1
+#define LIST_ADD_NEW_BOT 2
+#define LIST_BACKGROUND  3
+#define RAW_HEAD         4
+
+#define BCS_B 1
+#define BCS_C 2
+#define BCS_S 3
+
+#define VIEW_SLID_NOWHERE   0
+
+#define VIEW_SLIDING_LEFT   1
+#define VIEW_SLIDING_RIGHT  2
+#define VIEW_SLIDING_UP     3
+#define VIEW_SLIDING_DOWN   4
+
+#define VIEW_SLID_IN_PLACE  5 // >= means one of these
+
+#define VIEW_SLID_LEFT      5
+#define VIEW_SLID_RIGHT     6
+#define VIEW_SLID_UP        7
+#define VIEW_SLID_DOWN      8
+
+#define DELETE_SWIPE_DISTANCE -140
+#define GRAB_SWIPE_DISTANCE   (DELETE_SWIPE_DISTANCE/2)
+#define DROP_SWIPE_DISTANCE     90
+
+#define SLIDE_DWELL 20
+
+#define CHILD_HEIGHT 70
+#define LIST_EL_WIDTH (G2D_WIDTH - 40)
+
+#define TITLE_HEIGHT 50
+
+#define WORD_SPACING  7 // was defined inside draw_notes() but draw_raw() uses it too
+
+// -------------------- Shared viewing state --------------------
+//
+// Defined in user-2d.c, except linktypes/numlinktypes (user-2d-widgets.c).
+// Set by the *_ev handlers, consumed by do_evaluate_user_2d() and the draw_*s.
+
+extern uint16_t inv_grab_control;
+extern uint16_t inv_grab_index;
+extern bool     inv_delete;
+extern uint16_t inv_drop_control;
+extern uint16_t inv_drop_index;
+
+extern uint16_t list_selected_control;
+extern uint16_t list_selected_index;
+extern uint16_t prop_selected_index;
+
+extern bool     showing_title_editor;
+
+extern char*    linktypes[];
+extern uint8_t  numlinktypes;
+
+extern int16_t  scroll_bot_lim;
+extern bool     scroll_top;
+extern bool     scroll_bot;
+extern bool     scrolling;
+extern int16_t  scroll_offset;
+
+extern uint16_t swipe_control;
+extern uint16_t swipe_index;
+extern int16_t  swipe_offset;
+
+extern int16_t  view_offset_x;
+extern int16_t  view_offset_y;
+extern uint8_t  view_sliding_direction;
+
+extern int16_t  b_swipe_offset;
+extern int16_t  c_swipe_offset;
+extern int16_t  s_swipe_offset;
+extern uint16_t bcs_set_control;
+extern uint16_t bcs_slider_width;
+extern uint8_t  bcs_set_brightness;
+extern uint8_t  bcs_set_colour;
+extern uint8_t  bcs_set_softness;
+
+extern uint8_t  fps;
+extern float    max_fps;
+
+// -------------------- user-2d-edit.c --------------------
+
+void    set_edit_object(char* uid, char* key, uint16_t i, char* fmt, ...);
+object* create_new_object_like_others(void);
+void    sprintf_propname_from_inv_is(char* propname, uint16_t len);
+
+// -------------------- user-2d-widgets.c --------------------
+
+void get_linktypes(char* path);
+
+void view_ev(bool down, int16_t dx, int16_t dy, uint16_t control, uint16_t index);
+
+void draw_swipe_feedback(uint8_t scroll_g2d_node, uint16_t x, uint16_t y, uint16_t w, uint16_t h,
+                         uint16_t del_col,  uint16_t grab_col,  uint16_t drop_col,
+                         char*    del_text, char*    grab_text, char*    drop_text);
+
+void draw_links(char* path, uint8_t container_g2d_node);
+
+// -------------------- user-2d-draw*.c --------------------
+
+void draw_by_type(char* path, uint8_t g2d_node);
+
+void draw_list(char* path, uint8_t g2d_node);
+void draw_watch(char* path, uint8_t g2d_node);
+void draw_notes(char* path, uint8_t g2d_node);
+void draw_about(char* path, uint8_t g2d_node);
+void draw_button(char* path, uint8_t g2d_node);
+void draw_light(char* path, uint8_t g2d_node);
+void draw_bcs(char* path, uint8_t g2d_node);
+void draw_device(char* path, uint8_t g2d_node);
+void draw_raw_offset(char* path, uint8_t g2d_node, int16_t offx);
+void draw_raw(char* path, uint8_t g2d_node);
+
+#endif

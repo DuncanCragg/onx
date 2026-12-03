@@ -1,0 +1,96 @@
+
+#include "user-2d-internal.h"
+
+static object* get_or_create_edit(char* uid) {
+
+  object* edit;
+  char* edit_uid=object_property(responses, uid);
+  if(edit_uid){
+    edit=onn_get_from_cache(edit_uid);
+  }
+  else{
+    edit=object_new(0, 0, "edit rule", 5);
+
+    object_property_set(edit, "edit-target", uid);
+    object_property_set(edit, "edit-user",   useruid);
+    object_property_add(edit, "Notifying",   uid);
+
+    edit_uid=object_property(edit, "UID");
+    object_property_set(responses, uid, edit_uid);
+  }
+  return edit;
+}
+
+void set_edit_object(char* uid, char* key, uint16_t i, char* fmt, ...){
+
+  #define MAX_UPDATE_PROPERTY_LEN 256
+  char upd[MAX_UPDATE_PROPERTY_LEN];
+
+  va_list args;
+  va_start(args, fmt);
+  size_t s=vsnprintf(upd, MAX_UPDATE_PROPERTY_LEN, fmt, args);
+  if(s>=MAX_UPDATE_PROPERTY_LEN){ log_write("edit o/f"); return; }
+  va_end(args);
+
+  object* edit=get_or_create_edit(uid);
+
+  char keypath[32];
+  if(i) snprintf(keypath, 32, "%s\\:%d", key, i);
+  else  snprintf(keypath, 32, "%s",      key);
+
+  // REVISIT: using 4 to index, and what about multiple props?
+  // REVISIT: not supposed to run changes on "edit" as "user"
+  char prevkey[64]; object_property_key_esc(edit, ":", 4, prevkey, 64);
+  if(*prevkey) object_property_set(edit, prevkey, 0);
+
+  object_property_set(edit, keypath, upd);
+}
+
+object* create_new_object_like_others() {
+
+  char* newtype="list editable";
+
+  if(object_property_contains(user, "viewing:is", "text")){
+    newtype="text editable";
+  }
+  else{
+    uint16_t ll = object_property_length(user, "viewing:list");
+    if(ll==0){
+      newtype="text editable";
+    }
+    else{
+      if( object_property_contains(user, "viewing:list:1:is", "text") &&
+         !object_property_contains(user, "viewing:list:1:is", "list")    ){
+
+        newtype="text editable";
+      }
+    }
+  }
+
+  object* r=object_new(0, 0, newtype, 4);
+
+  if(!strcmp(newtype, "text editable")){
+    object_set_evaluator(r, "notes");
+    object_property_set(r, "text", "--");
+  }
+  else{
+    object_set_evaluator(r, "editable");
+  //object_property_set(r, "list", "--");
+  }
+
+  if(r) onn_run_evaluators(object_property(r, "UID"), 0);
+
+  return r;
+}
+
+void sprintf_propname_from_inv_is(char* propname, uint16_t len){
+  uint16_t ln=object_property_length(user, "inventory:list:1:is");
+  uint16_t s=0;
+  for(uint16_t j=1; j <= ln; j++){
+    char* is=object_property_get_n(user, "inventory:list:1:is", j);
+    if(!strcmp(is, "editable")) continue;
+    s+=snprintf(propname+s, len-s, "%s", is);
+    s+=snprintf(propname+s, len-s, "-");
+  }
+  *(propname+s-1)=0;
+}

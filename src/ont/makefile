@@ -329,6 +329,15 @@ MAGIC3_WATCH_SOURCES = \
 ./g3d.c \
 ./g2d-disp-lcd/g2d-disp.c \
 ./user-2d.c \
+./user-2d-draw-bcs.c \
+./user-2d-draw-list.c \
+./user-2d-draw-notes.c \
+./user-2d-draw-raw.c \
+./user-2d-draw-small.c \
+./user-2d-draw-watch.c \
+./user-2d-draw.c \
+./user-2d-edit.c \
+./user-2d-widgets.c \
 ./keyboard.c \
 ./logic-evaluators.c \
 ./onx-u.c \
