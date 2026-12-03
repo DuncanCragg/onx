@@ -220,9 +220,11 @@ int mem_region_of(const void *p, mem_region_t *out)
 }
 
 uint32_t mem_used(){
-  return 0;
+  mem_stats_t s;
+  mem_get_stats(MEM_SRAM, &s);
+  log_write("mem used %f%%\n", 100.0 * (float)(s.total - s.free) / (float)s.total);
+  return s.free;
 }
-
 
 static void probe_caps(void) {
   for (int b = 0; b < 32; b++) {
