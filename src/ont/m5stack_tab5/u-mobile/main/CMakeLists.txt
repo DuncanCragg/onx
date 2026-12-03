@@ -41,7 +41,18 @@ idf_component_register(
     "../../../../ont/g3d.c"
     "../../../../ont/g2d.c"
     "../../../../ont/g2d-disp-dsi/g2d-disp.c"
+
     "../../../../ont/user-2d.c"
+    "../../../../ont/user-2d-draw-bcs.c"
+    "../../../../ont/user-2d-draw-list.c"
+    "../../../../ont/user-2d-draw-notes.c"
+    "../../../../ont/user-2d-draw-raw.c"
+    "../../../../ont/user-2d-draw-small.c"
+    "../../../../ont/user-2d-draw-watch.c"
+    "../../../../ont/user-2d-draw.c"
+    "../../../../ont/user-2d-edit.c"
+    "../../../../ont/user-2d-widgets.c"
+
     "../../../../ont/keyboard.c"
     "../../../../ont/logic-evaluators.c"
 
