@@ -73,15 +73,7 @@ static void show_g2d_log(uint8_t root_g2d_node){
 //
 // Declared extern in user-2d-internal.h
 
-uint16_t inv_grab_control=0;
-uint16_t inv_grab_index=0;
-bool     inv_delete=false;
-uint16_t inv_drop_control=0;
-uint16_t inv_drop_index=0;
-
-uint16_t list_selected_control=0;
-uint16_t list_selected_index=0;
-uint16_t prop_selected_index=0;
+user_intents intent;
 
 bool     showing_title_editor=false;
 
@@ -102,11 +94,7 @@ uint8_t  view_sliding_direction=VIEW_SLID_NOWHERE;
 int16_t  b_swipe_offset= -1;
 int16_t  c_swipe_offset= -1;
 int16_t  s_swipe_offset= -1;
-uint16_t bcs_set_control=0;
 uint16_t bcs_slider_width=0;
-uint8_t  bcs_set_brightness=0;
-uint8_t  bcs_set_colour=0;
-uint8_t  bcs_set_softness=0;
 
 static void reset_viewing_state_variables(){
 
@@ -147,6 +135,196 @@ static void reset_viewing_state_variables(){
 
 uint8_t fps = 111;
 float   max_fps = 111;
+
+// -------------------- Applying intents --------------------------
+//
+// The touch handlers only record what the person asked for in `intent`
+// (and the keyboard code in add_this_word/del_this_word). The two
+// dispatchers below, run at the start of each evaluation, turn at most one
+// request from each group into navigation or an edit, clearing it as they go.
+// Anything not handled this time stays set for the next evaluation.
+
+// The uid of what's at `index` in the viewed object: a linked object if it's
+// showing link types, else the nth list entry. Null if there isn't one.
+static char* viewing_item_uid(uint16_t index){
+  if(numlinktypes){
+    if(index < 1 || index > numlinktypes) return 0;
+    return object_pathpair(user, "viewing", linktypes[index-1]);
+  }
+  return object_property_get_n(user, "viewing:list", index);
+}
+
+// ---- Navigation ----
+
+static void navigate_back(void){
+  uint16_t histlen=object_property_length(user, "history");
+  if(histlen){
+    char* viewing_uid = object_property_get_n(user, "history", histlen);
+    object_property_set_n(user, "history", histlen, 0);
+    object_property_set(user, "viewing", viewing_uid);
+  }
+  else{
+    char* viewing_uid=object_property(user, "viewing");
+    object_property_add(user, "history", viewing_uid);
+    object_property_set(user, "viewing", homeuid);
+  }
+  reset_viewing_state_variables();
+}
+
+static void apply_add_new_list_item(void){
+  char* viewing_uid=object_property(user, "viewing");
+  object* o = create_new_object_like_others();
+  if(o){
+    char* new_uid=object_property(o, "UID");
+    if(intent.list_selected_control==LIST_ADD_NEW_TOP) edit_list_prepend(viewing_uid, "list", new_uid);
+    else                                               edit_list_append( viewing_uid, "list", new_uid);
+  }
+  intent.list_selected_control=0;
+}
+
+static void apply_view_selected_property(void){
+  char propnameesc[64];
+  object_property_key_esc(user, "viewing:", intent.prop_selected_index, propnameesc, 64);
+  char* sel_uid=object_pathpair_get_n(user, "viewing", propnameesc, intent.list_selected_index);
+  if(sel_uid && is_uid(sel_uid)){
+    char* viewing_uid=object_property(user, "viewing");
+    object_property_add(user, "history", viewing_uid);
+    object_property_set(user, "viewing", sel_uid);
+    reset_viewing_state_variables();
+  }
+  intent.prop_selected_index=0;
+  intent.list_selected_index=0;
+}
+
+static void apply_view_selected_item(void){
+  char* viewing_uid=object_property(user, "viewing");
+  char* sel_uid=viewing_item_uid(intent.list_selected_index);
+  if(sel_uid){
+    object_property_add(user, "history", viewing_uid);
+    object_property_set(user, "viewing", sel_uid);
+    reset_viewing_state_variables();
+  }
+  intent.list_selected_index=0;
+}
+
+static void apply_selection_intents(void){
+  if(intent.list_selected_control) apply_add_new_list_item();
+  else
+  if(intent.prop_selected_index)   apply_view_selected_property();
+  else
+  if(intent.list_selected_index)   apply_view_selected_item();
+}
+
+// ---- Edits ----
+
+static void apply_title_word(void){
+  char* viewing_uid=object_property(user, "viewing");
+  edit_set(viewing_uid, "title", add_this_word);
+  add_this_word=0;
+  showing_title_editor=false;
+}
+
+static void apply_text_word(void){
+  char* viewing_uid=object_property(user, "viewing");
+  edit_list_append(viewing_uid, "text", add_this_word);
+  add_this_word=0;
+}
+
+static void apply_delete_word(void){
+  char* viewing_uid=object_property(user, "viewing");
+  edit_delete(viewing_uid, "text", del_this_word);
+  del_this_word=0;
+}
+
+// Swiping a header/button left puts the viewed object itself in the inventory
+static void apply_grab_control(void){
+  char* viewing_uid=object_property(user, "viewing");
+  edit_inventory_add(viewing_uid);
+  intent.inv_grab_control=0;
+}
+
+// Swiping an item left puts it in the inventory, and further left deletes it
+static void apply_grab_index(void){
+  char* viewing_uid=object_property(user, "viewing");
+  char* grab_uid=viewing_item_uid(intent.inv_grab_index);
+  if(grab_uid){
+    edit_inventory_add(grab_uid);
+    if(intent.inv_delete){
+      if(numlinktypes) edit_delete(viewing_uid, linktypes[intent.inv_grab_index-1], 0);
+      else             edit_delete(viewing_uid, "list", intent.inv_grab_index);
+    }
+  }
+  intent.inv_grab_index=0;
+  intent.inv_delete=false;
+}
+
+// Swiping a header/button right drops the top inventory item into the viewed object
+static void apply_drop_control(void){
+  char* drop_uid = object_property_get_n(user, "inventory:list", 1);
+  if(drop_uid){
+    char* viewing_uid=object_property(user, "viewing");
+    if(intent.inv_drop_control==LIST_ADD_NEW_TOP) edit_list_prepend(viewing_uid, "list", drop_uid);
+    else
+    if(intent.inv_drop_control==LIST_ADD_NEW_BOT) edit_list_append( viewing_uid, "list", drop_uid);
+    else
+    if(intent.inv_drop_control==RAW_HEAD){
+      char propname[128];
+      if(object_property_contains(user, "viewing:is", "list")){
+        snprintf(propname, 128, "list");
+      }
+      else sprintf_propname_from_inv_is(propname, 128);
+      edit_list_prepend(viewing_uid, propname, drop_uid);
+    }
+    edit_inventory_remove_first();
+  }
+  intent.inv_drop_control=0;
+}
+
+// Swiping an item right drops the top inventory item into that item
+static void apply_drop_index(void){
+  char* drop_uid = object_property_get_n(user, "inventory:list", 1);
+  if(drop_uid){
+    char* into_uid = viewing_item_uid(intent.inv_drop_index);
+    if(into_uid){
+      char targetis[64];
+      if(numlinktypes) snprintf(targetis, 64, "viewing:%s:is",      linktypes[intent.inv_drop_index-1]);
+      else             snprintf(targetis, 64, "viewing:list:%d:is", intent.inv_drop_index);
+
+      char propname[128];
+      if(object_property_contains(user, targetis, "list")){
+        snprintf(propname, 128, "list");
+      }
+      else sprintf_propname_from_inv_is(propname, 128);
+
+      edit_list_prepend(into_uid, propname, drop_uid);
+      edit_inventory_remove_first();
+    }
+  }
+  intent.inv_drop_index=0;
+}
+
+static void apply_bcs_set(void){
+  char* viewing_uid=object_property(user, "viewing");
+  if(intent.bcs_set_control == BCS_B) edit_set_int(viewing_uid, "brightness", intent.bcs_set_brightness);
+  if(intent.bcs_set_control == BCS_C) edit_set_int(viewing_uid, "colour",     intent.bcs_set_colour);
+  if(intent.bcs_set_control == BCS_S) edit_set_int(viewing_uid, "softness",   intent.bcs_set_softness);
+  intent.bcs_set_control=0;
+}
+
+// Returns true if the swipe state should be reset once this evaluation has
+// drawn (the swipe feedback is still shown for this frame).
+
+static bool apply_edit_intents(void){
+  if(add_this_word && showing_title_editor){ apply_title_word();   return false; }
+  if(add_this_word)                        { apply_text_word();    return false; }
+  if(del_this_word)                        { apply_delete_word();  return false; }
+  if(intent.inv_grab_control)              { apply_grab_control(); return true;  }
+  if(intent.inv_grab_index)                { apply_grab_index();   return true;  }
+  if(intent.inv_drop_control)              { apply_drop_control(); return true;  }
+  if(intent.inv_drop_index)                { apply_drop_index();   return true;  }
+  if(intent.bcs_set_control)               { apply_bcs_set();      return false; }
+  return false;
+}
 
 // -------------------- Evaluation --------------------------
 
@@ -209,159 +387,12 @@ static bool do_evaluate_user_2d(object* usr, uint8_t user_event){
     first_time=false;
   }
   if(user_event==USER_EVENT_BUTTON){
-    if(button_pressed){
-      uint16_t histlen=object_property_length(user, "history");
-      if(histlen){
-        char* viewing_uid = object_property_get_n(user, "history", histlen);
-        object_property_set_n(user, "history", histlen, 0);
-        object_property_set(user, "viewing", viewing_uid);
-      }
-      else{
-        char* viewing_uid=object_property(user, "viewing");
-        object_property_add(user, "history", viewing_uid);
-        object_property_set(user, "viewing", homeuid);
-      }
-      reset_viewing_state_variables();
-    }
-  }
-  if(list_selected_control){
-    char* viewing_uid=object_property(user, "viewing");
-    char* upd_fmt=(list_selected_control==LIST_ADD_NEW_TOP? "=> %s @.": "=> @. %s");
-    object* o = create_new_object_like_others();
-    if(o) set_edit_object(viewing_uid, "list", 0, upd_fmt, object_property(o, "UID"));
-    list_selected_control=0;
-  }
-  else
-  if(prop_selected_index){
-    char propnameesc[64];
-    object_property_key_esc(user, "viewing:", prop_selected_index, propnameesc, 64);
-    char* sel_uid=object_pathpair_get_n(user, "viewing", propnameesc, list_selected_index);
-    if(sel_uid && is_uid(sel_uid)){
-      char* viewing_uid=object_property(user, "viewing");
-      object_property_add(user, "history", viewing_uid);
-      object_property_set(user, "viewing", sel_uid);
-      reset_viewing_state_variables();
-    }
-    prop_selected_index=0;
-    list_selected_index=0;
-  }
-  else
-  if(list_selected_index){
-    char* viewing_uid=object_property(user, "viewing");
-    char* sel_uid = numlinktypes?
-                 object_pathpair(      user, "viewing", linktypes[list_selected_index-1]):
-                 object_property_get_n(user, "viewing:list", list_selected_index);
-    object_property_add(user, "history", viewing_uid);
-    object_property_set(user, "viewing", sel_uid);
-    reset_viewing_state_variables();
-    list_selected_index=0;
+    if(button_pressed) navigate_back();
   }
 
-  bool reset_swipe=false; // REVISIT: this cuts into the if/else chain...?
+  apply_selection_intents();
 
-  if(add_this_word && showing_title_editor){
-    char* viewing_uid=object_property(user, "viewing");
-    set_edit_object(viewing_uid, "title", 0, "=> %s", add_this_word);
-    add_this_word=0;
-    showing_title_editor=false;
-  }
-  else
-  if(add_this_word){
-    char* viewing_uid=object_property(user, "viewing");
-    set_edit_object(viewing_uid, "text", 0, "=> @. %s", add_this_word);
-    add_this_word=0;
-  }
-  else
-  if(del_this_word){
-    char* viewing_uid=object_property(user, "viewing");
-    set_edit_object(viewing_uid, "text", del_this_word, "=>");
-    del_this_word=0;
-  }
-  else
-  if(inv_grab_control){
-    char* viewing_uid=object_property(user, "viewing");
-    set_edit_object(inventoryuid, "list", 0, "=> %s @.", viewing_uid);
-    inv_grab_control=0;
-    reset_swipe=true;
-  }
-  else
-  if(inv_grab_index){
-    char* viewing_uid=object_property(user, "viewing");
-    char* grab_uid = numlinktypes?
-                       object_pathpair(      user, "viewing", linktypes[inv_grab_index-1]):
-                       object_property_get_n(user, "viewing:list", inv_grab_index);
-    set_edit_object(inventoryuid, "list", 0, "=> %s @.", grab_uid);
-    if(inv_delete){
-      if(numlinktypes) set_edit_object(viewing_uid, linktypes[inv_grab_index-1], 0, "=>");
-      else             set_edit_object(viewing_uid, "list", inv_grab_index, "=>");
-    }
-    inv_grab_index=0;
-    inv_delete=false;
-    reset_swipe=true;
-  }
-  else
-  if(inv_drop_control){
-    char* drop_uid = object_property_get_n(user, "inventory:list", 1);
-    if(drop_uid){
-      char* viewing_uid=object_property(user, "viewing");
-      if(inv_drop_control==LIST_ADD_NEW_TOP ||
-         inv_drop_control==LIST_ADD_NEW_BOT   ){
-        char* upd_fmt=(inv_drop_control==LIST_ADD_NEW_TOP? "=> %s @.": "=> @. %s");
-        set_edit_object(viewing_uid, "list", 0, upd_fmt, drop_uid);
-      }
-      else
-      if(inv_drop_control==RAW_HEAD){
-        char propname[128];
-        if(object_property_contains(user, "viewing:is", "list")){
-          snprintf(propname, 128, "list");
-        }
-        else sprintf_propname_from_inv_is(propname, 128);
-        set_edit_object(viewing_uid, propname, 0, "=> %s @.", drop_uid);
-      }
-      set_edit_object(inventoryuid, "list", 1, "=>");
-    }
-    inv_drop_control=0;
-    reset_swipe=true;
-  }
-  else
-  if(inv_drop_index){
-    char* drop_uid = object_property_get_n(user, "inventory:list", 1);
-    if(drop_uid){
-      char targetis[64];
-      char* into_uid = 0;
-      if(numlinktypes){
-        snprintf(targetis, 64,           "viewing:%s:is", linktypes[inv_drop_index-1]);
-        into_uid = object_pathpair(user, "viewing",       linktypes[inv_drop_index-1]);
-      }else{
-        snprintf(targetis, 64,                 "viewing:list:%d:is", inv_drop_index);
-        into_uid = object_property_get_n(user, "viewing:list",       inv_drop_index);
-      }
-      char propname[128];
-      if(object_property_contains(user, targetis, "list")){
-        snprintf(propname, 128, "list");
-      }
-      else sprintf_propname_from_inv_is(propname, 128);
-
-      set_edit_object(into_uid, propname, 0, "=> %s @.", drop_uid);
-      set_edit_object(inventoryuid, "list", 1, "=>");
-    }
-    inv_drop_index=0;
-    reset_swipe=true;
-  }
-  else
-  if(bcs_set_control){
-    char* viewing_uid=object_property(user, "viewing");
-    if(bcs_set_control == BCS_B){
-      set_edit_object(viewing_uid, "brightness", 0, "=> %d", bcs_set_brightness);
-    }
-    if(bcs_set_control == BCS_C){
-      set_edit_object(viewing_uid, "colour", 0, "=> %d", bcs_set_colour);
-    }
-    if(bcs_set_control == BCS_S){
-      set_edit_object(viewing_uid, "softness", 0, "=> %d", bcs_set_softness);
-    }
-    bcs_set_control=0;
-  }
+  bool reset_swipe=apply_edit_intents();
 
   // -------------------------------------------------
 

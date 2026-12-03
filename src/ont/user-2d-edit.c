@@ -21,7 +21,7 @@ static object* get_or_create_edit(char* uid) {
   return edit;
 }
 
-void set_edit_object(char* uid, char* key, uint16_t i, char* fmt, ...){
+static void set_edit_object(char* uid, char* key, uint16_t i, char* fmt, ...){
 
   #define MAX_UPDATE_PROPERTY_LEN 256
   char upd[MAX_UPDATE_PROPERTY_LEN];
@@ -45,6 +45,46 @@ void set_edit_object(char* uid, char* key, uint16_t i, char* fmt, ...){
 
   object_property_set(edit, keypath, upd);
 }
+
+// -------------------- Named edits --------------------------
+//
+// The update strings ("=> %s @." etc) are the edit-rule syntax: "=>" sets,
+// "@." stands for the existing values of the property.
+
+void edit_set(char* target_uid, char* key, char* value){
+  if(!target_uid || !value) return;
+  set_edit_object(target_uid, key, 0, "=> %s", value);
+}
+
+void edit_set_int(char* target_uid, char* key, int value){
+  if(!target_uid) return;
+  set_edit_object(target_uid, key, 0, "=> %d", value);
+}
+
+void edit_list_prepend(char* target_uid, char* key, char* uid){
+  if(!target_uid || !uid) return;
+  set_edit_object(target_uid, key, 0, "=> %s @.", uid);
+}
+
+void edit_list_append(char* target_uid, char* key, char* uid){
+  if(!target_uid || !uid) return;
+  set_edit_object(target_uid, key, 0, "=> @. %s", uid);
+}
+
+void edit_delete(char* target_uid, char* key, uint16_t index){
+  if(!target_uid) return;
+  set_edit_object(target_uid, key, index, "=>");
+}
+
+void edit_inventory_add(char* uid){
+  edit_list_prepend(inventoryuid, "list", uid);
+}
+
+void edit_inventory_remove_first(void){
+  edit_delete(inventoryuid, "list", 1);
+}
+
+// -------------------- Object creation --------------------------
 
 object* create_new_object_like_others() {
 

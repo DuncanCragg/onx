@@ -45,22 +45,22 @@ static void list_ev(bool down, int16_t dx, int16_t dy, uint16_t control, uint16_
 
   if(swipe_control || swipe_index){
     if(swipe_offset < GRAB_SWIPE_DISTANCE && swipe_control){
-      inv_grab_control=swipe_control;
+      intent.inv_grab_control=swipe_control;
     }
     else
     if(swipe_offset < GRAB_SWIPE_DISTANCE && swipe_index){
-      inv_grab_index=swipe_index;
+      intent.inv_grab_index=swipe_index;
       if(swipe_offset < DELETE_SWIPE_DISTANCE){
-        inv_delete=true;
+        intent.inv_delete=true;
       }
     }
     else
     if(swipe_offset > DROP_SWIPE_DISTANCE && swipe_control){
-      inv_drop_control=swipe_control;
+      intent.inv_drop_control=swipe_control;
     }
     else
     if(swipe_offset > DROP_SWIPE_DISTANCE && swipe_index){
-      inv_drop_index=swipe_index;
+      intent.inv_drop_index=swipe_index;
     }
     else {
       swipe_control=0;
@@ -71,8 +71,8 @@ static void list_ev(bool down, int16_t dx, int16_t dy, uint16_t control, uint16_
   }
 
   if(control!=LIST_BACKGROUND){
-    list_selected_control=control;
-    list_selected_index=index;
+    intent.list_selected_control=control;
+    intent.list_selected_index=index;
   }
 }
 

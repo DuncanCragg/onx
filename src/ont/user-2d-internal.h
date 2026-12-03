@@ -97,15 +97,31 @@ extern uint32_t loop_time;
 // Defined in user-2d.c, except linktypes/numlinktypes (user-2d-widgets.c).
 // Set by the *_ev handlers, consumed by do_evaluate_user_2d() and the draw_*s.
 
-extern uint16_t inv_grab_control;
-extern uint16_t inv_grab_index;
-extern bool     inv_delete;
-extern uint16_t inv_drop_control;
-extern uint16_t inv_drop_index;
+// Actions requested by the touch handlers. Each field is set by a *_ev
+// handler and cleared by the matching apply_*() in do_evaluate_user_2d().
+// (add_this_word/del_this_word, set by the keyboard code, are the other
+// two inputs to that dispatcher.)
 
-extern uint16_t list_selected_control;
-extern uint16_t list_selected_index;
-extern uint16_t prop_selected_index;
+typedef struct {
+
+  uint16_t list_selected_control;
+  uint16_t list_selected_index;
+  uint16_t prop_selected_index;
+
+  uint16_t inv_grab_control;
+  uint16_t inv_grab_index;
+  bool     inv_delete;
+  uint16_t inv_drop_control;
+  uint16_t inv_drop_index;
+
+  uint16_t bcs_set_control;
+  uint8_t  bcs_set_brightness;
+  uint8_t  bcs_set_colour;
+  uint8_t  bcs_set_softness;
+
+} user_intents;
+
+extern user_intents intent;
 
 extern bool     showing_title_editor;
 
@@ -129,18 +145,26 @@ extern uint8_t  view_sliding_direction;
 extern int16_t  b_swipe_offset;
 extern int16_t  c_swipe_offset;
 extern int16_t  s_swipe_offset;
-extern uint16_t bcs_set_control;
 extern uint16_t bcs_slider_width;
-extern uint8_t  bcs_set_brightness;
-extern uint8_t  bcs_set_colour;
-extern uint8_t  bcs_set_softness;
 
 extern uint8_t  fps;
 extern float    max_fps;
 
 // -------------------- user-2d-edit.c --------------------
 
-void    set_edit_object(char* uid, char* key, uint16_t i, char* fmt, ...);
+// Each asks target_uid's "edit rule" to change one property. Nothing here
+// touches the target directly; the target applies the rule when notified.
+// All are no-ops if given a NULL target or NULL value.
+
+void    edit_set(char* target_uid, char* key, char* value);            // key => value
+void    edit_set_int(char* target_uid, char* key, int value);          // key => number
+void    edit_list_prepend(char* target_uid, char* key, char* uid);     // key => uid, ...rest
+void    edit_list_append(char* target_uid, char* key, char* uid);      // key => ...rest, uid
+void    edit_delete(char* target_uid, char* key, uint16_t index);      // key (or key:index) => nothing
+
+void    edit_inventory_add(char* uid);                                 // onto the front of the inventory
+void    edit_inventory_remove_first(void);
+
 object* create_new_object_like_others(void);
 void    sprintf_propname_from_inv_is(char* propname, uint16_t len);
 

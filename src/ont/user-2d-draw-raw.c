@@ -16,8 +16,8 @@ static void raw_ev(bool down, int16_t dx, int16_t dy, uint16_t p_index, uint16_t
     return;
   }
 
-  prop_selected_index=p_index;
-  list_selected_index=l_index;
+  intent.prop_selected_index=p_index;
+  intent.list_selected_index=l_index;
 }
 
 static void head_ev(bool down, int16_t dx, int16_t dy, uint16_t control, uint16_t index){
@@ -30,11 +30,11 @@ static void head_ev(bool down, int16_t dx, int16_t dy, uint16_t control, uint16_
   }
   if(swipe_control){
     if(swipe_offset < GRAB_SWIPE_DISTANCE){
-      inv_grab_control=swipe_control;
+      intent.inv_grab_control=swipe_control;
     }
     else
     if(swipe_offset > DROP_SWIPE_DISTANCE){
-      inv_drop_control=swipe_control;
+      intent.inv_drop_control=swipe_control;
     }
     else {
       swipe_control=0;

@@ -16,18 +16,18 @@ static void bcs_ev(bool down, int16_t dx, int16_t dy, uint16_t control, uint16_t
     if(dx){
       if(control == BCS_B && b_swipe_offset != -1){
         b_swipe_offset+=dx; clamp(&b_swipe_offset, 0, bcs_slider_width, false);
-        bcs_set_control=BCS_B;
-        bcs_set_brightness = (uint8_t)(b_swipe_offset * 255 / bcs_slider_width);
+        intent.bcs_set_control=BCS_B;
+        intent.bcs_set_brightness = (uint8_t)(b_swipe_offset * 255 / bcs_slider_width);
       }
       if(control == BCS_C && c_swipe_offset != -1){
         c_swipe_offset+=dx; clamp(&c_swipe_offset, 0, bcs_slider_width, true);
-        bcs_set_control=BCS_C;
-        bcs_set_colour = (uint8_t)(c_swipe_offset * 255 / bcs_slider_width);
+        intent.bcs_set_control=BCS_C;
+        intent.bcs_set_colour = (uint8_t)(c_swipe_offset * 255 / bcs_slider_width);
       }
       if(control == BCS_S && s_swipe_offset != -1){
         s_swipe_offset+=dx; clamp(&s_swipe_offset, 0, bcs_slider_width, false);
-        bcs_set_control=BCS_S;
-        bcs_set_softness = (uint8_t)(s_swipe_offset * 255 / bcs_slider_width);
+        intent.bcs_set_control=BCS_S;
+        intent.bcs_set_softness = (uint8_t)(s_swipe_offset * 255 / bcs_slider_width);
       }
     }
     return;

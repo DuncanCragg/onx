@@ -155,14 +155,14 @@ void view_ev(bool down, int16_t dx, int16_t dy, uint16_t control, uint16_t index
 
   if(swipe_index){
     if(swipe_offset < GRAB_SWIPE_DISTANCE && swipe_index){
-      inv_grab_index=swipe_index;
+      intent.inv_grab_index=swipe_index;
       if(swipe_offset < DELETE_SWIPE_DISTANCE){
-        inv_delete=true;
+        intent.inv_delete=true;
       }
     }
     else
     if(swipe_offset > DROP_SWIPE_DISTANCE && swipe_index){
-      inv_drop_index=swipe_index;
+      intent.inv_drop_index=swipe_index;
     }
     else {
       swipe_index=0;
@@ -173,7 +173,7 @@ void view_ev(bool down, int16_t dx, int16_t dy, uint16_t control, uint16_t index
 
   // up; touched
 
-  list_selected_index=index;
+  intent.list_selected_index=index;
 }
 
 // -------------------- Swipe feedback and links --------------------------
