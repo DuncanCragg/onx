@@ -67,8 +67,6 @@ static volatile uint8_t next_node = 1;
 static char text_pool[G2D_TEXT_POOL_SIZE];
 static size_t text_pool_used = 0;
 
-static volatile bool event_pending = false;
-
 static int32_t min_i32(int32_t a, int32_t b)
 {
   return a < b ? a : b;
@@ -562,9 +560,78 @@ static bool is_inside(uint8_t n, int16_t x, int16_t y) {
   return true;
 }
 
+/*
+ * Touch input is split in two halves so that the scenegraph and the
+ * user-2d state are only ever touched from the main loop:
+ *
+ *   producer: g2d_touch_event(), called from the touch interrupt/driver
+ *             context. It only copies the raw (down, x, y) into a small
+ *             single-producer/single-consumer ring buffer.
+ *
+ *   consumer: g2d_pending(), called from the main loop. It drains the
+ *             ring, computes deltas, hit-tests, captures the callback
+ *             and dispatches it.
+ *
+ * Deltas are computed from absolute positions at drain time, so dropping
+ * an intermediate move event under overload loses nothing but the path:
+ * the next move that gets through carries the full displacement.
+ *
+ * The ring holds TOUCH_QUEUE_SIZE events; head and tail are free-running
+ * uint32_t counters (unsigned wrap-around makes head - tail correct).
+ * Each index is written by exactly one side. Acquire/release ordering
+ * makes it safe on dual-core parts too.
+ */
+
+#define TOUCH_QUEUE_SIZE 32   /* must be a power of two */
+#define TOUCH_QUEUE_MASK (TOUCH_QUEUE_SIZE - 1)
+
+typedef struct {
+  uint16_t x;
+  uint16_t y;
+  bool     down;
+} touch_event;
+
+static touch_event touch_queue[TOUCH_QUEUE_SIZE];
+static uint32_t    touch_head = 0;   /* written by g2d_touch_event only */
+static uint32_t    touch_tail = 0;   /* written by g2d_pending only     */
 
 void g2d_touch_event(bool down, uint16_t tx, uint16_t ty)
 {
+  /* Producer-only state: was the previous raw event a 'down'? */
+  static bool prev_down = false;
+
+  /*
+   * Continuation moves are expendable; the first 'down' and every 'up'
+   * are not, so a nearly-full queue is reserved for them.
+   */
+  const bool is_move = down && prev_down;
+  prev_down = down;
+
+  const uint32_t head = __atomic_load_n(&touch_head, __ATOMIC_RELAXED);
+  const uint32_t tail = __atomic_load_n(&touch_tail, __ATOMIC_ACQUIRE);
+
+  const uint32_t used  = head - tail;
+  const uint32_t limit = is_move ? TOUCH_QUEUE_SIZE - 1 : TOUCH_QUEUE_SIZE;
+
+  if (used >= limit) return;   /* overloaded: drop */
+
+  touch_event *e = &touch_queue[head & TOUCH_QUEUE_MASK];
+
+  e->x = tx;
+  e->y = ty;
+  e->down = down;
+
+  __atomic_store_n(&touch_head, head + 1, __ATOMIC_RELEASE);
+}
+
+/*
+ * Consumer side: runs on the main loop, in the same context that
+ * rebuilds the scenegraph, so hit-testing always sees a complete tree.
+ * Returns true if a node callback was invoked.
+ */
+static bool touch_process(bool down, uint16_t tx, uint16_t ty)
+{
+  static bool     have_last = false;
   static uint16_t last_tx = 0;
   static uint16_t last_ty = 0;
 
@@ -572,14 +639,16 @@ void g2d_touch_event(bool down, uint16_t tx, uint16_t ty)
   int16_t dy = 0;
 
   if (down) {
-    if (last_tx + last_ty) {
+    if (have_last) {
       dx = (int16_t)((int32_t)tx - last_tx);
       dy = (int16_t)((int32_t)ty - last_ty);
     }
 
+    have_last = true;
     last_tx = tx;
     last_ty = ty;
   } else {
+    have_last = false;
     last_tx = 0;
     last_ty = 0;
   }
@@ -605,6 +674,8 @@ void g2d_touch_event(bool down, uint16_t tx, uint16_t ty)
     }
   }
 
+  bool dispatched = false;
+
   if (cb_node) {
     if (drag_cb == NULL) {
       drag_cb = scenegraph[cb_node].cb;
@@ -618,7 +689,7 @@ void g2d_touch_event(bool down, uint16_t tx, uint16_t ty)
       drag_cb_data
     );
 
-    event_pending = true;
+    dispatched = true;
   }
 
   if (!down) {
@@ -627,13 +698,36 @@ void g2d_touch_event(bool down, uint16_t tx, uint16_t ty)
     drag_cb_control = 0;
     drag_cb_data = 0;
   }
+
+  return dispatched;
 }
 
-
+/*
+ * Call from the main loop, same context as the user-2d evaluator.
+ * Drains queued touch events, running node callbacks as it goes.
+ * Returns true if any callback ran, i.e. the UI state may have changed
+ * and the evaluator should run: same meaning as before.
+ */
 bool g2d_pending(void) {
-  if(!event_pending) return false;
-  event_pending = false;
-  return true;
+
+  uint32_t tail = __atomic_load_n(&touch_tail, __ATOMIC_RELAXED);
+
+  /* Snapshot head so a busy touch stream can't starve the main loop. */
+  const uint32_t head = __atomic_load_n(&touch_head, __ATOMIC_ACQUIRE);
+
+  bool dispatched = false;
+
+  while (tail != head) {
+
+    const touch_event e = touch_queue[tail & TOUCH_QUEUE_MASK];
+
+    tail++;
+    __atomic_store_n(&touch_tail, tail, __ATOMIC_RELEASE);
+
+    if (touch_process(e.down, e.x, e.y)) dispatched = true;
+  }
+
+  return dispatched;
 }
 
 uint16_t g2d_text_width(char* text, uint8_t size){
