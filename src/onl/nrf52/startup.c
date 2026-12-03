@@ -7,6 +7,7 @@
 #include <onx/boot.h>
 #include <onx/random.h>
 #include <onx/time.h>
+#include <onx/mem.h>
 #include <onx/log.h>
 #include <onx/gpio.h>
 #include <onx/serial.h>
@@ -15,7 +16,13 @@
 
 #include <onn.h>
 
+#ifndef DO_MEM_REPORTS_EVERY
+#define NO_MEM_REPORTS_EVERY 2000 // DO_MEM_REPORTS_EVERY
+#endif
+
 int main() {
+
+  mem_init();
 
   // boot_init(); // watchdog!
 
@@ -36,6 +43,10 @@ int main() {
     // time_delay_ms(5); // REVISIT
     }
     startup_core0_loop();
+
+#ifdef DO_MEM_REPORTS_EVERY
+    mem_report_every(DO_MEM_REPORTS_EVERY);
+#endif
   }
 }
 

@@ -18,11 +18,13 @@ void    mem_freestr_fl(char* func, int line, char* s);
 #define mem_strdup(s)  mem_strdup_fl ((char*)__FUNCTION__, __LINE__, s)
 #define mem_freestr(s) mem_freestr_fl((char*)__FUNCTION__, __LINE__, s)
 
+void    mem_strncpy(char* dst, const char* src, size_t count);
+
 extern bool mem_fillin_up;
 
-void     mem_strncpy(char* dst, const char* src, size_t count);
 uint32_t mem_used();
 void     mem_show_allocated(bool clear);
+void     mem_report_every(uint64_t ms);
 
 /*  DMA / CACHE_ALIGN allocations are aligned AND size-padded to the cache
  *  line of the chosen region, so mem_cache_* ranges never touch a neighbour.

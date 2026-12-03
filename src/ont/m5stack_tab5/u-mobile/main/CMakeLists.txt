@@ -10,7 +10,6 @@ idf_component_register(
     "../../../../onl/esp32/random.c"
     "../../../../onl/esp32/mem.c"
     "../../../../onl/esp32/serial.c"
-    "../../../../onl/esp32/stack_painting.c"
     "../../../../onl/esp32/database-storage-flash.c"
 
     "../../../../onl/log.c"

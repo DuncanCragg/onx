@@ -27,7 +27,6 @@
 #include <esp_log.h>
 
 #include "sync-and-mem.h"
-#include "stack_painting.h"
 
 #include <onx/boot.h>
 #include <onx/random.h>
@@ -40,8 +39,8 @@
 
 #include <onn.h>
 
-#ifndef DO_STACK_PROBE
-#define NO_STACK_PROBE // DO_STACK_PROBE
+#ifndef DO_MEM_REPORTS_EVERY
+#define NO_MEM_REPORTS_EVERY 2000 // DO_MEM_REPORTS_EVERY
 #endif
 
 void esp_crosscore_int_init(void);
@@ -60,9 +59,7 @@ static _Atomic uint32_t core1_ready  __attribute__((aligned(64)));
 */
 ESP_SYSTEM_INIT_FN(onx_startup_core_0, SECONDARY, BIT(0), 1000){
 
-#ifdef DO_STACK_PROBE
-  stack_probe_init(0);
-#endif
+  mem_init();
 
   esp_crosscore_int_init();
 
@@ -71,8 +68,6 @@ ESP_SYSTEM_INIT_FN(onx_startup_core_0, SECONDARY, BIT(0), 1000){
   time_init();
 
   log_init();
-
-  mem_init();
 
   mem_show_all_region_stats("once mem set up");
 
@@ -106,8 +101,8 @@ ESP_SYSTEM_INIT_FN(onx_startup_core_0, SECONDARY, BIT(0), 1000){
     }
     startup_core0_loop();
 
-#ifdef DO_STACK_PROBE
-    stack_probe_report_every(2000);
+#ifdef DO_MEM_REPORTS_EVERY
+    mem_report_every(DO_MEM_REPORTS_EVERY);
 #endif
   }
   return 0;
@@ -115,9 +110,7 @@ ESP_SYSTEM_INIT_FN(onx_startup_core_0, SECONDARY, BIT(0), 1000){
 
 ESP_SYSTEM_INIT_FN(onx_startup_core_1, SECONDARY, BIT(1), 1000){
 
-#ifdef DO_STACK_PROBE
-  stack_probe_init(1);
-#endif
+  mem_init();
 
   esp_crosscore_int_init();
 

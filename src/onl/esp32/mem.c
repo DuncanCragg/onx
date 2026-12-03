@@ -15,7 +15,10 @@
 #include <esp_memory_utils.h>
 #include <esp_psram.h>
 
+#include <onx/boot.h>
+#include <onx/time.h>
 #include <onx/log.h>
+
 #include <onx/mem.h>
 
 #ifndef LOG_MEM
@@ -60,7 +63,15 @@ static bool find_main_ram_region(intptr_t* start_ram, intptr_t* end_ram){
   return false;
 }
 
+static void stack_paint_init(int core);
+
 void mem_init(){
+
+  uint32_t core_id = boot_core_id();
+
+  stack_paint_init(core_id);
+
+; if(core_id != 0) return;
 
   intptr_t start_ram, end_ram;
 
@@ -262,4 +273,37 @@ void mem_show_all_region_stats(char* where) {
 void mem_show_allocated(bool clear){
   mem_show_all_region_stats("mem_show_allocated() call");
 }
+
+#define PAINT_WORD   0xA5A5A5A5u
+#define PROBE_DEPTH 4096
+
+static volatile uint32_t *s_lo[2], *s_hi[2];
+
+static void stack_paint_init(int core) {
+  uintptr_t sp = ((uintptr_t)__builtin_frame_address(0) - 256) & ~3u; /* skip our own frame */
+  s_hi[core] = (volatile uint32_t *)sp;
+  s_lo[core] = (volatile uint32_t *)(sp - PROBE_DEPTH);
+  for(volatile uint32_t *w = s_lo[core]; w < s_hi[core]; w++){
+    *w = PAINT_WORD;
+  }
+}
+
+static void stack_paint_report(int core) {
+  volatile uint32_t *w = s_lo[core];
+  while(w < s_hi[core] && *w == PAINT_WORD) w++;
+  log_write("core %d: reached %u of %u bytes below SP at init\n", core,
+            (unsigned)((uintptr_t)s_hi[core] - (uintptr_t)w), PROBE_DEPTH);
+}
+
+void mem_report_every(uint64_t every_ms){
+  static uint64_t last_report = 0;
+  uint64_t time_now = time_ms();
+  if(time_now > last_report + every_ms){
+    mem_show_all_region_stats("report-every");
+    stack_paint_report(0);
+    stack_paint_report(1);
+    last_report = time_now;
+  }
+}
+
 

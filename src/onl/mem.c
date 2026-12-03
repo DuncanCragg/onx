@@ -1,14 +1,33 @@
 
 #include <string.h>
+#include <malloc.h>
+#include <unistd.h>
+#include <errno.h>
 
 #include <sync-and-mem.h>
 
-#include <onx/mem.h>
+#include <onx/time.h>
 #include <onx/log.h>
+
+#include <onx/mem.h>
 
 #ifndef LOG_MEM
 #define LOG_MEM 0
 #endif
+
+extern char __HeapBase, __StackLimit;
+
+void *_sbrk(int incr){
+  static char *brk = &__HeapBase;
+  char *prev = brk;
+  char *next = (char *)(((uintptr_t)brk + incr + 7) & ~(uintptr_t)7);
+  if (next > &__StackLimit || next < &__HeapBase) {
+      errno = ENOMEM;
+      return (void *)-1;
+  }
+  brk = next;
+  return prev;
+}
 
 bool mem_fillin_up=false;
 
@@ -70,6 +89,37 @@ static void memgrind_free(void* pntr){
 #endif
 }
 
+#define PAINT 0xDEADBEEFu
+
+static void stack_paint_init() {
+  uint32_t* p = (uint32_t *)&__StackLimit;
+  uint32_t* sp; __asm volatile("mov %0, sp" : "=r"(sp));
+  while (p < sp - 16) *p++ = PAINT;
+}
+
+static size_t stack_unused(void) {
+  uint32_t *p = (uint32_t *)&__StackLimit;
+  while (*p == PAINT) p++;
+  return (size_t)((char *)p - &__StackLimit);
+}
+
+typedef struct {
+  size_t heap_used,
+  heap_free_in_arena,
+  unclaimed,
+  total_free;
+} mem_heap_stats_t;
+
+static mem_heap_stats_t mem_stats(void) {
+  struct mallinfo m = mallinfo();
+  mem_heap_stats_t s;
+  s.heap_used          = m.uordblks;
+  s.heap_free_in_arena = m.fordblks;
+  s.unclaimed          = (size_t)&__StackLimit - (size_t)sbrk(0);
+  s.total_free         = s.heap_free_in_arena + s.unclaimed;
+  return s;
+}
+
 uint32_t mem_used(){
   return top_alloc - bot_alloc;
 }
@@ -107,10 +157,32 @@ void mem_show_allocated(bool clear){
   log_write(".\n");
   log_write("memgrind_top=%d tot=%ld\n", memgrind_top, memgrind_tot);
 #endif
-  log_write("mem used %ld\n", mem_used());
+
+  mem_heap_stats_t s = mem_stats();
+  log_write("mem used %ld used %ld free %ld unclaimed %ld total free %ld\n",
+             mem_used(),  s.heap_used,
+                          s.heap_free_in_arena,
+                          s.unclaimed,
+                          s.total_free);
+
+  size_t su = stack_unused();
+  log_write("stack unused %ld\n", su);
+}
+
+void mem_report_every(uint64_t every_ms){
+  static uint64_t last_report = 0;
+  uint64_t time_now = time_ms();
+  if(time_now > last_report + every_ms){
+    mem_show_allocated(true);
+    last_report = time_now;
+  }
 }
 
 // --------------------
+
+void mem_init(){
+  stack_paint_init();
+}
 
 void* mem_alloc_conf(size_t size, mem_region_t region, size_t align, uint32_t flags){
   return mem_alloc_fl("-", 1, size);
