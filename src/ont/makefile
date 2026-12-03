@@ -217,6 +217,7 @@ LIB_SOURCES = \
 NRF5_SOURCES = \
 ../onl/nrf52/boot.c \
 ../onl/nrf52/startup.c \
+../onl/nrf52/mem.c \
 ../onl/nrf52/time.c \
 ../onl/nrf52/random.c \
 ../onl/nrf52/gpio.c \
@@ -227,7 +228,6 @@ NRF5_SOURCES = \
 
 ONX_SOURCES = \
 ../onl/log.c \
-../onl/mem.c \
 ../onl/ipv6-stub.c \
 ../onn/onn.c \
 ../onp/logic-evaluators.c \
