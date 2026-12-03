@@ -1073,6 +1073,8 @@ void start_timer_for_soonest_timeout_if_in_future() {
   if(soonest){
     int32_t t=soonest-time_ms();
     if(t>=0) time_once(just_wake_up, 0, t);
+    // else ; REVISIT: how did we get an extant expired timer?
+    // should we reject in the loop to only get upcoming?
   }
 }
 
@@ -1095,7 +1097,7 @@ void set_to_notify(value* uid, void* data, value* alerted, uint64_t timeout){
 
     if(!data && !alerted && !timeout && to_notify[n].type==TO_NOTIFY_NONE) break;
     if( data &&                         to_notify[n].type==TO_NOTIFY_DATA &&                to_notify[n].details.data==data) break;
-    if(          alerted &&             to_notify[n].type==TO_NOTIFY_ALERTED && value_equal(to_notify[n].details.alerted, alerted)) break;
+    if(          alerted &&             to_notify[n].type==TO_NOTIFY_ALERTED && value_equal(to_notify[n].details.alerted, alerted)) break; // REVISIT: aggregate alerted into list
     if(                      timeout && to_notify[n].type==TO_NOTIFY_TIMEOUT){              to_notify[n].details.timeout = timeout; /* reset timeout! */ break; }
   }
   if(n==MAX_TO_NOTIFY){
@@ -1193,7 +1195,6 @@ void remove_to_notify(char* rem_uid){
     to_notify[n].details.timeout=0;
     to_notify[n].uid=0;
     to_notify[n].type = TO_NOTIFY_FREE;
-;   return;
   }
 }
 
@@ -1226,7 +1227,7 @@ void onn_show_notify(){
   }
 }
 
-bool add_notify(object* o, char* notifyuid){ // Persist?? // REVISIT Yess!!
+bool add_notify(object* o, char* notifyuid){ // Persist Notify ?? // REVISIT Yess!!
   if(list_vals_set_add(o->notifies, notifyuid)) return true;
   log_write("****** can't add notify uid %s to %s\n", notifyuid, value_string(o->uid));
   show_notifies(o); // REVISIT: drop all this and bool return with expanding lists
@@ -1305,7 +1306,9 @@ char* object_to_text(object* n, char* b, uint16_t s, int target) {
     if((target==OBJECT_TO_TEXT_LOG) ||
        (value_is(n->cache, "keep-active") && !value_is(n->timer, "0"))){
       ln+=snprintf(b+ln, s-ln, " Timer: %s", value_string(n->timer)); BUFCHK
-      // go get abs timeout instead from to_notify land
+      // get absolute (Unix epoch) timeout from to_notify land:
+      // get_to_notify_timeout_es(n->uid);
+      // call it Timeout: ... and obvs parse and subtract time_es()
     }
   }
 
@@ -1596,7 +1599,7 @@ static void persistence_save(object* o, bool saving_metadata) {
   }
   if(properties_get(objects_to_save, uid)) return;       // already dirty
   if(!properties_set(objects_to_save, uid, uid)){
-    log_write("persist: dirty list full, %s will NOT be saved\n", uid);
+    log_write("onn_persist: dirty list full, %s will NOT be saved\n", uid);
   }
 }
 
@@ -1618,7 +1621,7 @@ void onn_persist_flush() {
 
     object* o=properties_get(objects_cache, uid);      // not onn_get_from_cache: never resurrect a stale copy
     if(!o){
-      log_write("persist: %s was dirty but is not cached, dropped\n", uid);
+      log_write("onn_persist: %s was dirty but is not cached, dropped\n", uid);
       properties_del(objects_to_save, uid);
       continue;
     }
@@ -1626,7 +1629,7 @@ void onn_persist_flush() {
     object_to_text(o, persist_buf, MAX_OBJ_TEXT_LEN, OBJECT_TO_TEXT_PERSIST);
     size_t len=strlen(persist_buf);
     if(len >= MAX_OBJ_TEXT_LEN-1){                      // object_to_text truncates silently
-      log_write("persist: %s does not fit in MAX_OBJ_TEXT_LEN, NOT SAVED\n", uid);
+      log_write("onn_persist: %s does not fit in MAX_OBJ_TEXT_LEN, NOT SAVED\n", uid);
       properties_del(objects_to_save, uid);
       continue;
     }
@@ -1642,12 +1645,12 @@ void onn_persist_flush() {
       continue;
     }
     if(rc==DB_ERR_TOO_BIG || rc==DB_ERR_BAD_ARG){       // will never succeed: don't retry forever
-      log_write("persist: %s NOT SAVED: %s\n", uid, database_strerror(rc));
+      log_write("onn_persist: %s NOT SAVED: %s\n", uid, database_strerror(rc));
       properties_del(objects_to_save, uid);
       continue;
     }
     if(rc!=last_persist_err){                           // log changes only: this retries every second
-      log_write("persist: %s not saved (%s), will retry\n", uid, database_strerror(rc));
+      log_write("onn_persist: %s not saved (%s), will retry\n", uid, database_strerror(rc));
       last_persist_err=rc;
     }
     return;
