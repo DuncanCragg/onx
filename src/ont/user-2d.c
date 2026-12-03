@@ -31,14 +31,17 @@ static void delete_oldest_log_line(){
 static void show_g2d_log(uint8_t root_g2d_node){
   if(!g2d_log_buffer) return;
   if(list_size(g2d_log_buffer)){
-    for(uint8_t i=1; i<=list_size(g2d_log_buffer); i++){
+    for(uint16_t i=1; i<=list_size(g2d_log_buffer); i++){
      char* msg = list_get_n(g2d_log_buffer, i);
      char* nextline = msg;
-     uint8_t remaininglen=strlen(nextline);
+     size_t remaininglen=strlen(nextline);
      do{
-       uint8_t nextlinelen=min(remaininglen, LOG_WIDTH);
-       log_lines[log_lines_index++]=strndup(nextline, nextlinelen);
-       if(log_lines_index==LOG_LINES_MAX) delete_oldest_log_line();
+       size_t nextlinelen=remaininglen < LOG_WIDTH? remaininglen: LOG_WIDTH;
+       char* line=strndup(nextline, nextlinelen);
+       if(line){
+         log_lines[log_lines_index++]=line;
+         if(log_lines_index==LOG_LINES_MAX) delete_oldest_log_line();
+       }
        nextline    +=nextlinelen;
        remaininglen-=nextlinelen;
      } while(remaininglen);

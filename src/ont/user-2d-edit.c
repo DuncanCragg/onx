@@ -28,9 +28,9 @@ static void set_edit_object(char* uid, char* key, uint16_t i, char* fmt, ...){
 
   va_list args;
   va_start(args, fmt);
-  size_t s=vsnprintf(upd, MAX_UPDATE_PROPERTY_LEN, fmt, args);
-  if(s>=MAX_UPDATE_PROPERTY_LEN){ log_write("edit o/f"); return; }
+  int s=vsnprintf(upd, MAX_UPDATE_PROPERTY_LEN, fmt, args);
   va_end(args);
+  if(s<0 || s>=MAX_UPDATE_PROPERTY_LEN){ log_write("edit o/f"); return; }
 
   object* edit=get_or_create_edit(uid);
 
@@ -124,13 +124,18 @@ object* create_new_object_like_others() {
 }
 
 void sprintf_propname_from_inv_is(char* propname, uint16_t len){
+  if(!len) return;
   uint16_t ln=object_property_length(user, "inventory:list:1:is");
   uint16_t s=0;
   for(uint16_t j=1; j <= ln; j++){
     char* is=object_property_get_n(user, "inventory:list:1:is", j);
     if(!strcmp(is, "editable")) continue;
     s+=snprintf(propname+s, len-s, "%s", is);
+    if(s>=len) break; // snprintf returns the untruncated length
     s+=snprintf(propname+s, len-s, "-");
+    if(s>=len) break;
   }
-  *(propname+s-1)=0;
+  if(s==0)       propname[0]=0;     // nothing added: was a write before the buffer
+  else if(s<len) propname[s-1]=0;   // strip the trailing "-"
+  else           propname[len-1]=0; // truncated
 }
