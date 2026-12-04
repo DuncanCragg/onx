@@ -91,7 +91,7 @@ void view_ev(bool down, int16_t dx, int16_t dy, uint16_t control, uint16_t index
 
     // down; slid-in-place so touching something on that view now
 
-    if(!swipe_index){
+    if(!swipe.index){
 
       bool vertical = abs(dy) > abs(dx);
 
@@ -109,10 +109,7 @@ void view_ev(bool down, int16_t dx, int16_t dy, uint16_t control, uint16_t index
 
     // down; slid-in-place; not back to sliding again
 
-    if(index && dx){
-      swipe_index=index;
-      swipe_offset+=dx;
-    }
+    if(index && dx) g2d_swipe_drag(&swipe, control, index, dx);
 
     return;
   }
@@ -153,23 +150,7 @@ void view_ev(bool down, int16_t dx, int16_t dy, uint16_t control, uint16_t index
 
   // up; slid-in-place; either horiz swipe or touch
 
-  if(swipe_index){
-    if(swipe_offset < GRAB_SWIPE_DISTANCE && swipe_index){
-      intent.inv_grab_index=swipe_index;
-      if(swipe_offset < DELETE_SWIPE_DISTANCE){
-        intent.inv_delete=true;
-      }
-    }
-    else
-    if(swipe_offset > DROP_SWIPE_DISTANCE && swipe_index){
-      intent.inv_drop_index=swipe_index;
-    }
-    else {
-      swipe_index=0;
-      swipe_offset=0;
-    }
-    return;
-  }
+  if(swipe_release()) return;
 
   // up; touched
 
@@ -178,21 +159,55 @@ void view_ev(bool down, int16_t dx, int16_t dy, uint16_t control, uint16_t index
 
 // -------------------- Swipe feedback and links --------------------------
 
+static const g2d_swipe_zones swipe_zones = {
+  DELETE_SWIPE_DISTANCE,
+  GRAB_SWIPE_DISTANCE,
+  DROP_SWIPE_DISTANCE
+};
+
+// What a swipe turns into when the finger lifts: grab and delete put the item
+// in the inventory (delete also removes it); drop puts the top inventory item
+// into it. The user-2d dispatcher then applies the intent.
+
+bool swipe_release(void){
+
+  if(!g2d_swipe_active(&swipe)) return false;
+
+  g2d_swipe_zone zone = g2d_swipe_zone_at(&swipe, &swipe_zones);
+
+  if(zone==G2D_SWIPE_ZONE_GRAB || zone==G2D_SWIPE_ZONE_DELETE){
+    if(swipe.control){
+      intent.inv_grab_control=swipe.control;
+    }
+    else{
+      intent.inv_grab_index=swipe.index;
+      if(zone==G2D_SWIPE_ZONE_DELETE) intent.inv_delete=true;
+    }
+  }
+  else
+  if(zone==G2D_SWIPE_ZONE_DROP){
+    if(swipe.control) intent.inv_drop_control=swipe.control;
+    else              intent.inv_drop_index=swipe.index;
+  }
+  else g2d_swipe_reset(&swipe);
+
+  return true;
+}
+
 static void draw_swipe_feedback(uint8_t scroll_g2d_node, uint16_t x, uint16_t y, uint16_t w, uint16_t h,
                                 uint16_t del_col,  uint16_t grab_col,  uint16_t drop_col,
                                 char*    del_text, char*    grab_text, char*    drop_text){
 
-  uint16_t c=(swipe_offset < DELETE_SWIPE_DISTANCE)? del_col:
-             (swipe_offset < GRAB_SWIPE_DISTANCE)?   grab_col:
-             (swipe_offset > DROP_SWIPE_DISTANCE)?   drop_col: G2D_GREY_7;
+  uint16_t c;
+  char*    s;
+  uint16_t tx;
 
-  char* s=(swipe_offset < DELETE_SWIPE_DISTANCE)? del_text:
-          (swipe_offset < GRAB_SWIPE_DISTANCE)?   grab_text:
-          (swipe_offset > DROP_SWIPE_DISTANCE)?   drop_text: "";
-
-  uint16_t tx=(swipe_offset < DELETE_SWIPE_DISTANCE)? (G2D_WIDTH-110):
-              (swipe_offset < GRAB_SWIPE_DISTANCE)?   (G2D_WIDTH-110):
-              (swipe_offset > DROP_SWIPE_DISTANCE)?    30: 0;
+  switch(g2d_swipe_zone_at(&swipe, &swipe_zones)){
+    case G2D_SWIPE_ZONE_DELETE: c=del_col;   s=del_text;  tx=(G2D_WIDTH-110); break;
+    case G2D_SWIPE_ZONE_GRAB:   c=grab_col;  s=grab_text; tx=(G2D_WIDTH-110); break;
+    case G2D_SWIPE_ZONE_DROP:   c=drop_col;  s=drop_text; tx=30;              break;
+    default:                    c=G2D_GREY_7; s="";       tx=0;               break;
+  }
 
   g2d_node_rectangle(scroll_g2d_node, x,y, w,h, c);
   g2d_node_text(scroll_g2d_node, tx,y+15, G2D_BLACK, 4, "%s", s);
@@ -217,13 +232,13 @@ void draw_links(char* path, uint8_t container_g2d_node){
 
   for(uint8_t i=1; i<=numlinktypes; i++){
 
-    if(i==swipe_index){
+    if(i==swipe.index){
       draw_inv_swipe_feedback(container_g2d_node, 20,y, LIST_EL_WIDTH,CHILD_HEIGHT-10,
                                                   G2D_RED, G2D_GREEN_18,
                                                   "<-X",   "<-O");
     }
     uint8_t child_g2d_node = g2d_node_create(container_g2d_node,
-                                             (i==swipe_index? swipe_offset: 0)+20,y,
+                                             (i==swipe.index? swipe.offset: 0)+20,y,
                                              LIST_EL_WIDTH,CHILD_HEIGHT-10,
                                              view_ev,0,i);
     if(child_g2d_node){

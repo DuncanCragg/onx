@@ -28,6 +28,7 @@
 #include <lib/maths.h>
 
 #include <g2d.h>
+#include <g2d-gesture.h>
 
 #include "onx-u.h"
 #include "user-2d.h"
@@ -128,15 +129,8 @@ extern bool     showing_title_editor;
 extern char*    linktypes[];
 extern uint8_t  numlinktypes;
 
-extern int16_t  scroll_bot_lim;
-extern bool     scroll_top;
-extern bool     scroll_bot;
-extern bool     scrolling;
-extern int16_t  scroll_offset;
-
-extern uint16_t swipe_control;
-extern uint16_t swipe_index;
-extern int16_t  swipe_offset;
+extern g2d_scroll scroll;  // vertical scroll of the list / raw view
+extern g2d_swipe  swipe;   // item or button being swiped sideways
 
 extern int16_t  view_offset_x;
 extern int16_t  view_offset_y;
@@ -173,6 +167,10 @@ void    sprintf_propname_from_inv_is(char* propname, uint16_t len);
 void get_linktypes(char* path);
 
 void view_ev(bool down, int16_t dx, int16_t dy, uint16_t control, uint16_t index);
+
+// On lift: turns a swipe into a grab, delete or drop intent depending on the
+// zone it reached, or cancels it. False if there was no swipe in progress.
+bool swipe_release(void);
 
 // Swipe feedback bar behind an item being dragged; the right-swipe (drop)
 // part reflects whether there's anything in the inventory to drop.

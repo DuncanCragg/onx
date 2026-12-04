@@ -80,15 +80,8 @@ user_intents intent;
 
 bool     showing_title_editor=false;
 
-int16_t  scroll_bot_lim=0;
-bool     scroll_top=false;
-bool     scroll_bot=false;
-bool     scrolling=false;
-int16_t  scroll_offset=0;
-
-uint16_t swipe_control=0;
-uint16_t swipe_index=0;
-int16_t  swipe_offset=0;
+g2d_scroll scroll;
+g2d_swipe  swipe;
 
 int16_t  view_offset_x=0;
 int16_t  view_offset_y=0;
@@ -107,15 +100,8 @@ static void reset_viewing_state_variables(){
   view_offset_y=0;
   view_sliding_direction=VIEW_SLID_NOWHERE;
 
-  scroll_bot_lim=0;
-  scroll_top=false;
-  scroll_bot=false;
-  scrolling=false;
-  scroll_offset=0;
-
-  swipe_control=0;
-  swipe_index=0;
-  swipe_offset=0;
+  g2d_scroll_reset(&scroll);
+  g2d_swipe_reset(&swipe);
 
   word_index=1;
   in_word=false;
@@ -452,11 +438,7 @@ static bool do_evaluate_user_2d(object* usr, uint8_t user_event){
 
   // -------------------------------------------------
 
-  if(reset_swipe){
-    swipe_control=0;
-    swipe_index=0;
-    swipe_offset=0;
-  }
+  if(reset_swipe) g2d_swipe_reset(&swipe);
   return true;
 }
 

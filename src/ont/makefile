@@ -326,6 +326,7 @@ DONGLE_PCR_SOURCES = \
 MAGIC3_WATCH_SOURCES = \
 ../onl/database-storage-flash.c \
 ./g2d.c \
+./g2d-gesture.c \
 ./g3d.c \
 ./g2d-disp-lcd/g2d-disp.c \
 ./user-2d.c \

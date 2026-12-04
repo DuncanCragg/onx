@@ -40,6 +40,7 @@ idf_component_register(
 
     "../../../../ont/g3d.c"
     "../../../../ont/g2d.c"
+    "../../../../ont/g2d-gesture.c"
     "../../../../ont/g2d-disp-dsi/g2d-disp.c"
 
     "../../../../ont/user-2d.c"

@@ -4,17 +4,11 @@
 static void raw_ev(bool down, int16_t dx, int16_t dy, uint16_t p_index, uint16_t l_index){
 
   if(down){
-    if(dy){
-      scrolling=true;
-      scroll_offset+= dy;
-    }
+    if(dy) g2d_scroll_drag(&scroll, dy);
     return;
   }
 
-  if(scrolling){
-    scrolling=false;
-    return;
-  }
+  if(g2d_scroll_release(&scroll)) return;
 
   intent.prop_selected_index=p_index;
   intent.list_selected_index=l_index;
@@ -22,26 +16,10 @@ static void raw_ev(bool down, int16_t dx, int16_t dy, uint16_t p_index, uint16_t
 
 static void head_ev(bool down, int16_t dx, int16_t dy, uint16_t control, uint16_t index){
   if(down){
-    if(dx){
-      swipe_control=control;
-      swipe_offset+=dx;
-    }
+    if(dx) g2d_swipe_drag(&swipe, control, index, dx);
     return;
   }
-  if(swipe_control){
-    if(swipe_offset < GRAB_SWIPE_DISTANCE){
-      intent.inv_grab_control=swipe_control;
-    }
-    else
-    if(swipe_offset > DROP_SWIPE_DISTANCE){
-      intent.inv_drop_control=swipe_control;
-    }
-    else {
-      swipe_control=0;
-      swipe_offset=0;
-    }
-    return;
-  }
+  swipe_release();
 }
 
 #define PROP_HEIGHT 38
@@ -70,7 +48,7 @@ void draw_raw(char* path, uint8_t g2d_node) {
                                     "<-O",        "<-O");
 
   uint8_t title_g2d_node = g2d_node_create(g2d_node,
-                                           swipe_offset,0,
+                                           swipe.offset,0,
                                            g2d_node_width(g2d_node),
                                            TITLE_HEIGHT,
                                            head_ev,RAW_HEAD,0);
@@ -102,7 +80,7 @@ void draw_raw(char* path, uint8_t g2d_node) {
   uint16_t scroll_height=max(10+num_rows*PROP_HEIGHT+10, G2D_HEIGHT*4/3);
 
   uint8_t scroll_g2d_node = g2d_node_create(list_container_g2d_node,
-                                            0,scroll_offset,
+                                            0,scroll.offset,
                                             g2d_node_width(list_container_g2d_node),
                                             scroll_height,
                                             raw_ev,0,0);
