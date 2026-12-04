@@ -80,4 +80,73 @@ void           g2d_swipe_drag(g2d_swipe* s, uint16_t control, uint16_t index, in
 bool           g2d_swipe_active(const g2d_swipe* s);
 g2d_swipe_zone g2d_swipe_zone_at(const g2d_swipe* s, const g2d_swipe_zones* z);
 
+// -------------------- Slide-aside page --------------------
+//
+// A full-screen page that can be dragged aside, in any of four directions,
+// to reveal something behind it, and snaps either back or fully open
+// when let go. (user-2d: up reveals links, left reveals the raw view.)
+//
+// Movement within G2D_SLIDE_DWELL of the start is ignored, so a tap or a
+// small wobble doesn't move the page. Past it, the direction locks to
+// whichever axis has moved furthest. Let go past half the screen and it
+// snaps fully aside ("slid"); otherwise it snaps back.
+//
+// Once slid aside, touches belong to the revealed content, except that a
+// drag back the way it came pulls the page closed again, unless the
+// content is busy (e.g. mid-swipe on one of its items).
+//
+//   callback:  down: if(g2d_slide_drag(&s, dx, dy, busy)) return;   // else content's touch
+//              up:   if(g2d_slide_release(&s, G2D_WIDTH, G2D_HEIGHT)) return;
+//   draw:      node at (g2d_slide_x(&s), g2d_slide_y(&s))
+
+#define G2D_SLIDE_DWELL 20
+
+typedef enum {   // order matters: the SLID_ ones are after the SLIDING_ ones
+  G2D_SLIDE_NOWHERE,    // at rest, or still within the dead zone
+  G2D_SLIDING_LEFT,     // finger down, direction locked
+  G2D_SLIDING_RIGHT,
+  G2D_SLIDING_UP,
+  G2D_SLIDING_DOWN,
+  G2D_SLID_LEFT,        // finger up, snapped fully aside
+  G2D_SLID_RIGHT,
+  G2D_SLID_UP,
+  G2D_SLID_DOWN
+} g2d_slide_dir;
+
+typedef struct {
+  int16_t       x;
+  int16_t       y;
+  g2d_slide_dir dir;
+} g2d_slide;
+
+void    g2d_slide_reset(g2d_slide* s);
+bool    g2d_slide_drag(g2d_slide* s, int16_t dx, int16_t dy, bool content_busy); // true if the slide used the movement
+bool    g2d_slide_release(g2d_slide* s, int16_t width, int16_t height);          // true if it was a slide (not a touch on the content)
+int16_t g2d_slide_x(const g2d_slide* s);  // where to draw the page: 0 while within the dead zone
+int16_t g2d_slide_y(const g2d_slide* s);
+
+// -------------------- Slider --------------------
+//
+// A horizontal slider over 0..width, mapped to a 0..255 value.
+// offset is -1 until set from the current value, so a slider you haven't
+// been allowed to edit (or haven't been drawn yet) ignores drags.
+//
+// wrap makes it circular (for hue): dragging off one end comes in the other.
+//
+//   draw:      g2d_slider_set_width(&s, w);
+//              if(editable) g2d_slider_sync(&s, value);
+//              thumb_x = g2d_slider_offset_of(&s, value);
+//   callback:  if(g2d_slider_drag(&s, dx, wrap, &new_value)) ...apply new_value
+
+typedef struct {
+  int16_t  offset;
+  uint16_t width;
+} g2d_slider;
+
+void    g2d_slider_reset(g2d_slider* s);
+void    g2d_slider_set_width(g2d_slider* s, uint16_t width);
+int16_t g2d_slider_offset_of(const g2d_slider* s, uint8_t value);
+void    g2d_slider_sync(g2d_slider* s, uint8_t value);
+bool    g2d_slider_drag(g2d_slider* s, int16_t dx, bool wrap, uint8_t* value);
+
 #endif

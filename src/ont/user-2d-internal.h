@@ -66,25 +66,9 @@ extern uint32_t loop_time;
 #define BCS_C 2
 #define BCS_S 3
 
-#define VIEW_SLID_NOWHERE   0
-
-#define VIEW_SLIDING_LEFT   1
-#define VIEW_SLIDING_RIGHT  2
-#define VIEW_SLIDING_UP     3
-#define VIEW_SLIDING_DOWN   4
-
-#define VIEW_SLID_IN_PLACE  5 // >= means one of these
-
-#define VIEW_SLID_LEFT      5
-#define VIEW_SLID_RIGHT     6
-#define VIEW_SLID_UP        7
-#define VIEW_SLID_DOWN      8
-
 #define DELETE_SWIPE_DISTANCE -140
 #define GRAB_SWIPE_DISTANCE   (DELETE_SWIPE_DISTANCE/2)
 #define DROP_SWIPE_DISTANCE     90
-
-#define SLIDE_DWELL 20
 
 #define CHILD_HEIGHT 70
 #define LIST_EL_WIDTH (G2D_WIDTH - 40)
@@ -132,14 +116,11 @@ extern uint8_t  numlinktypes;
 extern g2d_scroll scroll;  // vertical scroll of the list / raw view
 extern g2d_swipe  swipe;   // item or button being swiped sideways
 
-extern int16_t  view_offset_x;
-extern int16_t  view_offset_y;
-extern uint8_t  view_sliding_direction;
+extern g2d_slide  slide;   // page slid aside to reveal links (up) or raw view (left)
 
-extern int16_t  b_swipe_offset;
-extern int16_t  c_swipe_offset;
-extern int16_t  s_swipe_offset;
-extern uint16_t bcs_slider_width;
+extern g2d_slider b_slider;  // BCS page sliders
+extern g2d_slider c_slider;
+extern g2d_slider s_slider;
 
 extern uint8_t  fps;
 extern float    max_fps;

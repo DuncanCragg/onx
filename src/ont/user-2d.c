@@ -83,22 +83,17 @@ bool     showing_title_editor=false;
 g2d_scroll scroll;
 g2d_swipe  swipe;
 
-int16_t  view_offset_x=0;
-int16_t  view_offset_y=0;
-uint8_t  view_sliding_direction=VIEW_SLID_NOWHERE;
+g2d_slide  slide;
 
-int16_t  b_swipe_offset= -1;
-int16_t  c_swipe_offset= -1;
-int16_t  s_swipe_offset= -1;
-uint16_t bcs_slider_width=0;
+g2d_slider b_slider;
+g2d_slider c_slider;
+g2d_slider s_slider;
 
 static void reset_viewing_state_variables(){
 
   numlinktypes=0;
 
-  view_offset_x=0;
-  view_offset_y=0;
-  view_sliding_direction=VIEW_SLID_NOWHERE;
+  g2d_slide_reset(&slide);
 
   g2d_scroll_reset(&scroll);
   g2d_swipe_reset(&swipe);
@@ -116,10 +111,9 @@ static void reset_viewing_state_variables(){
 
   text_scroll_offset=0;
 
-  b_swipe_offset = -1;
-  c_swipe_offset = -1;
-  s_swipe_offset = -1;
-  bcs_slider_width = 0;
+  g2d_slider_reset(&b_slider);
+  g2d_slider_reset(&c_slider);
+  g2d_slider_reset(&s_slider);
 }
 
 uint8_t fps = 111;

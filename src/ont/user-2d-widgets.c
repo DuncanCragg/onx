@@ -38,76 +38,10 @@ void view_ev(bool down, int16_t dx, int16_t dy, uint16_t control, uint16_t index
 
   if(down){
 
-    if(view_sliding_direction==VIEW_SLID_NOWHERE &&
-        (abs(view_offset_x) > SLIDE_DWELL ||
-         abs(view_offset_y) > SLIDE_DWELL   )           ){
+    // sliding the page aside, or pulling it back; busy if an item is mid-swipe
+    if(g2d_slide_drag(&slide, dx, dy, swipe.index!=0)) return;
 
-      bool sliding_horizontally = abs(view_offset_x) > abs(view_offset_y);
-
-      if(sliding_horizontally){
-        if(view_offset_x < -SLIDE_DWELL) view_sliding_direction=VIEW_SLIDING_LEFT;
-        else
-        if(view_offset_x >  SLIDE_DWELL) view_sliding_direction=VIEW_SLIDING_RIGHT;
-      }
-      else {
-        if(view_offset_y < -SLIDE_DWELL) view_sliding_direction=VIEW_SLIDING_UP;
-        else
-        if(view_offset_y >  SLIDE_DWELL) view_sliding_direction=VIEW_SLIDING_DOWN;
-      }
-    }
-
-    // down; view_sliding_direction set if outside dwell
-
-    if(view_sliding_direction==VIEW_SLIDING_LEFT ||
-       view_sliding_direction==VIEW_SLIDING_RIGHT  ){
-
-      view_offset_x+=dx;
-      view_offset_y=0;
-
-      if(abs(view_offset_x) < SLIDE_DWELL) view_sliding_direction=VIEW_SLID_NOWHERE;
-
-      return;
-    }
-    if(view_sliding_direction==VIEW_SLIDING_UP   ||
-       view_sliding_direction==VIEW_SLIDING_DOWN   ){
-
-      view_offset_x=0;
-      view_offset_y+=dy;
-
-      if(abs(view_offset_y) < SLIDE_DWELL) view_sliding_direction=VIEW_SLID_NOWHERE;
-
-      return;
-    }
-
-    // down; view_sliding_direction not set or set to slid-in-place
-
-    if(view_sliding_direction < VIEW_SLID_IN_PLACE){
-
-      view_offset_x+=dx;
-      view_offset_y+=dy;
-
-      return;
-    }
-
-    // down; slid-in-place so touching something on that view now
-
-    if(!swipe.index){
-
-      bool vertical = abs(dy) > abs(dx);
-
-      if(view_sliding_direction==VIEW_SLID_UP && dy && vertical){
-        view_offset_y+=dy;
-        view_sliding_direction=VIEW_SLIDING_UP;
-        return;
-      }
-      if(view_sliding_direction==VIEW_SLID_LEFT && dx && !vertical){
-        view_offset_x+=dx;
-        view_sliding_direction=VIEW_SLIDING_LEFT;
-        return;
-      }
-    }
-
-    // down; slid-in-place; not back to sliding again
+    // page slid aside and the touch is on its content
 
     if(index && dx) g2d_swipe_drag(&swipe, control, index, dx);
 
@@ -116,37 +50,7 @@ void view_ev(bool down, int16_t dx, int16_t dy, uint16_t control, uint16_t index
 
   // up; either let go after sliding or after in-page action
 
-  if(view_sliding_direction < VIEW_SLID_IN_PLACE){
-
-    if(abs(view_offset_x) <= (G2D_WIDTH/2) &&
-       abs(view_offset_y) <= (G2D_HEIGHT/2)    ){
-
-      view_offset_x=0;
-      view_offset_y=0;
-      view_sliding_direction=VIEW_SLID_NOWHERE;
-      return;
-    }
-    if(view_offset_x > (G2D_WIDTH/2)){
-      view_offset_x= G2D_WIDTH;
-      view_sliding_direction=VIEW_SLID_RIGHT;
-      return;
-    }
-    if(view_offset_x < -(G2D_WIDTH/2)){
-      view_offset_x= -G2D_WIDTH;
-      view_sliding_direction=VIEW_SLID_LEFT;
-      return;
-    }
-    if(view_offset_y > (G2D_HEIGHT/2)){
-      view_offset_y= G2D_HEIGHT;
-      view_sliding_direction=VIEW_SLID_DOWN;
-      return;
-    }
-    if(view_offset_y < -(G2D_HEIGHT/2)){
-      view_offset_y= -G2D_HEIGHT;
-      view_sliding_direction=VIEW_SLID_UP;
-      return;
-    }
-  }
+  if(g2d_slide_release(&slide, G2D_WIDTH, G2D_HEIGHT)) return;
 
   // up; slid-in-place; either horiz swipe or touch
 
@@ -283,8 +187,8 @@ slidable draw_slidable_begin(char* path, uint8_t g2d_node, bool with_links){
     container_height += CHILD_HEIGHT;
   }
 
-  pg.offx = abs(view_offset_x) < SLIDE_DWELL? 0: view_offset_x;
-  pg.offy = abs(view_offset_y) < SLIDE_DWELL? 0: view_offset_y;
+  pg.offx = g2d_slide_x(&slide);
+  pg.offy = g2d_slide_y(&slide);
 
   pg.node = g2d_node_create(g2d_node, pg.offx, pg.offy,
                             g2d_node_width(g2d_node),

@@ -1,33 +1,17 @@
 
 #include "user-2d-internal.h"
 
-static void clamp(int16_t* n, int16_t lo, int16_t hi, bool wrap){
-  if(!wrap){
-    if(*n < lo) *n = lo;
-    if(*n > hi) *n = hi;
-  } else {
-    if(*n < lo) *n += hi;
-    if(*n > hi) *n -= hi;
-  }
-}
-
 static void bcs_ev(bool down, int16_t dx, int16_t dy, uint16_t control, uint16_t index){
   if(down){
     if(dx){
-      if(control == BCS_B && b_swipe_offset != -1){
-        b_swipe_offset+=dx; clamp(&b_swipe_offset, 0, bcs_slider_width, false);
+      if(control == BCS_B && g2d_slider_drag(&b_slider, dx, false, &intent.bcs_set_brightness)){
         intent.bcs_set_control=BCS_B;
-        intent.bcs_set_brightness = (uint8_t)(b_swipe_offset * 255 / bcs_slider_width);
       }
-      if(control == BCS_C && c_swipe_offset != -1){
-        c_swipe_offset+=dx; clamp(&c_swipe_offset, 0, bcs_slider_width, true);
+      if(control == BCS_C && g2d_slider_drag(&c_slider, dx, true,  &intent.bcs_set_colour)){
         intent.bcs_set_control=BCS_C;
-        intent.bcs_set_colour = (uint8_t)(c_swipe_offset * 255 / bcs_slider_width);
       }
-      if(control == BCS_S && s_swipe_offset != -1){
-        s_swipe_offset+=dx; clamp(&s_swipe_offset, 0, bcs_slider_width, false);
+      if(control == BCS_S && g2d_slider_drag(&s_slider, dx, false, &intent.bcs_set_softness)){
         intent.bcs_set_control=BCS_S;
-        intent.bcs_set_softness = (uint8_t)(s_swipe_offset * 255 / bcs_slider_width);
       }
     }
     return;
@@ -64,28 +48,32 @@ void draw_bcs(char* path, uint8_t g2d_node) {
   uint8_t container_g2d_node = pg.node;
   if(container_g2d_node){
 
-  bcs_slider_width=g2d_node_width(container_g2d_node)-2*BCS_LEFT_MARGIN;
+  uint16_t slider_width=g2d_node_width(container_g2d_node)-2*BCS_LEFT_MARGIN;
 
-  int16_t b_so = brightness * bcs_slider_width / 255;
-  int16_t c_so = colour     * bcs_slider_width / 255;
-  int16_t s_so = softness   * bcs_slider_width / 255;
+  g2d_slider_set_width(&b_slider, slider_width);
+  g2d_slider_set_width(&c_slider, slider_width);
+  g2d_slider_set_width(&s_slider, slider_width);
+
+  int16_t b_so = g2d_slider_offset_of(&b_slider, brightness);
+  int16_t c_so = g2d_slider_offset_of(&c_slider, colour);
+  int16_t s_so = g2d_slider_offset_of(&s_slider, softness);
 
   if(object_pathpair_contains(user, path, "is", "editable")){
-    if(b_swipe_offset == -1) b_swipe_offset = b_so;
-    if(c_swipe_offset == -1) c_swipe_offset = c_so;
-    if(s_swipe_offset == -1) s_swipe_offset = s_so;
+    g2d_slider_sync(&b_slider, brightness);
+    g2d_slider_sync(&c_slider, colour);
+    g2d_slider_sync(&s_slider, softness);
   }
 
   uint8_t y=BCS_TOP_MARGIN;
 
   // Band showing the colour
-  g2d_node_rectangle(container_g2d_node, BCS_LEFT_MARGIN,y, bcs_slider_width,BCS_SLIDER_HEIGHT, c);
+  g2d_node_rectangle(container_g2d_node, BCS_LEFT_MARGIN,y, slider_width,BCS_SLIDER_HEIGHT, c);
 
   // Brightness
   y+=BCS_SLIDER_HEIGHT+BCS_SPACER;
   uint8_t b_g2d_node = g2d_node_create(container_g2d_node,
                                        BCS_LEFT_MARGIN, y,
-                                       bcs_slider_width, BCS_SLIDER_HEIGHT,
+                                       slider_width, BCS_SLIDER_HEIGHT,
                                        bcs_ev,BCS_B,0);
   g2d_node_rectangle(b_g2d_node, 0,0, g2d_node_width(b_g2d_node), BCS_SLIDER_HEIGHT, G2D_GREY_3);
   g2d_node_rectangle(b_g2d_node, 0,0, b_so, BCS_SLIDER_HEIGHT, G2D_BLUE);
@@ -95,7 +83,7 @@ void draw_bcs(char* path, uint8_t g2d_node) {
   y+=BCS_SLIDER_HEIGHT+BCS_SPACER;
   uint8_t c_g2d_node = g2d_node_create(container_g2d_node,
                                        BCS_LEFT_MARGIN, y,
-                                       bcs_slider_width, BCS_SLIDER_HEIGHT,
+                                       slider_width, BCS_SLIDER_HEIGHT,
                                        bcs_ev,BCS_C,0);
   g2d_node_rectangle(c_g2d_node, 0,0, g2d_node_width(c_g2d_node), BCS_SLIDER_HEIGHT, G2D_GREY_3);
   g2d_node_rectangle(c_g2d_node, 0,0, c_so, BCS_SLIDER_HEIGHT, G2D_BLUE);
@@ -105,7 +93,7 @@ void draw_bcs(char* path, uint8_t g2d_node) {
   y+=BCS_SLIDER_HEIGHT+BCS_SPACER;
   uint8_t s_g2d_node = g2d_node_create(container_g2d_node,
                                        BCS_LEFT_MARGIN, y,
-                                       bcs_slider_width, BCS_SLIDER_HEIGHT,
+                                       slider_width, BCS_SLIDER_HEIGHT,
                                        bcs_ev,BCS_S,0);
   g2d_node_rectangle(s_g2d_node, 0,0, g2d_node_width(s_g2d_node), BCS_SLIDER_HEIGHT, G2D_GREY_3);
   g2d_node_rectangle(s_g2d_node, 0,0, s_so, BCS_SLIDER_HEIGHT, G2D_BLUE);
