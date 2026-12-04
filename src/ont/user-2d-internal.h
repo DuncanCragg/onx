@@ -174,11 +174,46 @@ void get_linktypes(char* path);
 
 void view_ev(bool down, int16_t dx, int16_t dy, uint16_t control, uint16_t index);
 
-void draw_swipe_feedback(uint8_t scroll_g2d_node, uint16_t x, uint16_t y, uint16_t w, uint16_t h,
-                         uint16_t del_col,  uint16_t grab_col,  uint16_t drop_col,
-                         char*    del_text, char*    grab_text, char*    drop_text);
+// Swipe feedback bar behind an item being dragged; the right-swipe (drop)
+// part reflects whether there's anything in the inventory to drop.
+void draw_inv_swipe_feedback(uint8_t g2d_node, uint16_t x, uint16_t y, uint16_t w, uint16_t h,
+                             uint16_t del_col,  uint16_t grab_col,
+                             char*    del_text, char*    grab_text);
 
 void draw_links(char* path, uint8_t container_g2d_node);
+
+// Small version of a draw type, shown when it's a child inside a list etc
+// (anything shorter than the full screen).
+//
+//   if(is_thumbnail(g2d_node)){
+//     uint8_t s, m;
+//     thumbnail_begin(g2d_node, colour, &s, &m);   // fills background, gives text size and margin
+//     g2d_node_text(g2d_node, m,m, G2D_BLACK, s, ...);
+//     return;
+//   }
+bool is_thumbnail(uint8_t g2d_node);
+void thumbnail_begin(uint8_t g2d_node, uint16_t colour, uint8_t* s, uint8_t* m);
+
+// Full-screen page that can be slid aside by view_ev: up to reveal the links,
+// left to reveal the raw view.
+//
+//   slidable pg = draw_slidable_begin(path, g2d_node, true);
+//   uint8_t container_g2d_node = pg.node;
+//   if(container_g2d_node){
+//     ...draw the page into container_g2d_node...
+//   }
+//   draw_slidable_end(path, g2d_node, &pg);
+//
+// with_links false means no links page below (and get_linktypes() isn't called).
+typedef struct {
+  uint8_t node;     // container node to draw the page into; 0 if it couldn't be made
+  int16_t offx;
+  int16_t offy;
+  bool    with_links;
+} slidable;
+
+slidable draw_slidable_begin(char* path, uint8_t g2d_node, bool with_links);
+void     draw_slidable_end(char* path, uint8_t g2d_node, slidable* pg);
 
 // -------------------- user-2d-draw*.c --------------------
 

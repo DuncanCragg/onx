@@ -51,13 +51,9 @@ static void head_ev(bool down, int16_t dx, int16_t dy, uint16_t control, uint16_
 
 void draw_raw(char* path, uint8_t g2d_node) {
 
-  if(g2d_node_height(g2d_node) < G2D_HEIGHT){
-    g2d_node_rectangle(g2d_node,
-                       0,0,
-                       g2d_node_width(g2d_node),g2d_node_height(g2d_node),
-                       G2D_RGB256(190,190,230));
-    uint8_t s=g2d_node_height(g2d_node) < 60? 2: 3;
-    uint8_t m=(g2d_node_height(g2d_node)-8*s)/2;
+  if(is_thumbnail(g2d_node)){
+    uint8_t s, m;
+    thumbnail_begin(g2d_node, G2D_RGB256(190,190,230), &s, &m);
     uint16_t ll=object_pathpair_length(user, path, "is");
     uint16_t vx=m;
     for(uint8_t i=1; i<=ll; i++){
@@ -69,12 +65,9 @@ void draw_raw(char* path, uint8_t g2d_node) {
     return;
   }
 
-  uint16_t droppables=object_property_length(user, "inventory:list");
-  uint16_t drop_col  = droppables? G2D_BLUE: G2D_GREY_7;
-  char*    drop_text = droppables? "O->": "---";
-  draw_swipe_feedback(g2d_node, 0,0, G2D_WIDTH,TITLE_HEIGHT,
-                                G2D_GREEN_18, G2D_GREEN_18, drop_col,
-                                "<-O",        "<-O",        drop_text);
+  draw_inv_swipe_feedback(g2d_node, 0,0, G2D_WIDTH,TITLE_HEIGHT,
+                                    G2D_GREEN_18, G2D_GREEN_18,
+                                    "<-O",        "<-O");
 
   uint8_t title_g2d_node = g2d_node_create(g2d_node,
                                            swipe_offset,0,

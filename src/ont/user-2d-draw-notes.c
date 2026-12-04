@@ -21,16 +21,12 @@ static void word_ev(bool down, int16_t dx, int16_t dy, uint16_t c, uint16_t wi){
 
 void draw_notes(char* path, uint8_t g2d_node) {
 
-  if(g2d_node_height(g2d_node) < G2D_HEIGHT){
+  if(is_thumbnail(g2d_node)){
     char* word1=object_pathpair(user, path, "text:1");
     char* word2=object_pathpair(user, path, "text:2");
     char* word3=object_pathpair(user, path, "text:3");
-    g2d_node_rectangle(g2d_node,
-                       0,0,
-                       g2d_node_width(g2d_node),g2d_node_height(g2d_node),
-                       G2D_GREEN);
-    uint8_t s=g2d_node_height(g2d_node) < 60? 2: 3;
-    uint8_t m=(g2d_node_height(g2d_node)-8*s)/2;
+    uint8_t s, m;
+    thumbnail_begin(g2d_node, G2D_GREEN, &s, &m);
     uint8_t n=m+g2d_text_width(word1,s)+10;
     uint8_t o=n+g2d_text_width(word2,s)+10;
     g2d_node_text(g2d_node, m,m, G2D_BLACK, s, "%s", word1? word1: "");
@@ -44,20 +40,9 @@ void draw_notes(char* path, uint8_t g2d_node) {
   #define LINE_HEIGHT  20
   #define CURSOR_WIDTH  3
 
-  get_linktypes(path);
+  slidable pg = draw_slidable_begin(path, g2d_node, true);
 
-  uint16_t container_height = g2d_node_height(g2d_node);
-
-  container_height += CHILD_HEIGHT * numlinktypes;
-  container_height += CHILD_HEIGHT;
-
-  int16_t offx = abs(view_offset_x) < SLIDE_DWELL? 0: view_offset_x;
-  int16_t offy = abs(view_offset_y) < SLIDE_DWELL? 0: view_offset_y;
-
-  uint8_t container_g2d_node = g2d_node_create(g2d_node, offx, offy,
-                                               g2d_node_width(g2d_node),
-                                               container_height,
-                                               view_ev,0,0);
+  uint8_t container_g2d_node = pg.node;
   if(container_g2d_node){
 
   g2d_node_text(container_g2d_node, 10,5, G2D_BLUE, 2,
@@ -134,9 +119,7 @@ void draw_notes(char* path, uint8_t g2d_node) {
 
   } // if(text_container_g2d_node)
 
-  if(offy < 0) draw_links(path, container_g2d_node);
-
   } // if(container_g2d_node)
 
-  if(offx < 0) draw_raw_offset(path, g2d_node, offx);
+  draw_slidable_end(path, g2d_node, &pg);
 }

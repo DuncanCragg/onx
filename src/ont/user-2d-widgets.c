@@ -178,9 +178,9 @@ void view_ev(bool down, int16_t dx, int16_t dy, uint16_t control, uint16_t index
 
 // -------------------- Swipe feedback and links --------------------------
 
-void draw_swipe_feedback(uint8_t scroll_g2d_node, uint16_t x, uint16_t y, uint16_t w, uint16_t h,
-                         uint16_t del_col,  uint16_t grab_col,  uint16_t drop_col,
-                         char*    del_text, char*    grab_text, char*    drop_text){
+static void draw_swipe_feedback(uint8_t scroll_g2d_node, uint16_t x, uint16_t y, uint16_t w, uint16_t h,
+                                uint16_t del_col,  uint16_t grab_col,  uint16_t drop_col,
+                                char*    del_text, char*    grab_text, char*    drop_text){
 
   uint16_t c=(swipe_offset < DELETE_SWIPE_DISTANCE)? del_col:
              (swipe_offset < GRAB_SWIPE_DISTANCE)?   grab_col:
@@ -198,6 +198,19 @@ void draw_swipe_feedback(uint8_t scroll_g2d_node, uint16_t x, uint16_t y, uint16
   g2d_node_text(scroll_g2d_node, tx,y+15, G2D_BLACK, 4, "%s", s);
 }
 
+void draw_inv_swipe_feedback(uint8_t g2d_node, uint16_t x, uint16_t y, uint16_t w, uint16_t h,
+                             uint16_t del_col,  uint16_t grab_col,
+                             char*    del_text, char*    grab_text){
+
+  uint16_t droppables=object_property_length(user, "inventory:list");
+  uint16_t drop_col  = droppables? G2D_BLUE: G2D_GREY_7;
+  char*    drop_text = droppables? "O->": "---";
+
+  draw_swipe_feedback(g2d_node, x,y, w,h,
+                      del_col,  grab_col,  drop_col,
+                      del_text, grab_text, drop_text);
+}
+
 void draw_links(char* path, uint8_t container_g2d_node){
 
   uint16_t y=G2D_HEIGHT;
@@ -205,12 +218,9 @@ void draw_links(char* path, uint8_t container_g2d_node){
   for(uint8_t i=1; i<=numlinktypes; i++){
 
     if(i==swipe_index){
-      uint16_t droppables=object_property_length(user, "inventory:list");
-      uint16_t drop_col  = droppables? G2D_BLUE: G2D_GREY_7;
-      char*    drop_text = droppables? "O->": "---";
-      draw_swipe_feedback(container_g2d_node, 20,y, LIST_EL_WIDTH,CHILD_HEIGHT-10,
-                                              G2D_RED, G2D_GREEN_18, drop_col,
-                                              "<-X",   "<-O",        drop_text);
+      draw_inv_swipe_feedback(container_g2d_node, 20,y, LIST_EL_WIDTH,CHILD_HEIGHT-10,
+                                                  G2D_RED, G2D_GREEN_18,
+                                                  "<-X",   "<-O");
     }
     uint8_t child_g2d_node = g2d_node_create(container_g2d_node,
                                              (i==swipe_index? swipe_offset: 0)+20,y,
@@ -223,4 +233,54 @@ void draw_links(char* path, uint8_t container_g2d_node){
     }
     y+=CHILD_HEIGHT;
   }
+}
+
+// -------------------- Thumbnails --------------------------
+
+bool is_thumbnail(uint8_t g2d_node){
+  return g2d_node_height(g2d_node) < G2D_HEIGHT;
+}
+
+void thumbnail_begin(uint8_t g2d_node, uint16_t colour, uint8_t* s, uint8_t* m){
+
+  g2d_node_rectangle(g2d_node,
+                     0,0,
+                     g2d_node_width(g2d_node),g2d_node_height(g2d_node),
+                     colour);
+
+  *s=g2d_node_height(g2d_node) < 60? 2: 3;
+  *m=(g2d_node_height(g2d_node)-8*(*s))/2;
+}
+
+// -------------------- Slidable pages --------------------------
+
+slidable draw_slidable_begin(char* path, uint8_t g2d_node, bool with_links){
+
+  slidable pg;
+  pg.with_links = with_links;
+
+  uint16_t container_height = g2d_node_height(g2d_node);
+
+  if(with_links){
+    get_linktypes(path);
+
+    container_height += CHILD_HEIGHT * numlinktypes;
+    container_height += CHILD_HEIGHT;
+  }
+
+  pg.offx = abs(view_offset_x) < SLIDE_DWELL? 0: view_offset_x;
+  pg.offy = abs(view_offset_y) < SLIDE_DWELL? 0: view_offset_y;
+
+  pg.node = g2d_node_create(g2d_node, pg.offx, pg.offy,
+                            g2d_node_width(g2d_node),
+                            container_height,
+                            view_ev,0,0);
+  return pg;
+}
+
+void draw_slidable_end(char* path, uint8_t g2d_node, slidable* pg){
+
+  if(pg->node && pg->with_links && pg->offy < 0) draw_links(path, pg->node);
+
+  if(pg->offx < 0) draw_raw_offset(path, g2d_node, pg->offx);
 }

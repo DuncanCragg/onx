@@ -84,12 +84,9 @@ static uint8_t make_in_scroll_button(uint8_t scroll_g2d_node,
                                      uint16_t y, uint16_t control, char* text){
 
   if(control==swipe_control){
-    uint16_t droppables=object_property_length(user, "inventory:list");
-    uint16_t drop_col  = droppables? G2D_BLUE: G2D_GREY_7;
-    char*    drop_text = droppables? "O->": "---";
-    draw_swipe_feedback(scroll_g2d_node, 20,y, LIST_EL_WIDTH,CHILD_HEIGHT-10,
-                                         G2D_GREEN_18, G2D_GREEN_18, drop_col,
-                                         "<-O",        "<-O",        drop_text);
+    draw_inv_swipe_feedback(scroll_g2d_node, 20,y, LIST_EL_WIDTH,CHILD_HEIGHT-10,
+                                             G2D_GREEN_18, G2D_GREEN_18,
+                                             "<-O",        "<-O");
   }
 
   uint8_t n=g2d_node_create(scroll_g2d_node,
@@ -112,13 +109,9 @@ void draw_list(char* path, uint8_t g2d_node) {
 
   // -------------------------------------------------------
 
-  if(g2d_node_height(g2d_node) < G2D_HEIGHT){
-    g2d_node_rectangle(g2d_node,
-                       0,0,
-                       g2d_node_width(g2d_node),g2d_node_height(g2d_node),
-                       G2D_GREY_1A);
-    uint8_t s=g2d_node_height(g2d_node) < 60? 2: 3;
-    uint8_t m=(g2d_node_height(g2d_node)-8*s)/2;
+  if(is_thumbnail(g2d_node)){
+    uint8_t s, m;
+    thumbnail_begin(g2d_node, G2D_GREY_1A, &s, &m);
     g2d_node_text(g2d_node, m,m, G2D_BLACK, s, "%s", title);
     return;
   }
@@ -184,12 +177,9 @@ void draw_list(char* path, uint8_t g2d_node) {
   for(uint8_t i=1; i<=ll; i++){
 
     if(i==swipe_index){
-      uint16_t droppables=object_property_length(user, "inventory:list");
-      uint16_t drop_col  = droppables? G2D_BLUE: G2D_GREY_7;
-      char*    drop_text = droppables? "O->": "---";
-      draw_swipe_feedback(scroll_g2d_node, 20,y, LIST_EL_WIDTH,CHILD_HEIGHT-10,
-                                           G2D_RED, G2D_GREEN_18, drop_col,
-                                           "<-X",   "<-O",        drop_text);
+      draw_inv_swipe_feedback(scroll_g2d_node, 20,y, LIST_EL_WIDTH,CHILD_HEIGHT-10,
+                                               G2D_RED, G2D_GREEN_18,
+                                               "<-X",   "<-O");
     }
     uint8_t child_g2d_node = g2d_node_create(scroll_g2d_node,
                                              (i==swipe_index? swipe_offset: 0)+20,y,

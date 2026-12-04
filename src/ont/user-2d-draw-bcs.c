@@ -51,22 +51,17 @@ void draw_bcs(char* path, uint8_t g2d_node) {
   if(rgb.r + rgb.g + rgb.b < 20) rgb = (colours_rgb){128,128,128};
   uint16_t c = G2D_RGB256(rgb.r,rgb.g,rgb.b);
 
-  if(g2d_node_height(g2d_node) < G2D_HEIGHT){
+  if(is_thumbnail(g2d_node)){
 
-    g2d_node_rectangle(g2d_node, 0,0, g2d_node_width(g2d_node),g2d_node_height(g2d_node), c);
-    uint8_t s=g2d_node_height(g2d_node) < 60? 2: 3;
-    uint8_t m=(g2d_node_height(g2d_node)-8*s)/2;
+    uint8_t s, m;
+    thumbnail_begin(g2d_node, c, &s, &m);
     g2d_node_text(g2d_node, m,m, G2D_BLACK, s, "|||");
     return;
   }
 
-  int16_t offx = abs(view_offset_x) < SLIDE_DWELL? 0: view_offset_x;
-  int16_t offy = abs(view_offset_y) < SLIDE_DWELL? 0: view_offset_y;
+  slidable pg = draw_slidable_begin(path, g2d_node, false);
 
-  uint8_t container_g2d_node = g2d_node_create(g2d_node, offx, offy,
-                                               g2d_node_width(g2d_node),
-                                               g2d_node_height(g2d_node),
-                                               view_ev,0,0);
+  uint8_t container_g2d_node = pg.node;
   if(container_g2d_node){
 
   bcs_slider_width=g2d_node_width(container_g2d_node)-2*BCS_LEFT_MARGIN;
@@ -118,5 +113,5 @@ void draw_bcs(char* path, uint8_t g2d_node) {
 
   } // if(container_g2d_node)
 
-  if(offx < 0) draw_raw_offset(path, g2d_node, offx);
+  draw_slidable_end(path, g2d_node, &pg);
 }

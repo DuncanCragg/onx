@@ -30,32 +30,17 @@ void draw_watch(char* path, uint8_t g2d_node) {
 
   char g2dbuf[64];
 
-  if(g2d_node_height(g2d_node) < G2D_HEIGHT){
-    g2d_node_rectangle(g2d_node,
-                       0,0,
-                       g2d_node_width(g2d_node),g2d_node_height(g2d_node),
-                       G2D_YELLOW);
+  if(is_thumbnail(g2d_node)){
+    uint8_t s, m;
+    thumbnail_begin(g2d_node, G2D_YELLOW, &s, &m);
     strftime(g2dbuf, 64, h24? "%H:%M": "%l:%M", &tms);
-    uint8_t s=g2d_node_height(g2d_node) < 60? 2: 3;
-    uint8_t m=(g2d_node_height(g2d_node)-8*s)/2;
     g2d_node_text(g2d_node, m,m, G2D_BLACK, s, "%s", g2dbuf);
     return;
   }
 
-  get_linktypes(path);
+  slidable pg = draw_slidable_begin(path, g2d_node, true);
 
-  uint16_t container_height = g2d_node_height(g2d_node);
-
-  container_height += CHILD_HEIGHT * numlinktypes;
-  container_height += CHILD_HEIGHT;
-
-  int16_t offx = abs(view_offset_x) < SLIDE_DWELL? 0: view_offset_x;
-  int16_t offy = abs(view_offset_y) < SLIDE_DWELL? 0: view_offset_y;
-
-  uint8_t container_g2d_node = g2d_node_create(g2d_node, offx, offy,
-                                               g2d_node_width(g2d_node),
-                                               container_height,
-                                               view_ev,0,0);
+  uint8_t container_g2d_node = pg.node;
   if(container_g2d_node){
 
   strftime(g2dbuf, 64, h24? "%H:%M": "%l:%M", &tms);
@@ -84,9 +69,7 @@ void draw_watch(char* path, uint8_t g2d_node) {
 
   g2d_node_text(container_g2d_node, 180, 15, batt_col, 2, "%d%%", pcnum);
 
-  if(offy < 0) draw_links(path, container_g2d_node);
-
   } // if(container_g2d_node)
 
-  if(offx < 0) draw_raw_offset(path, g2d_node, offx);
+  draw_slidable_end(path, g2d_node, &pg);
 }
