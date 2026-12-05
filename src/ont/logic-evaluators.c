@@ -55,21 +55,17 @@ bool evaluate_light_logic(object* o, void* d){
     return true;
   }
 
-  if(!light_on && (
-       object_property_is(o, "button:state",   "down") ||
-       object_property_is(o, "touch:action",   "down") ||
-       object_property_is(o, "motion:gesture", "view-screen"))){
+  bool keep_awake_state = object_property_is(o, "button:state",   "down") ||
+                          object_property_is(o, "touch:state",    "down") ||
+                          object_property_is(o, "motion:gesture", "view-screen");
 
-    light_on=true;
+  if(!light_on && keep_awake_state){
     object_property_set(o, "light", "on");
+    light_on=true;
   }
-
-  if(light_on /* && !object_property(o, "Timer") */ )  {
-
+  if(light_on && keep_awake_state){
     char* timeout=object_property(o, "timeout");
-    if(timeout){
-      object_property_set(o, "Timer", timeout);
-    }
+    if(timeout) object_property_set(o, "Timer", timeout);
   }
 
 //object_property(o, "button:is"); // REVISIT: "observe the button"?
@@ -93,7 +89,7 @@ bool evaluate_light_logic(object* o, void* d){
     if(has_touch_link){
       int32_t touch_x = object_property_int32(o, "touch:1:coords:1");
       int32_t touch_y = object_property_int32(o, "touch:1:coords:2");
-      bool    touch_d = object_property_is(   o, "touch:1:action", "down");
+      bool    touch_d = object_property_is(   o, "touch:1:state", "down");
       colour   = (255-touch_x) & 0xff;
       softness = (    touch_y) & 0xff;
     }
