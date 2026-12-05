@@ -16,6 +16,44 @@
 #include <stdint.h>
 #include <stdbool.h>
 
+// -------------------- Axis lock --------------------
+//
+// Decides whether a drag that could go either way (e.g. scrolling a list vs
+// swiping one of its items) is vertical or horizontal.
+//
+// Nothing is reported until the finger has moved slop pixels on either axis,
+// then the axis is chosen and stays chosen until the touch ends. Vertical
+// wins unless the horizontal movement is more than twice the vertical.
+//
+// On the call that decides, dx and dy are replaced with everything moved
+// since the touch began, so content catches up with the finger and nothing
+// is lost; after that they pass through untouched. Until then they're zeroed.
+//
+//   callback:  down: switch(g2d_axis_lock_move(&lock, slop, &dx, &dy)){
+//                      case G2D_AXIS_VERTICAL:   scroll by dy; break;
+//                      case G2D_AXIS_HORIZONTAL: swipe by dx;  break;
+//                      default: break;                          // still deciding
+//                    }
+//              up:   g2d_axis_lock_reset(&lock);
+//
+// A touch that lifts before deciding is a tap (or a wobble too small to be
+// a drag), so a larger slop tolerates a shakier finger but delays dragging.
+
+typedef enum {
+  G2D_AXIS_UNDECIDED,
+  G2D_AXIS_VERTICAL,
+  G2D_AXIS_HORIZONTAL
+} g2d_axis;
+
+typedef struct {
+  g2d_axis axis;
+  int16_t  dx;   // total moved since the touch began, until decided
+  int16_t  dy;
+} g2d_axis_lock;
+
+void     g2d_axis_lock_reset(g2d_axis_lock* l);
+g2d_axis g2d_axis_lock_move(g2d_axis_lock* l, int16_t slop, int16_t* dx, int16_t* dy);
+
 // -------------------- Vertical scroll --------------------
 //
 // offset is where the scrolled content's top edge sits: 0 at rest, negative

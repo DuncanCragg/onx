@@ -1,35 +1,36 @@
 
 #include "user-2d-internal.h"
 
-#define USER_2D_DIR_WINDOW_MS 150
+// How far the finger moves before a touch on the list becomes a drag, and
+// which way. Bigger forgives a shakier tap but delays the scroll/swipe.
+#define LIST_AXIS_SLOP 10
 
 static void list_ev(bool down, int16_t dx, int16_t dy, uint16_t control, uint16_t index){
 
-  static uint64_t down_time=0;
-  static int16_t  dx_accum=0;
-  static int16_t  dy_accum=0;
+  static g2d_axis_lock axis_lock;
 
   if(down){
-    uint64_t ct = time_ms();
-    if(!down_time) down_time=ct;
-    if(ct < down_time + USER_2D_DIR_WINDOW_MS){
-      dx_accum+=dx;
-      dy_accum+=dy;
-;     return;
+
+    switch(g2d_axis_lock_move(&axis_lock, LIST_AXIS_SLOP, &dx, &dy)){
+
+      case G2D_AXIS_VERTICAL:
+        if(!g2d_swipe_active(&swipe) && dy){
+          g2d_scroll_drag(&scroll, dy);
+        }
+        break;
+
+      case G2D_AXIS_HORIZONTAL:
+        if(!scroll.scrolling && dx && control!=LIST_BACKGROUND){
+          g2d_swipe_drag(&swipe, control, index, dx);
+        }
+        break;
+
+      default: // still deciding
+        break;
     }
-    bool scrollee = abs(2*dy_accum) >= abs(dx_accum);
-    if(scrollee && !g2d_swipe_active(&swipe) && dy){
-      g2d_scroll_drag(&scroll, dy);
-    }
-    else
-    if(!scrollee && !scroll.scrolling && dx && control!=LIST_BACKGROUND){
-      g2d_swipe_drag(&swipe, control, index, dx);
-    }
-;   return;
+    return;
   }
-  down_time=0;
-  dx_accum=0;
-  dy_accum=0;
+  g2d_axis_lock_reset(&axis_lock);
 
   if(g2d_scroll_release(&scroll)) return;
 

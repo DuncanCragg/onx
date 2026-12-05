@@ -3,6 +3,35 @@
 
 #include <g2d-gesture.h>
 
+// -------------------- Axis lock --------------------
+
+void g2d_axis_lock_reset(g2d_axis_lock* l){
+  l->axis=G2D_AXIS_UNDECIDED;
+  l->dx=0;
+  l->dy=0;
+}
+
+g2d_axis g2d_axis_lock_move(g2d_axis_lock* l, int16_t slop, int16_t* dx, int16_t* dy){
+
+  if(l->axis != G2D_AXIS_UNDECIDED) return l->axis;
+
+  l->dx += *dx;
+  l->dy += *dy;
+
+  if(abs(l->dx) < slop && abs(l->dy) < slop){
+    *dx=0;
+    *dy=0;
+    return G2D_AXIS_UNDECIDED;
+  }
+
+  l->axis = (abs(2*l->dy) >= abs(l->dx))? G2D_AXIS_VERTICAL: G2D_AXIS_HORIZONTAL;
+
+  *dx=l->dx;
+  *dy=l->dy;
+
+  return l->axis;
+}
+
 // -------------------- Vertical scroll --------------------
 
 void g2d_scroll_reset(g2d_scroll* s){
