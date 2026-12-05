@@ -58,7 +58,7 @@ void view_ev(bool down, int16_t dx, int16_t dy, uint16_t control, uint16_t index
 
   // up; touched
 
-  intent.list_selected_index=index;
+  act_tap(0, 0, index);
 }
 
 // -------------------- Swipe feedback and links --------------------------
@@ -71,7 +71,8 @@ static const g2d_swipe_zones swipe_zones = {
 
 // What a swipe turns into when the finger lifts: grab and delete put the item
 // in the inventory (delete also removes it); drop puts the top inventory item
-// into it. The user-2d dispatcher then applies the intent.
+// into it. The swipe state is left as it is (and reset after the next draw)
+// so the item stays displaced until what was done to it shows.
 
 bool swipe_release(void){
 
@@ -80,18 +81,13 @@ bool swipe_release(void){
   g2d_swipe_zone zone = g2d_swipe_zone_at(&swipe, &swipe_zones);
 
   if(zone==G2D_SWIPE_ZONE_GRAB || zone==G2D_SWIPE_ZONE_DELETE){
-    if(swipe.control){
-      intent.inv_grab_control=swipe.control;
-    }
-    else{
-      intent.inv_grab_index=swipe.index;
-      if(zone==G2D_SWIPE_ZONE_DELETE) intent.inv_delete=true;
-    }
+    if(swipe.control) act_grab_control();
+    else              act_grab_index(swipe.index, zone==G2D_SWIPE_ZONE_DELETE);
   }
   else
   if(zone==G2D_SWIPE_ZONE_DROP){
-    if(swipe.control) intent.inv_drop_control=swipe.control;
-    else              intent.inv_drop_index=swipe.index;
+    if(swipe.control) act_drop_control(swipe.control);
+    else              act_drop_index(swipe.index);
   }
   else g2d_swipe_reset(&swipe);
 

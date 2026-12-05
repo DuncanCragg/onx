@@ -4,14 +4,14 @@
 static void bcs_ev(bool down, int16_t dx, int16_t dy, uint16_t control, uint16_t index){
   if(down){
     if(dx){
-      if(control == BCS_B && g2d_slider_drag(&b_slider, dx, false, &intent.bcs_set_brightness)){
-        intent.bcs_set_control=BCS_B;
+      if(control == BCS_B && g2d_slider_drag(&b_slider, dx, false, &bcs_set.brightness)){
+        bcs_set.control=BCS_B;
       }
-      if(control == BCS_C && g2d_slider_drag(&c_slider, dx, true,  &intent.bcs_set_colour)){
-        intent.bcs_set_control=BCS_C;
+      if(control == BCS_C && g2d_slider_drag(&c_slider, dx, true,  &bcs_set.colour)){
+        bcs_set.control=BCS_C;
       }
-      if(control == BCS_S && g2d_slider_drag(&s_slider, dx, false, &intent.bcs_set_softness)){
-        intent.bcs_set_control=BCS_S;
+      if(control == BCS_S && g2d_slider_drag(&s_slider, dx, false, &bcs_set.softness)){
+        bcs_set.control=BCS_S;
       }
     }
     return;

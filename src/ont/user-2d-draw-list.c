@@ -37,8 +37,7 @@ static void list_ev(bool down, int16_t dx, int16_t dy, uint16_t control, uint16_
   if(swipe_release()) return;
 
   if(control!=LIST_BACKGROUND){
-    intent.list_selected_control=control;
-    intent.list_selected_index=index;
+    act_tap(control, 0, index);
   }
 }
 

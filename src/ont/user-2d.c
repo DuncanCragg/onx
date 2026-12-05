@@ -76,7 +76,7 @@ static void show_g2d_log(uint8_t root_g2d_node){
 //
 // Declared extern in user-2d-internal.h
 
-user_intents intent;
+bcs_change bcs_set;
 
 bool     showing_title_editor=false;
 
@@ -114,18 +114,25 @@ static void reset_viewing_state_variables(){
   g2d_slider_reset(&b_slider);
   g2d_slider_reset(&c_slider);
   g2d_slider_reset(&s_slider);
+
+  // anything still queued, or in progress, was aimed at the old page
+  g2d_touch_cancel();
 }
 
 uint8_t fps = 111;
 float   max_fps = 111;
 
-// -------------------- Applying intents --------------------------
+// -------------------- Actions --------------------------
 //
-// The touch handlers only record what the person asked for in `intent`
-// (and the keyboard code in add_this_word/del_this_word). The two
-// dispatchers below, run at the start of each evaluation, turn at most one
-// request from each group into navigation or an edit, clearing it as they go.
-// Anything not handled this time stays set for the next evaluation.
+// What touching things does. The *_ev handlers call these straight from the
+// touch events. That's fine because g2d_touch_process() is called from inside
+// do_evaluate_user_2d(), i.e. the handlers run inside the user's evaluator,
+// which is where ONN allows the user object, and the edit-rule objects, to
+// be changed.
+
+// A swiped item stays displaced until it has been drawn once more, so it
+// doesn't snap back before the data has caught up with what was done to it.
+static bool swipe_reset_after_draw=false;
 
 // The uid of what's at `index` in the viewed object: a linked object if it's
 // showing link types, else the nth list entry. Null if there isn't one.
@@ -154,51 +161,132 @@ static void navigate_back(void){
   reset_viewing_state_variables();
 }
 
-static void apply_add_new_list_item(void){
+static void add_new_list_item(uint16_t control){
   char* viewing_uid=object_property(user, "viewing");
   object* o = create_new_object_like_others();
   if(o){
     char* new_uid=object_property(o, "UID");
-    if(intent.list_selected_control==LIST_ADD_NEW_TOP) edit_list_prepend(viewing_uid, "list", new_uid);
-    else                                               edit_list_append( viewing_uid, "list", new_uid);
+    if(control==LIST_ADD_NEW_TOP) edit_list_prepend(viewing_uid, "list", new_uid);
+    else                          edit_list_append( viewing_uid, "list", new_uid);
   }
-  intent.list_selected_control=0;
 }
 
-static void apply_view_selected_property(void){
+static void view_selected_property(uint16_t prop_index, uint16_t index){
   char propnameesc[64];
-  object_property_key_esc(user, "viewing:", intent.prop_selected_index, propnameesc, 64);
-  char* sel_uid=object_pathpair_get_n(user, "viewing", propnameesc, intent.list_selected_index);
+  object_property_key_esc(user, "viewing:", prop_index, propnameesc, 64);
+  char* sel_uid=object_pathpair_get_n(user, "viewing", propnameesc, index);
   if(sel_uid && is_uid(sel_uid)){
     char* viewing_uid=object_property(user, "viewing");
     object_property_add(user, "history", viewing_uid);
     object_property_set(user, "viewing", sel_uid);
     reset_viewing_state_variables();
   }
-  intent.prop_selected_index=0;
-  intent.list_selected_index=0;
 }
 
-static void apply_view_selected_item(void){
+static void view_selected_item(uint16_t index){
   char* viewing_uid=object_property(user, "viewing");
-  char* sel_uid=viewing_item_uid(intent.list_selected_index);
+  char* sel_uid=viewing_item_uid(index);
   if(sel_uid){
     object_property_add(user, "history", viewing_uid);
     object_property_set(user, "viewing", sel_uid);
     reset_viewing_state_variables();
   }
-  intent.list_selected_index=0;
 }
 
-static void apply_selection_intents(void){
-  if(intent.list_selected_control) apply_add_new_list_item();
+// A tap: on a button (control), on a property value in the raw view
+// (prop_index, index), or on a list item or link (index).
+
+void act_tap(uint16_t control, uint16_t prop_index, uint16_t index){
+  if(control)         add_new_list_item(control);
   else
-  if(intent.prop_selected_index)   apply_view_selected_property();
+  if(prop_index)      view_selected_property(prop_index, index);
   else
-  if(intent.list_selected_index)   apply_view_selected_item();
+  if(index)           view_selected_item(index);
 }
 
-// ---- Edits ----
+// ---- Swipes: the inventory ----
+
+// Swiping a header/button left puts the viewed object itself in the inventory
+void act_grab_control(void){
+  char* viewing_uid=object_property(user, "viewing");
+  edit_inventory_add(viewing_uid);
+  swipe_reset_after_draw=true;
+}
+
+// Swiping an item left puts it in the inventory, and further left deletes it
+void act_grab_index(uint16_t index, bool delete_too){
+  char* viewing_uid=object_property(user, "viewing");
+  char* grab_uid=viewing_item_uid(index);
+  if(grab_uid){
+    edit_inventory_add(grab_uid);
+    if(delete_too){
+      if(numlinktypes) edit_delete(viewing_uid, linktypes[index-1], 0);
+      else             edit_delete(viewing_uid, "list", index);
+    }
+  }
+  swipe_reset_after_draw=true;
+}
+
+// Swiping a header/button right drops the top inventory item into the viewed object
+void act_drop_control(uint16_t control){
+  char* drop_uid = object_property_get_n(user, "inventory:list", 1);
+  if(drop_uid){
+    char* viewing_uid=object_property(user, "viewing");
+    if(control==LIST_ADD_NEW_TOP) edit_list_prepend(viewing_uid, "list", drop_uid);
+    else
+    if(control==LIST_ADD_NEW_BOT) edit_list_append( viewing_uid, "list", drop_uid);
+    else
+    if(control==RAW_HEAD){
+      char propname[128];
+      if(object_property_contains(user, "viewing:is", "list")){
+        snprintf(propname, 128, "list");
+      }
+      else sprintf_propname_from_inv_is(propname, 128);
+      edit_list_prepend(viewing_uid, propname, drop_uid);
+    }
+    edit_inventory_remove_first();
+  }
+  swipe_reset_after_draw=true;
+}
+
+// Swiping an item right drops the top inventory item into that item
+void act_drop_index(uint16_t index){
+  char* drop_uid = object_property_get_n(user, "inventory:list", 1);
+  if(drop_uid){
+    char* into_uid = viewing_item_uid(index);
+    if(into_uid){
+      char targetis[64];
+      if(numlinktypes) snprintf(targetis, 64, "viewing:%s:is",      linktypes[index-1]);
+      else             snprintf(targetis, 64, "viewing:list:%d:is", index);
+
+      char propname[128];
+      if(object_property_contains(user, targetis, "list")){
+        snprintf(propname, 128, "list");
+      }
+      else sprintf_propname_from_inv_is(propname, 128);
+
+      edit_list_prepend(into_uid, propname, drop_uid);
+      edit_inventory_remove_first();
+    }
+  }
+  swipe_reset_after_draw=true;
+}
+
+// ---- Applied after the touch events have all been processed ----
+
+// A slider drag makes many small changes, so the handler only keeps the
+// latest value, and it's applied once here rather than once per touch event.
+
+static void apply_bcs_set(void){
+  if(!bcs_set.control) return;
+  char* viewing_uid=object_property(user, "viewing");
+  if(bcs_set.control == BCS_B) edit_set_int(viewing_uid, "brightness", bcs_set.brightness);
+  if(bcs_set.control == BCS_C) edit_set_int(viewing_uid, "colour",     bcs_set.colour);
+  if(bcs_set.control == BCS_S) edit_set_int(viewing_uid, "softness",   bcs_set.softness);
+  bcs_set.control=0;
+}
+
+// Words come from the keyboard code, which sets add_this_word/del_this_word.
 
 static void apply_title_word(void){
   char* viewing_uid=object_property(user, "viewing");
@@ -219,94 +307,12 @@ static void apply_delete_word(void){
   del_this_word=0;
 }
 
-// Swiping a header/button left puts the viewed object itself in the inventory
-static void apply_grab_control(void){
-  char* viewing_uid=object_property(user, "viewing");
-  edit_inventory_add(viewing_uid);
-  intent.inv_grab_control=0;
-}
-
-// Swiping an item left puts it in the inventory, and further left deletes it
-static void apply_grab_index(void){
-  char* viewing_uid=object_property(user, "viewing");
-  char* grab_uid=viewing_item_uid(intent.inv_grab_index);
-  if(grab_uid){
-    edit_inventory_add(grab_uid);
-    if(intent.inv_delete){
-      if(numlinktypes) edit_delete(viewing_uid, linktypes[intent.inv_grab_index-1], 0);
-      else             edit_delete(viewing_uid, "list", intent.inv_grab_index);
-    }
-  }
-  intent.inv_grab_index=0;
-  intent.inv_delete=false;
-}
-
-// Swiping a header/button right drops the top inventory item into the viewed object
-static void apply_drop_control(void){
-  char* drop_uid = object_property_get_n(user, "inventory:list", 1);
-  if(drop_uid){
-    char* viewing_uid=object_property(user, "viewing");
-    if(intent.inv_drop_control==LIST_ADD_NEW_TOP) edit_list_prepend(viewing_uid, "list", drop_uid);
-    else
-    if(intent.inv_drop_control==LIST_ADD_NEW_BOT) edit_list_append( viewing_uid, "list", drop_uid);
-    else
-    if(intent.inv_drop_control==RAW_HEAD){
-      char propname[128];
-      if(object_property_contains(user, "viewing:is", "list")){
-        snprintf(propname, 128, "list");
-      }
-      else sprintf_propname_from_inv_is(propname, 128);
-      edit_list_prepend(viewing_uid, propname, drop_uid);
-    }
-    edit_inventory_remove_first();
-  }
-  intent.inv_drop_control=0;
-}
-
-// Swiping an item right drops the top inventory item into that item
-static void apply_drop_index(void){
-  char* drop_uid = object_property_get_n(user, "inventory:list", 1);
-  if(drop_uid){
-    char* into_uid = viewing_item_uid(intent.inv_drop_index);
-    if(into_uid){
-      char targetis[64];
-      if(numlinktypes) snprintf(targetis, 64, "viewing:%s:is",      linktypes[intent.inv_drop_index-1]);
-      else             snprintf(targetis, 64, "viewing:list:%d:is", intent.inv_drop_index);
-
-      char propname[128];
-      if(object_property_contains(user, targetis, "list")){
-        snprintf(propname, 128, "list");
-      }
-      else sprintf_propname_from_inv_is(propname, 128);
-
-      edit_list_prepend(into_uid, propname, drop_uid);
-      edit_inventory_remove_first();
-    }
-  }
-  intent.inv_drop_index=0;
-}
-
-static void apply_bcs_set(void){
-  char* viewing_uid=object_property(user, "viewing");
-  if(intent.bcs_set_control == BCS_B) edit_set_int(viewing_uid, "brightness", intent.bcs_set_brightness);
-  if(intent.bcs_set_control == BCS_C) edit_set_int(viewing_uid, "colour",     intent.bcs_set_colour);
-  if(intent.bcs_set_control == BCS_S) edit_set_int(viewing_uid, "softness",   intent.bcs_set_softness);
-  intent.bcs_set_control=0;
-}
-
-// Returns true if the swipe state should be reset once this evaluation has
-// drawn (the swipe feedback is still shown for this frame).
-
-static bool apply_edit_intents(void){
-  if(add_this_word && showing_title_editor){ apply_title_word();   return false; }
-  if(add_this_word)                        { apply_text_word();    return false; }
-  if(del_this_word)                        { apply_delete_word();  return false; }
-  if(intent.inv_grab_control)              { apply_grab_control(); return true;  }
-  if(intent.inv_grab_index)                { apply_grab_index();   return true;  }
-  if(intent.inv_drop_control)              { apply_drop_control(); return true;  }
-  if(intent.inv_drop_index)                { apply_drop_index();   return true;  }
-  if(intent.bcs_set_control)               { apply_bcs_set();      return false; }
-  return false;
+static void apply_word_edits(void){
+  if(add_this_word && showing_title_editor) apply_title_word();
+  else
+  if(add_this_word)                         apply_text_word();
+  else
+  if(del_this_word)                         apply_delete_word();
 }
 
 // -------------------- Evaluation --------------------------
@@ -316,7 +322,10 @@ static bool do_evaluate_user_2d(object* usr, uint8_t user_event);
 bool evaluate_user_2d(object* usr, void* user_event_) {
   uint8_t user_event = (uint8_t)(uint32_t)user_event_;
 
-  if(!display_on) return true;
+  if(!display_on){
+    g2d_touch_flush(); // else g2d_pending() would stay true and keep waking us
+    return true;
+  }
 
 /*
   USER_EVENT_NONE_AL  rate limit 250ms
@@ -369,13 +378,22 @@ static bool do_evaluate_user_2d(object* usr, uint8_t user_event){
     reset_viewing_state_variables();
     first_time=false;
   }
+
+  // Run the touch handlers. They act on what was touched straight away, as we're
+  // inside the user's evaluator. Anything the handlers navigate away from
+  // flushes the rest of the queue, as it was aimed at the old page.
+
+  bool touch_handled=g2d_touch_process();
+
   if(user_event==USER_EVENT_BUTTON){
     if(button_pressed) navigate_back();
   }
 
-  apply_selection_intents();
+  apply_word_edits();
+  apply_bcs_set();
 
-  bool reset_swipe=apply_edit_intents();
+  // a touch that hit nothing changes nothing, so no need to redraw
+  if(user_event==USER_EVENT_TOUCH && !touch_handled) return true;
 
   // -------------------------------------------------
 
@@ -432,7 +450,10 @@ static bool do_evaluate_user_2d(object* usr, uint8_t user_event){
 
   // -------------------------------------------------
 
-  if(reset_swipe) g2d_swipe_reset(&swipe);
+  if(swipe_reset_after_draw){
+    g2d_swipe_reset(&swipe);
+    swipe_reset_after_draw=false;
+  }
   return true;
 }
 

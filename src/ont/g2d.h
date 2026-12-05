@@ -88,7 +88,11 @@ void g2d_touch_event(bool down, uint16_t tx, uint16_t ty);
  Flag that the above g2d_touch_event() handler has been called and there's work to do.
  Resets once it returns true.
 */
-bool g2d_pending();
+bool g2d_pending(void);        // touch events are queued, waiting for g2d_touch_process()
+
+bool g2d_touch_process(void);  // run the queued events through their node callbacks
+void g2d_touch_flush(void);    // throw away any queued, unprocessed events
+void g2d_touch_cancel(void);   // ...and forget which node has the current touch
 
 /* g2d-disp-props.h is display-dependent properties and inline functions. It depends on the
    above, plus all g2d.h users depend on g2d-disp-props.h */

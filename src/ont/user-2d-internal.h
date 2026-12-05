@@ -82,31 +82,21 @@ extern uint32_t loop_time;
 // Defined in user-2d.c, except linktypes/numlinktypes (user-2d-widgets.c).
 // Set by the *_ev handlers, consumed by do_evaluate_user_2d() and the draw_*s.
 
-// Actions requested by the touch handlers. Each field is set by a *_ev
-// handler and cleared by the matching apply_*() in do_evaluate_user_2d().
-// (add_this_word/del_this_word, set by the keyboard code, are the other
-// two inputs to that dispatcher.)
+// Slider changes made while processing touch events. Taps and swipes are acted
+// on straight away (see act_*() below), but a drag makes many small changes, so
+// only the latest is kept, and applied once when all the queued touch events
+// have been processed.
 
 typedef struct {
 
-  uint16_t list_selected_control;
-  uint16_t list_selected_index;
-  uint16_t prop_selected_index;
+  uint16_t control;   // which slider (BCS_B/C/S) changed, or 0
+  uint8_t  brightness;
+  uint8_t  colour;
+  uint8_t  softness;
 
-  uint16_t inv_grab_control;
-  uint16_t inv_grab_index;
-  bool     inv_delete;
-  uint16_t inv_drop_control;
-  uint16_t inv_drop_index;
+} bcs_change;
 
-  uint16_t bcs_set_control;
-  uint8_t  bcs_set_brightness;
-  uint8_t  bcs_set_colour;
-  uint8_t  bcs_set_softness;
-
-} user_intents;
-
-extern user_intents intent;
+extern bcs_change bcs_set;
 
 extern bool     showing_title_editor;
 
@@ -124,6 +114,17 @@ extern g2d_slider s_slider;
 
 extern uint8_t  fps;
 extern float    max_fps;
+
+// -------------------- user-2d.c: what touching things does --------------------
+//
+// Called by the *_ev handlers. They run inside the user's evaluator (the
+// touch queue is processed from there), so these can change ONN objects.
+
+void act_tap(uint16_t control, uint16_t prop_index, uint16_t index);   // a button, a raw-view value, or a list item/link
+void act_grab_control(void);                                           // swiped left past the grab line: viewed object into inventory
+void act_grab_index(uint16_t index, bool delete_too);                  // ...an item into inventory, and removed if past the delete line
+void act_drop_control(uint16_t control);                               // swiped right: top inventory item into the viewed object
+void act_drop_index(uint16_t index);                                   // ...into the item
 
 // -------------------- user-2d-edit.c --------------------
 
@@ -149,7 +150,7 @@ void get_linktypes(char* path);
 
 void view_ev(bool down, int16_t dx, int16_t dy, uint16_t control, uint16_t index);
 
-// On lift: turns a swipe into a grab, delete or drop intent depending on the
+// On lift: turns a swipe into a grab, delete or drop action depending on the
 // zone it reached, or cancels it. False if there was no swipe in progress.
 bool swipe_release(void);
 

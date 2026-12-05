@@ -568,9 +568,14 @@ static bool is_inside(uint8_t n, int16_t x, int16_t y) {
  *             context. It only copies the raw (down, x, y) into a small
  *             single-producer/single-consumer ring buffer.
  *
- *   consumer: g2d_pending(), called from the main loop. It drains the
- *             ring, computes deltas, hit-tests, captures the callback
- *             and dispatches it.
+ *   consumer: g2d_touch_process(), called by whoever owns the UI state
+ *             (the user evaluator), because the node callbacks may change
+ *             ONN objects, which ONN only allows inside an evaluator.
+ *             It drains the ring, computes deltas, hit-tests, captures
+ *             the callback and dispatches it.
+ *
+ * The main loop uses g2d_pending() to learn that there's something to
+ * process, and then runs the evaluator, which calls g2d_touch_process().
  *
  * Deltas are computed from absolute positions at drain time, so dropping
  * an intermediate move event under overload loses nothing but the path:
@@ -592,8 +597,8 @@ typedef struct {
 } touch_event;
 
 static touch_event touch_queue[TOUCH_QUEUE_SIZE];
-static uint32_t    touch_head = 0;   /* written by g2d_touch_event only */
-static uint32_t    touch_tail = 0;   /* written by g2d_pending only     */
+static uint32_t    touch_head = 0;   /* written by g2d_touch_event only            */
+static uint32_t    touch_tail = 0;   /* written by the consumer side (main loop)   */
 
 void g2d_touch_event(bool down, uint16_t tx, uint16_t ty)
 {
@@ -627,88 +632,113 @@ void g2d_touch_event(bool down, uint16_t tx, uint16_t ty)
 /*
  * Consumer side: runs on the main loop, in the same context that
  * rebuilds the scenegraph, so hit-testing always sees a complete tree.
- * Returns true if a node callback was invoked.
  */
-static bool touch_process(bool down, uint16_t tx, uint16_t ty)
-{
-  static bool     have_last = false;
-  static uint16_t last_tx = 0;
-  static uint16_t last_ty = 0;
 
+static bool     touch_have_last = false;
+static uint16_t touch_last_tx = 0;
+static uint16_t touch_last_ty = 0;
+
+static uint8_t     touch_cb_node = 0;
+static g2d_node_ev touch_drag_cb = NULL;
+static uint16_t    touch_drag_cb_control = 0;
+static uint16_t    touch_drag_cb_data = 0;
+
+static bool touch_in_process = false;
+static bool touch_flush_requested = false;
+
+static void touch_release_capture(void)
+{
+  touch_cb_node = 0;
+  touch_drag_cb = NULL;
+  touch_drag_cb_control = 0;
+  touch_drag_cb_data = 0;
+}
+
+/* Returns true if a node callback was invoked. */
+static bool touch_dispatch(bool down, uint16_t tx, uint16_t ty)
+{
   int16_t dx = 0;
   int16_t dy = 0;
 
   if (down) {
-    if (have_last) {
-      dx = (int16_t)((int32_t)tx - last_tx);
-      dy = (int16_t)((int32_t)ty - last_ty);
+    if (touch_have_last) {
+      dx = (int16_t)((int32_t)tx - touch_last_tx);
+      dy = (int16_t)((int32_t)ty - touch_last_ty);
     }
 
-    have_last = true;
-    last_tx = tx;
-    last_ty = ty;
+    touch_have_last = true;
+    touch_last_tx = tx;
+    touch_last_ty = ty;
   } else {
-    have_last = false;
-    last_tx = 0;
-    last_ty = 0;
+    touch_have_last = false;
+    touch_last_tx = 0;
+    touch_last_ty = 0;
   }
 
-  static uint8_t cb_node = 0;
-  static g2d_node_ev drag_cb = NULL;
-  static uint16_t drag_cb_control = 0;
-  static uint16_t drag_cb_data = 0;
-
-  if (down && cb_node == 0) {
+  if (down && touch_cb_node == 0) {
     const uint16_t last = last_node_id();
 
-    for (uint16_t nn = last; nn > 0 && cb_node == 0; --nn) {
+    for (uint16_t nn = last; nn > 0 && touch_cb_node == 0; --nn) {
       const uint8_t n = (uint8_t)nn;
 
       if (!is_inside(n, (int16_t)tx, (int16_t)ty))
         continue;
 
-      cb_node = n;
+      touch_cb_node = n;
 
-      while (cb_node && scenegraph[cb_node].cb == NULL)
-        cb_node = scenegraph[cb_node].parent;
+      while (touch_cb_node && scenegraph[touch_cb_node].cb == NULL)
+        touch_cb_node = scenegraph[touch_cb_node].parent;
     }
   }
 
   bool dispatched = false;
 
-  if (cb_node) {
-    if (drag_cb == NULL) {
-      drag_cb = scenegraph[cb_node].cb;
-      drag_cb_control = scenegraph[cb_node].cb_control;
-      drag_cb_data = scenegraph[cb_node].cb_data;
+  if (touch_cb_node) {
+    if (touch_drag_cb == NULL) {
+      touch_drag_cb = scenegraph[touch_cb_node].cb;
+      touch_drag_cb_control = scenegraph[touch_cb_node].cb_control;
+      touch_drag_cb_data = scenegraph[touch_cb_node].cb_data;
     }
 
-    drag_cb(
+    touch_drag_cb(
       down, dx, dy,
-      drag_cb_control,
-      drag_cb_data
+      touch_drag_cb_control,
+      touch_drag_cb_data
     );
 
     dispatched = true;
   }
 
-  if (!down) {
-    cb_node = 0;
-    drag_cb = NULL;
-    drag_cb_control = 0;
-    drag_cb_data = 0;
-  }
+  if (!down) touch_release_capture();
 
   return dispatched;
 }
 
 /*
- * Call from the main loop, same context as the user-2d evaluator.
- * Drains queued touch events, running node callbacks as it goes.
- * Returns true if any callback ran, i.e. the UI state may have changed
- * and the evaluator should run: same meaning as before.
+ * True if touch events are waiting to be processed. Doesn't process them:
+ * the main loop uses this to know when to run the evaluator, which then
+ * calls g2d_touch_process().
  */
 bool g2d_pending(void) {
+
+  return __atomic_load_n(&touch_tail, __ATOMIC_RELAXED) !=
+         __atomic_load_n(&touch_head, __ATOMIC_ACQUIRE);
+}
+
+/*
+ * Drains queued touch events, running node callbacks as it goes. Call it
+ * from the context that owns the state the callbacks change. Returns true
+ * if any callback ran, i.e. the UI state may have changed.
+ *
+ * A callback may call g2d_touch_flush() or g2d_touch_cancel(), e.g. after
+ * navigating to a different page: anything still queued was aimed at the
+ * old page and would be hit-tested against the old scenegraph, so
+ * processing stops there and the rest is discarded.
+ */
+bool g2d_touch_process(void) {
+
+  if (touch_in_process) return false;   /* not re-entrant */
+  touch_in_process = true;
 
   uint32_t tail = __atomic_load_n(&touch_tail, __ATOMIC_RELAXED);
 
@@ -724,10 +754,44 @@ bool g2d_pending(void) {
     tail++;
     __atomic_store_n(&touch_tail, tail, __ATOMIC_RELEASE);
 
-    if (touch_process(e.down, e.x, e.y)) dispatched = true;
+    if (touch_dispatch(e.down, e.x, e.y)) dispatched = true;
+
+    if (touch_flush_requested) {
+      touch_flush_requested = false;
+      const uint32_t now = __atomic_load_n(&touch_head, __ATOMIC_ACQUIRE);
+      __atomic_store_n(&touch_tail, now, __ATOMIC_RELEASE);
+      break;
+    }
   }
 
+  touch_in_process = false;
+
   return dispatched;
+}
+
+/* Discard anything queued and not yet processed. */
+void g2d_touch_flush(void) {
+
+  if (touch_in_process) {
+    touch_flush_requested = true;   /* the drain loop will stop and discard the rest */
+    return;
+  }
+  const uint32_t head = __atomic_load_n(&touch_head, __ATOMIC_ACQUIRE);
+  __atomic_store_n(&touch_tail, head, __ATOMIC_RELEASE);
+}
+
+/*
+ * As g2d_touch_flush(), and also forget which node has the current touch,
+ * so a finger still down starts afresh against the next scenegraph.
+ */
+void g2d_touch_cancel(void) {
+
+  touch_release_capture();
+  touch_have_last = false;
+  touch_last_tx = 0;
+  touch_last_ty = 0;
+
+  g2d_touch_flush();
 }
 
 uint16_t g2d_text_width(char* text, uint8_t size){

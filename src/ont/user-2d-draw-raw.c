@@ -10,8 +10,7 @@ static void raw_ev(bool down, int16_t dx, int16_t dy, uint16_t p_index, uint16_t
 
   if(g2d_scroll_release(&scroll)) return;
 
-  intent.prop_selected_index=p_index;
-  intent.list_selected_index=l_index;
+  act_tap(0, p_index, l_index);
 }
 
 static void head_ev(bool down, int16_t dx, int16_t dy, uint16_t control, uint16_t index){
