@@ -1,5 +1,6 @@
 
 #include "user-2d-internal.h"
+#include "user-2d-limit.h"
 
 #include <g3d.h>
 
@@ -328,11 +329,13 @@ bool evaluate_user_2d(object* usr, void* user_event_) {
   }
 
 /*
-  USER_EVENT_NONE_AL  rate limit 250ms
+  USER_EVENT_NONE_AL  rate limit 250ms, from the last such evaluation
   USER_EVENT_INITIAL  happens once, allowed in
   USER_EVENT_BUTTON   happens occasionally, allowed in
   USER_EVENT_TOUCH    top priority, exclusive to others
-  USER_EVENT_LOG      rate limit 500ms
+  USER_EVENT_LOG      rate limit 500ms, from the last such evaluation
+
+  (see user-2d-limit.h)
 */
 
   uint32_t current_time=(uint32_t)time_ms();
@@ -341,22 +344,15 @@ bool evaluate_user_2d(object* usr, void* user_event_) {
   log_write("%ld ue=%ld al=%s\n", current_time, user_event, object_property_values(usr, "Alerted:is"));
 #endif
 
-  static uint32_t time_of_last_user_eval=0;
-  uint32_t time_since_last_user_eval = current_time - time_of_last_user_eval;
+  static user_eval_times eval_times;
 
-  bool non_touch_event_other_than_back  = (user_event!=USER_EVENT_TOUCH    && user_event!=USER_EVENT_BUTTON);
-  bool non_touch_event_while_touch_down = (non_touch_event_other_than_back && user_in.touched);
-  bool alerts_too_fast                  = (user_event==USER_EVENT_NONE_AL  && time_since_last_user_eval < 250);
-  bool logs_too_fast                    = (user_event==USER_EVENT_LOG      && time_since_last_user_eval < 500);
+  uint32_t retry_at = user_event_throttle(user_event, current_time, user_in.touched, &eval_times);
 
-  bool rate_limiting_this_one = non_touch_event_while_touch_down || alerts_too_fast || logs_too_fast;
-
-  if(rate_limiting_this_one){
-    if(!pending_user_event_time) pending_user_event_time = current_time+130;
+  if(retry_at){
+    if(!pending_user_event_time || retry_at < pending_user_event_time) pending_user_event_time = retry_at;
     pending_user_event |= (user_event==USER_EVENT_NONE_AL)? USER_EVENT_NONE: user_event;
     return true;
   }
-  time_of_last_user_eval=current_time;
 
   // REVISIT: was disabling touch for this before...
   bool go_on = do_evaluate_user_2d(usr, user_event);
