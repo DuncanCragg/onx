@@ -323,9 +323,9 @@ void g2d_display(void* buf, uint16_t y, uint16_t h){
   g2d_disp_display(buf, y, h);
 }
 
-inline void g2d_disp_set_pixel(uint16_t first_y, uint16_t rows,
-                               uint16_t x, uint16_t y, uint16_t colour,
-                               uint8_t bpp, char* g2d_buf_p){
+static inline void disp_set_pixel(uint16_t first_y, uint16_t rows,
+                                  uint16_t x, uint16_t y, uint16_t colour,
+                                  uint8_t bpp, char* g2d_buf_p){
 
   if(y < first_y) return;
   if(y >= (uint32_t)first_y + rows) return;
@@ -368,7 +368,7 @@ static void IRAM_ATTR draw_rectangle(uint16_t first_y, uint16_t rows, uint8_t bp
 
   for(uint16_t py = cytl; py < cybr; py++){
     for(uint16_t px = cxtl; px < cxbr; px++){
-      g2d_disp_set_pixel(first_y,rows, px,py, colour, bpp, g2d_buf_p);
+      disp_set_pixel(first_y,rows, px,py, colour, bpp, g2d_buf_p);
     }
   }
 }
@@ -421,7 +421,7 @@ static void IRAM_ATTR draw_text(uint16_t first_y, uint16_t rows, uint8_t bpp,
 
                 for(uint16_t py = py_start; py < py_end; py++){
                     for(uint16_t px = px_start; px < px_end; px++){
-                        g2d_disp_set_pixel(first_y,rows, px, py, colour, bpp, g2d_buf_p);
+                        disp_set_pixel(first_y,rows, px, py, colour, bpp, g2d_buf_p);
                     }
                 }
             }
