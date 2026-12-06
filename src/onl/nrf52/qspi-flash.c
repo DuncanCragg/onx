@@ -50,7 +50,7 @@ char* qspi_flash_init(char* allids) {
   /*
   1. Adjust IFTIMING.RXDELAY (Keep 32 MHz)
 
-  Valid values 0–7 in steps of 15.625 ns.
+  Valid values 0-7 in steps of 15.625 ns.
 
   - Check what rx_delay is currently set to (the nrfx default is usually 2).
   - Try incrementing it to 3 (or testing 1, 2, 3, 4) to shift the nRF52840's sampling point

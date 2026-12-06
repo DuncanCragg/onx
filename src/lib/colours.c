@@ -19,9 +19,9 @@ colours_rgb colours_hsv_to_rgb(colours_hsv hsv) {
     return rgb;
   }
 
-  uint16_t h6 = (uint16_t)hsv.h * 6; // scale 0–255 to 0–1530
-  uint8_t region    = h6 / 256;      // 0–5
-  uint8_t remainder = h6 % 256;      // 0–255
+  uint16_t h6 = (uint16_t)hsv.h * 6; // scale 0-255 to 0-1530
+  uint8_t region    = h6 / 256;      // 0-5
+  uint8_t remainder = h6 % 256;      // 0-255
 
   uint8_t w, x, y;
 
