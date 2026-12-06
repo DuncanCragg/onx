@@ -245,6 +245,7 @@ $(NRF5_SOURCES) \
 ../onl/nrf52/qspi-flash.c \
 $(ONX_SOURCES) \
 ../onl/serial-stub.c \
+../onl/database-storage-flash.c \
 ../onl/touch-cst816s.c \
 ../onl/display-st7789/display.c \
 ../onl/motion-lisndh-sc7a20.c \
@@ -260,6 +261,7 @@ $(NRF5_SOURCES) \
 ../onl/nrf52/qspi-flash.c \
 ../onl/nrf52/led-strip-neopixel.c \
 $(ONX_SOURCES) \
+../onl/database-storage-flash.c \
 ../onl/seesaw.c \
 ../onl/led-matrix-dotstar.c \
 ../onl/compass-lis3mdl.c \
@@ -300,7 +302,6 @@ TESTS_SOURCES = \
 
 FEATHER_SENSE_TEST_SOURCES = \
 $(TESTS_SOURCES) \
-../onl/database-storage-flash.c \
 ../tests/database-storage-test.c \
 ./adafruit_feather_nrf52840_sense/t-tests/onx.c \
 
@@ -313,7 +314,6 @@ $(TESTS_SOURCES) \
 #-------------------------------------------------------------------------------
 
 FEATHER_SENSE_PCR_SOURCES = \
-../onl/database-storage-flash.c \
 ./adafruit_feather_nrf52840_sense/e-dongle/onx.c \
 
 
@@ -324,7 +324,6 @@ DONGLE_PCR_SOURCES = \
 #-------------------------------------------------------------------------------
 
 MAGIC3_WATCH_SOURCES = \
-../onl/database-storage-flash.c \
 ./g2d.c \
 ./g2d-gesture.c \
 ./g3d.c \
@@ -348,14 +347,12 @@ MAGIC3_WATCH_SOURCES = \
 
 
 MOON_SOURCES = \
-../onl/database-storage-flash.c \
 ./logic-evaluators.c \
 ./adafruit_feather_nrf52840_sense/o-moon/io-evaluators.c \
 ./adafruit_feather_nrf52840_sense/o-moon/onx.c \
 
 
 REMOTE_SOURCES = \
-../onl/database-storage-flash.c \
 ./logic-evaluators.c \
 ./adafruit_feather_nrf52840_sense/i-remote/io-evaluators.c \
 ./adafruit_feather_nrf52840_sense/i-remote/onx.c \
@@ -783,7 +780,7 @@ feather-sense-tests-flash: feather-sense-tests.hex
 
 dongle-tests-flash: dongle-tests.hex
 	nrfutil pkg generate --hw-version 52 --sd-req 0x00 --application-version 1 --application ./$^ --key-file $(PRIVATE_PEM) dfu.zip
-	nrfutil dfu usb-serial -pkg dfu.zip -p /dev/`ls -l /dev/nordic_dongle_flash | sed 's/.*-> //'` -b 115200
+	ls /dev/nordic_dongle_flash && nrfutil dfu usb-serial -pkg dfu.zip -p /dev/`ls -l /dev/nordic_dongle_flash | sed 's/.*-> //'` -b 115200
 
 #-------------------------------:
 
@@ -792,7 +789,7 @@ feather-sense-pcr-flash: feather-sense-pcr.hex
 
 dongle-pcr-flash: dongle-pcr.hex
 	nrfutil pkg generate --hw-version 52 --sd-req 0x00 --application-version 1 --application ./$^ --key-file $(PRIVATE_PEM) dfu.zip
-	nrfutil dfu usb-serial -pkg dfu.zip -p /dev/`ls -l /dev/nordic_dongle_flash | sed 's/.*-> //'` -b 115200
+	ls /dev/nordic_dongle_flash && nrfutil dfu usb-serial -pkg dfu.zip -p /dev/`ls -l /dev/nordic_dongle_flash | sed 's/.*-> //'` -b 115200
 
 #-------------------------------:
 
