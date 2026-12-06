@@ -4,14 +4,14 @@
 static void bcs_ev(bool down, int16_t dx, int16_t dy, uint16_t control, uint16_t index){
   if(down){
     if(dx){
-      if(control == BCS_B && g2d_slider_drag(&b_slider, dx, false, &bcs_set.brightness)){
-        bcs_set.control=BCS_B;
+      if(control == BCS_B && g2d_slider_drag(&page.b_slider, dx, false, &page.bcs_set.brightness)){
+        page.bcs_set.control=BCS_B;
       }
-      if(control == BCS_C && g2d_slider_drag(&c_slider, dx, true,  &bcs_set.colour)){
-        bcs_set.control=BCS_C;
+      if(control == BCS_C && g2d_slider_drag(&page.c_slider, dx, true,  &page.bcs_set.colour)){
+        page.bcs_set.control=BCS_C;
       }
-      if(control == BCS_S && g2d_slider_drag(&s_slider, dx, false, &bcs_set.softness)){
-        bcs_set.control=BCS_S;
+      if(control == BCS_S && g2d_slider_drag(&page.s_slider, dx, false, &page.bcs_set.softness)){
+        page.bcs_set.control=BCS_S;
       }
     }
     return;
@@ -50,18 +50,18 @@ void draw_bcs(char* path, uint8_t g2d_node) {
 
   uint16_t slider_width=g2d_node_width(container_g2d_node)-2*BCS_LEFT_MARGIN;
 
-  g2d_slider_set_width(&b_slider, slider_width);
-  g2d_slider_set_width(&c_slider, slider_width);
-  g2d_slider_set_width(&s_slider, slider_width);
+  g2d_slider_set_width(&page.b_slider, slider_width);
+  g2d_slider_set_width(&page.c_slider, slider_width);
+  g2d_slider_set_width(&page.s_slider, slider_width);
 
-  int16_t b_so = g2d_slider_offset_of(&b_slider, brightness);
-  int16_t c_so = g2d_slider_offset_of(&c_slider, colour);
-  int16_t s_so = g2d_slider_offset_of(&s_slider, softness);
+  int16_t b_so = g2d_slider_offset_of(&page.b_slider, brightness);
+  int16_t c_so = g2d_slider_offset_of(&page.c_slider, colour);
+  int16_t s_so = g2d_slider_offset_of(&page.s_slider, softness);
 
   if(object_pathpair_contains(user, path, "is", "editable")){
-    g2d_slider_sync(&b_slider, brightness);
-    g2d_slider_sync(&c_slider, colour);
-    g2d_slider_sync(&s_slider, softness);
+    g2d_slider_sync(&page.b_slider, brightness);
+    g2d_slider_sync(&page.c_slider, colour);
+    g2d_slider_sync(&page.s_slider, softness);
   }
 
   uint8_t y=BCS_TOP_MARGIN;

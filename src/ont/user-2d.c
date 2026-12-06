@@ -73,48 +73,50 @@ static void show_g2d_log(uint8_t root_g2d_node){
   }
 }
 
-// -------------------- Shared viewing state --------------------
+// -------------------- State of the page being viewed --------------------
 //
-// Declared extern in user-2d-internal.h
+// Declared in user-2d-internal.h. It's all about how the current page is being
+// shown and handled, so it's cleared together on navigating to another page.
 
-bcs_change bcs_set;
+page_state page;
 
-bool     showing_title_editor=false;
+static void page_init(page_state* p){
 
-g2d_scroll scroll;
-g2d_swipe  swipe;
+  g2d_scroll_reset(&p->scroll);
+  g2d_swipe_reset(&p->swipe);
+  g2d_slide_reset(&p->slide);
 
-g2d_slide  slide;
+  g2d_slider_reset(&p->b_slider);
+  g2d_slider_reset(&p->c_slider);
+  g2d_slider_reset(&p->s_slider);
+  p->bcs_set.control=0;
 
-g2d_slider b_slider;
-g2d_slider c_slider;
-g2d_slider s_slider;
+  p->links.num=0;
 
-static void reset_viewing_state_variables(){
+  p->showing_title_editor=false;
+}
 
-  numlinktypes=0;
+// The text editing and keyboard state is defined in the keyboard code, so
+// everything this file knows about it is here.
 
-  g2d_slide_reset(&slide);
-
-  g2d_scroll_reset(&scroll);
-  g2d_swipe_reset(&swipe);
+static void reset_text_editor(void){
 
   word_index=1;
   in_word=false;
   edit_word[0]=0;
   cursor=0;
 
-  showing_title_editor=false;
-
   kbd_page=1;
   kbd_x=KBDSTART_X;
   kbd_y=KBDSTART_Y;
 
   text_scroll_offset=0;
+}
 
-  g2d_slider_reset(&b_slider);
-  g2d_slider_reset(&c_slider);
-  g2d_slider_reset(&s_slider);
+static void page_reset(void){
+
+  page_init(&page);
+  reset_text_editor();
 
   // anything still queued, or in progress, was aimed at the old page
   g2d_touch_cancel();
@@ -138,9 +140,9 @@ static bool swipe_reset_after_draw=false;
 // The uid of what's at `index` in the viewed object: a linked object if it's
 // showing link types, else the nth list entry. Null if there isn't one.
 static char* viewing_item_uid(uint16_t index){
-  if(numlinktypes){
-    if(index < 1 || index > numlinktypes) return 0;
-    return object_pathpair(user, "viewing", linktypes[index-1]);
+  if(page.links.num){
+    if(index < 1 || index > page.links.num) return 0;
+    return object_pathpair(user, "viewing", page.links.types[index-1]);
   }
   return object_property_get_n(user, "viewing:list", index);
 }
@@ -159,7 +161,7 @@ static void navigate_back(void){
     object_property_add(user, "history", viewing_uid);
     object_property_set(user, "viewing", homeuid);
   }
-  reset_viewing_state_variables();
+  page_reset();
 }
 
 static void add_new_list_item(uint16_t control){
@@ -180,7 +182,7 @@ static void view_selected_property(uint16_t prop_index, uint16_t index){
     char* viewing_uid=object_property(user, "viewing");
     object_property_add(user, "history", viewing_uid);
     object_property_set(user, "viewing", sel_uid);
-    reset_viewing_state_variables();
+    page_reset();
   }
 }
 
@@ -190,7 +192,7 @@ static void view_selected_item(uint16_t index){
   if(sel_uid){
     object_property_add(user, "history", viewing_uid);
     object_property_set(user, "viewing", sel_uid);
-    reset_viewing_state_variables();
+    page_reset();
   }
 }
 
@@ -221,7 +223,7 @@ void act_grab_index(uint16_t index, bool delete_too){
   if(grab_uid){
     edit_inventory_add(grab_uid);
     if(delete_too){
-      if(numlinktypes) edit_delete(viewing_uid, linktypes[index-1], 0);
+      if(page.links.num) edit_delete(viewing_uid, page.links.types[index-1], 0);
       else             edit_delete(viewing_uid, "list", index);
     }
   }
@@ -257,7 +259,7 @@ void act_drop_index(uint16_t index){
     char* into_uid = viewing_item_uid(index);
     if(into_uid){
       char targetis[64];
-      if(numlinktypes) snprintf(targetis, 64, "viewing:%s:is",      linktypes[index-1]);
+      if(page.links.num) snprintf(targetis, 64, "viewing:%s:is",      page.links.types[index-1]);
       else             snprintf(targetis, 64, "viewing:list:%d:is", index);
 
       char propname[128];
@@ -279,12 +281,12 @@ void act_drop_index(uint16_t index){
 // latest value, and it's applied once here rather than once per touch event.
 
 static void apply_bcs_set(void){
-  if(!bcs_set.control) return;
+  if(!page.bcs_set.control) return;
   char* viewing_uid=object_property(user, "viewing");
-  if(bcs_set.control == BCS_B) edit_set_int(viewing_uid, "brightness", bcs_set.brightness);
-  if(bcs_set.control == BCS_C) edit_set_int(viewing_uid, "colour",     bcs_set.colour);
-  if(bcs_set.control == BCS_S) edit_set_int(viewing_uid, "softness",   bcs_set.softness);
-  bcs_set.control=0;
+  if(page.bcs_set.control == BCS_B) edit_set_int(viewing_uid, "brightness", page.bcs_set.brightness);
+  if(page.bcs_set.control == BCS_C) edit_set_int(viewing_uid, "colour",     page.bcs_set.colour);
+  if(page.bcs_set.control == BCS_S) edit_set_int(viewing_uid, "softness",   page.bcs_set.softness);
+  page.bcs_set.control=0;
 }
 
 // Words come from the keyboard code, which sets add_this_word/del_this_word.
@@ -293,7 +295,7 @@ static void apply_title_word(void){
   char* viewing_uid=object_property(user, "viewing");
   edit_set(viewing_uid, "title", add_this_word);
   add_this_word=0;
-  showing_title_editor=false;
+  page.showing_title_editor=false;
 }
 
 static void apply_text_word(void){
@@ -309,7 +311,7 @@ static void apply_delete_word(void){
 }
 
 static void apply_word_edits(void){
-  if(add_this_word && showing_title_editor) apply_title_word();
+  if(add_this_word && page.showing_title_editor) apply_title_word();
   else
   if(add_this_word)                         apply_text_word();
   else
@@ -371,7 +373,7 @@ float camera_yaw = 0.0f;
 static bool do_evaluate_user_2d(object* usr, uint8_t user_event){
   static bool first_time=true;
   if(first_time){
-    reset_viewing_state_variables();
+    page_reset();
     first_time=false;
   }
 
@@ -447,7 +449,7 @@ static bool do_evaluate_user_2d(object* usr, uint8_t user_event){
   // -------------------------------------------------
 
   if(swipe_reset_after_draw){
-    g2d_swipe_reset(&swipe);
+    g2d_swipe_reset(&page.swipe);
     swipe_reset_after_draw=false;
   }
   return true;

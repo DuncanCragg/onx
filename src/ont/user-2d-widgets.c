@@ -3,7 +3,6 @@
 
 // -------------------- Link types --------------------------
 
-#define NUM_LINK_TYPES 11 // REVISIT: :-O
 static char* testlinktypes[] = {
                "user",
                "battery",
@@ -18,16 +17,14 @@ static char* testlinktypes[] = {
                "list", // REVISIT: ??
                "" // REVISIT: :-O
 };
-char*    linktypes[NUM_LINK_TYPES];
-uint8_t  numlinktypes=0;
 
 void get_linktypes(char* path){
-  numlinktypes=0;
+  page.links.num=0;
   char linktypeis[64];
   for(uint8_t i=0; i<NUM_LINK_TYPES; i++){
     snprintf(linktypeis, 64, "%s:is", testlinktypes[i]);
     if(object_pathpair_contains(user, path, linktypeis, testlinktypes[i])){
-      linktypes[numlinktypes++]=testlinktypes[i];
+      page.links.types[page.links.num++]=testlinktypes[i];
     }
   }
 }
@@ -39,18 +36,18 @@ void view_ev(bool down, int16_t dx, int16_t dy, uint16_t control, uint16_t index
   if(down){
 
     // sliding the page aside, or pulling it back; busy if an item is mid-swipe
-    if(g2d_slide_drag(&slide, dx, dy, swipe.index!=0)) return;
+    if(g2d_slide_drag(&page.slide, dx, dy, page.swipe.index!=0)) return;
 
     // page slid aside and the touch is on its content
 
-    if(index && dx) g2d_swipe_drag(&swipe, control, index, dx);
+    if(index && dx) g2d_swipe_drag(&page.swipe, control, index, dx);
 
     return;
   }
 
   // up; either let go after sliding or after in-page action
 
-  if(g2d_slide_release(&slide, G2D_WIDTH, G2D_HEIGHT)) return;
+  if(g2d_slide_release(&page.slide, G2D_WIDTH, G2D_HEIGHT)) return;
 
   // up; slid-in-place; either horiz swipe or touch
 
@@ -76,20 +73,20 @@ static const g2d_swipe_zones swipe_zones = {
 
 bool swipe_release(void){
 
-  if(!g2d_swipe_active(&swipe)) return false;
+  if(!g2d_swipe_active(&page.swipe)) return false;
 
-  g2d_swipe_zone zone = g2d_swipe_zone_at(&swipe, &swipe_zones);
+  g2d_swipe_zone zone = g2d_swipe_zone_at(&page.swipe, &swipe_zones);
 
   if(zone==G2D_SWIPE_ZONE_GRAB || zone==G2D_SWIPE_ZONE_DELETE){
-    if(swipe.control) act_grab_control();
-    else              act_grab_index(swipe.index, zone==G2D_SWIPE_ZONE_DELETE);
+    if(page.swipe.control) act_grab_control();
+    else              act_grab_index(page.swipe.index, zone==G2D_SWIPE_ZONE_DELETE);
   }
   else
   if(zone==G2D_SWIPE_ZONE_DROP){
-    if(swipe.control) act_drop_control(swipe.control);
-    else              act_drop_index(swipe.index);
+    if(page.swipe.control) act_drop_control(page.swipe.control);
+    else              act_drop_index(page.swipe.index);
   }
-  else g2d_swipe_reset(&swipe);
+  else g2d_swipe_reset(&page.swipe);
 
   return true;
 }
@@ -102,7 +99,7 @@ static void draw_swipe_feedback(uint8_t scroll_g2d_node, uint16_t x, uint16_t y,
   char*    s;
   uint16_t tx;
 
-  switch(g2d_swipe_zone_at(&swipe, &swipe_zones)){
+  switch(g2d_swipe_zone_at(&page.swipe, &swipe_zones)){
     case G2D_SWIPE_ZONE_DELETE: c=del_col;   s=del_text;  tx=(G2D_WIDTH-110); break;
     case G2D_SWIPE_ZONE_GRAB:   c=grab_col;  s=grab_text; tx=(G2D_WIDTH-110); break;
     case G2D_SWIPE_ZONE_DROP:   c=drop_col;  s=drop_text; tx=30;              break;
@@ -130,21 +127,22 @@ void draw_links(char* path, uint8_t container_g2d_node){
 
   uint16_t y=G2D_HEIGHT;
 
-  for(uint8_t i=1; i<=numlinktypes; i++){
+  for(uint8_t i=1; i<=page.links.num; i++){
 
-    if(i==swipe.index){
+    if(i==page.swipe.index){
       draw_inv_swipe_feedback(container_g2d_node, 20,y, LIST_EL_WIDTH,CHILD_HEIGHT-10,
                                                   G2D_RED, G2D_GREEN_18,
                                                   "<-X",   "<-O");
     }
     uint8_t child_g2d_node = g2d_node_create(container_g2d_node,
-                                             (i==swipe.index? swipe.offset: 0)+20,y,
+                                             (i==page.swipe.index? page.swipe.offset: 0)+20,y,
                                              LIST_EL_WIDTH,CHILD_HEIGHT-10,
                                              view_ev,0,i);
     if(child_g2d_node){
-      static char pathbufrec[64];
-      snprintf(pathbufrec, 64, "%s:%s", path, linktypes[i-1]);
-      draw_by_type(pathbufrec, child_g2d_node);
+      char child_path[USER_2D_PATH_LEN];
+      if(path_printf(child_path, sizeof child_path, "%s:%s", path, page.links.types[i-1])){
+        draw_by_type(child_path, child_g2d_node);
+      }
     }
     y+=CHILD_HEIGHT;
   }
@@ -179,12 +177,12 @@ slidable draw_slidable_begin(char* path, uint8_t g2d_node, bool with_links){
   if(with_links){
     get_linktypes(path);
 
-    container_height += CHILD_HEIGHT * numlinktypes;
+    container_height += CHILD_HEIGHT * page.links.num;
     container_height += CHILD_HEIGHT;
   }
 
-  pg.offx = g2d_slide_x(&slide);
-  pg.offy = g2d_slide_y(&slide);
+  pg.offx = g2d_slide_x(&page.slide);
+  pg.offy = g2d_slide_y(&page.slide);
 
   pg.node = g2d_node_create(g2d_node, pg.offx, pg.offy,
                             g2d_node_width(g2d_node),

@@ -4,18 +4,18 @@
 static void raw_ev(bool down, int16_t dx, int16_t dy, uint16_t p_index, uint16_t l_index){
 
   if(down){
-    if(dy) g2d_scroll_drag(&scroll, dy);
+    if(dy) g2d_scroll_drag(&page.scroll, dy);
     return;
   }
 
-  if(g2d_scroll_release(&scroll)) return;
+  if(g2d_scroll_release(&page.scroll)) return;
 
   act_tap(0, p_index, l_index);
 }
 
 static void head_ev(bool down, int16_t dx, int16_t dy, uint16_t control, uint16_t index){
   if(down){
-    if(dx) g2d_swipe_drag(&swipe, control, index, dx);
+    if(dx) g2d_swipe_drag(&page.swipe, control, index, dx);
     return;
   }
   swipe_release();
@@ -47,7 +47,7 @@ void draw_raw(char* path, uint8_t g2d_node) {
                                     "<-O",        "<-O");
 
   uint8_t title_g2d_node = g2d_node_create(g2d_node,
-                                           swipe.offset,0,
+                                           page.swipe.offset,0,
                                            g2d_node_width(g2d_node),
                                            TITLE_HEIGHT,
                                            head_ev,RAW_HEAD,0);
@@ -66,7 +66,8 @@ void draw_raw(char* path, uint8_t g2d_node) {
                                                     0,0,0);
   if(!list_container_g2d_node) return;
 
-  char viewpath[64]; snprintf(viewpath, 64, "%s:", path);
+  char viewpath[USER_2D_PATH_LEN];
+  if(!path_printf(viewpath, sizeof viewpath, "%s:", path)) return;
   int16_t ol = object_property_size(user, viewpath);
   if(ol<0) return;
 
@@ -79,7 +80,7 @@ void draw_raw(char* path, uint8_t g2d_node) {
   uint16_t scroll_height=max(10+num_rows*PROP_HEIGHT+10, G2D_HEIGHT*4/3);
 
   uint8_t scroll_g2d_node = g2d_node_create(list_container_g2d_node,
-                                            0,scroll.offset,
+                                            0,page.scroll.offset,
                                             g2d_node_width(list_container_g2d_node),
                                             scroll_height,
                                             raw_ev,0,0);
@@ -114,9 +115,10 @@ void draw_raw(char* path, uint8_t g2d_node) {
                                                    VAL_WIDTH, PROP_HEIGHT-PROP_MARGIN,
                                                    raw_ev,p,i);
       if(isuid){
-        static char pathbufrec[128];
-        snprintf(pathbufrec, 128, "%s:%s:%d", path, propnameesc, i);
-        draw_by_type(pathbufrec, propvalue_g2d_node);
+        char child_path[USER_2D_PATH_LEN];
+        if(path_printf(child_path, sizeof child_path, "%s:%s:%d", path, propnameesc, i)){
+          draw_by_type(child_path, propvalue_g2d_node);
+        }
       }
       else{
         g2d_node_rectangle(propvalue_g2d_node, 0,0,

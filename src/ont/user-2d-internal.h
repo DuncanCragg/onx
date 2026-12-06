@@ -32,6 +32,7 @@
 
 #include "onx-u.h"
 #include "user-2d.h"
+#include "user-2d-util.h"
 
 // -------------------- Defined elsewhere (keyboard etc.) --------------------
 
@@ -77,10 +78,18 @@ extern uint32_t loop_time;
 
 #define WORD_SPACING  7 // was defined inside draw_notes() but draw_raw() uses it too
 
-// -------------------- Shared viewing state --------------------
+// Longest path built to draw a child: "viewing:list:3:list:2:..." (ONN itself allows MAX_PATH_LEN).
+// It's on the stack, so it costs this much per level of drawing nested inside drawing.
+#define USER_2D_PATH_LEN 128
+
+// -------------------- State of the page being viewed --------------------
 //
-// Defined in user-2d.c, except linktypes/numlinktypes (user-2d-widgets.c).
-// Set by the *_ev handlers, consumed by do_evaluate_user_2d() and the draw_*s.
+// Everything about how the current page is being shown or handled, as opposed
+// to what's in the objects. It belongs to the page, so it's all cleared
+// together when navigating to another (page_reset() in user-2d.c).
+// Set by the *_ev handlers, read by the draw_*s and the act_*s.
+
+#define NUM_LINK_TYPES 11 // REVISIT: :-O
 
 // Slider changes made while processing touch events. Taps and swipes are acted
 // on straight away (see act_*() below), but a drag makes many small changes, so
@@ -96,21 +105,27 @@ typedef struct {
 
 } bcs_change;
 
-extern bcs_change bcs_set;
+typedef struct {
 
-extern bool     showing_title_editor;
+  g2d_scroll scroll;  // vertical scroll of the list / raw view
+  g2d_swipe  swipe;   // item or button being swiped sideways
+  g2d_slide  slide;   // page slid aside to reveal links (up) or raw view (left)
 
-extern char*    linktypes[];
-extern uint8_t  numlinktypes;
+  g2d_slider b_slider;  // BCS page sliders
+  g2d_slider c_slider;
+  g2d_slider s_slider;
+  bcs_change bcs_set;   // the latest slider change, waiting to be applied
 
-extern g2d_scroll scroll;  // vertical scroll of the list / raw view
-extern g2d_swipe  swipe;   // item or button being swiped sideways
+  struct {                          // what the page links to, as last drawn
+    char*   types[NUM_LINK_TYPES];
+    uint8_t num;
+  } links;
 
-extern g2d_slide  slide;   // page slid aside to reveal links (up) or raw view (left)
+  bool showing_title_editor;
 
-extern g2d_slider b_slider;  // BCS page sliders
-extern g2d_slider c_slider;
-extern g2d_slider s_slider;
+} page_state;
+
+extern page_state page;
 
 extern uint8_t  fps;
 extern float    max_fps;
