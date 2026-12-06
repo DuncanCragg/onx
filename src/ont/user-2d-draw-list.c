@@ -116,14 +116,15 @@ void draw_list(char* path, uint8_t g2d_node) {
 
   uint16_t scroll_height=max(10+(ll+2)*CHILD_HEIGHT+10, G2D_HEIGHT*4/3);
 
+  // before positioning the content, as it settles an out-of-bounds offset
+  g2d_scroll_update(&page.scroll, -scroll_height + G2D_HEIGHT - BOTTOM_MARGIN);
+
   uint8_t scroll_g2d_node = g2d_node_create(list_container_g2d_node,
                                             0, page.scroll.offset,
                                             g2d_node_width(list_container_g2d_node),
                                             scroll_height,
                                             list_ev,LIST_BACKGROUND,0);
   if(!scroll_g2d_node) return;
-
-  g2d_scroll_update(&page.scroll, -scroll_height + G2D_HEIGHT - BOTTOM_MARGIN);
 
   uint16_t stretch_height=g2d_node_height(list_container_g2d_node)/3;
   if(page.scroll.past_top) g2d_node_rectangle(list_container_g2d_node,

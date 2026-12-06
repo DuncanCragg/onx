@@ -46,6 +46,11 @@ void g2d_scroll_update(g2d_scroll* s, int16_t bot_lim){
   s->bot_lim=bot_lim;
   s->past_top=(s->offset > 0);
   s->past_bot=(s->offset < bot_lim);
+
+  if(!s->scrolling){   // nobody's holding it stretched, so it comes to rest within bounds
+    if(s->past_top){ s->offset=0;       s->past_top=false; }
+    if(s->past_bot){ s->offset=bot_lim; s->past_bot=false; }
+  }
 }
 
 void g2d_scroll_drag(g2d_scroll* s, int16_t dy){
@@ -141,7 +146,7 @@ bool g2d_slide_drag(g2d_slide* s, int16_t dx, int16_t dy, bool content_busy){
 
   // not locked yet: still deciding, so follow on both axes
 
-  if(s->dir < G2D_SLID_LEFT){
+  if(!g2d_slide_is_slid(s)){
 
     s->x+=dx;
     s->y+=dy;
@@ -172,7 +177,7 @@ bool g2d_slide_drag(g2d_slide* s, int16_t dx, int16_t dy, bool content_busy){
 
 bool g2d_slide_release(g2d_slide* s, int16_t width, int16_t height){
 
-  if(s->dir >= G2D_SLID_LEFT) return false;  // was a touch on the revealed content
+  if(g2d_slide_is_slid(s)) return false;  // was a touch on the revealed content
 
   if(abs(s->x) <= (width/2) &&
      abs(s->y) <= (height/2)    ){

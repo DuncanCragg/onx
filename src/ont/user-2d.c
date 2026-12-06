@@ -148,20 +148,53 @@ static char* viewing_item_uid(uint16_t index){
 }
 
 // ---- Navigation ----
+//
+// The user object's "history" lists the pages we came from, most recent last,
+// and `saved` remembers how each was being shown, so going back returns to the
+// same scroll position (see user-2d-util.h). Both are kept to USER_2D_HISTORY_MAX.
+
+static saved_pages saved;
+
+// Drop the oldest history until it fits. If ONN doesn't shrink the list when
+// the first entry is removed, give up rather than loop; it just stays long.
+
+static void history_trim(void){
+  uint16_t len=object_property_length(user, "history");
+  while(len > USER_2D_HISTORY_MAX){
+    object_property_set_n(user, "history", 1, 0);
+    uint16_t now=object_property_length(user, "history");
+    if(now >= len) break;
+    len=now;
+  }
+}
+
+// About to leave the page we're on, which is viewing_uid: remember it and how it's shown.
+static void history_push(char* viewing_uid){
+  object_property_add(user, "history", viewing_uid);
+  saved_pages_push(&saved, viewing_uid, page.scroll.offset, &page.slide);
+  history_trim();
+}
 
 static void navigate_back(void){
+  saved_page restore;
+  bool have_restore=false;
   uint16_t histlen=object_property_length(user, "history");
   if(histlen){
     char* viewing_uid = object_property_get_n(user, "history", histlen);
+    have_restore = saved_pages_pop(&saved, viewing_uid, &restore);
     object_property_set_n(user, "history", histlen, 0);
     object_property_set(user, "viewing", viewing_uid);
   }
   else{
     char* viewing_uid=object_property(user, "viewing");
-    object_property_add(user, "history", viewing_uid);
+    history_push(viewing_uid);
     object_property_set(user, "viewing", homeuid);
   }
   page_reset();
+  if(have_restore){
+    page.scroll.offset=restore.scroll_offset;
+    page.slide=restore.slide;
+  }
 }
 
 static void add_new_list_item(uint16_t control){
@@ -180,7 +213,7 @@ static void view_selected_property(uint16_t prop_index, uint16_t index){
   char* sel_uid=object_pathpair_get_n(user, "viewing", propnameesc, index);
   if(sel_uid && is_uid(sel_uid)){
     char* viewing_uid=object_property(user, "viewing");
-    object_property_add(user, "history", viewing_uid);
+    history_push(viewing_uid);
     object_property_set(user, "viewing", sel_uid);
     page_reset();
   }
@@ -190,7 +223,7 @@ static void view_selected_item(uint16_t index){
   char* viewing_uid=object_property(user, "viewing");
   char* sel_uid=viewing_item_uid(index);
   if(sel_uid){
-    object_property_add(user, "history", viewing_uid);
+    history_push(viewing_uid);
     object_property_set(user, "viewing", sel_uid);
     page_reset();
   }

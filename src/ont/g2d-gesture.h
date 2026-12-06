@@ -61,7 +61,10 @@ g2d_axis g2d_axis_lock_move(g2d_axis_lock* l, int16_t slop, int16_t* dx, int16_t
 // stretches at a third of the speed, and snaps back on release.
 //
 // The drawer, which knows the content size, calls g2d_scroll_update() every
-// frame; the callback calls _drag() on each move and _release() on lift.
+// frame, before it positions the content; the callback calls _drag() on each
+// move and _release() on lift. When nobody is dragging, update() also moves an
+// offset that's out of bounds (the content shrank, or it was restored from
+// somewhere) back inside them.
 //
 //   draw:      g2d_scroll_update(&s, -content_height + view_height);
 //   callback:  down: if(dy) g2d_scroll_drag(&s, dy);
@@ -139,7 +142,7 @@ g2d_swipe_zone g2d_swipe_zone_at(const g2d_swipe* s, const g2d_swipe_zones* z);
 
 #define G2D_SLIDE_DWELL 20
 
-typedef enum {   // order matters: the SLID_ ones are after the SLIDING_ ones
+typedef enum {   // order matters, but only to g2d_slide_is_slid() below: don't test it directly
   G2D_SLIDE_NOWHERE,    // at rest, or still within the dead zone
   G2D_SLIDING_LEFT,     // finger down, direction locked
   G2D_SLIDING_RIGHT,
@@ -156,6 +159,13 @@ typedef struct {
   int16_t       y;
   g2d_slide_dir dir;
 } g2d_slide;
+
+// True once the page has been slid fully aside and let go (G2D_SLID_*), as
+// opposed to at rest or still being dragged (NOWHERE, G2D_SLIDING_*).
+// This is the one place that relies on the order of g2d_slide_dir.
+static inline bool g2d_slide_is_slid(const g2d_slide* s){
+  return s->dir >= G2D_SLID_LEFT;
+}
 
 void    g2d_slide_reset(g2d_slide* s);
 bool    g2d_slide_drag(g2d_slide* s, int16_t dx, int16_t dy, bool content_busy); // true if the slide used the movement
