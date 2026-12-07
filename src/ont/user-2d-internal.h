@@ -153,9 +153,6 @@ void    edit_list_prepend(char* target_uid, char* key, char* uid);     // key =>
 void    edit_list_append(char* target_uid, char* key, char* uid);      // key => ...rest, uid
 void    edit_delete(char* target_uid, char* key, uint16_t index);      // key (or key:index) => nothing
 
-object* create_new_object_like_others(void);
-void    sprintf_propname_from_inv_is(char* propname, uint16_t len);
-
 // -------------------- user-2d-widgets.c --------------------
 
 void get_linktypes(char* path);

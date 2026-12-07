@@ -197,6 +197,43 @@ static void navigate_back(void){
   }
 }
 
+static object* create_new_object_like_others() {
+
+  char* newtype="list editable";
+
+  if(object_property_contains(user, "viewing:is", "text")){
+    newtype="text editable";
+  }
+  else{
+    uint16_t ll = object_property_length(user, "viewing:list");
+    if(ll==0){
+      newtype="text editable";
+    }
+    else{
+      if( object_property_contains(user, "viewing:list:1:is", "text") &&
+         !object_property_contains(user, "viewing:list:1:is", "list")    ){
+
+        newtype="text editable";
+      }
+    }
+  }
+
+  object* r=object_new(0, 0, newtype, 4);
+
+  if(!strcmp(newtype, "text editable")){
+    object_set_evaluator(r, "notes");
+    object_property_set(r, "text", "--");
+  }
+  else{
+    object_set_evaluator(r, "editable");
+  //object_property_set(r, "list", "--");
+  }
+
+  if(r) onn_run_evaluators(object_property(r, "UID"), 0);
+
+  return r;
+}
+
 static void add_new_list_item(uint16_t control){
   char* viewing_uid=object_property(user, "viewing");
   object* o = create_new_object_like_others();
@@ -263,7 +300,7 @@ void act_grab_index(uint16_t index, bool delete_too){
   swipe_reset_after_draw=true;
 }
 
-void sprintf_propname_from_inv_is(char* propname, uint16_t len){
+static void sprintf_propname_from_inv_is(char* propname, uint16_t len){
   if(!len) return;
   uint16_t ln=object_property_length(user, "inventory:list:1:is");
   uint16_t s=0;

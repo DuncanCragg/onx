@@ -76,42 +76,5 @@ void edit_delete(char* target_uid, char* key, uint16_t index){
   set_edit_object(target_uid, key, index, "=>");
 }
 
-// -------------------- Object creation --------------------------
 
-object* create_new_object_like_others() {
-
-  char* newtype="list editable";
-
-  if(object_property_contains(user, "viewing:is", "text")){
-    newtype="text editable";
-  }
-  else{
-    uint16_t ll = object_property_length(user, "viewing:list");
-    if(ll==0){
-      newtype="text editable";
-    }
-    else{
-      if( object_property_contains(user, "viewing:list:1:is", "text") &&
-         !object_property_contains(user, "viewing:list:1:is", "list")    ){
-
-        newtype="text editable";
-      }
-    }
-  }
-
-  object* r=object_new(0, 0, newtype, 4);
-
-  if(!strcmp(newtype, "text editable")){
-    object_set_evaluator(r, "notes");
-    object_property_set(r, "text", "--");
-  }
-  else{
-    object_set_evaluator(r, "editable");
-  //object_property_set(r, "list", "--");
-  }
-
-  if(r) onn_run_evaluators(object_property(r, "UID"), 0);
-
-  return r;
-}
 
