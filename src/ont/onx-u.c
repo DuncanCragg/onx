@@ -320,27 +320,6 @@ static void user_in_cb() {
 
   static bool pending_untouch=false;
 
-  // Touch areas bottom left and right for back and face-on
-  bool bottom_left  = false;
-  bool bottom_right = false;
-  #define BUTTON_SIZE (G2D_WIDTH/8)
-  bool touched_bottom_strip = (touched && !pending_untouch && (screen_touch_y > G2D_HEIGHT - BUTTON_SIZE));
-  if(touched_bottom_strip){
-    if(screen_touch_x < BUTTON_SIZE){
-      bottom_left = true;
-    }
-    else
-    if(screen_touch_x > G2D_WIDTH  - BUTTON_SIZE){
-      bottom_right = true;
-    }
-  }
-
-  bool back_button_down = bottom_left;
-
-#ifdef DO_G3D
-  if(bottom_right) face_on = !face_on;
-#endif
-
   uint16_t g2d_touch_x;
   uint16_t g2d_touch_y;
 
@@ -362,7 +341,7 @@ static void user_in_cb() {
     int obj = g3d_pick(screen_touch_x, screen_touch_y, &pr);
 
     if(obj == -1){
-      if(touched && !touched_bottom_strip){
+      if(touched){
          static float pos_d = 0.1f;
          static float yaw_d = 0.01f;
          camera_pos.x += pos_d;
@@ -395,18 +374,6 @@ static void user_in_cb() {
   pending_untouch = touched;
 
   onn_run_evaluators(touchuid, 0); // REVISIT: don't use global user_in
-
-  if(back_button_down){
-    button_pressed=true;
-    onn_run_evaluators(buttonuid, 0);
-    onn_run_evaluators(useruid, (void*)USER_EVENT_BUTTON);
-  }
-  else
-  if(!touched && button_pressed){
-    button_pressed = false;
-    onn_run_evaluators(buttonuid, 0);
-    onn_run_evaluators(useruid, (void*)USER_EVENT_BUTTON);
-  }
 }
 
 // ------------------------------------------------------------
