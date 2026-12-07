@@ -62,7 +62,7 @@ static volatile uint8_t next_node = 1;
 /*
  * Text is copied into this arena because g2d_node_text() receives
  * a temporary formatted string. Nodes store offsets into the arena.
- * The arena is reset whenever a new root is created.
+ * The arena is reset whenever a new scene begins, in g2d_scene_begin().
  */
 static char text_pool[G2D_TEXT_POOL_SIZE];
 static size_t text_pool_used = 0;
@@ -99,6 +99,7 @@ void g2d_loop(){
 
 /*
  * Internal allocator shared by containers and drawable nodes.
+ * A parent_id of 0 is only for the root, from g2d_scene_begin().
  * Coordinates are relative to the parent's top-left.
  * Stored coordinates and clipping rectangles are absolute.
  */
@@ -113,11 +114,6 @@ static uint8_t node_allocate(
   uint16_t cb_data,
   g2d_node_type type
 ) {
-  if (parent_id == 0) {
-    /* Starting a new tree invalidates its previous node contents. */
-    next_node = 1;
-    text_pool_used = 0;
-  }
 
   if (next_node == 0)
     return 0;
@@ -210,6 +206,22 @@ static uint8_t node_allocate(
   return id;
 }
 
+/*
+ * Starts a new scene, discarding the last one, and returns its root: a
+ * container covering the whole screen, which everything else hangs off.
+ */
+uint8_t g2d_scene_begin(void) {
+
+  next_node = 1;
+  text_pool_used = 0;
+
+  return node_allocate(
+    0, 0, 0, G2D_WIDTH, G2D_HEIGHT,
+    NULL, 0, 0,
+    G2D_NODE_CONTAINER
+  );
+}
+
 
 uint8_t g2d_node_create(
   uint8_t parent_id,
@@ -221,6 +233,14 @@ uint8_t g2d_node_create(
   uint16_t cb_control,
   uint16_t cb_data
 ) {
+  /*
+   * Zero is "no node": what a failed create returns, and so what a caller
+   * may innocently pass as a parent (a child of a node that isn't there
+   * isn't there either). It must not start a new scene: see g2d_scene_begin().
+   */
+  if (parent_id == 0)
+    return 0;
+
   return node_allocate(
     parent_id, x, y, w, h,
     cb, cb_control, cb_data,

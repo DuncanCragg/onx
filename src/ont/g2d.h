@@ -45,15 +45,20 @@ typedef void (*g2d_node_ev)(bool down,
                             uint16_t cb_control, uint16_t cb_data);
 
 /*
- Create node at (x,y) size (w,h) with cb(id, args).
- Returns id (which increments from 1)
- Max # nodes: 255
- Caller must check return id=0 which means either
- no more nodes free or the node would be invisible
- If parent_id==0 then it's the root node and the
- whole previous tree is discarded so can be rebuilt.
- .. so beware of using a 0 return id as the next parent!
-*/
+ * Starts a new scene, discarding the last one, and returns its root node (a
+ * container covering the screen). Everything is then created under that.
+ */
+uint8_t g2d_scene_begin(void);
+
+/*
+ * Create node at (x,y) size (w,h) with cb(id, args).
+ * Returns id (which increments from 1)
+ * Max # nodes: 255
+ * Caller must check return id=0 which means either
+ * no more nodes free or the node would be invisible.
+ * Needs a real parent: with 0, "no node" (e.g. from a failed
+ * create), it returns 0.
+ */
 uint8_t g2d_node_create(uint8_t  parent_id,
                         int16_t x, int16_t y,
                         uint16_t w, uint16_t h,
