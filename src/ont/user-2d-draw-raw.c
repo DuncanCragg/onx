@@ -77,7 +77,14 @@ void draw_raw(char* path, uint8_t g2d_node) {
     uint16_t ll=object_pathpair_length(user, path, propnameesc);
     num_rows+=ll;
   }
-  uint16_t scroll_height=max(10+num_rows*PROP_HEIGHT+10, G2D_HEIGHT*4/3);
+  uint16_t content_height=10+num_rows*PROP_HEIGHT+10;
+  uint16_t scroll_height=max(content_height, G2D_HEIGHT*4/3);
+
+  // Keep the rows within reach, before positioning them: scrolling stops when the
+  // last row reaches the bottom (and not at all if they all fit), it stretches
+  // beyond that while dragged and springs back, and an offset that no longer
+  // fits (restored on going back, or the object lost properties) settles inside.
+  g2d_scroll_update(&page.scroll, min(0, g2d_node_height(list_container_g2d_node) - content_height));
 
   uint8_t scroll_g2d_node = g2d_node_create(list_container_g2d_node,
                                             0,page.scroll.offset,
