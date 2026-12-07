@@ -479,7 +479,11 @@ static bool do_evaluate_user_2d(object* usr, uint8_t user_event){
   apply_bcs_set();
 
   // a touch that hit nothing when face-on changes nothing, so no need to redraw
+#ifdef DO_G3D
   if(user_event==USER_EVENT_TOUCH && face_on && !touch_handled) return true;
+#else
+  if(user_event==USER_EVENT_TOUCH && !touch_handled) return true;
+#endif
 
   // -------------------------------------------------
 
