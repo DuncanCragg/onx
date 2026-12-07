@@ -478,8 +478,8 @@ static bool do_evaluate_user_2d(object* usr, uint8_t user_event){
   apply_word_edits();
   apply_bcs_set();
 
-  // a touch that hit nothing changes nothing, so no need to redraw
-  if(user_event==USER_EVENT_TOUCH && !touch_handled) return true;
+  // a touch that hit nothing when face-on changes nothing, so no need to redraw
+  if(user_event==USER_EVENT_TOUCH && face_on && !touch_handled) return true;
 
   // -------------------------------------------------
 

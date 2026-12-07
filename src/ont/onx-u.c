@@ -318,8 +318,6 @@ static void user_in_cb() {
   if(screen_touch_x<0) screen_touch_x=0; if(screen_touch_x>G2D_WIDTH)  screen_touch_x=G2D_WIDTH;
   if(screen_touch_y<0) screen_touch_y=0; if(screen_touch_y>G2D_HEIGHT) screen_touch_y=G2D_HEIGHT;
 
-  static bool pending_untouch=false;
-
   uint16_t g2d_touch_x;
   uint16_t g2d_touch_y;
 
@@ -360,6 +358,8 @@ static void user_in_cb() {
     }
   }
 #endif
+
+  static bool pending_untouch=false;
 
   if(ui_touch_event){
     if(touched){
