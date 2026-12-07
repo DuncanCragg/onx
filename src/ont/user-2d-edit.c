@@ -76,14 +76,6 @@ void edit_delete(char* target_uid, char* key, uint16_t index){
   set_edit_object(target_uid, key, index, "=>");
 }
 
-void edit_inventory_add(char* uid){
-  edit_list_prepend(inventoryuid, "list", uid);
-}
-
-void edit_inventory_remove_first(void){
-  edit_delete(inventoryuid, "list", 1);
-}
-
 // -------------------- Object creation --------------------------
 
 object* create_new_object_like_others() {
@@ -123,19 +115,3 @@ object* create_new_object_like_others() {
   return r;
 }
 
-void sprintf_propname_from_inv_is(char* propname, uint16_t len){
-  if(!len) return;
-  uint16_t ln=object_property_length(user, "inventory:list:1:is");
-  uint16_t s=0;
-  for(uint16_t j=1; j <= ln; j++){
-    char* is=object_property_get_n(user, "inventory:list:1:is", j);
-    if(!strcmp(is, "editable")) continue;
-    s+=snprintf(propname+s, len-s, "%s", is);
-    if(s>=len) break; // snprintf returns the untruncated length
-    s+=snprintf(propname+s, len-s, "-");
-    if(s>=len) break;
-  }
-  if(s==0)       propname[0]=0;     // nothing added: was a write before the buffer
-  else if(s<len) propname[s-1]=0;   // strip the trailing "-"
-  else           propname[len-1]=0; // truncated
-}
