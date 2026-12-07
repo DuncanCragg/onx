@@ -343,53 +343,98 @@ void g2d_display(void* buf, uint16_t y, uint16_t h){
   g2d_disp_display(buf, y, h);
 }
 
-static inline void disp_set_pixel(uint16_t first_y, uint16_t rows,
-                                  uint16_t x, uint16_t y, uint16_t colour,
-                                  uint8_t bpp, char* g2d_buf_p){
-
-  if(y < first_y) return;
-  if(y >= (uint32_t)first_y + rows) return;
-
-  const uint32_t i = ((y - first_y) * G2D_WIDTH + x) * bpp;
-
-  switch(bpp){
-    case 2: {
-#if G2D_DISP_BIG_END
-      g2d_buf_p[i + 0] = colour >> 8;
-      g2d_buf_p[i + 1] = colour & 0xff;
-#else
-      g2d_buf_p[i + 0] = colour & 0xff;
-      g2d_buf_p[i + 1] = colour >> 8;
-#endif
-      return;
-    }
-    case 3: {
-#if G2D_DISP_BGR
-      g2d_buf_p[i + 0] = RGB565_TO_B(colour);
-      g2d_buf_p[i + 1] = RGB565_TO_G(colour);
-      g2d_buf_p[i + 2] = RGB565_TO_R(colour);
-#else
-      g2d_buf_p[i + 0] = RGB565_TO_R(colour);
-      g2d_buf_p[i + 1] = RGB565_TO_G(colour);
-      g2d_buf_p[i + 2] = RGB565_TO_B(colour);
-#endif
-      return;
-    }
-  }
-}
-
+/*
+ * Fill a clipped rectangle in the current chunk buffer.
+ *
+ *  - the row range is clipped to the chunk once
+ *  - the colour is converted to its byte pattern once
+ *  - the first row of the span is filled once (memset, a tight loop for
+ *    narrow spans, or a doubling memcpy for wide ones)
+ *  - every other row is a single memcpy of that first row
+ *
+ */
 static void IRAM_ATTR draw_rectangle(uint16_t first_y, uint16_t rows, uint8_t bpp,
                                      uint16_t cxtl, uint16_t cytl,
                                      uint16_t cxbr, uint16_t cybr,
                                      uint16_t colour){
 
+  if(bpp != 2 && bpp != 3) return;
+
+  /* Clip once: rows to the chunk, columns to the screen. */
+  const uint32_t y0 = (cytl > first_y) ? cytl : first_y;
+  const uint32_t chunk_ybr = (uint32_t)first_y + rows;
+  const uint32_t y1 = (cybr < chunk_ybr) ? cybr : chunk_ybr;
+  const uint32_t x1 = (cxbr < G2D_WIDTH) ? cxbr : G2D_WIDTH;
+
+  if(cxtl >= x1 || y0 >= y1) return;
+
+  /* Colour -> bytes, once. */
+  uint8_t pix[3];
+
+  if(bpp == 2){
+#if G2D_DISP_BIG_END
+    pix[0] = colour >> 8;
+    pix[1] = colour & 0xff;
+#else
+    pix[0] = colour & 0xff;
+    pix[1] = colour >> 8;
+#endif
+  }else{
+#if G2D_DISP_BGR
+    pix[0] = RGB565_TO_B(colour);
+    pix[1] = RGB565_TO_G(colour);
+    pix[2] = RGB565_TO_R(colour);
+#else
+    pix[0] = RGB565_TO_R(colour);
+    pix[1] = RGB565_TO_G(colour);
+    pix[2] = RGB565_TO_B(colour);
+#endif
+  }
+
+  const uint32_t width  = x1 - cxtl;
+  const uint32_t span   = width * bpp;                 /* bytes per row of fill */
+  const uint32_t stride = (uint32_t)G2D_WIDTH * bpp;   /* bytes per buffer row  */
+
   // sample/cache pointer value g2d_buf which is an expression:
   char* g2d_buf_p = g2d_buf;
 
-  for(uint16_t py = cytl; py < cybr; py++){
-    for(uint16_t px = cxtl; px < cxbr; px++){
-      disp_set_pixel(first_y,rows, px,py, colour, bpp, g2d_buf_p);
+  uint8_t* row0 = (uint8_t*)g2d_buf_p + (y0 - first_y) * stride + (uint32_t)cxtl * bpp;
+
+  /* Fill the first row of the rectangle. */
+  const bool uniform = (pix[0] == pix[1]) && (bpp == 2 || pix[1] == pix[2]);
+
+  if(uniform){
+    memset(row0, pix[0], span);
+  }
+  else if(width <= 8){
+    /* Narrow (e.g. glyph blocks): a plain loop beats the memcpy overhead. */
+    uint8_t* p = row0;
+    for(uint32_t i = 0; i < width; i++){
+      p[0] = pix[0];
+      p[1] = pix[1];
+      if(bpp == 3) p[2] = pix[2];
+      p += bpp;
     }
+  }
+  else{
+    /* Seed one pixel, then double the filled region with memcpy. */
+    row0[0] = pix[0];
+    row0[1] = pix[1];
+    if(bpp == 3) row0[2] = pix[2];
+
+    uint32_t filled = bpp;
+    while(filled < span){
+      uint32_t n = span - filled;
+      if(n > filled) n = filled;
+      memcpy(row0 + filled, row0, n);   /* source and dest never overlap */
+      filled += n;
+    }
+  }
+
+  /* Every remaining row is a straight copy of the first. */
+  uint8_t* dst = row0 + stride;
+  for(uint32_t y = y0 + 1; y < y1; y++, dst += stride){
+    memcpy(dst, row0, span);
   }
 }
 
@@ -401,8 +446,6 @@ static void IRAM_ATTR draw_text(uint16_t first_y, uint16_t rows, uint8_t bpp,
                                 uint16_t colour, uint8_t size){
 
     if(!text || !size) return;
-
-    char* g2d_buf_p = g2d_buf;
 
     const size_t text_length = strlen(text);
 
@@ -439,11 +482,10 @@ static void IRAM_ATTR draw_text(uint16_t first_y, uint16_t rows, uint8_t bpp,
                 int32_t py_start = (ry < cytl) ? cytl : ry;
                 int32_t py_end = (ry_end > cybr) ? cybr : ry_end;
 
-                for(uint16_t py = py_start; py < py_end; py++){
-                    for(uint16_t px = px_start; px < px_end; px++){
-                        disp_set_pixel(first_y,rows, px, py, colour, bpp, g2d_buf_p);
-                    }
-                }
+                draw_rectangle(first_y, rows, bpp,
+                               (uint16_t)px_start, (uint16_t)py_start,
+                               (uint16_t)px_end,   (uint16_t)py_end,
+                               colour);
             }
         }
     }
