@@ -27,8 +27,8 @@ void draw_notes(char* path, uint8_t g2d_node) {
     char* word3=object_pathpair(user, path, "text:3");
     uint8_t s, m;
     thumbnail_begin(g2d_node, G2D_GREEN, &s, &m);
-    uint8_t n=m+g2d_text_width(word1,s)+10;
-    uint8_t o=n+g2d_text_width(word2,s)+10;
+    uint16_t n = m + g2d_text_width(word1, s) + 10;
+    uint16_t o = n + g2d_text_width(word2, s) + 10;
     g2d_node_text(g2d_node, m,m, G2D_BLACK, s, "%s", word1? word1: "");
     g2d_node_text(g2d_node, n,m, G2D_BLACK, s, "%s", word2? word2: "");
     g2d_node_text(g2d_node, o,m, G2D_BLACK, s, "%s", word3? word3: "");
