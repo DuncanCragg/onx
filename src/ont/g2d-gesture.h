@@ -153,50 +153,43 @@ g2d_swipe_zone g2d_swipe_zone_at(const g2d_swipe* s, const g2d_swipe_zones* z);
 // -------------------- Slide-aside page --------------------
 //
 // A full-screen page that can be dragged aside, in any of four directions,
-// to reveal something behind it, and snaps either back or fully open
-// when let go. (user-2d: up reveals links, left reveals the raw view.)
+// to reveal something behind it. (user-2d: up reveals links, left the raw view.)
 //
-// Movement within G2D_SLIDE_DWELL of the start is ignored, so a tap or a
-// small wobble doesn't move the page. Past it, the direction locks to
-// whichever axis has moved furthest. Let go past half the screen and it
-// snaps fully aside ("slid"); otherwise it snaps back.
+// At rest, movement within G2D_SLIDE_DWELL of the start is ignored, so a tap
+// or a wobble doesn't move the page. Past it the page locks to whichever axis
+// has moved furthest and follows the finger along it. Let go past half the
+// screen and it snaps fully aside ("slid"); otherwise it snaps back.
 //
-// Once slid aside, touches belong to the revealed content
+// Once slid, touches belong to the revealed content, as for any node. Content
+// that should pull the page back calls g2d_slide_pull() with the axis its own
+// axis lock decided on: a drag along the axis the page slid on pulls it back,
+// anything across it (e.g. swiping an item) stays the content's. Then
+// g2d_slide_drag() carries on following the finger, and release snaps the
+// page back or fully aside again.
 //
-//   callback:  down: if(g2d_slide_drag(&s, dx, dy, busy)) return;   // else content's touch
-//              up:   if(g2d_slide_release(&s, G2D_WIDTH, G2D_HEIGHT)) return;
+//   callback:  down: if(g2d_slide_drag(&s, dx, dy)) return;            // sliding, or being pulled back
+//                    axis=g2d_axis_lock_move(&lock, slop, &dx, &dy);   // else the content's touch
+//                    if(g2d_slide_pull(&s, axis, dx, dy)) return;
+//                    ...a gesture across the slide: the content's own
+//              up:   g2d_axis_lock_reset(&lock);
+//                    if(g2d_slide_release(&s, G2D_WIDTH, G2D_HEIGHT)) return;
 //   draw:      node at (g2d_slide_x(&s), g2d_slide_y(&s))
 
 #define G2D_SLIDE_DWELL 20
 
-typedef enum {   // order matters, but only to g2d_slide_is_slid() below: don't test it directly
-  G2D_SLIDE_NOWHERE,    // at rest, or still within the dead zone
-  G2D_SLIDING_LEFT,     // finger down, direction locked
-  G2D_SLIDING_RIGHT,
-  G2D_SLIDING_UP,
-  G2D_SLIDING_DOWN,
-  G2D_SLID_LEFT,        // finger up, snapped fully aside
-  G2D_SLID_RIGHT,
-  G2D_SLID_UP,
-  G2D_SLID_DOWN
-} g2d_slide_dir;
-
 typedef struct {
-  int16_t       x;
-  int16_t       y;
-  g2d_slide_dir dir;
+  int16_t  x;
+  int16_t  y;
+  g2d_axis axis;   // the axis it's locked to, once decided; UNDECIDED at rest
+  bool     slid;   // finger up, snapped fully aside
 } g2d_slide;
 
-// True once the page has been slid fully aside and let go (G2D_SLID_*), as
-// opposed to at rest or still being dragged (NOWHERE, G2D_SLIDING_*).
-// This is the one place that relies on the order of g2d_slide_dir.
-static inline bool g2d_slide_is_slid(const g2d_slide* s){
-  return s->dir >= G2D_SLID_LEFT;
-}
+static inline bool g2d_slide_is_slid(const g2d_slide* s){ return s->slid; }
 
 void    g2d_slide_reset(g2d_slide* s);
-bool    g2d_slide_drag(g2d_slide* s, int16_t dx, int16_t dy);                // true if the slide used the movement
-bool    g2d_slide_release(g2d_slide* s, int16_t width, int16_t height);      // true if it was a slide (not a touch on the content)
+bool    g2d_slide_drag(g2d_slide* s, int16_t dx, int16_t dy);                 // true if the slide used the movement
+bool    g2d_slide_pull(g2d_slide* s, g2d_axis axis, int16_t dx, int16_t dy);  // true if it was a drag back along the slide
+bool    g2d_slide_release(g2d_slide* s, int16_t width, int16_t height);       // true if it was a slide (not a touch on the content)
 int16_t g2d_slide_x(const g2d_slide* s);  // where to draw the page: 0 while within the dead zone
 int16_t g2d_slide_y(const g2d_slide* s);
 

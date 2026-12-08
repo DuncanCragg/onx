@@ -1,4 +1,3 @@
-
 #include <stdlib.h>
 
 #include <g2d-gesture.h>
@@ -131,98 +130,76 @@ g2d_swipe_zone g2d_swipe_zone_at(const g2d_swipe* s, const g2d_swipe_zones* z){
 void g2d_slide_reset(g2d_slide* s){
   s->x=0;
   s->y=0;
-  s->dir=G2D_SLIDE_NOWHERE;
+  s->axis=G2D_AXIS_UNDECIDED;
+  s->slid=false;
+}
+
+// Follow the finger along the locked axis only. Back within the dead zone of
+// the start, the axis is up for decision again.
+static void follow(g2d_slide* s, int16_t dx, int16_t dy){
+
+  if(s->axis==G2D_AXIS_HORIZONTAL){
+    s->x+=dx;
+    s->y=0;
+    if(abs(s->x) < G2D_SLIDE_DWELL) s->axis=G2D_AXIS_UNDECIDED;
+  }
+  else{
+    s->x=0;
+    s->y+=dy;
+    if(abs(s->y) < G2D_SLIDE_DWELL) s->axis=G2D_AXIS_UNDECIDED;
+  }
 }
 
 bool g2d_slide_drag(g2d_slide* s, int16_t dx, int16_t dy){
 
-  if(s->dir==G2D_SLIDE_NOWHERE &&
-      (abs(s->x) > G2D_SLIDE_DWELL ||
-       abs(s->y) > G2D_SLIDE_DWELL   )           ){
+  if(s->slid) return false;   // the revealed content's touch
 
-    bool sliding_horizontally = abs(s->x) > abs(s->y);
-
-    if(sliding_horizontally){
-      if(s->x < -G2D_SLIDE_DWELL) s->dir=G2D_SLIDING_LEFT;
-      else
-      if(s->x >  G2D_SLIDE_DWELL) s->dir=G2D_SLIDING_RIGHT;
-    }
-    else {
-      if(s->y < -G2D_SLIDE_DWELL) s->dir=G2D_SLIDING_UP;
-      else
-      if(s->y >  G2D_SLIDE_DWELL) s->dir=G2D_SLIDING_DOWN;
-    }
-  }
-
-  // direction locked: follow the finger on that axis only
-
-  if(s->dir==G2D_SLIDING_LEFT ||
-     s->dir==G2D_SLIDING_RIGHT  ){
-
-    s->x+=dx;
-    s->y=0;
-
-    if(abs(s->x) < G2D_SLIDE_DWELL) s->dir=G2D_SLIDE_NOWHERE;
-
-    return true;
-  }
-  if(s->dir==G2D_SLIDING_UP   ||
-     s->dir==G2D_SLIDING_DOWN   ){
-
-    s->x=0;
-    s->y+=dy;
-
-    if(abs(s->y) < G2D_SLIDE_DWELL) s->dir=G2D_SLIDE_NOWHERE;
-
+  if(s->axis!=G2D_AXIS_UNDECIDED){
+    follow(s, dx, dy);
     return true;
   }
 
-  // not locked yet: still deciding, so follow on both axes
+  // still deciding: follow on both axes until it's gone far enough to lock
 
-  if(!g2d_slide_is_slid(s)){
+  s->x+=dx;
+  s->y+=dy;
 
-    s->x+=dx;
-    s->y+=dy;
-
-    return true;
+  if(abs(s->x) > G2D_SLIDE_DWELL || abs(s->y) > G2D_SLIDE_DWELL){
+    s->axis = abs(s->x) > abs(s->y)? G2D_AXIS_HORIZONTAL: G2D_AXIS_VERTICAL;
+    follow(s, 0,0);           // squares the page up onto that axis
   }
+  return true;
+}
 
-  return false;
+bool g2d_slide_pull(g2d_slide* s, g2d_axis axis, int16_t dx, int16_t dy){
+
+  if(!s->slid || axis!=s->axis) return false;
+
+  s->slid=false;              // being dragged again, from where it was
+  follow(s, dx, dy);
+  return true;
 }
 
 bool g2d_slide_release(g2d_slide* s, int16_t width, int16_t height){
 
-  if(g2d_slide_is_slid(s)) return false;  // was a touch on the revealed content
+  if(s->slid) return false;   // was a touch on the revealed content
 
-  if(abs(s->x) <= (width/2) &&
-     abs(s->y) <= (height/2)    ){
+  if(abs(s->x) > width/2){
+    s->x = (s->x < 0)? -width: width;
+    s->y = 0;
+    s->axis = G2D_AXIS_HORIZONTAL;
+    s->slid = true;
+  }
+  else
+  if(abs(s->y) > height/2){
+    s->x = 0;
+    s->y = (s->y < 0)? -height: height;
+    s->axis = G2D_AXIS_VERTICAL;
+    s->slid = true;
+  }
+  else g2d_slide_reset(s);
 
-    s->x=0;
-    s->y=0;
-    s->dir=G2D_SLIDE_NOWHERE;
-    return true;
-  }
-  if(s->x > (width/2)){
-    s->x= width;
-    s->dir=G2D_SLID_RIGHT;
-    return true;
-  }
-  if(s->x < -(width/2)){
-    s->x= -width;
-    s->dir=G2D_SLID_LEFT;
-    return true;
-  }
-  if(s->y > (height/2)){
-    s->y= height;
-    s->dir=G2D_SLID_DOWN;
-    return true;
-  }
-  if(s->y < -(height/2)){
-    s->y= -height;
-    s->dir=G2D_SLID_UP;
-    return true;
-  }
-  return false;
+  return true;
 }
 
 int16_t g2d_slide_x(const g2d_slide* s){

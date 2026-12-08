@@ -1,4 +1,3 @@
-
 #include "user-2d-internal.h"
 
 // -------------------- Link types --------------------------
@@ -30,33 +29,38 @@ void get_linktypes(char* path){
 }
 
 // -------------------- Page slide gesture --------------------------
+//
+// Shared by the page and what's revealed behind it (the links). At rest, a
+// drag slides the page aside. Once it's aside the touch is the content's, as
+// in a list: a drag along the slide's axis pulls the page back, and one across
+// it swipes an item.
 
 void view_ev(bool down, int16_t dx, int16_t dy, uint16_t control, uint16_t index){
 
   if(down){
 
-    // sliding the page aside, or pulling it back; busy if an item is mid-swipe
-    if(g2d_slide_drag(&page.slide, dx, dy)) return;
+    if(g2d_slide_drag(&page.slide, dx, dy)) return;   // sliding the page, or pulling it back
 
-    // page slid aside and the touch is on its content
+    // slid aside, and the touch is on its content
 
-    if(index && dx) g2d_swipe_drag(&page.swipe, control, index, dx);
+    g2d_axis axis=g2d_axis_lock_move(&page.axis_lock, AXIS_SLOP, &dx, &dy);
+
+    if(g2d_slide_pull(&page.slide, axis, dx, dy)) return;
+
+    if(axis==G2D_AXIS_HORIZONTAL && index && dx) g2d_swipe_drag(&page.swipe, control, index, dx);
 
     return;
   }
 
-  // up; either let go after sliding or after in-page action
+  g2d_axis_lock_reset(&page.axis_lock);
 
-  if(g2d_slide_release(&page.slide, G2D_WIDTH, G2D_HEIGHT)){
-    if(g2d_slide_is_slid(&page.slide)) act_slid_aside();
-    return;
-  }
+  // up; let go after sliding or pulling
 
-  // up; slid-in-place; either horiz swipe or touch
+  if(g2d_slide_release(&page.slide, G2D_WIDTH, G2D_HEIGHT)) return;
+
+  // up; on the content: either a swipe or a touch
 
   if(swipe_release()) return;
-
-  // up; touched
 
   act_tap(0, 0, index);
 }

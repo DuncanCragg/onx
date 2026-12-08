@@ -1,4 +1,3 @@
-
 #include "user-2d-internal.h"
 #include "user-2d-limit.h"
 
@@ -86,6 +85,7 @@ static void page_init(page_state* p){
   g2d_edge_swipe_reset(&p->back_swipe);
   g2d_swipe_reset(&p->swipe);
   g2d_slide_reset(&p->slide);
+  g2d_axis_lock_reset(&p->axis_lock);
 
   g2d_slider_reset(&p->b_slider);
   g2d_slider_reset(&p->c_slider);
@@ -152,7 +152,8 @@ static char* viewing_item_uid(uint16_t index){
 //
 // The user object's "history" lists the pages we came from, most recent last,
 // and `saved` remembers how each was being shown, so going back returns to the
-// same scroll position (see user-2d-util.h). Both are kept to USER_2D_HISTORY_MAX.
+// same scroll position and slide (see user-2d-util.h). Both are kept to
+// USER_2D_HISTORY_MAX.
 
 static saved_pages saved;
 
@@ -169,20 +170,23 @@ static void history_trim(void){
   }
 }
 
-// About to leave the page we're on, which is viewing_uid: remember it and how
-// it's to be shown when we come back to it.
-static void history_push_as(char* viewing_uid, int16_t scroll_offset, const g2d_slide* slide){
+// About to leave the page we're on, which is viewing_uid: remember it, and how
+// it's being shown, to come back to it.
+static void history_push(char* viewing_uid){
   object_property_add(user, "history", viewing_uid);
-  saved_pages_push(&saved, viewing_uid, scroll_offset, slide);
+  saved_pages_push(&saved, viewing_uid, page.scroll.offset, &page.slide);
   history_trim();
 }
 
-// ...as it's being shown now.
-static void history_push(char* viewing_uid){
-  history_push_as(viewing_uid, page.scroll.offset, &page.slide);
-}
-
 static void navigate_back(void){
+
+  // A page that's slid aside closes first: back from the raw view shows the
+  // page it's the raw view of, and only the next back leaves that page.
+  if(g2d_slide_is_slid(&page.slide)){
+    g2d_slide_reset(&page.slide);
+    return;
+  }
+
   saved_page restore;
   bool have_restore=false;
   uint16_t histlen=object_property_length(user, "history");
@@ -275,21 +279,6 @@ static void view_selected_item(uint16_t index){
 
 void act_back(void){
   navigate_back();
-}
-
-// ---- Opening the raw view ----
-//
-// Sliding the page aside to the raw view is a step forward in its own right:
-// back closes the raw view first, and only the next back leaves the object.
-// So the object goes onto the history again, with the page as it was before
-// the slide. (Leaving the object later, from the raw view, pushes it as it is
-// then, slid, so back from there finds the raw view again.)
-
-void act_slid_aside(void){
-  char* viewing_uid=object_property(user, "viewing");
-  g2d_slide unslid;
-  g2d_slide_reset(&unslid);
-  history_push_as(viewing_uid, page.scroll.offset, &unslid);
 }
 
 // A tap: on a button (control), on a property value in the raw view
@@ -574,4 +563,3 @@ static bool do_evaluate_user_2d(object* usr, uint8_t user_event){
   }
   return true;
 }
-

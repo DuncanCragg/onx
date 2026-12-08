@@ -1,17 +1,10 @@
-
 #include "user-2d-internal.h"
-
-// How far the finger moves before a touch on the list becomes a drag, and
-// which way. Bigger forgives a shakier tap but delays the scroll/swipe.
-#define LIST_AXIS_SLOP 10
 
 static void list_ev(bool down, int16_t dx, int16_t dy, uint16_t control, uint16_t index){
 
-  static g2d_axis_lock axis_lock;
-
   if(down){
 
-    switch(g2d_axis_lock_move(&axis_lock, LIST_AXIS_SLOP, &dx, &dy)){
+    switch(g2d_axis_lock_move(&page.axis_lock, AXIS_SLOP, &dx, &dy)){
 
       case G2D_AXIS_VERTICAL:
         if(!g2d_swipe_active(&page.swipe) && dy){
@@ -30,7 +23,7 @@ static void list_ev(bool down, int16_t dx, int16_t dy, uint16_t control, uint16_
     }
     return;
   }
-  g2d_axis_lock_reset(&axis_lock);
+  g2d_axis_lock_reset(&page.axis_lock);
 
   if(g2d_scroll_release(&page.scroll)) return;
 

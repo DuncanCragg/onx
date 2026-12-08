@@ -76,6 +76,11 @@ extern uint32_t loop_time;
 
 #define TITLE_HEIGHT 50
 
+// How far the finger moves before a touch on a list, or on the content of a
+// slid-aside page, becomes a drag, and which way. Bigger forgives a shakier
+// tap but delays the scroll/swipe/pull.
+#define AXIS_SLOP 10
+
 #define WORD_SPACING  7 // was defined inside draw_notes() but draw_raw() uses it too
 
 // Longest path built to draw a child: "viewing:list:3:list:2:..." (ONN itself allows MAX_PATH_LEN).
@@ -111,6 +116,7 @@ typedef struct {
   g2d_edge_swipe back_swipe; // swipe in from the left edge, to go back
   g2d_swipe      swipe;      // item or button being swiped sideways
   g2d_slide      slide;      // page slid aside to reveal links (up) or raw view (left)
+  g2d_axis_lock  axis_lock;  // which way the touch on a list, or on slid-aside content, is going
 
   g2d_slider b_slider;  // BCS page sliders
   g2d_slider c_slider;
@@ -141,8 +147,7 @@ void act_grab_control(void);                                           // swiped
 void act_grab_index(uint16_t index, bool delete_too);                  // ...an item into inventory, and removed if past the delete line
 void act_drop_control(uint16_t control);                               // swiped right: top inventory item into the viewed object
 void act_drop_index(uint16_t index);                                   // ...into the item
-void act_slid_aside(void);                                             // page just slid aside to the raw view: back will close it
-void act_back(void);                                                   // as the back button
+void act_back(void);                                                   // as the back button: closes a slid-aside page, else goes back
 
 // -------------------- user-2d-edit.c --------------------
 
