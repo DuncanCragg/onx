@@ -107,9 +107,10 @@ typedef struct {
 
 typedef struct {
 
-  g2d_scroll scroll;  // vertical scroll of the list / raw view
-  g2d_swipe  swipe;   // item or button being swiped sideways
-  g2d_slide  slide;   // page slid aside to reveal links (up) or raw view (left)
+  g2d_scroll     scroll;     // vertical scroll of the list / raw view
+  g2d_edge_swipe back_swipe; // swipe in from the left edge, to go back
+  g2d_swipe      swipe;      // item or button being swiped sideways
+  g2d_slide      slide;      // page slid aside to reveal links (up) or raw view (left)
 
   g2d_slider b_slider;  // BCS page sliders
   g2d_slider c_slider;
@@ -140,6 +141,8 @@ void act_grab_control(void);                                           // swiped
 void act_grab_index(uint16_t index, bool delete_too);                  // ...an item into inventory, and removed if past the delete line
 void act_drop_control(uint16_t control);                               // swiped right: top inventory item into the viewed object
 void act_drop_index(uint16_t index);                                   // ...into the item
+void act_slid_aside(void);                                             // page just slid aside to the raw view: back will close it
+void act_back(void);                                                   // as the back button
 
 // -------------------- user-2d-edit.c --------------------
 
@@ -218,5 +221,6 @@ void draw_bcs(char* path, uint8_t g2d_node);
 void draw_device(char* path, uint8_t g2d_node);
 void draw_raw_offset(char* path, uint8_t g2d_node, int16_t offx);
 void draw_raw(char* path, uint8_t g2d_node);
+void draw_back_edge(uint8_t g2d_root_node);
 
 #endif

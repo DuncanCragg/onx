@@ -83,6 +83,7 @@ page_state page;
 static void page_init(page_state* p){
 
   g2d_scroll_reset(&p->scroll);
+  g2d_edge_swipe_reset(&p->back_swipe);
   g2d_swipe_reset(&p->swipe);
   g2d_slide_reset(&p->slide);
 
@@ -168,11 +169,17 @@ static void history_trim(void){
   }
 }
 
-// About to leave the page we're on, which is viewing_uid: remember it and how it's shown.
-static void history_push(char* viewing_uid){
+// About to leave the page we're on, which is viewing_uid: remember it and how
+// it's to be shown when we come back to it.
+static void history_push_as(char* viewing_uid, int16_t scroll_offset, const g2d_slide* slide){
   object_property_add(user, "history", viewing_uid);
-  saved_pages_push(&saved, viewing_uid, page.scroll.offset, &page.slide);
+  saved_pages_push(&saved, viewing_uid, scroll_offset, slide);
   history_trim();
+}
+
+// ...as it's being shown now.
+static void history_push(char* viewing_uid){
+  history_push_as(viewing_uid, page.scroll.offset, &page.slide);
 }
 
 static void navigate_back(void){
@@ -264,6 +271,25 @@ static void view_selected_item(uint16_t index){
     object_property_set(user, "viewing", sel_uid);
     page_reset();
   }
+}
+
+void act_back(void){
+  navigate_back();
+}
+
+// ---- Opening the raw view ----
+//
+// Sliding the page aside to the raw view is a step forward in its own right:
+// back closes the raw view first, and only the next back leaves the object.
+// So the object goes onto the history again, with the page as it was before
+// the slide. (Leaving the object later, from the raw view, pushes it as it is
+// then, slid, so back from there finds the raw view again.)
+
+void act_slid_aside(void){
+  char* viewing_uid=object_property(user, "viewing");
+  g2d_slide unslid;
+  g2d_slide_reset(&unslid);
+  history_push_as(viewing_uid, page.scroll.offset, &unslid);
 }
 
 // A tap: on a button (control), on a property value in the raw view
@@ -494,6 +520,8 @@ static bool do_evaluate_user_2d(object* usr, uint8_t user_event){
   uint8_t root_g2d_node = g2d_scene_begin();
 
   draw_by_type("viewing", root_g2d_node);
+
+  draw_back_edge(root_g2d_node);
 
   show_g2d_log(root_g2d_node);
 

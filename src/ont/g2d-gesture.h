@@ -83,6 +83,35 @@ void g2d_scroll_update(g2d_scroll* s, int16_t bot_lim);
 void g2d_scroll_drag(g2d_scroll* s, int16_t dy);
 bool g2d_scroll_release(g2d_scroll* s);  // true if a scroll was in progress (and so wasn't a tap)
 
+// -------------------- Edge swipe --------------------
+//
+// A drag that begins in a thin strip at a screen edge, e.g. "back". It's
+// confirmed on release only if it travelled at least a quarter of the width,
+// mostly horizontally, and lasted at least G2D_EDGE_SWIPE_MIN_MS, so a
+// stray flick or a graze of the edge does nothing.
+//
+// The strip is a node whose callback gets the drag, so it only ever sees
+// touches that started in it.
+//
+//   callback:  down: g2d_edge_swipe_drag(&s, dx, dy, now);
+//              up:   if(g2d_edge_swipe_release(&s, G2D_WIDTH, now)) ...do it
+//   draw:      if(g2d_edge_swipe_confirmed(&s, G2D_WIDTH, now)) ...show it's armed
+
+#define G2D_EDGE_SWIPE_ZONE    20
+#define G2D_EDGE_SWIPE_MIN_MS 100
+
+typedef struct {
+  bool     active;
+  int16_t  dx;          // total moved since the touch began
+  int16_t  dy;
+  uint32_t started_ms;
+} g2d_edge_swipe;
+
+void g2d_edge_swipe_reset(g2d_edge_swipe* s);
+void g2d_edge_swipe_drag(g2d_edge_swipe* s, int16_t dx, int16_t dy, uint32_t now_ms);
+bool g2d_edge_swipe_confirmed(const g2d_edge_swipe* s, int16_t width, uint32_t now_ms);
+bool g2d_edge_swipe_release(g2d_edge_swipe* s, int16_t width, uint32_t now_ms); // true if confirmed
+
 // -------------------- Horizontal swipe with zones --------------------
 //
 // Dragging a node sideways moves it by offset, and the further it goes the
@@ -132,9 +161,7 @@ g2d_swipe_zone g2d_swipe_zone_at(const g2d_swipe* s, const g2d_swipe_zones* z);
 // whichever axis has moved furthest. Let go past half the screen and it
 // snaps fully aside ("slid"); otherwise it snaps back.
 //
-// Once slid aside, touches belong to the revealed content, except that a
-// drag back the way it came pulls the page closed again, unless the
-// content is busy (e.g. mid-swipe on one of its items).
+// Once slid aside, touches belong to the revealed content
 //
 //   callback:  down: if(g2d_slide_drag(&s, dx, dy, busy)) return;   // else content's touch
 //              up:   if(g2d_slide_release(&s, G2D_WIDTH, G2D_HEIGHT)) return;
@@ -168,8 +195,8 @@ static inline bool g2d_slide_is_slid(const g2d_slide* s){
 }
 
 void    g2d_slide_reset(g2d_slide* s);
-bool    g2d_slide_drag(g2d_slide* s, int16_t dx, int16_t dy, bool content_busy); // true if the slide used the movement
-bool    g2d_slide_release(g2d_slide* s, int16_t width, int16_t height);          // true if it was a slide (not a touch on the content)
+bool    g2d_slide_drag(g2d_slide* s, int16_t dx, int16_t dy);                // true if the slide used the movement
+bool    g2d_slide_release(g2d_slide* s, int16_t width, int16_t height);      // true if it was a slide (not a touch on the content)
 int16_t g2d_slide_x(const g2d_slide* s);  // where to draw the page: 0 while within the dead zone
 int16_t g2d_slide_y(const g2d_slide* s);
 

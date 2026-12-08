@@ -68,6 +68,39 @@ bool g2d_scroll_release(g2d_scroll* s){
   return true;
 }
 
+// -------------------- Edge swipe --------------------
+
+void g2d_edge_swipe_reset(g2d_edge_swipe* s){
+  s->active=false;
+  s->dx=0;
+  s->dy=0;
+  s->started_ms=0;
+}
+
+void g2d_edge_swipe_drag(g2d_edge_swipe* s, int16_t dx, int16_t dy, uint32_t now_ms){
+  if(!s->active){            // first 'down' of the touch (it has dx=dy=0)
+    s->active=true;
+    s->dx=0;
+    s->dy=0;
+    s->started_ms=now_ms;
+  }
+  s->dx+=dx;
+  s->dy+=dy;
+}
+
+bool g2d_edge_swipe_confirmed(const g2d_edge_swipe* s, int16_t width, uint32_t now_ms){
+  return s->active &&
+         s->dx >= width/4 &&
+         s->dx >= abs(s->dy) &&
+         (now_ms - s->started_ms) >= G2D_EDGE_SWIPE_MIN_MS;
+}
+
+bool g2d_edge_swipe_release(g2d_edge_swipe* s, int16_t width, uint32_t now_ms){
+  bool confirmed=g2d_edge_swipe_confirmed(s, width, now_ms);
+  g2d_edge_swipe_reset(s);
+  return confirmed;
+}
+
 // -------------------- Horizontal swipe with zones --------------------
 
 void g2d_swipe_reset(g2d_swipe* s){
@@ -101,7 +134,7 @@ void g2d_slide_reset(g2d_slide* s){
   s->dir=G2D_SLIDE_NOWHERE;
 }
 
-bool g2d_slide_drag(g2d_slide* s, int16_t dx, int16_t dy, bool content_busy){
+bool g2d_slide_drag(g2d_slide* s, int16_t dx, int16_t dy){
 
   if(s->dir==G2D_SLIDE_NOWHERE &&
       (abs(s->x) > G2D_SLIDE_DWELL ||
@@ -152,24 +185,6 @@ bool g2d_slide_drag(g2d_slide* s, int16_t dx, int16_t dy, bool content_busy){
     s->y+=dy;
 
     return true;
-  }
-
-  // slid aside: the content has the touch, unless this is a drag back
-
-  if(!content_busy){
-
-    bool vertical = abs(dy) > abs(dx);
-
-    if(s->dir==G2D_SLID_UP && dy && vertical){
-      s->y+=dy;
-      s->dir=G2D_SLIDING_UP;
-      return true;
-    }
-    if(s->dir==G2D_SLID_LEFT && dx && !vertical){
-      s->x+=dx;
-      s->dir=G2D_SLIDING_LEFT;
-      return true;
-    }
   }
 
   return false;

@@ -36,7 +36,7 @@ void view_ev(bool down, int16_t dx, int16_t dy, uint16_t control, uint16_t index
   if(down){
 
     // sliding the page aside, or pulling it back; busy if an item is mid-swipe
-    if(g2d_slide_drag(&page.slide, dx, dy, page.swipe.index!=0)) return;
+    if(g2d_slide_drag(&page.slide, dx, dy)) return;
 
     // page slid aside and the touch is on its content
 
@@ -47,7 +47,10 @@ void view_ev(bool down, int16_t dx, int16_t dy, uint16_t control, uint16_t index
 
   // up; either let go after sliding or after in-page action
 
-  if(g2d_slide_release(&page.slide, G2D_WIDTH, G2D_HEIGHT)) return;
+  if(g2d_slide_release(&page.slide, G2D_WIDTH, G2D_HEIGHT)){
+    if(g2d_slide_is_slid(&page.slide)) act_slid_aside();
+    return;
+  }
 
   // up; slid-in-place; either horiz swipe or touch
 
@@ -163,6 +166,32 @@ void thumbnail_begin(uint8_t g2d_node, uint16_t colour, uint8_t* s, uint8_t* m){
 
   *s=g2d_node_height(g2d_node) < 60? 2: 3;
   *m=(g2d_node_height(g2d_node)-8*(*s))/2;
+}
+
+// -------------------- Back gesture --------------------------
+
+static void back_ev(bool down, int16_t dx, int16_t dy, uint16_t control, uint16_t index){
+
+  uint32_t now=(uint32_t)time_ms();
+
+  if(down){
+    g2d_edge_swipe_drag(&page.back_swipe, dx, dy, now);
+    return;
+  }
+  if(g2d_edge_swipe_release(&page.back_swipe, G2D_WIDTH, now)) act_back();
+}
+
+// Call last in the frame: the newest node wins the hit-test, so the strip
+// sits over whatever page is drawn beneath it.
+void draw_back_edge(uint8_t root_g2d_node){
+
+  g2d_node_create(root_g2d_node, 0,0, G2D_EDGE_SWIPE_ZONE,G2D_HEIGHT, back_ev,0,0);
+
+  if(page.back_swipe.active && page.back_swipe.dx > 0){
+    int16_t w = page.back_swipe.dx < G2D_WIDTH/2? page.back_swipe.dx: G2D_WIDTH/2;
+    bool armed = g2d_edge_swipe_confirmed(&page.back_swipe, G2D_WIDTH, (uint32_t)time_ms());
+    g2d_node_rectangle(root_g2d_node, 0,0, w/4,G2D_HEIGHT, armed? G2D_GREEN: G2D_GREY_F);
+  }
 }
 
 // -------------------- Slidable pages --------------------------

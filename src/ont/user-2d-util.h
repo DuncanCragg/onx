@@ -47,7 +47,7 @@ static inline bool path_printf(char* buf, size_t size, const char* fmt, ...){
 // but the history isn't) the saved states are discarded rather than applied
 // to the wrong page.
 
-#define USER_2D_HISTORY_MAX 16
+#define USER_2D_HISTORY_MAX 32
 
 static inline uint32_t uid_hash(const char* uid){   // FNV-1a
   uint32_t h=2166136261u;
