@@ -173,16 +173,65 @@ void thumbnail_begin(uint8_t g2d_node, uint16_t colour, uint8_t* s, uint8_t* m){
 }
 
 // -------------------- Back gesture --------------------------
+//
+// A drag in from the left edge pulls out a list of actions, led by the finger:
+// the right-hand edge of the elements follows it one for one. For now it's just
+// "<<", with a dummy element above and below to show it's a list. Once it's
+// been pulled far enough to count, the element is highlighted: it's popped
+// forward and framed, and green. That's exactly what happens if you let go.
+// Slide it back in to cancel; it's gone when it's all the way in.
 
 static void back_ev(bool down, int16_t dx, int16_t dy, uint16_t control, uint16_t index){
 
-  uint32_t now=(uint32_t)time_ms();
-
   if(down){
-    g2d_edge_swipe_drag(&page.back_swipe, dx, dy, now);
+    g2d_edge_swipe_drag(&page.back_swipe, dx, dy, (uint32_t)time_ms());
     return;
   }
-  if(g2d_edge_swipe_release(&page.back_swipe, G2D_WIDTH, now)) act_back();
+  if(g2d_edge_swipe_release(&page.back_swipe, G2D_WIDTH)) act_back();
+}
+
+#define BACK_EL_X      20                  // where an element rests, as in a list
+#define BACK_EL_W      LIST_EL_WIDTH
+#define BACK_EL_H      (CHILD_HEIGHT-10)
+#define BACK_EL_POP    10                  // how far the highlighted element steps forward
+#define BACK_EL_FRAME   3
+
+static void draw_back_element(uint8_t root_g2d_node, int16_t x, int16_t y, uint16_t colour, char* text){
+
+  uint8_t n=g2d_node_create(root_g2d_node, x,y, BACK_EL_W,BACK_EL_H, 0,0,0);
+  if(!n) return;   // not on screen yet
+
+  g2d_node_rectangle(n, 0,0, BACK_EL_W,BACK_EL_H, colour);
+
+  // at the right-hand end, so it's the first thing to come into view
+  if(text) g2d_node_text(n, BACK_EL_W-g2d_text_width(text, 4)-10,15, G2D_BLACK, 4, "%s", text);
+}
+
+static void draw_back_list(uint8_t root_g2d_node){
+
+  const g2d_edge_swipe* s=&page.back_swipe;
+
+  if(!s->active || s->dx <= 0) return;
+
+  int16_t reveal = s->dx < BACK_EL_X+BACK_EL_W? s->dx: BACK_EL_X+BACK_EL_W;
+  int16_t x      = reveal-BACK_EL_W;                 // the right-hand edge is at the finger
+  int16_t y      = (G2D_HEIGHT-BACK_EL_H)/2;         // REVISIT: at the thumb, once it scrolls
+
+  draw_back_element(root_g2d_node, x, y-CHILD_HEIGHT, G2D_GREY_7, 0);   // dummies
+  draw_back_element(root_g2d_node, x, y+CHILD_HEIGHT, G2D_GREY_7, 0);
+
+  if(g2d_edge_swipe_confirmed(s, G2D_WIDTH)){
+
+    int16_t px=x+BACK_EL_POP;
+
+    g2d_node_rectangle(root_g2d_node,
+                       px-BACK_EL_FRAME, y-BACK_EL_FRAME,
+                       BACK_EL_W+2*BACK_EL_FRAME, BACK_EL_H+2*BACK_EL_FRAME,
+                       G2D_BLACK);
+
+    draw_back_element(root_g2d_node, px, y, G2D_GREEN, "<<");
+  }
+  else draw_back_element(root_g2d_node, x, y, G2D_GREY_F, "<<");
 }
 
 // Call last in the frame: the newest node wins the hit-test, so the strip
@@ -191,11 +240,7 @@ void draw_back_edge(uint8_t root_g2d_node){
 
   g2d_node_create(root_g2d_node, 0,0, G2D_EDGE_SWIPE_ZONE,G2D_HEIGHT, back_ev,0,0);
 
-  if(page.back_swipe.active && page.back_swipe.dx > 0){
-    int16_t w = page.back_swipe.dx < G2D_WIDTH/2? page.back_swipe.dx: G2D_WIDTH/2;
-    bool armed = g2d_edge_swipe_confirmed(&page.back_swipe, G2D_WIDTH, (uint32_t)time_ms());
-    g2d_node_rectangle(root_g2d_node, 0,0, w/4,G2D_HEIGHT, armed? G2D_GREEN: G2D_GREY_F);
-  }
+  draw_back_list(root_g2d_node);
 }
 
 // -------------------- Slidable pages --------------------------

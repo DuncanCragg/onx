@@ -74,6 +74,7 @@ void g2d_edge_swipe_reset(g2d_edge_swipe* s){
   s->dx=0;
   s->dy=0;
   s->started_ms=0;
+  s->last_ms=0;
 }
 
 void g2d_edge_swipe_drag(g2d_edge_swipe* s, int16_t dx, int16_t dy, uint32_t now_ms){
@@ -85,17 +86,18 @@ void g2d_edge_swipe_drag(g2d_edge_swipe* s, int16_t dx, int16_t dy, uint32_t now
   }
   s->dx+=dx;
   s->dy+=dy;
+  s->last_ms=now_ms;
 }
 
-bool g2d_edge_swipe_confirmed(const g2d_edge_swipe* s, int16_t width, uint32_t now_ms){
+bool g2d_edge_swipe_confirmed(const g2d_edge_swipe* s, int16_t width){
   return s->active &&
          s->dx >= width/4 &&
          s->dx >= abs(s->dy) &&
-         (now_ms - s->started_ms) >= G2D_EDGE_SWIPE_MIN_MS;
+         (s->last_ms - s->started_ms) >= G2D_EDGE_SWIPE_MIN_MS;
 }
 
-bool g2d_edge_swipe_release(g2d_edge_swipe* s, int16_t width, uint32_t now_ms){
-  bool confirmed=g2d_edge_swipe_confirmed(s, width, now_ms);
+bool g2d_edge_swipe_release(g2d_edge_swipe* s, int16_t width){
+  bool confirmed=g2d_edge_swipe_confirmed(s, width);
   g2d_edge_swipe_reset(s);
   return confirmed;
 }

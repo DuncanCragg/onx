@@ -85,17 +85,20 @@ bool g2d_scroll_release(g2d_scroll* s);  // true if a scroll was in progress (an
 
 // -------------------- Edge swipe --------------------
 //
-// A drag that begins in a thin strip at a screen edge, e.g. "back". It's
-// confirmed on release only if it travelled at least a quarter of the width,
-// mostly horizontally, and lasted at least G2D_EDGE_SWIPE_MIN_MS, so a
-// stray flick or a graze of the edge does nothing.
+// A drag that begins in a thin strip at a screen edge, e.g. "back". It counts
+// ("confirmed") once it has travelled at least a quarter of the width, mostly
+// horizontally, over at least G2D_EDGE_SWIPE_MIN_MS of movement, so a stray
+// flick or a graze of the edge does nothing.
+//
+// Whether it counts depends only on the state, not on the clock, so what the
+// drawer shows as armed is exactly what release will do.
 //
 // The strip is a node whose callback gets the drag, so it only ever sees
 // touches that started in it.
 //
 //   callback:  down: g2d_edge_swipe_drag(&s, dx, dy, now);
-//              up:   if(g2d_edge_swipe_release(&s, G2D_WIDTH, now)) ...do it
-//   draw:      if(g2d_edge_swipe_confirmed(&s, G2D_WIDTH, now)) ...show it's armed
+//              up:   if(g2d_edge_swipe_release(&s, G2D_WIDTH)) ...do it
+//   draw:      if(g2d_edge_swipe_confirmed(&s, G2D_WIDTH)) ...show it's armed
 
 #define G2D_EDGE_SWIPE_ZONE    20
 #define G2D_EDGE_SWIPE_MIN_MS 100
@@ -105,12 +108,13 @@ typedef struct {
   int16_t  dx;          // total moved since the touch began
   int16_t  dy;
   uint32_t started_ms;
+  uint32_t last_ms;     // when it last moved
 } g2d_edge_swipe;
 
 void g2d_edge_swipe_reset(g2d_edge_swipe* s);
 void g2d_edge_swipe_drag(g2d_edge_swipe* s, int16_t dx, int16_t dy, uint32_t now_ms);
-bool g2d_edge_swipe_confirmed(const g2d_edge_swipe* s, int16_t width, uint32_t now_ms);
-bool g2d_edge_swipe_release(g2d_edge_swipe* s, int16_t width, uint32_t now_ms); // true if confirmed
+bool g2d_edge_swipe_confirmed(const g2d_edge_swipe* s, int16_t width);
+bool g2d_edge_swipe_release(g2d_edge_swipe* s, int16_t width);   // true if confirmed
 
 // -------------------- Horizontal swipe with zones --------------------
 //
