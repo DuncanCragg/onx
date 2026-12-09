@@ -4,30 +4,49 @@
 typedef void (*draw_fn)(char* path, uint8_t g2d_node);
 
 typedef struct {
-  char*   is;
+  char*   is;     // space-separated words that must all be in "is"; !word must not be
   draw_fn draw;
 } draw_entry;
 
 // Order matters: first matching "is" wins, as in the old if/else chain.
 // Anything unmatched falls through to draw_raw.
-
 static const draw_entry draw_table[] = {
-  { "list",   draw_list   },
-  { "watch",  draw_watch  },
-  { "text",   draw_notes  },
-  { "about",  draw_about  },
-  { "button", draw_button },
-  { "light",  draw_light  },
-  { "bcs",    draw_bcs    },
-  { "device", draw_device },
+  { "document",  draw_document },
+  { "para list", draw_document },
+  { "list",      draw_list     },
+  { "watch",     draw_watch    },
+  { "text",      draw_notes    },
+  { "para",      draw_notes    },
+  { "about",     draw_about    },
+  { "button",    draw_button   },
+  { "light",     draw_light    },
+  { "bcs",       draw_bcs      },
+  { "device",    draw_device   },
 };
+
+bool is_a(char* path, char* spec){
+  while(*spec){
+    while(*spec==' ') spec++;
+    if(!*spec) break;
+    bool negate = (*spec=='!');
+    if(negate) spec++;
+    char*  end = strchr(spec, ' ');
+    size_t len = end? (size_t)(end-spec): strlen(spec);
+    char   word[32];
+    if(!len || len >= sizeof word) return false;
+    memcpy(word, spec, len);
+    word[len]=0;
+    if(object_pathpair_contains(user, path, "is", word) == negate) return false;
+    spec+=len;
+  }
+  return true;
+}
 
 #define NUM_DRAW_ENTRIES (sizeof(draw_table) / sizeof(draw_table[0]))
 
 void draw_by_type(char* path, uint8_t g2d_node) {
-
   for(size_t i=0; i<NUM_DRAW_ENTRIES; i++){
-    if(object_pathpair_contains(user, path, "is", draw_table[i].is)){
+    if(is_a(path, draw_table[i].is)){
       draw_table[i].draw(path, g2d_node);
       return;
     }
