@@ -91,8 +91,7 @@ void g2d_edge_swipe_drag(g2d_edge_swipe* s, int16_t dx, int16_t dy, uint32_t now
 
 bool g2d_edge_swipe_confirmed(const g2d_edge_swipe* s, int16_t width){
   return s->active &&
-         s->dx >= width/4 &&
-         s->dx >= abs(s->dy) &&
+         s->dx >= width &&
          (s->last_ms - s->started_ms) >= G2D_EDGE_SWIPE_MIN_MS;
 }
 
