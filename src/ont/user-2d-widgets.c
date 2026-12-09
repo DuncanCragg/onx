@@ -175,19 +175,17 @@ void thumbnail_begin(uint8_t g2d_node, uint16_t colour, uint8_t* s, uint8_t* m){
 // -------------------- Back gesture --------------------------
 //
 // A drag in from the left edge pulls out a list of actions, led by the finger:
-// the right-hand edge of the elements follows it one for one. For now it's just
-// "<<", with a dummy element above and below to show it's a list. Once it's
-// been pulled far enough to count, the element is highlighted: it's popped
-// forward and framed, and green. That's exactly what happens if you let go.
-// Slide it back in to cancel; it's gone when it's all the way in.
+// the right-hand edge of the elements follows touch at a greater pace. For now
+// just "<<" for "back", with a dummy element above and below to show it's a list.
+// Once it's been pulled far enough to count, the element is highlighted; Slide
+// it back in to cancel
 
-#define BACK_EL_X                  20                  // where an element rests, as in a list
 #define BACK_EL_R_MARGIN           20
 #define BACK_EL_W                  LIST_EL_WIDTH
 #define BACK_EL_H                  (CHILD_HEIGHT-10)
 #define BACK_SWIPE_CONFIRMED_WIDTH (G2D_WIDTH / 16)
 #define BACK_SWIPE_STOP            (G2D_WIDTH / 4)
-#define BACK_SWIPE_PULL_OUT_BOOST  11 / 4   // don't put in brackets! integer maths
+#define BACK_SWIPE_PULL_OUT_BOOST(x) ((x) * 11 / 4)
 
 static void back_ev(bool down, int16_t dx, int16_t dy, uint16_t control, uint16_t index){
 
@@ -211,7 +209,7 @@ static void draw_back_list(uint8_t g2d_node){
 
   if(!s->active || s->dx <= 0) return;
 
-  int16_t sdx = s->dx * BACK_SWIPE_PULL_OUT_BOOST;
+  int16_t sdx = BACK_SWIPE_PULL_OUT_BOOST(s->dx);
   if(sdx > BACK_SWIPE_STOP) sdx = BACK_SWIPE_STOP;
 
   uint8_t back_swipe_g2d_node = g2d_node_create(g2d_node,
