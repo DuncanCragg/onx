@@ -226,7 +226,7 @@ void draw_aside_offset(char* path, uint8_t g2d_node, int16_t offx, draw_fn aside
 
 void draw_by_type(char* path, uint8_t g2d_node);
 
-// Whether path's "is" has every word of spec and none of the !words, eg "para list", "text !list".
+// Whether path's "is" has every word of spec and none of the !words, eg "para list", "para !list".
 bool is_a(char* path, char* spec);
 
 void draw_list(char* path, uint8_t g2d_node);

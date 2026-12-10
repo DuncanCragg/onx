@@ -212,26 +212,25 @@ static object* create_new_object_like_others() {
 
   char* newtype="list editable";
 
-  if(is_a("viewing", "text") || is_a("viewing", "para")){
-    newtype="text editable";
+  if(is_a("viewing", "para")){
+    newtype="para editable";
   }
   else{
     uint16_t ll = object_property_length(user, "viewing:list");
     if(ll==0){
-      newtype="text editable";
+      newtype="para editable";
     }
     else{
-      if(is_a("viewing:list:1", "text !list") ||
-         is_a("viewing:list:1", "para !list")   ){
+      if(is_a("viewing:list:1", "para !list")){
 
-        newtype="text editable";
+        newtype="para editable";
       }
     }
   }
 
   object* r=object_new(0, 0, newtype, 4);
 
-  if(!strcmp(newtype, "text editable")){
+  if(!strcmp(newtype, "para editable")){
     object_set_evaluator(r, "notes");
     object_property_set(r, "text", "--");
   }

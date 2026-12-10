@@ -17,8 +17,8 @@
  * each line is one text node (not one per word), and only paras on screen get
  * any nodes at all.
  *
- * A "para" is anything with "text" (the old name) or "para" in its "is", and
- * not "list". Other things in the list are drawn as their thumbnail.
+ * A "para" is anything with "para" in its "is", and not "list".
+ * Other things in the list are drawn as their thumbnail.
  */
 
 #define DOC_FONT_SIZE     2
@@ -38,11 +38,7 @@ static uint16_t para_heights[DOC_MAX_PARAS];
 
 // -------------------- Detecting a document --------------------
 
-// "text" is the deprecated name for para
-static bool is_para(char* path){
-  return is_a(path, "para !list") ||
-         is_a(path, "text !list");
-}
+static bool is_para(char* path){ return is_a(path, "para !list"); }
 
 // -------------------- Touch --------------------
 //

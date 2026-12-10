@@ -13,7 +13,6 @@ static const draw_entry draw_table[] = {
   { "para list", draw_document },
   { "list",      draw_list     },
   { "watch",     draw_watch    },
-  { "text",      draw_notes    },
   { "para",      draw_notes    },
   { "about",     draw_about    },
   { "button",    draw_button   },

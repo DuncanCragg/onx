@@ -11,7 +11,7 @@ static char* testlinktypes[] = {
                "clock",
                "watchface",
                "watch",
-               "text",
+               "para",
                "about",
                "list", // REVISIT: ??
                "" // REVISIT: :-O
