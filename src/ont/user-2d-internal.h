@@ -81,7 +81,7 @@ extern uint32_t loop_time;
 // tap but delays the scroll/swipe/pull.
 #define AXIS_SLOP 10
 
-#define WORD_SPACING  7 // was defined inside draw_notes() but draw_raw() uses it too
+#define WORD_SPACING  7 // was defined inside draw_para() but draw_raw() uses it too
 
 // Longest path built to draw a child: "viewing:list:3:list:2:..." (ONN itself allows MAX_PATH_LEN).
 // It's on the stack, so it costs this much per level of drawing nested inside drawing.
@@ -231,8 +231,8 @@ bool is_a(char* path, char* spec);
 
 void draw_list(char* path, uint8_t g2d_node);
 void draw_document(char* path, uint8_t g2d_node);
+void draw_para(char* path, uint8_t g2d_node);
 void draw_watch(char* path, uint8_t g2d_node);
-void draw_notes(char* path, uint8_t g2d_node);
 void draw_about(char* path, uint8_t g2d_node);
 void draw_button(char* path, uint8_t g2d_node);
 void draw_light(char* path, uint8_t g2d_node);

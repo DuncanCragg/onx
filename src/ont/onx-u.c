@@ -49,8 +49,8 @@ static char* allobjectsuid;
 static char* bcsuid;
 static char* watchfaceuid;
 static char* watchuid;
-static char* note1uid;
-static char* note2uid;
+static char* para1uid;
+static char* para2uid;
 static char* notesuid;
 
 object* user;
@@ -75,9 +75,9 @@ static void IRAM_ATTR every_second(void*){
 
 // ------------------------------------------------------------------------
 
-static char note_text[] = "the fat cat sat on me";
+static char para_text[] = "the fat cat sat on me";
 
-static char note_text_big[] =
+static char para_text_big[] =
   "xxxxxxxxxxxxxxxxxxx " "xxxxxxxxxxxxxxxxxx " "xxxxxxxxxxxxxxxx " "xxxxxxxxxxxxxxx "
   "xxxxxxxxxxxxxx " "xxxxxxxxxxxxx " "xxxxxxxxxxxx " "xxxxxxxxxxx " "xxxxxxxxxx "
   "xxxxxxxxx " "xxxxxxxx " "xxxxxxx " "xxxxxx " "xxxxx " "xxxx " "xxx " "xx " "x "
@@ -142,8 +142,8 @@ void init_onx(){
   object* allobjects;
   object* inventory;
   object* watch;
-  object* note1;
-  object* note2;
+  object* para1;
+  object* para2;
   object* notes;
   object* about;
 
@@ -164,8 +164,8 @@ void init_onx(){
     allobjects=object_new(0, "eval_editable",  "list editable", 4);
     inventory =object_new(0, "eval_editable",  "list editable", 4);
     watch     =object_new(0, "eval_default",   "watch", 8);
-    note1     =object_new(0, "eval_para",      "para editable", 4);
-    note2     =object_new(0, "eval_para",      "para editable", 4);
+    para1     =object_new(0, "eval_para",      "para editable", 4);
+    para2     =object_new(0, "eval_para",      "para editable", 4);
     notes     =object_new(0, "eval_default",   "para list editable", 4);
     about     =object_new(0, "eval_about",     "about", 4);
 
@@ -184,8 +184,8 @@ void init_onx(){
     allobjectsuid=object_property(allobjects, "UID");
     inventoryuid =object_property(inventory, "UID");
     watchuid     =object_property(watch, "UID");
-    note1uid     =object_property(note1, "UID");
-    note2uid     =object_property(note2, "UID");
+    para1uid     =object_property(para1, "UID");
+    para2uid     =object_property(para2, "UID");
     notesuid     =object_property(notes, "UID");
     aboutuid     =object_property(about, "UID");
 
@@ -212,20 +212,20 @@ void init_onx(){
     object_property_set(watchface, "ampm-24hr", "ampm");
 
     char* strtok_state = 0;
-    char* word = strtok_r(note_text, " ", &strtok_state);
+    char* word = strtok_r(para_text, " ", &strtok_state);
     while(word){
-      object_property_add(note1, "text", word);
+      object_property_add(para1, "text", word);
       word = strtok_r(0, " ", &strtok_state);
     }
     strtok_state = 0;
-    word = strtok_r(note_text_big, " ", &strtok_state);
+    word = strtok_r(para_text_big, " ", &strtok_state);
     while(word){
-      object_property_add(note2, "text", word);
+      object_property_add(para2, "text", word);
       word = strtok_r(0, " ", &strtok_state);
     }
     object_property_set(notes, "title", "Notes");
-    object_property_add(notes, "list", note1uid);
-    object_property_add(notes, "list", note2uid);
+    object_property_add(notes, "list", para1uid);
+    object_property_add(notes, "list", para2uid);
 
     object_property_set(home, "title", "Home");
     object_property_add(home, "list", bcsuid);
@@ -247,8 +247,8 @@ void init_onx(){
     object_property_add(allobjects, "list", watchfaceuid);
     object_property_add(allobjects, "list", backlightuid);
     object_property_add(allobjects, "list", useruid);
-    object_property_add(allobjects, "list", note1uid);
-    object_property_add(allobjects, "list", note2uid);
+    object_property_add(allobjects, "list", para1uid);
+    object_property_add(allobjects, "list", para2uid);
     object_property_add(allobjects, "list", responsesuid);
 
     object_property_set(inventory, "title", "Inventory");

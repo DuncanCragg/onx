@@ -231,11 +231,11 @@ static object* create_new_object_like_others() {
   object* r=object_new(0, 0, newtype, 4);
 
   if(!strcmp(newtype, "para editable")){
-    object_set_evaluator(r, "notes");
+    object_set_evaluator(r, "eval_para");
     object_property_set(r, "text", "--");
   }
   else{
-    object_set_evaluator(r, "editable");
+    object_set_evaluator(r, "eval_editable");
   //object_property_set(r, "list", "--");
   }
 

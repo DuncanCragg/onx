@@ -46,7 +46,7 @@ idf_component_register(
     "../../../../ont/user-2d.c"
     "../../../../ont/user-2d-draw-bcs.c"
     "../../../../ont/user-2d-draw-list.c"
-    "../../../../ont/user-2d-draw-notes.c"
+    "../../../../ont/user-2d-draw-para.c"
     "../../../../ont/user-2d-draw-document.c"
     "../../../../ont/user-2d-draw-raw.c"
     "../../../../ont/user-2d-draw-small.c"

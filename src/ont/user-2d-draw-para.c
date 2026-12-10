@@ -19,7 +19,7 @@ static void word_ev(bool down, int16_t dx, int16_t dy, uint16_t c, uint16_t wi){
   }
 }
 
-void draw_notes(char* path, uint8_t g2d_node) {
+void draw_para(char* path, uint8_t g2d_node) {
 
   if(is_thumbnail(g2d_node)){
     char* word1=object_pathpair(user, path, "text:1");

@@ -331,7 +331,7 @@ MAGIC3_WATCH_SOURCES = \
 ./user-2d.c \
 ./user-2d-draw-bcs.c \
 ./user-2d-draw-list.c \
-./user-2d-draw-notes.c \
+./user-2d-draw-para.c \
 ./user-2d-draw-document.c \
 ./user-2d-draw-raw.c \
 ./user-2d-draw-small.c \
