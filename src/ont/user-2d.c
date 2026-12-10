@@ -212,7 +212,7 @@ static object* create_new_object_like_others() {
 
   char* newtype="list editable";
 
-  if(object_property_contains(user, "viewing:is", "text")){
+  if(is_a("viewing", "text") || is_a("viewing", "para")){
     newtype="text editable";
   }
   else{
@@ -221,8 +221,8 @@ static object* create_new_object_like_others() {
       newtype="text editable";
     }
     else{
-      if( object_property_contains(user, "viewing:list:1:is", "text") &&
-         !object_property_contains(user, "viewing:list:1:is", "list")    ){
+      if(is_a("viewing:list:1", "text !list") ||
+         is_a("viewing:list:1", "para !list")   ){
 
         newtype="text editable";
       }
@@ -248,8 +248,9 @@ static object* create_new_object_like_others() {
 static void add_new_list_item(uint16_t control){
   char* viewing_uid=object_property(user, "viewing");
   object* o = create_new_object_like_others();
-  if(o){
-    char* new_uid=object_property(o, "UID");
+  char* new_uid = o? object_property(o, "UID"): 0;
+
+  if(new_uid && viewing_uid){
     if(control==LIST_ADD_NEW_TOP) edit_list_prepend(viewing_uid, "list", new_uid);
     else                          edit_list_append( viewing_uid, "list", new_uid);
   }
