@@ -18,9 +18,6 @@
 #include <g2d.h>
 #include <g2d-disp.h>
 
-#define G2D_BUF_SIZE_STRIPS (G2D_WIDTH * G2D_LINES_PER_CHUNK * G2D_BPP_DIRECT)
-#define G2D_BUF_SIZE_FULLSC (G2D_WIDTH * G2D_HEIGHT          * G2D_BPP_SAMPLED)
-
 uint8_t  g2d_buf_strips[G2D_BUF_SIZE_STRIPS] __attribute__((aligned(64)));
 bool     g2d_buf_draw = 0; // not used for double buffering (yet!)
 uint8_t  g2d_buf_fullsc_x[G2D_BUF_SIZE_FULLSC] __attribute__((aligned(64)));
@@ -40,11 +37,14 @@ void g2d_disp_loop(){
 
 void g2d_disp_render(bool g2d_to_display){
 
-  g2d_render_rows(0, G2D_HEIGHT, G2D_BPP_DIRECT);
-
   if(g2d_to_display){
 
+    g2d_render_rows(0, G2D_HEIGHT, G2D_BPP_DIRECT);
+
     display_write_out_buffer(g2d_buf, (G2D_WIDTH * G2D_HEIGHT * G2D_BPP_DIRECT));
+  } else {
+
+    g2d_render_rows(0, G2D_HEIGHT, G2D_BPP_SAMPLED);
   }
 }
 

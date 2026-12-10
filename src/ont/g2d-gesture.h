@@ -101,7 +101,7 @@ bool g2d_scroll_release(g2d_scroll* s);  // true if a scroll was in progress (an
 //   draw:      if(g2d_edge_swipe_confirmed(&s, G2D_WIDTH)) ...show it's armed
 
 #define G2D_EDGE_SWIPE_ZONE    20
-#define G2D_EDGE_SWIPE_MIN_MS 300
+#define G2D_EDGE_SWIPE_MIN_MS 200
 
 typedef struct {
   bool     active;

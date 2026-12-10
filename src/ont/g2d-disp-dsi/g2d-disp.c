@@ -16,10 +16,6 @@
 #include <g2d.h>
 #include <g2d-disp.h>
 
-// G2D_BUF_SIZE_STRIPS must be multiple of 64, which is true while G2D_WIDTH = 640!
-#define G2D_BUF_SIZE_STRIPS  (G2D_WIDTH * G2D_LINES_PER_CHUNK * G2D_BPP_DIRECT)
-#define G2D_BUF_SIZE_FULLSC  (G2D_WIDTH * G2D_HEIGHT          * G2D_BPP_SAMPLED)
-
 DMA_ATTR uint8_t g2d_buf_strips_0[G2D_BUF_SIZE_STRIPS] __attribute__((aligned(64)));
 DMA_ATTR uint8_t g2d_buf_strips_1[G2D_BUF_SIZE_STRIPS] __attribute__((aligned(64)));
 bool             g2d_buf_draw = 0;
