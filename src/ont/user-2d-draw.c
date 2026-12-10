@@ -1,8 +1,6 @@
 
 #include "user-2d-internal.h"
 
-typedef void (*draw_fn)(char* path, uint8_t g2d_node);
-
 typedef struct {
   char*   is;     // space-separated words that must all be in "is"; !word must not be
   draw_fn draw;

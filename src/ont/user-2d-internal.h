@@ -115,7 +115,7 @@ typedef struct {
   g2d_scroll     scroll;     // vertical scroll of the list / raw view
   g2d_edge_swipe back_swipe; // swipe in from the left edge, to go back
   g2d_swipe      swipe;      // item or button being swiped sideways
-  g2d_slide      slide;      // page slid aside to reveal links (up) or raw view (left)
+  g2d_slide      slide;      // page slid aside to reveal links (up) or the raw/list view (left)
   g2d_axis_lock  axis_lock;  // which way the touch on a list, or on slid-aside content, is going
 
   g2d_slider b_slider;  // BCS page sliders
@@ -163,6 +163,10 @@ void    edit_delete(char* target_uid, char* key, uint16_t index);      // key (o
 
 // -------------------- user-2d-widgets.c --------------------
 
+// What draws a path into a node: draw_by_type, the draw_*s, and what can be
+// shown slid aside beneath a page.
+typedef void (*draw_fn)(char* path, uint8_t g2d_node);
+
 void get_linktypes(char* path);
 
 void view_ev(bool down, int16_t dx, int16_t dy, uint16_t control, uint16_t index);
@@ -192,14 +196,15 @@ bool is_thumbnail(uint8_t g2d_node);
 void thumbnail_begin(uint8_t g2d_node, uint16_t colour, uint8_t* s, uint8_t* m);
 
 // Full-screen page that can be slid aside by view_ev: up to reveal the links,
-// left to reveal the raw view.
+// left to reveal another view of the same object (the raw view by default).
 //
 //   slidable pg = draw_slidable_begin(path, g2d_node, true);
 //   uint8_t container_g2d_node = pg.node;
 //   if(container_g2d_node){
 //     ...draw the page into container_g2d_node...
 //   }
-//   draw_slidable_end(path, g2d_node, &pg);
+//   draw_slidable_end(path, g2d_node, &pg);          // raw view underneath
+//   draw_slidable_end_with(path, g2d_node, &pg, fn); // or fn's view underneath
 //
 // with_links false means no links page below (and get_linktypes() isn't called).
 typedef struct {
@@ -211,7 +216,11 @@ typedef struct {
 
 slidable draw_slidable_begin(char* path, uint8_t g2d_node, bool with_links);
 void     draw_slidable_end(char* path, uint8_t g2d_node, slidable* pg);
+void     draw_slidable_end_with(char* path, uint8_t g2d_node, slidable* pg, draw_fn aside);
 
+// The view revealed when a page is slid left by offx (negative): drawn full
+// width by `aside`, but uncovered from the right edge as the page moves off.
+void draw_aside_offset(char* path, uint8_t g2d_node, int16_t offx, draw_fn aside);
 
 // -------------------- user-2d-draw*.c --------------------
 

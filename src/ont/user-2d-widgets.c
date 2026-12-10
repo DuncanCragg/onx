@@ -263,9 +263,36 @@ slidable draw_slidable_begin(char* path, uint8_t g2d_node, bool with_links){
   return pg;
 }
 
-void draw_slidable_end(char* path, uint8_t g2d_node, slidable* pg){
+// The page has slid left by offx (negative). The view beneath is drawn at full
+// width in a node that's uncovered from the right edge by as much as the page
+// has moved, so it stays still while it's revealed.
+
+void draw_aside_offset(char* path, uint8_t g2d_node, int16_t offx, draw_fn aside){
+
+  uint8_t aside_container_g2d_node = g2d_node_create(g2d_node,
+                                                     G2D_WIDTH+offx,0,
+                                                     -offx,
+                                                     g2d_node_height(g2d_node),
+                                                     view_ev,0,0);
+  if(!aside_container_g2d_node) return;
+
+  uint8_t aside_g2d_node = g2d_node_create(aside_container_g2d_node,
+                                           -(G2D_WIDTH+offx),0,
+                                           G2D_WIDTH, g2d_node_height(g2d_node),
+                                           view_ev,0,0);
+  if(!aside_g2d_node) return;
+
+  aside(path, aside_g2d_node);
+}
+
+void draw_slidable_end_with(char* path, uint8_t g2d_node, slidable* pg, draw_fn aside){
 
   if(pg->node && pg->with_links && pg->offy < 0) draw_links(path, pg->node);
 
-  if(pg->offx < 0) draw_raw_offset(path, g2d_node, pg->offx);
+  if(pg->offx < 0) draw_aside_offset(path, g2d_node, pg->offx, aside);
+}
+
+void draw_slidable_end(char* path, uint8_t g2d_node, slidable* pg){
+
+  draw_slidable_end_with(path, g2d_node, pg, draw_raw);
 }

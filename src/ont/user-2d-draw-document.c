@@ -8,8 +8,9 @@
  * text needs, black on white, with a 1-pixel G2D_GREY_1D line between paras.
  *
  *   - Vertical drag scrolls.
- *   - Drag left slides the page aside to reveal the raw view (the same
- *     slide as the other full-screen pages, via draw_slidable_*).
+ *   - Drag left slides the page aside to reveal the ordinary list view of the
+ *     same object (the same slide as the other full-screen pages, via
+ *     draw_slidable_*).
  *   - Tapping a para (or anything else in the list) views it, as in lists.
  *
  * g2d has at most 255 nodes per scene, so text is wrapped into lines here and
@@ -231,5 +232,5 @@ void draw_document(char* path, uint8_t g2d_node){
 
   if(pg.node) draw_document_page(path, pg.node);
 
-  draw_slidable_end(path, g2d_node, &pg);
+  draw_slidable_end_with(path, g2d_node, &pg, draw_list);   // the plain list view underneath, not raw
 }

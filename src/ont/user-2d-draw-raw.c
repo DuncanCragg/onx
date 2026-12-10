@@ -139,20 +139,9 @@ void draw_raw(char* path, uint8_t g2d_node) {
   }
 }
 
+// Kept for anything that wants the raw view slid aside; the general
+// version is draw_aside_offset() in user-2d-widgets.c.
 void draw_raw_offset(char* path, uint8_t g2d_node, int16_t offx){
 
-  uint8_t raw_container_g2d_node = g2d_node_create(g2d_node,
-                                                   G2D_WIDTH+offx,0,
-                                                   -offx,
-                                                   g2d_node_height(g2d_node),
-                                                   view_ev,0,0);
-  if(!raw_container_g2d_node) return;
-
-  uint8_t raw_g2d_node = g2d_node_create(raw_container_g2d_node,
-                                         -(G2D_WIDTH+offx),0,
-                                         G2D_WIDTH, g2d_node_height(g2d_node),
-                                         view_ev,0,0);
-  if(!raw_g2d_node) return;
-
-  draw_raw(path, raw_g2d_node);
+  draw_aside_offset(path, g2d_node, offx, draw_raw);
 }
