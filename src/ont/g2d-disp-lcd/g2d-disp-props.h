@@ -11,6 +11,7 @@
 #define G2D_DISP_BGR     0
 
 #define G2D_LINES_PER_CHUNK  35
+#define G2D_DISP_LCD_FULLSCREEN // G2D_DISP_LCD_FULLSCREEN
 
 // ----
 
@@ -18,6 +19,8 @@ extern uint8_t  g2d_buf_strips[];
 extern bool     g2d_buf_draw; // not used for double buffering (yet!)
 extern uint8_t* g2d_buf_fullsc;
 
+#ifdef G2D_DISP_LCD_FULLSCREEN
 #define g2d_buf g2d_buf_fullsc
+#endif
 
 

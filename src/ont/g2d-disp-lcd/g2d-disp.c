@@ -20,7 +20,9 @@
 
 uint8_t  g2d_buf_strips[G2D_BUF_SIZE_STRIPS] __attribute__((aligned(64)));
 bool     g2d_buf_draw = 0; // not used for double buffering (yet!)
+#ifdef G2D_DISP_LCD_FULLSCREEN
 uint8_t  g2d_buf_fullsc_x[G2D_BUF_SIZE_FULLSC] __attribute__((aligned(64)));
+#endif
 uint8_t* g2d_buf_fullsc = 0;
 
 // ---------------------------------
@@ -29,7 +31,9 @@ void g2d_disp_init(){
 
   display_init();
 
+#ifdef G2D_DISP_LCD_FULLSCREEN
   g2d_buf_fullsc = g2d_buf_fullsc_x;
+#endif
 }
 
 void g2d_disp_loop(){
@@ -39,12 +43,16 @@ void g2d_disp_render(bool g2d_to_display){
 
   if(g2d_to_display){
 
+#ifdef G2D_DISP_LCD_FULLSCREEN
     g2d_render_rows(0, G2D_HEIGHT, G2D_BPP_DIRECT);
 
     display_write_out_buffer(g2d_buf, (G2D_WIDTH * G2D_HEIGHT * G2D_BPP_DIRECT));
+#endif
   } else {
 
+#ifdef G2D_DISP_LCD_FULLSCREEN
     g2d_render_rows(0, G2D_HEIGHT, G2D_BPP_SAMPLED);
+#endif
   }
 }
 
