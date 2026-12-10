@@ -212,17 +212,18 @@ typedef struct {
 slidable draw_slidable_begin(char* path, uint8_t g2d_node, bool with_links);
 void     draw_slidable_end(char* path, uint8_t g2d_node, slidable* pg);
 
-// -------------------- user-2d-draw*.c --------------------
 
-// "list", "para list", "text !list": every word present, !word absent
-bool is_a(char* path, char* spec);
+// -------------------- user-2d-draw*.c --------------------
 
 void draw_by_type(char* path, uint8_t g2d_node);
 
+// Whether path's "is" has every word of spec and none of the !words, eg "para list", "text !list".
+bool is_a(char* path, char* spec);
+
 void draw_list(char* path, uint8_t g2d_node);
+void draw_document(char* path, uint8_t g2d_node);
 void draw_watch(char* path, uint8_t g2d_node);
 void draw_notes(char* path, uint8_t g2d_node);
-void draw_document(char* path, uint8_t g2d_node);
 void draw_about(char* path, uint8_t g2d_node);
 void draw_button(char* path, uint8_t g2d_node);
 void draw_light(char* path, uint8_t g2d_node);

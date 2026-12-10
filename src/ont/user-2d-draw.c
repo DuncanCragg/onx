@@ -8,7 +8,7 @@ typedef struct {
   draw_fn draw;
 } draw_entry;
 
-// Order matters: first matching "is" wins, as in the old if/else chain.
+// Order matters: first matching entry wins, so more specific ones go first.
 // Anything unmatched falls through to draw_raw.
 static const draw_entry draw_table[] = {
   { "document",  draw_document },
@@ -25,18 +25,25 @@ static const draw_entry draw_table[] = {
 };
 
 bool is_a(char* path, char* spec){
+
   while(*spec){
+
     while(*spec==' ') spec++;
     if(!*spec) break;
+
     bool negate = (*spec=='!');
     if(negate) spec++;
+
     char*  end = strchr(spec, ' ');
     size_t len = end? (size_t)(end-spec): strlen(spec);
-    char   word[32];
+
+    char word[32];
     if(!len || len >= sizeof word) return false;
     memcpy(word, spec, len);
     word[len]=0;
+
     if(object_pathpair_contains(user, path, "is", word) == negate) return false;
+
     spec+=len;
   }
   return true;
