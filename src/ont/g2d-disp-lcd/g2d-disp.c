@@ -47,11 +47,24 @@ void g2d_disp_render(bool g2d_to_display){
     g2d_render_rows(0, G2D_HEIGHT, G2D_BPP_DIRECT);
 
     display_write_out_buffer(g2d_buf, (G2D_WIDTH * G2D_HEIGHT * G2D_BPP_DIRECT));
+#else
+    for(uint16_t y = 0; y < G2D_HEIGHT; y += G2D_LINES_PER_CHUNK){
+
+        uint16_t h = G2D_HEIGHT - y;
+
+        if(h > G2D_LINES_PER_CHUNK) h = G2D_LINES_PER_CHUNK;
+
+        g2d_render_rows(y, h, G2D_BPP_DIRECT);
+
+        display_write_out_buffer(g2d_buf, (G2D_WIDTH * h * G2D_BPP_DIRECT));
+    }
 #endif
   } else {
 
 #ifdef G2D_DISP_LCD_FULLSCREEN
     g2d_render_rows(0, G2D_HEIGHT, G2D_BPP_SAMPLED);
+#else
+    // can only do off-screen for g3d if you have the fullscreen buffer
 #endif
   }
 }
