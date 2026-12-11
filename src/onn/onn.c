@@ -51,8 +51,9 @@ static void    run_timer(object* n);
 
 static void    persistence_init();
 static void    persistence_save(object* o, bool saving_metadata);
-static bool    persistence_loop();
 static bool    persistence_get(char* uid, char* buf, uint16_t size);
+static bool    persistence_loop();
+static void    persistence_flush();
 
 static void    device_init();
 
@@ -1609,13 +1610,38 @@ static void persistence_save(object* o, bool saving_metadata) {
   }
 }
 
-static int last_persist_err = DB_OK;
+#define NO_LOG_FLUSH_TIME_AND_ERASES // DO_LOG_FLUSH_TIME_AND_ERASES
 
 // Writes every dirty object. An object leaves the dirty list only once the database has
 // accepted it. Transient errors (full, I/O) leave it dirty to be retried next time round.
 void onn_persist_flush() {
 
   if(!objects_to_save || !ds) return;
+
+  uint16_t num_to_save = properties_size(objects_to_save);
+
+  if(num_to_save==0) return;
+
+#ifdef DO_LOG_FLUSH_TIME_AND_ERASES
+  uint64_t       tb = time_ms();
+  database_stats sb;
+  database_get_stats(ds, &sb);
+#endif
+
+  persistence_flush();
+
+#ifdef DO_LOG_FLUSH_TIME_AND_ERASES
+  uint64_t       ta = time_ms();
+  database_stats sa;
+  database_get_stats(ds, &sa);
+
+  log_write("flush: %d ms, %d erases\n", (int)(ta - tb), (int)(sa.erases - sb.erases));
+#endif
+}
+
+static int last_persist_err = DB_OK;
+
+static void persistence_flush() {
 
   // walk backwards so removing an entry never disturbs the ones still to visit
   for(int j=properties_size(objects_to_save); j>=1; j--){
