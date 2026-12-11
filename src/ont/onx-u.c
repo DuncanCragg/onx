@@ -62,7 +62,7 @@ volatile uint8_t  pending_user_event;
 volatile uint32_t pending_user_event_time;
 
 #ifdef DO_G3D
-bool face_on = false;
+bool face_on = true;
 #endif
 
 // ------------------------------------------------------------------------
