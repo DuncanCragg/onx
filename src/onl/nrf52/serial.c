@@ -32,9 +32,6 @@
 
 #include <onx/serial.h>
 
-#define SERIAL_READ_BUFFER_SIZE  2048
-#define SERIAL_WRITE_BUFFER_SIZE 4096
-
 #define NL_DELIM '\n'
 
 // ---------------------------------------------------------------------------
@@ -451,7 +448,6 @@ static void received(char* buf, uint16_t len){
   if(cb) cb(false, "serial");
 }
 
-#define INPUT_BUF_SIZE 1024
 static char     in_buf[INPUT_BUF_SIZE];
 static uint16_t in_len = 0;
 static bool     in_overflow = false;
@@ -687,7 +683,6 @@ int16_t serial_printf(const char* fmt, ...) {
   return len;
 }
 
-#define PRINT_BUF_SIZE 1024
 static char print_buf[PRINT_BUF_SIZE];
 
 int16_t serial_vprintf(const char* fmt, va_list args) {

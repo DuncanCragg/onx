@@ -110,8 +110,8 @@ void onp_init() {
   if(onp_channel_forward) log_write("ONP forwarding, PCR\n");
 }
 
-#define RECV_BUFF_SIZE 1024 // REVISIT
-#define SEND_BUFF_SIZE 1024 // REVISIT
+#define RECV_BUFF_SIZE MAX_OBJ_TEXT_LEN
+#define SEND_BUFF_SIZE MAX_OBJ_TEXT_LEN
 
 static char recv_buff[RECV_BUFF_SIZE];
 static char send_buff[SEND_BUFF_SIZE];

@@ -1259,7 +1259,11 @@ void show_notifies(object* o) {
 
 // ------------------------------------------------------
 
-#define BUFCHK if(ln>=s){ *(b+s-1) = 0; return b; }
+#define BUFCHK if(ln>=s){ \
+  *(b+s-1) = 0; \
+  log_write("!! object_to_text truncating !! [%s]\n", b); \
+  return b; \
+}
 
 char* object_to_text(object* n, char* b, uint16_t s, int target) {
 
@@ -1317,7 +1321,9 @@ char* object_to_text(object* n, char* b, uint16_t s, int target) {
     ln+=snprintf(b+ln, s-ln, " "); BUFCHK
     ln+=snprintf(b+ln, s-ln, "%s", properties_key_n(p,j)); BUFCHK
     ln+=snprintf(b+ln, s-ln, ": "); BUFCHK
-    ln+=strlen(item_to_text(properties_get_n(p,j), b+ln, s-ln)); BUFCHK
+    uint16_t item_len = strlen(item_to_text(properties_get_n(p,j), b+ln, s-ln));
+    if(item_len == 0) ln = s; BUFCHK
+    ln+=item_len;
   }
 
   return b;

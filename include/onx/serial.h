@@ -10,6 +10,14 @@
 
 #include <onx/channels.h>
 
+// serial shouldn't know about ONN's business; this must be >= MAX_OBJ_TEXT_LEN
+#define MAX_TEXT_LEN 2048
+
+#define SERIAL_READ_BUFFER_SIZE  MAX_TEXT_LEN
+#define SERIAL_WRITE_BUFFER_SIZE MAX_TEXT_LEN
+#define INPUT_BUF_SIZE           MAX_TEXT_LEN
+#define PRINT_BUF_SIZE           MAX_TEXT_LEN
+
 /* typedef void (*channel_recv_cb)(bool connect, char* channel); */
 /* When first connected: cb(true,  "serial"),  */
 /* else data if you got: cb(false, "serial"), probably in interrupt context */
