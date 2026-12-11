@@ -423,6 +423,8 @@ static void apply_word_edits(void){
 
 // -------------------- Evaluation --------------------------
 
+#define NO_LOG_USER_WORK // DO_LOG_USER_WORK
+
 static bool do_evaluate_user_2d(object* usr, uint8_t user_event);
 
 bool evaluate_user_2d(object* usr, void* user_event_) {
@@ -445,7 +447,7 @@ bool evaluate_user_2d(object* usr, void* user_event_) {
 
   uint32_t current_time=(uint32_t)time_ms();
 
-#ifdef LOG_USER_WORK
+#ifdef DO_LOG_USER_WORK
   log_write("%ld ue=%ld al=%s\n", current_time, user_event, object_property_values(usr, "Alerted:is"));
 #endif
 
@@ -456,6 +458,9 @@ bool evaluate_user_2d(object* usr, void* user_event_) {
   if(retry_at){
     if(!pending_user_event_time || retry_at < pending_user_event_time) pending_user_event_time = retry_at;
     pending_user_event |= (user_event==USER_EVENT_NONE_AL)? USER_EVENT_NONE: user_event;
+#ifdef DO_LOG_USER_WORK
+  log_write("%ld %ld (throttled event)\n", current_time, (uint32_t)time_ms()-current_time);
+#endif
     return true;
   }
 
@@ -463,7 +468,7 @@ bool evaluate_user_2d(object* usr, void* user_event_) {
   bool go_on = do_evaluate_user_2d(usr, user_event);
   // REVISIT: ...and enabling it again
 
-#ifdef LOG_USER_WORK
+#ifdef DO_LOG_USER_WORK
   log_write("%ld %ld\n", current_time, (uint32_t)time_ms()-current_time);
 #endif
 
