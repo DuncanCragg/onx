@@ -1581,7 +1581,7 @@ static bool persistence_get(char* uid, char* buf, uint16_t size){
 
 static uint64_t lasttime=0;
 
-#define FLUSH_RATE_MS 1000
+#define FLUSH_RATE_MS 577
 
 static bool persistence_loop() {
 
