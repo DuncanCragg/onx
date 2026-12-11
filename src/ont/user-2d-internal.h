@@ -52,7 +52,7 @@ extern int16_t text_scroll_offset;
 extern char*    add_this_word;
 extern uint16_t del_this_word;
 
-extern void show_keyboard(uint8_t g2d_node);
+extern void show_keyboard(uint16_t g2d_node);
 
 extern uint32_t loop_time;
 
@@ -165,7 +165,7 @@ void    edit_delete(char* target_uid, char* key, uint16_t index);      // key (o
 
 // What draws a path into a node: draw_by_type, the draw_*s, and what can be
 // shown slid aside beneath a page.
-typedef void (*draw_fn)(char* path, uint8_t g2d_node);
+typedef void (*draw_fn)(char* path, uint16_t g2d_node);
 
 void get_linktypes(char* path);
 
@@ -177,11 +177,11 @@ bool swipe_release(void);
 
 // Swipe feedback bar behind an item being dragged; the right-swipe (drop)
 // part reflects whether there's anything in the inventory to drop.
-void draw_inv_swipe_feedback(uint8_t g2d_node, uint16_t x, uint16_t y, uint16_t w, uint16_t h,
+void draw_inv_swipe_feedback(uint16_t g2d_node, uint16_t x, uint16_t y, uint16_t w, uint16_t h,
                              uint16_t del_col,  uint16_t grab_col,
                              char*    del_text, char*    grab_text);
 
-void draw_links(char* path, uint8_t container_g2d_node);
+void draw_links(char* path, uint16_t container_g2d_node);
 
 // Small version of a draw type, shown when it's a child inside a list etc
 // (anything shorter than the full screen).
@@ -192,14 +192,14 @@ void draw_links(char* path, uint8_t container_g2d_node);
 //     g2d_node_text(g2d_node, m,m, G2D_BLACK, s, ...);
 //     return;
 //   }
-bool is_thumbnail(uint8_t g2d_node);
-void thumbnail_begin(uint8_t g2d_node, uint16_t colour, uint8_t* s, uint8_t* m);
+bool is_thumbnail(uint16_t g2d_node);
+void thumbnail_begin(uint16_t g2d_node, uint16_t colour, uint8_t* s, uint8_t* m);
 
 // Full-screen page that can be slid aside by view_ev: up to reveal the links,
 // left to reveal another view of the same object (the raw view by default).
 //
 //   slidable pg = draw_slidable_begin(path, g2d_node, true);
-//   uint8_t container_g2d_node = pg.node;
+//   uint16_t container_g2d_node = pg.node;
 //   if(container_g2d_node){
 //     ...draw the page into container_g2d_node...
 //   }
@@ -208,38 +208,38 @@ void thumbnail_begin(uint8_t g2d_node, uint16_t colour, uint8_t* s, uint8_t* m);
 //
 // with_links false means no links page below (and get_linktypes() isn't called).
 typedef struct {
-  uint8_t node;     // container node to draw the page into; 0 if it couldn't be made
-  int16_t offx;
-  int16_t offy;
-  bool    with_links;
+  uint16_t node;     // container node to draw the page into; 0 if it couldn't be made
+  int16_t  offx;
+  int16_t  offy;
+  bool     with_links;
 } slidable;
 
-slidable draw_slidable_begin(char* path, uint8_t g2d_node, bool with_links);
-void     draw_slidable_end(char* path, uint8_t g2d_node, slidable* pg);
-void     draw_slidable_end_with(char* path, uint8_t g2d_node, slidable* pg, draw_fn aside);
+slidable draw_slidable_begin(   char* path, uint16_t g2d_node, bool with_links);
+void     draw_slidable_end(     char* path, uint16_t g2d_node, slidable* pg);
+void     draw_slidable_end_with(char* path, uint16_t g2d_node, slidable* pg, draw_fn aside);
 
 // The view revealed when a page is slid left by offx (negative): drawn full
 // width by `aside`, but uncovered from the right edge as the page moves off.
-void draw_aside_offset(char* path, uint8_t g2d_node, int16_t offx, draw_fn aside);
+void draw_aside_offset(char* path, uint16_t g2d_node, int16_t offx, draw_fn aside);
 
 // -------------------- user-2d-draw*.c --------------------
 
-void draw_by_type(char* path, uint8_t g2d_node);
+void draw_by_type(char* path, uint16_t g2d_node);
 
 // Whether path's "is" has every word of spec and none of the !words, eg "para list", "para !list".
 bool is_a(char* path, char* spec);
 
-void draw_list(char* path, uint8_t g2d_node);
-void draw_document(char* path, uint8_t g2d_node);
-void draw_para(char* path, uint8_t g2d_node);
-void draw_watch(char* path, uint8_t g2d_node);
-void draw_about(char* path, uint8_t g2d_node);
-void draw_button(char* path, uint8_t g2d_node);
-void draw_light(char* path, uint8_t g2d_node);
-void draw_bcs(char* path, uint8_t g2d_node);
-void draw_device(char* path, uint8_t g2d_node);
-void draw_raw_offset(char* path, uint8_t g2d_node, int16_t offx);
-void draw_raw(char* path, uint8_t g2d_node);
-void draw_back_edge(uint8_t g2d_root_node);
+void draw_list(      char* path, uint16_t g2d_node);
+void draw_document(  char* path, uint16_t g2d_node);
+void draw_para(      char* path, uint16_t g2d_node);
+void draw_watch(     char* path, uint16_t g2d_node);
+void draw_about(     char* path, uint16_t g2d_node);
+void draw_button(    char* path, uint16_t g2d_node);
+void draw_light(     char* path, uint16_t g2d_node);
+void draw_bcs(       char* path, uint16_t g2d_node);
+void draw_device(    char* path, uint16_t g2d_node);
+void draw_raw_offset(char* path, uint16_t g2d_node, int16_t offx);
+void draw_raw(       char* path, uint16_t g2d_node);
+void draw_back_edge(             uint16_t g2d_node);
 
 #endif

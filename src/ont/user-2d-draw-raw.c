@@ -26,14 +26,14 @@ static void head_ev(bool down, int16_t dx, int16_t dy, uint16_t control, uint16_
 #define PROP_WIDTH (G2D_WIDTH*10/24)
 #define VAL_WIDTH  (G2D_WIDTH - PROP_WIDTH)
 
-void draw_raw(char* path, uint8_t g2d_node) {
+void draw_raw(char* path, uint16_t g2d_node) {
 
   if(is_thumbnail(g2d_node)){
     uint8_t s, m;
     thumbnail_begin(g2d_node, G2D_RGB256(190,190,230), &s, &m);
     uint16_t ll=object_pathpair_length(user, path, "is");
     uint16_t vx=m;
-    for(uint8_t i=1; i<=ll; i++){
+    for(uint16_t i=1; i<=ll; i++){
       char* is=object_pathpair_get_n(user, path, "is", i);
       uint16_t word_width=WORD_SPACING+g2d_text_width(is, s);
       g2d_node_text(g2d_node, vx,m, G2D_BLACK, s, "%s", is);
@@ -46,11 +46,11 @@ void draw_raw(char* path, uint8_t g2d_node) {
                                     G2D_GREEN_18, G2D_GREEN_18,
                                     "<-O",        "<-O");
 
-  uint8_t title_g2d_node = g2d_node_create(g2d_node,
-                                           page.swipe.offset,0,
-                                           g2d_node_width(g2d_node),
-                                           TITLE_HEIGHT,
-                                           head_ev,RAW_HEAD,0);
+  uint16_t title_g2d_node = g2d_node_create(g2d_node,
+                                            page.swipe.offset,0,
+                                            g2d_node_width(g2d_node),
+                                            TITLE_HEIGHT,
+                                            head_ev,RAW_HEAD,0);
   if(!title_g2d_node) return;
 
   g2d_node_rectangle(title_g2d_node, 0,0,
@@ -59,11 +59,11 @@ void draw_raw(char* path, uint8_t g2d_node) {
 
   g2d_node_text(title_g2d_node, 30,15, G2D_BLACK, 1, "%s", object_pathpair(user, path, "UID"));
 
-  uint8_t list_container_g2d_node = g2d_node_create(g2d_node,
-                                                    0,TITLE_HEIGHT,
-                                                    g2d_node_width(g2d_node),
-                                                    g2d_node_height(g2d_node)-TITLE_HEIGHT,
-                                                    0,0,0);
+  uint16_t list_container_g2d_node = g2d_node_create(g2d_node,
+                                                     0,TITLE_HEIGHT,
+                                                     g2d_node_width(g2d_node),
+                                                     g2d_node_height(g2d_node)-TITLE_HEIGHT,
+                                                     0,0,0);
   if(!list_container_g2d_node) return;
 
   char viewpath[USER_2D_PATH_LEN];
@@ -86,11 +86,11 @@ void draw_raw(char* path, uint8_t g2d_node) {
   // fits (restored on going back, or the object lost properties) settles inside.
   g2d_scroll_update(&page.scroll, min(0, g2d_node_height(list_container_g2d_node) - content_height));
 
-  uint8_t scroll_g2d_node = g2d_node_create(list_container_g2d_node,
-                                            0,page.scroll.offset,
-                                            g2d_node_width(list_container_g2d_node),
-                                            scroll_height,
-                                            raw_ev,0,0);
+  uint16_t scroll_g2d_node = g2d_node_create(list_container_g2d_node,
+                                             0,page.scroll.offset,
+                                             g2d_node_width(list_container_g2d_node),
+                                             scroll_height,
+                                             raw_ev,0,0);
   if(!scroll_g2d_node) return;
 
   uint16_t vy=PROP_MARGIN;
@@ -100,9 +100,9 @@ void draw_raw(char* path, uint8_t g2d_node) {
     char  propnameesc[64]; object_property_key_esc(user, viewpath, p, propnameesc, 64);
     uint16_t ll=object_pathpair_length(user, path, propnameesc);
 
-    uint8_t propname_g2d_node = g2d_node_create(scroll_g2d_node,
-                                                PROP_MARGIN,vy,
-                                                PROP_WIDTH,PROP_HEIGHT*ll-PROP_MARGIN, 0,0,0);
+    uint16_t propname_g2d_node = g2d_node_create(scroll_g2d_node,
+                                                 PROP_MARGIN,vy,
+                                                 PROP_WIDTH,PROP_HEIGHT*ll-PROP_MARGIN, 0,0,0);
 
     char* propname = object_property_key(user, viewpath, p);
 
@@ -112,12 +112,12 @@ void draw_raw(char* path, uint8_t g2d_node) {
     g2d_node_text(propname_g2d_node, 7,7, G2D_BLACK, 2, "%s", propname);
 
     uint16_t vx=PROP_MARGIN+PROP_WIDTH+PROP_MARGIN;
-    for(uint8_t i=1; i<=ll; i++){
+    for(uint16_t i=1; i<=ll; i++){
 
       char* propvalue=object_pathpair_get_n(user, path, propnameesc, i);
       bool isuid=is_uid(propvalue);
 
-      uint8_t propvalue_g2d_node = g2d_node_create(scroll_g2d_node,
+      uint16_t propvalue_g2d_node = g2d_node_create(scroll_g2d_node,
                                                    vx,vy,
                                                    VAL_WIDTH, PROP_HEIGHT-PROP_MARGIN,
                                                    raw_ev,p,i);
@@ -141,7 +141,7 @@ void draw_raw(char* path, uint8_t g2d_node) {
 
 // Kept for anything that wants the raw view slid aside; the general
 // version is draw_aside_offset() in user-2d-widgets.c.
-void draw_raw_offset(char* path, uint8_t g2d_node, int16_t offx){
+void draw_raw_offset(char* path, uint16_t g2d_node, int16_t offx){
 
   draw_aside_offset(path, g2d_node, offx, draw_raw);
 }

@@ -13,7 +13,7 @@
  *     draw_slidable_*).
  *   - Tapping a para (or anything else in the list) views it, as in lists.
  *
- * g2d has at most 255 nodes per scene, so text is wrapped into lines here and
+ * g2d has a max nodes per scene, so text is wrapped into lines here and
  * each line is one text node (not one per word), and only paras on screen get
  * any nodes at all.
  *
@@ -83,7 +83,7 @@ static void doc_ev(bool down, int16_t dx, int16_t dy, uint16_t control, uint16_t
 
 // -------------------- Laying out a para --------------------
 
-static uint16_t emit_line(uint8_t node, uint16_t lines, const char* s, size_t n){
+static uint16_t emit_line(uint16_t node, uint16_t lines, const char* s, size_t n){
   if(node){
     g2d_node_text(node,
                   DOC_SIDE_PAD, DOC_VERT_PAD + lines*DOC_LINE_HEIGHT,
@@ -100,7 +100,7 @@ static uint16_t emit_line(uint8_t node, uint16_t lines, const char* s, size_t n)
 // REVISIT: walks every word of every para on each draw. If object_pathpair_get_n
 // turns out to be slow on long paras, cache the heights.
 
-static uint16_t wrap_para(char* path, uint8_t node, uint16_t max_chars){
+static uint16_t wrap_para(char* path, uint16_t node, uint16_t max_chars){
 
   uint16_t words=object_pathpair_length(user, path, "text");
 
@@ -145,7 +145,7 @@ static uint16_t item_height(char* child_path, uint16_t max_chars){
 
 // -------------------- The page --------------------
 
-static void draw_document_page(char* path, uint8_t container_g2d_node){
+static void draw_document_page(char* path, uint16_t container_g2d_node){
 
   int16_t view_w=g2d_node_width(container_g2d_node);
   int16_t view_h=g2d_node_height(container_g2d_node);
@@ -177,7 +177,7 @@ static void draw_document_page(char* path, uint8_t container_g2d_node){
 
   // one node over the whole page, so a touch anywhere (between paras, below
   // the last) scrolls and slides rather than falling through to the slidable
-  uint8_t doc_g2d_node=g2d_node_create(container_g2d_node, 0,0, view_w,view_h, doc_ev,0,0);
+  uint16_t doc_g2d_node=g2d_node_create(container_g2d_node, 0,0, view_w,view_h, doc_ev,0,0);
   if(!doc_g2d_node) return;
 
   g2d_node_rectangle(doc_g2d_node, 0,0, view_w,view_h, G2D_WHITE);
@@ -190,7 +190,7 @@ static void draw_document_page(char* path, uint8_t container_g2d_node){
 
     if(h && y+h > 0){
 
-      uint8_t para_g2d_node=g2d_node_create(doc_g2d_node, 0,(int16_t)y, view_w,h, doc_ev,0,i);
+      uint16_t para_g2d_node=g2d_node_create(doc_g2d_node, 0,(int16_t)y, view_w,h, doc_ev,0,i);
 
       if(para_g2d_node){
         char child_path[USER_2D_PATH_LEN];
@@ -201,7 +201,7 @@ static void draw_document_page(char* path, uint8_t container_g2d_node){
           }
           else{
             // no callback of its own, so touches fall to the para node
-            uint8_t item_g2d_node=g2d_node_create(para_g2d_node, 0,0, view_w,h-DOC_BORDER, 0,0,0);
+            uint16_t item_g2d_node=g2d_node_create(para_g2d_node, 0,0, view_w,h-DOC_BORDER, 0,0,0);
             if(item_g2d_node) draw_by_type(child_path, item_g2d_node);
           }
         }
@@ -213,7 +213,7 @@ static void draw_document_page(char* path, uint8_t container_g2d_node){
   }
 }
 
-void draw_document(char* path, uint8_t g2d_node){
+void draw_document(char* path, uint16_t g2d_node){
 
   if(is_thumbnail(g2d_node)){
     char* title = object_pathpair(user, path, "title:1");

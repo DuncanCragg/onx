@@ -28,7 +28,7 @@ static void delete_oldest_log_line(){
   log_lines_index--;
 }
 
-static void show_g2d_log(uint8_t root_g2d_node){
+static void show_g2d_log(uint16_t root_g2d_node){
   if(!g2d_log_buffer) return;
   if(list_size(g2d_log_buffer)){
     for(uint16_t i=1; i<=list_size(g2d_log_buffer); i++){
@@ -506,7 +506,7 @@ static bool do_evaluate_user_2d(object* usr, uint8_t user_event){
 
   // -------------------------------------------------
 
-  uint8_t root_g2d_node = g2d_scene_begin();
+  uint16_t root_g2d_node = g2d_scene_begin();
 
   draw_by_type("viewing", root_g2d_node);
 

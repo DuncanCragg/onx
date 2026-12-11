@@ -48,7 +48,7 @@ bool is_a(char* path, char* spec){
 
 #define NUM_DRAW_ENTRIES (sizeof(draw_table) / sizeof(draw_table[0]))
 
-void draw_by_type(char* path, uint8_t g2d_node) {
+void draw_by_type(char* path, uint16_t g2d_node) {
   for(size_t i=0; i<NUM_DRAW_ENTRIES; i++){
     if(is_a(path, draw_table[i].is)){
       draw_table[i].draw(path, g2d_node);

@@ -143,12 +143,12 @@ static void kbd_drag(bool down, int16_t dx, int16_t dy, uint16_t c, uint16_t d){
   else            kbd_y+=dy;
 }
 
-void show_keyboard(uint8_t g2d_node){
+void show_keyboard(uint16_t g2d_node){
 
-  uint8_t kbd_g2d_node = g2d_node_create(g2d_node,
-                                         kbd_x, kbd_y,
-                                         g2d_node_width(g2d_node), 215,
-                                         kbd_drag,0,0);
+  uint16_t kbd_g2d_node = g2d_node_create(g2d_node,
+                                          kbd_x, kbd_y,
+                                          g2d_node_width(g2d_node), 215,
+                                          kbd_drag,0,0);
   if(!kbd_g2d_node) return;
 
   g2d_node_rectangle(kbd_g2d_node, 0,0,
@@ -167,11 +167,11 @@ void show_keyboard(uint8_t g2d_node){
 
       unsigned char key = kbd_pages[kbd_page][ki];
 
-      uint8_t key_g2d_node = g2d_node_create(kbd_g2d_node,
-                                             kx, ky,
-                                             KEY_SIZE+KEY_H_SPACE,
-                                             KEY_SIZE+KEY_V_SPACE,
-                                             key_hit, 0,ki);
+      uint16_t key_g2d_node = g2d_node_create(kbd_g2d_node,
+                                              kx, ky,
+                                              KEY_SIZE+KEY_H_SPACE,
+                                              KEY_SIZE+KEY_V_SPACE,
+                                              key_hit, 0,ki);
 
       uint16_t key_bg=(pressed==key)? G2D_GREEN: G2D_GREY_1A;
       g2d_node_rectangle(key_g2d_node,

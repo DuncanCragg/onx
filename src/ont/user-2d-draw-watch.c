@@ -6,7 +6,7 @@
 #define BATTERY_HIGH     G2D_GREEN
 #define BATTERY_CHARGING G2D_BLUE
 
-void draw_watch(char* path, uint8_t g2d_node) {
+void draw_watch(char* path, uint16_t g2d_node) {
 
   char* pc=object_pathpair(   user, path, "battery:percent:1");
   bool  ch=object_pathpair_is(user, path, "battery:status", "charging");
@@ -40,7 +40,7 @@ void draw_watch(char* path, uint8_t g2d_node) {
 
   slidable pg = draw_slidable_begin(path, g2d_node, true);
 
-  uint8_t container_g2d_node = pg.node;
+  uint16_t container_g2d_node = pg.node;
   if(container_g2d_node){
 
   strftime(g2dbuf, 64, h24? "%H:%M": "%l:%M", &tms);

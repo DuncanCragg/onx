@@ -43,21 +43,22 @@ typedef struct g2d_node {
   uint16_t cb_control;
   uint16_t cb_data;
 
-  uint8_t parent;
-  uint8_t type;
+  uint16_t parent;
+  uint8_t  type;
 
   uint16_t colour;
-  uint8_t text_size;
-  uint8_t text_length;
+  uint8_t  text_size;
+  uint8_t  text_length;
   uint16_t text_offset;
 
 } g2d_node;
 
 
-/* Node IDs 1..255; zero means failure/no node. */
-static g2d_node scenegraph[256];
+#define MAX_NODES 1024u
+/* Node IDs 1 .. MAX_NODES - 1; zero means failure/no node/no more nodes. */
+static g2d_node scenegraph[MAX_NODES];
 
-static volatile uint8_t next_node = 1;
+static volatile uint16_t next_node = 1;
 
 /*
  * Text is copied into this arena because g2d_node_text() receives
@@ -80,7 +81,7 @@ static int32_t max_i32(int32_t a, int32_t b)
 
 static uint16_t last_node_id(void)
 {
-  return next_node ? (uint16_t)(next_node - 1u) : 255u;
+  return next_node ? (uint16_t)(next_node - 1u) : MAX_NODES - 1;
 }
 
 static uint8_t* line_cache = 0;
@@ -91,6 +92,8 @@ void g2d_init() {
   g2d_disp_init();
 
   line_cache = mem_alloc_align(G2D_WIDTH * G2D_BPP_SAMPLED);
+
+  log_write("memory used for scenegraph of %d nodes: %d\n", MAX_NODES, sizeof(scenegraph));
 }
 
 void g2d_loop(){
@@ -103,8 +106,8 @@ void g2d_loop(){
  * Coordinates are relative to the parent's top-left.
  * Stored coordinates and clipping rectangles are absolute.
  */
-static uint8_t node_allocate(
-  uint8_t parent_id,
+static uint16_t node_allocate(
+  uint16_t parent_id,
   int16_t x,
   int16_t y,
   uint16_t w,
@@ -177,7 +180,7 @@ static uint8_t node_allocate(
   if (clip_xtl >= clip_xbr || clip_ytl >= clip_ybr)
     return 0;
 
-  const uint8_t id = next_node;
+  const uint16_t id = next_node;
   g2d_node *node = &scenegraph[id];
 
   node->xtl = (int16_t)xtl;
@@ -201,7 +204,7 @@ static uint8_t node_allocate(
   node->text_length = 0;
   node->text_offset = 0;
 
-  next_node = (id == 255) ? 0 : (uint8_t)(id + 1u);
+  next_node = (id == MAX_NODES - 1)? 0: (id + 1);
 
   return id;
 }
@@ -210,7 +213,7 @@ static uint8_t node_allocate(
  * Starts a new scene, discarding the last one, and returns its root: a
  * container covering the whole screen, which everything else hangs off.
  */
-uint8_t g2d_scene_begin(void) {
+uint16_t g2d_scene_begin(void) {
 
   next_node = 1;
   text_pool_used = 0;
@@ -223,8 +226,8 @@ uint8_t g2d_scene_begin(void) {
 }
 
 
-uint8_t g2d_node_create(
-  uint8_t parent_id,
+uint16_t g2d_node_create(
+  uint16_t parent_id,
   int16_t x,
   int16_t y,
   uint16_t w,
@@ -250,7 +253,7 @@ uint8_t g2d_node_create(
 
 
 void g2d_node_rectangle(
-  uint8_t node_id,
+  uint16_t node_id,
   int16_t x,
   int16_t y,
   uint16_t w,
@@ -260,7 +263,7 @@ void g2d_node_rectangle(
   if (node_id == 0)
     return;
 
-  const uint8_t id = node_allocate(
+  const uint16_t id = node_allocate(
     node_id, x, y, w, h,
     NULL, 0, 0,
     G2D_NODE_RECTANGLE
@@ -274,7 +277,7 @@ void g2d_node_rectangle(
 
 
 void g2d_node_text(
-  uint8_t node_id,
+  uint16_t node_id,
   int16_t x,
   int16_t y,
   uint16_t colour,
@@ -311,7 +314,7 @@ void g2d_node_text(
   if (width > 65535u || height > 65535u)
     return;
 
-  const uint8_t id = node_allocate(
+  const uint16_t id = node_allocate(
     node_id,
     x,
     y,
@@ -600,19 +603,19 @@ const uint8_t* g2d_rowcache_get(uint16_t y){
 
 /* ------------ Node dimensions ------------ */
 
-uint16_t g2d_node_width(uint8_t node_id) {
+uint16_t g2d_node_width(uint16_t node_id) {
   if(node_id == 0) return 0;
   return (uint16_t)(scenegraph[node_id].xbr - scenegraph[node_id].xtl);
 }
 
-uint16_t g2d_node_height(uint8_t node_id) {
+uint16_t g2d_node_height(uint16_t node_id) {
   if (node_id == 0) return 0;
   return (uint16_t)(scenegraph[node_id].ybr - scenegraph[node_id].ytl);
 }
 
 /* ------------ Hit testing and events ------------ */
 
-static bool is_inside(uint8_t n, int16_t x, int16_t y) {
+static bool is_inside(uint16_t n, int16_t x, int16_t y) {
 
   const g2d_node *node = &scenegraph[n];
 
@@ -700,7 +703,7 @@ static bool     touch_have_last = false;
 static uint16_t touch_last_tx = 0;
 static uint16_t touch_last_ty = 0;
 
-static uint8_t     touch_cb_node = 0;
+static uint16_t    touch_cb_node = 0;
 static g2d_node_ev touch_drag_cb = NULL;
 static uint16_t    touch_drag_cb_control = 0;
 static uint16_t    touch_drag_cb_data = 0;
@@ -740,8 +743,7 @@ static bool touch_dispatch(bool down, uint16_t tx, uint16_t ty)
   if (down && touch_cb_node == 0) {
     const uint16_t last = last_node_id();
 
-    for (uint16_t nn = last; nn > 0 && touch_cb_node == 0; --nn) {
-      const uint8_t n = (uint8_t)nn;
+    for (uint16_t n = last; n > 0 && touch_cb_node == 0; --n) {
 
       if (!is_inside(n, (int16_t)tx, (int16_t)ty))
         continue;

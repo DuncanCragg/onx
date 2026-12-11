@@ -1,7 +1,7 @@
 
 #include "user-2d-internal.h"
 
-static void show_touch_point(uint8_t g2d_node){ // REVISIT: assumptions about "user_in"
+static void show_touch_point(uint16_t g2d_node){ // REVISIT: assumptions about "user_in"
   g2d_node_rectangle(g2d_node, 0,user_in.touch_y, G2D_WIDTH,1, G2D_MAGENTA);
   g2d_node_rectangle(g2d_node, user_in.touch_x,0, 1,G2D_HEIGHT, G2D_MAGENTA);
 }
@@ -19,7 +19,7 @@ static void word_ev(bool down, int16_t dx, int16_t dy, uint16_t c, uint16_t wi){
   }
 }
 
-void draw_para(char* path, uint8_t g2d_node) {
+void draw_para(char* path, uint16_t g2d_node) {
 
   if(is_thumbnail(g2d_node)){
     char* word1=object_pathpair(user, path, "text:1");
@@ -42,7 +42,7 @@ void draw_para(char* path, uint8_t g2d_node) {
 
   slidable pg = draw_slidable_begin(path, g2d_node, true);
 
-  uint8_t container_g2d_node = pg.node;
+  uint16_t container_g2d_node = pg.node;
   if(container_g2d_node){
 
   g2d_node_text(container_g2d_node, 10,5, G2D_BLUE, 2,
@@ -53,9 +53,9 @@ void draw_para(char* path, uint8_t g2d_node) {
   int16_t ht=g2d_node_height(g2d_node)-2*TOP_MARGIN;
   if(wd<0 || ht<0) return;
 
-  uint8_t text_container_g2d_node = g2d_node_create(container_g2d_node,
-                                                    SIDE_MARGIN,TOP_MARGIN, wd,ht,
-                                                    word_ev,0,0);
+  uint16_t text_container_g2d_node = g2d_node_create(container_g2d_node,
+                                                     SIDE_MARGIN,TOP_MARGIN, wd,ht,
+                                                     word_ev,0,0);
   if(text_container_g2d_node){
 
   uint16_t words=object_pathpair_length(user, path, "text");
@@ -67,10 +67,10 @@ void draw_para(char* path, uint8_t g2d_node) {
     word_index=words+1;
   }
 
-  uint8_t text_scroll_g2d_node = g2d_node_create(text_container_g2d_node,
-                                                 0, text_scroll_offset,
-                                                 wd, scroll_height,
-                                                 word_ev,0,0);
+  uint16_t text_scroll_g2d_node = g2d_node_create(text_container_g2d_node,
+                                                  0, text_scroll_offset,
+                                                  wd, scroll_height,
+                                                  word_ev,0,0);
   if(text_scroll_g2d_node){
 
   uint16_t k=0;
@@ -101,10 +101,10 @@ void draw_para(char* path, uint8_t g2d_node) {
                          G2D_MAGENTA);
     }
 
-    uint8_t word_g2d_node = g2d_node_create(text_scroll_g2d_node,
-                                            k, j*LINE_HEIGHT,
-                                            word_width, LINE_HEIGHT,
-                                            word_ev,0,w);
+    uint16_t word_g2d_node = g2d_node_create(text_scroll_g2d_node,
+                                             k, j*LINE_HEIGHT,
+                                             word_width, LINE_HEIGHT,
+                                             word_ev,0,w);
 
     char* word_to_show = word? word: (in_word? edit_word: "");
     g2d_node_text(word_g2d_node, 6,2, G2D_BLACK, 2, "%s", word_to_show);

@@ -1,7 +1,7 @@
 
 #include "user-2d-internal.h"
 
-void draw_about(char* path, uint8_t g2d_node) {
+void draw_about(char* path, uint16_t g2d_node) {
 
   if(is_thumbnail(g2d_node)){
     uint8_t s, m;
@@ -13,7 +13,7 @@ void draw_about(char* path, uint8_t g2d_node) {
 
   slidable pg = draw_slidable_begin(path, g2d_node, true);
 
-  uint8_t container_g2d_node = pg.node;
+  uint16_t container_g2d_node = pg.node;
   if(container_g2d_node){
 
   g2d_node_text(container_g2d_node, 20,  40, G2D_BLUE, 2, "%d/%.1ffps (%d,%d)",
@@ -27,7 +27,7 @@ void draw_about(char* path, uint8_t g2d_node) {
   draw_slidable_end(path, g2d_node, &pg);
 }
 
-void draw_button(char* path, uint8_t g2d_node) {
+void draw_button(char* path, uint16_t g2d_node) {
 
   if(is_thumbnail(g2d_node)){
     uint8_t s, m;
@@ -39,7 +39,7 @@ void draw_button(char* path, uint8_t g2d_node) {
   draw_raw(path, g2d_node);
 }
 
-void draw_light(char* path, uint8_t g2d_node) {
+void draw_light(char* path, uint16_t g2d_node) {
 
   if(is_thumbnail(g2d_node)){
 
@@ -56,7 +56,7 @@ void draw_light(char* path, uint8_t g2d_node) {
   draw_raw(path, g2d_node);
 }
 
-void draw_device(char* path, uint8_t g2d_node) {
+void draw_device(char* path, uint16_t g2d_node) {
 
   if(is_thumbnail(g2d_node)){
     uint8_t s, m;

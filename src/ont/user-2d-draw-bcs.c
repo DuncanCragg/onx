@@ -25,7 +25,7 @@ static void bcs_ev(bool down, int16_t dx, int16_t dy, uint16_t control, uint16_t
 #define BCS_SLIDER_HEIGHT 38
 #define BCS_SPACER        10
 
-void draw_bcs(char* path, uint8_t g2d_node) {
+void draw_bcs(char* path, uint16_t g2d_node) {
 
   uint8_t brightness = (uint8_t)object_pathpair_int32(user, path, "brightness");
   uint8_t colour     = (uint8_t)object_pathpair_int32(user, path, "colour");
@@ -45,7 +45,7 @@ void draw_bcs(char* path, uint8_t g2d_node) {
 
   slidable pg = draw_slidable_begin(path, g2d_node, false);
 
-  uint8_t container_g2d_node = pg.node;
+  uint16_t container_g2d_node = pg.node;
   if(container_g2d_node){
 
   uint16_t slider_width=g2d_node_width(container_g2d_node)-2*BCS_LEFT_MARGIN;
@@ -71,30 +71,30 @@ void draw_bcs(char* path, uint8_t g2d_node) {
 
   // Brightness
   y+=BCS_SLIDER_HEIGHT+BCS_SPACER;
-  uint8_t b_g2d_node = g2d_node_create(container_g2d_node,
-                                       BCS_LEFT_MARGIN, y,
-                                       slider_width, BCS_SLIDER_HEIGHT,
-                                       bcs_ev,BCS_B,0);
+  uint16_t b_g2d_node = g2d_node_create(container_g2d_node,
+                                        BCS_LEFT_MARGIN, y,
+                                        slider_width, BCS_SLIDER_HEIGHT,
+                                        bcs_ev,BCS_B,0);
   g2d_node_rectangle(b_g2d_node, 0,0, g2d_node_width(b_g2d_node), BCS_SLIDER_HEIGHT, G2D_GREY_3);
   g2d_node_rectangle(b_g2d_node, 0,0, b_so, BCS_SLIDER_HEIGHT, G2D_BLUE);
   g2d_node_text(b_g2d_node, BCS_LEFT_PAD, BCS_TOP_PAD, G2D_BLACK, 2, "Brightness: %d", brightness);
 
   // Colour
   y+=BCS_SLIDER_HEIGHT+BCS_SPACER;
-  uint8_t c_g2d_node = g2d_node_create(container_g2d_node,
-                                       BCS_LEFT_MARGIN, y,
-                                       slider_width, BCS_SLIDER_HEIGHT,
-                                       bcs_ev,BCS_C,0);
+  uint16_t c_g2d_node = g2d_node_create(container_g2d_node,
+                                        BCS_LEFT_MARGIN, y,
+                                        slider_width, BCS_SLIDER_HEIGHT,
+                                        bcs_ev,BCS_C,0);
   g2d_node_rectangle(c_g2d_node, 0,0, g2d_node_width(c_g2d_node), BCS_SLIDER_HEIGHT, G2D_GREY_3);
   g2d_node_rectangle(c_g2d_node, 0,0, c_so, BCS_SLIDER_HEIGHT, G2D_BLUE);
   g2d_node_text(c_g2d_node, BCS_LEFT_PAD, BCS_TOP_PAD, G2D_BLACK, 2, "Colour: %d", colour);
 
   // Softness
   y+=BCS_SLIDER_HEIGHT+BCS_SPACER;
-  uint8_t s_g2d_node = g2d_node_create(container_g2d_node,
-                                       BCS_LEFT_MARGIN, y,
-                                       slider_width, BCS_SLIDER_HEIGHT,
-                                       bcs_ev,BCS_S,0);
+  uint16_t s_g2d_node = g2d_node_create(container_g2d_node,
+                                        BCS_LEFT_MARGIN, y,
+                                        slider_width, BCS_SLIDER_HEIGHT,
+                                        bcs_ev,BCS_S,0);
   g2d_node_rectangle(s_g2d_node, 0,0, g2d_node_width(s_g2d_node), BCS_SLIDER_HEIGHT, G2D_GREY_3);
   g2d_node_rectangle(s_g2d_node, 0,0, s_so, BCS_SLIDER_HEIGHT, G2D_BLUE);
   g2d_node_text(s_g2d_node, BCS_LEFT_PAD, BCS_TOP_PAD, G2D_BLACK, 2, "Softness: %d", softness);

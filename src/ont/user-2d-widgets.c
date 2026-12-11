@@ -98,7 +98,7 @@ bool swipe_release(void){
   return true;
 }
 
-static void draw_swipe_feedback(uint8_t scroll_g2d_node, uint16_t x, uint16_t y, uint16_t w, uint16_t h,
+static void draw_swipe_feedback(uint16_t scroll_g2d_node, uint16_t x, uint16_t y, uint16_t w, uint16_t h,
                                 uint16_t del_col,  uint16_t grab_col,  uint16_t drop_col,
                                 char*    del_text, char*    grab_text, char*    drop_text){
 
@@ -117,7 +117,7 @@ static void draw_swipe_feedback(uint8_t scroll_g2d_node, uint16_t x, uint16_t y,
   g2d_node_text(scroll_g2d_node, tx,y+15, G2D_BLACK, 4, "%s", s);
 }
 
-void draw_inv_swipe_feedback(uint8_t g2d_node, uint16_t x, uint16_t y, uint16_t w, uint16_t h,
+void draw_inv_swipe_feedback(uint16_t g2d_node, uint16_t x, uint16_t y, uint16_t w, uint16_t h,
                              uint16_t del_col,  uint16_t grab_col,
                              char*    del_text, char*    grab_text){
 
@@ -130,7 +130,7 @@ void draw_inv_swipe_feedback(uint8_t g2d_node, uint16_t x, uint16_t y, uint16_t 
                       del_text, grab_text, drop_text);
 }
 
-void draw_links(char* path, uint8_t container_g2d_node){
+void draw_links(char* path, uint16_t container_g2d_node){
 
   uint16_t y=G2D_HEIGHT;
 
@@ -141,10 +141,10 @@ void draw_links(char* path, uint8_t container_g2d_node){
                                                   G2D_RED, G2D_GREEN_18,
                                                   "<-X",   "<-O");
     }
-    uint8_t child_g2d_node = g2d_node_create(container_g2d_node,
-                                             (i==page.swipe.index? page.swipe.offset: 0)+20,y,
-                                             LIST_EL_WIDTH,CHILD_HEIGHT-10,
-                                             view_ev,0,i);
+    uint16_t child_g2d_node = g2d_node_create(container_g2d_node,
+                                              (i==page.swipe.index? page.swipe.offset: 0)+20,y,
+                                              LIST_EL_WIDTH,CHILD_HEIGHT-10,
+                                              view_ev,0,i);
     if(child_g2d_node){
       char child_path[USER_2D_PATH_LEN];
       if(path_printf(child_path, sizeof child_path, "%s:%s", path, page.links.types[i-1])){
@@ -157,11 +157,11 @@ void draw_links(char* path, uint8_t container_g2d_node){
 
 // -------------------- Thumbnails --------------------------
 
-bool is_thumbnail(uint8_t g2d_node){
+bool is_thumbnail(uint16_t g2d_node){
   return g2d_node_height(g2d_node) < G2D_HEIGHT;
 }
 
-void thumbnail_begin(uint8_t g2d_node, uint16_t colour, uint8_t* s, uint8_t* m){
+void thumbnail_begin(uint16_t g2d_node, uint16_t colour, uint8_t* s, uint8_t* m){
 
   g2d_node_rectangle(g2d_node,
                      0,0,
@@ -196,14 +196,14 @@ static void back_ev(bool down, int16_t dx, int16_t dy, uint16_t control, uint16_
   if(g2d_edge_swipe_release(&page.back_swipe, BACK_SWIPE_CONFIRMED_WIDTH)) act_back();
 }
 
-static void draw_back_element(uint8_t g2d_node, int16_t x, int16_t y, uint16_t colour, char* text){
-  uint8_t back_el_g2d_node=g2d_node_create(g2d_node, x,y, BACK_EL_W,BACK_EL_H, 0,0,0);
+static void draw_back_element(uint16_t g2d_node, int16_t x, int16_t y, uint16_t colour, char* text){
+  uint16_t back_el_g2d_node=g2d_node_create(g2d_node, x,y, BACK_EL_W,BACK_EL_H, 0,0,0);
   if(!back_el_g2d_node) return;   // not on screen yet
   g2d_node_rectangle(back_el_g2d_node, 0,0, BACK_EL_W,BACK_EL_H, colour);
   if(text) g2d_node_text(back_el_g2d_node, BACK_EL_W-g2d_text_width(text, 4)-10,15, G2D_BLACK, 4, "%s", text);
 }
 
-static void draw_back_list(uint8_t g2d_node){
+static void draw_back_list(uint16_t g2d_node){
 
   const g2d_edge_swipe* s = &page.back_swipe;
 
@@ -212,10 +212,10 @@ static void draw_back_list(uint8_t g2d_node){
   int16_t sdx = BACK_SWIPE_PULL_OUT_BOOST(s->dx);
   if(sdx > BACK_SWIPE_STOP) sdx = BACK_SWIPE_STOP;
 
-  uint8_t back_swipe_g2d_node = g2d_node_create(g2d_node,
-                                                (sdx - BACK_EL_W),0,
-                                                 BACK_EL_W + BACK_EL_R_MARGIN,G2D_HEIGHT,
-                                                 0,0,0);
+  uint16_t back_swipe_g2d_node = g2d_node_create(g2d_node,
+                                                 (sdx - BACK_EL_W),0,
+                                                  BACK_EL_W + BACK_EL_R_MARGIN,G2D_HEIGHT,
+                                                  0,0,0);
   if(!back_swipe_g2d_node) return;
   g2d_node_rectangle(back_swipe_g2d_node, 0,0, BACK_EL_W + BACK_EL_R_MARGIN,G2D_HEIGHT, G2D_GREY_1C);
 
@@ -230,7 +230,7 @@ static void draw_back_list(uint8_t g2d_node){
 
 // Call last in the frame: the newest node wins the hit-test, so the strip
 // sits over whatever page is drawn beneath it.
-void draw_back_edge(uint8_t g2d_node){
+void draw_back_edge(uint16_t g2d_node){
 
   g2d_node_create(g2d_node, 0,0, G2D_EDGE_SWIPE_ZONE,G2D_HEIGHT, back_ev,0,0);
 
@@ -239,7 +239,7 @@ void draw_back_edge(uint8_t g2d_node){
 
 // -------------------- Slidable pages --------------------------
 
-slidable draw_slidable_begin(char* path, uint8_t g2d_node, bool with_links){
+slidable draw_slidable_begin(char* path, uint16_t g2d_node, bool with_links){
 
   slidable pg;
   pg.with_links = with_links;
@@ -267,32 +267,32 @@ slidable draw_slidable_begin(char* path, uint8_t g2d_node, bool with_links){
 // width in a node that's uncovered from the right edge by as much as the page
 // has moved, so it stays still while it's revealed.
 
-void draw_aside_offset(char* path, uint8_t g2d_node, int16_t offx, draw_fn aside){
+void draw_aside_offset(char* path, uint16_t g2d_node, int16_t offx, draw_fn aside){
 
-  uint8_t aside_container_g2d_node = g2d_node_create(g2d_node,
-                                                     G2D_WIDTH+offx,0,
-                                                     -offx,
-                                                     g2d_node_height(g2d_node),
-                                                     view_ev,0,0);
+  uint16_t aside_container_g2d_node = g2d_node_create(g2d_node,
+                                                      G2D_WIDTH+offx,0,
+                                                      -offx,
+                                                      g2d_node_height(g2d_node),
+                                                      view_ev,0,0);
   if(!aside_container_g2d_node) return;
 
-  uint8_t aside_g2d_node = g2d_node_create(aside_container_g2d_node,
-                                           -(G2D_WIDTH+offx),0,
-                                           G2D_WIDTH, g2d_node_height(g2d_node),
-                                           view_ev,0,0);
+  uint16_t aside_g2d_node = g2d_node_create(aside_container_g2d_node,
+                                            -(G2D_WIDTH+offx),0,
+                                            G2D_WIDTH, g2d_node_height(g2d_node),
+                                            view_ev,0,0);
   if(!aside_g2d_node) return;
 
   aside(path, aside_g2d_node);
 }
 
-void draw_slidable_end_with(char* path, uint8_t g2d_node, slidable* pg, draw_fn aside){
+void draw_slidable_end_with(char* path, uint16_t g2d_node, slidable* pg, draw_fn aside){
 
   if(pg->node && pg->with_links && pg->offy < 0) draw_links(path, pg->node);
 
   if(pg->offx < 0) draw_aside_offset(path, g2d_node, pg->offx, aside);
 }
 
-void draw_slidable_end(char* path, uint8_t g2d_node, slidable* pg){
+void draw_slidable_end(char* path, uint16_t g2d_node, slidable* pg){
 
   draw_slidable_end_with(path, g2d_node, pg, draw_raw);
 }

@@ -38,8 +38,8 @@ static void title_ev(bool down, int16_t dx, int16_t dy, uint16_t control, uint16
   if(down) page.showing_title_editor=true;
 }
 
-static uint8_t make_in_scroll_button(uint8_t scroll_g2d_node,
-                                     uint16_t y, uint16_t control, char* text){
+static uint16_t make_in_scroll_button(uint16_t scroll_g2d_node,
+                                      uint16_t y, uint16_t control, char* text){
 
   if(control==page.swipe.control){
     draw_inv_swipe_feedback(scroll_g2d_node, 20,y, LIST_EL_WIDTH,CHILD_HEIGHT-10,
@@ -47,10 +47,10 @@ static uint8_t make_in_scroll_button(uint8_t scroll_g2d_node,
                                              "<-O",        "<-O");
   }
 
-  uint8_t n=g2d_node_create(scroll_g2d_node,
-                            (control==page.swipe.control? page.swipe.offset: 0)+20,y,
-                            LIST_EL_WIDTH,CHILD_HEIGHT-10,
-                            list_ev,control,0);
+  uint16_t n=g2d_node_create(scroll_g2d_node,
+                             (control==page.swipe.control? page.swipe.offset: 0)+20,y,
+                             LIST_EL_WIDTH,CHILD_HEIGHT-10,
+                             list_ev,control,0);
 
   g2d_node_rectangle(n, 0,0, g2d_node_width(n),g2d_node_height(n), G2D_GREY_F);
   g2d_node_text(n, 10,15, G2D_BLACK, 4, "%s", text);
@@ -60,7 +60,7 @@ static uint8_t make_in_scroll_button(uint8_t scroll_g2d_node,
 
 #define BOTTOM_MARGIN 20
 
-void draw_list(char* path, uint8_t g2d_node) {
+void draw_list(char* path, uint16_t g2d_node) {
 
   char* title = object_pathpair(user, path, "title:1");
   if(!title) title="List";
@@ -76,11 +76,11 @@ void draw_list(char* path, uint8_t g2d_node) {
 
   // -------------------------------------------------------
 
-  uint8_t title_g2d_node = g2d_node_create(g2d_node,
-                                           0,0,
-                                           g2d_node_width(g2d_node),
-                                           TITLE_HEIGHT,
-                                           title_ev,0,0);
+  uint16_t title_g2d_node = g2d_node_create(g2d_node,
+                                            0,0,
+                                            g2d_node_width(g2d_node),
+                                            TITLE_HEIGHT,
+                                            title_ev,0,0);
   if(!title_g2d_node) return;
 
   if(page.showing_title_editor && cursor==0){
@@ -96,11 +96,11 @@ void draw_list(char* path, uint8_t g2d_node) {
 
   // -------------------------------------------------------
 
-  uint8_t list_container_g2d_node = g2d_node_create(g2d_node,
-                                                    0,TITLE_HEIGHT,
-                                                    g2d_node_width(g2d_node),
-                                                    g2d_node_height(g2d_node)-TITLE_HEIGHT,
-                                                    0,0,0);
+  uint16_t list_container_g2d_node = g2d_node_create(g2d_node,
+                                                     0,TITLE_HEIGHT,
+                                                     g2d_node_width(g2d_node),
+                                                     g2d_node_height(g2d_node)-TITLE_HEIGHT,
+                                                     0,0,0);
   if(!list_container_g2d_node) return;
 
   // -------------------------------------------------------
@@ -112,11 +112,11 @@ void draw_list(char* path, uint8_t g2d_node) {
   // before positioning the content, as it settles an out-of-bounds offset
   g2d_scroll_update(&page.scroll, -scroll_height + G2D_HEIGHT - BOTTOM_MARGIN);
 
-  uint8_t scroll_g2d_node = g2d_node_create(list_container_g2d_node,
-                                            0, page.scroll.offset,
-                                            g2d_node_width(list_container_g2d_node),
-                                            scroll_height,
-                                            list_ev,LIST_BACKGROUND,0);
+  uint16_t scroll_g2d_node = g2d_node_create(list_container_g2d_node,
+                                             0, page.scroll.offset,
+                                             g2d_node_width(list_container_g2d_node),
+                                             scroll_height,
+                                             list_ev,LIST_BACKGROUND,0);
   if(!scroll_g2d_node) return;
 
   uint16_t stretch_height=g2d_node_height(list_container_g2d_node)/3;
@@ -131,17 +131,17 @@ void draw_list(char* path, uint8_t g2d_node) {
 
   make_in_scroll_button(scroll_g2d_node, 10, LIST_ADD_NEW_TOP, "+");
 
-  for(uint8_t i=1; i<=ll; i++){
+  for(uint16_t i=1; i<=ll; i++){
 
     if(i==page.swipe.index){
       draw_inv_swipe_feedback(scroll_g2d_node, 20,y, LIST_EL_WIDTH,CHILD_HEIGHT-10,
                                                G2D_RED, G2D_GREEN_18,
                                                "<-X",   "<-O");
     }
-    uint8_t child_g2d_node = g2d_node_create(scroll_g2d_node,
-                                             (i==page.swipe.index? page.swipe.offset: 0)+20,y,
-                                             LIST_EL_WIDTH,CHILD_HEIGHT-10,
-                                             list_ev,0,i);
+    uint16_t child_g2d_node = g2d_node_create(scroll_g2d_node,
+                                              (i==page.swipe.index? page.swipe.offset: 0)+20,y,
+                                              LIST_EL_WIDTH,CHILD_HEIGHT-10,
+                                              list_ev,0,i);
     if(child_g2d_node){
       char child_path[USER_2D_PATH_LEN];
       if(path_printf(child_path, sizeof child_path, "%s:list:%d", path, i)){
