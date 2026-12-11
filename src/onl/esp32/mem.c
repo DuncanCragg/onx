@@ -53,6 +53,7 @@ static bool find_main_ram_region(intptr_t* start_ram, intptr_t* end_ram){
           s = (s + 127) & ~(intptr_t)127;
           intptr_t e = (re - 128) & ~(intptr_t)127;
           if (e <= s || (e - s) < 64 * 1024) {
+              printf("!!!! mem region assignment error: %d\n", (e - s));
               return false;
           }
           *start_ram = s;
@@ -60,6 +61,7 @@ static bool find_main_ram_region(intptr_t* start_ram, intptr_t* end_ram){
           return true;
       }
   }
+  printf("!!!! mem region assignment error: no region found\n");
   return false;
 }
 
