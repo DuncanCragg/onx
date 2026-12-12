@@ -155,14 +155,12 @@ void act_back(void);                                                   // as the
 // touches the target directly; the target applies the rule when notified.
 // All are no-ops if given a NULL target or NULL value.
 
-void  edit_set(         char* target_uid, char* key, char* val);       // key => val
-void  edit_set_int(     char* target_uid, char* key, int   val);       // key => val (number)
-void  edit_list_prepend(char* target_uid, char* key, char* val);       // key => val, ...list
-void  edit_list_append( char* target_uid, char* key, char* val);       // key => ...list, val
-void  edit_list_insert( char* target_uid, char* key, uint16_t index,
-                                                     char* val,
-                                                     char* next);      // key:index next => val next
-void  edit_delete(      char* target_uid, char* key, uint16_t index);  // key:index => nothing
+void  edit_set(         char* target_uid, char* key, char* val);                 // key => val
+void  edit_set_int(     char* target_uid, char* key, int   val);                 // key => val (number)
+void  edit_list_prepend(char* target_uid, char* key, char* val);                 // key => val ...list
+void  edit_list_append( char* target_uid, char* key, char* val);                 // key => ...list val
+void  edit_list_insert( char* target_uid, char* key, uint16_t index, char* val); // key:index => val
+void  edit_delete(      char* target_uid, char* key, uint16_t index);            // key:index => nothing
 
 // -------------------- user-2d-widgets.c --------------------
 

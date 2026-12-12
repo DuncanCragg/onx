@@ -308,13 +308,8 @@ void add_word(){
     return;
   }
   uint16_t words = object_property_length(user, "viewing:text");
-  if(word_index > words){
-    edit_list_append(viewing_uid, "text", edit_word);
-  }
-  else{
-    char* next = object_property_get_n(user, "viewing:text", word_index);
-    edit_list_insert(viewing_uid, "text", word_index, edit_word, next);
-  }
+  if(word_index > words) edit_list_append(viewing_uid, "text", edit_word);
+  else                   edit_list_insert(viewing_uid, "text", word_index, edit_word);
   word_index++;
 }
 

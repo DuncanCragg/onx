@@ -71,9 +71,9 @@ void edit_list_append(char* target_uid, char* key, char* val){
   set_edit_object(target_uid, key, 0, "=> @. %s", val);
 }
 
-void edit_list_insert(char* target_uid, char* key, uint16_t index, char* val, char* next){
-  if(!target_uid || !val || !next) return;
-  set_edit_object(target_uid, key, index, "=> %s %s", val, next);
+void edit_list_insert(char* target_uid, char* key, uint16_t index, char* val){
+  if(!target_uid || !val) return;
+  set_edit_object(target_uid, key, index, "=> %s @.", val);
 }
 
 void edit_delete(char* target_uid, char* key, uint16_t index){
