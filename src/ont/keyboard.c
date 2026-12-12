@@ -1,4 +1,5 @@
 
+#include <stdlib.h>
 #include <stdint.h>
 #include <stdbool.h>
 #include <stdio.h>
@@ -112,7 +113,19 @@ static void key_hit(bool down,
                     int16_t dx, int16_t dy,
                     uint16_t cb_control, uint16_t ki){
 
-  if(down) return;
+  static int16_t moved_x = 0;
+  static int16_t moved_y = 0;
+
+  if(down){
+    moved_x += dx;
+    moved_y += dy;
+    return;
+  }
+  bool dragged = abs(moved_x) > AXIS_SLOP || abs(moved_y) > AXIS_SLOP;
+  moved_x = 0;
+  moved_y = 0;
+
+  if(dragged) return;
 
   if(ki == KEY_SHIFT && letter_page()){
     kbd_shift = !kbd_shift;

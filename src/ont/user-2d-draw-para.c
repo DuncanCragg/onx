@@ -10,20 +10,33 @@ static void show_touch_point(uint16_t g2d_node){ // REVISIT: assumptions about "
 
 static void word_ev(bool down, int16_t dx, int16_t dy, uint16_t pending, uint16_t wi){
   static bool scrolled = false;
-  if(!down){
-    if(!scrolled && wi && !pending){
-      uint16_t at = word_index;
-      if(commit_pending_edit() && wi >= at) wi++; // the commit pushed later words along
-      word_index = wi;
+  if(down){
+    switch(g2d_axis_lock_move(&page.axis_lock, AXIS_SLOP, &dx, &dy)){
+
+      case G2D_AXIS_VERTICAL:
+        if(!scrolled) commit_pending_edit();
+        text_scroll_offset += dy;
+        scrolled = true;
+        break;
+
+      case G2D_AXIS_HORIZONTAL:
+        if(!scrolled) commit_pending_edit();
+        scrolled = true;
+        break;
+
+      default: // still deciding
+        break;
     }
-    scrolled = false;
+    return;
   }
-  else
-  if(dx + dy != 0){
-    if(!scrolled) commit_pending_edit();
-    text_scroll_offset += dy;
-    scrolled = true;
+  g2d_axis_lock_reset(&page.axis_lock);
+
+  if(!scrolled && wi && !pending){
+    uint16_t at = word_index;
+    if(commit_pending_edit() && wi >= at) wi++; // the commit pushed later words along
+    word_index = wi;
   }
+  scrolled = false;
 }
 
 void draw_para(char* path, uint16_t g2d_node) {
