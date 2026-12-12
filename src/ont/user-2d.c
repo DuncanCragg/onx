@@ -94,31 +94,15 @@ static void page_init(page_state* p){
 
   p->links.num=0;
 
-  p->showing_title_editor=false;
+  editor_reset(&p->editor);
 }
 
 // The text editing and keyboard state is defined in the keyboard code, so
 // everything this file knows about it is here.
 
-static void reset_text_editor(void){
-
-  word_index=1;
-  in_word=false;
-  edit_word[0]=0;
-  cursor=0;
-
-  kbd_page = KBD_LETTERS_1;
-  kbd_shift = false;
-  kbd_x=KBDSTART_X;
-  kbd_y=KBDSTART_Y;
-
-  text_scroll_offset=0;
-}
-
 static void page_reset(void){
 
   page_init(&page);
-  reset_text_editor();
 
   // anything still queued, or in progress, was aimed at the old page
   g2d_touch_cancel();
@@ -174,7 +158,7 @@ static void history_trim(void){
 // About to leave the page we're on, which is viewing_uid: remember it, and how
 // it's being shown, to come back to it.
 static void history_push(char* viewing_uid){
-  commit_pending_edit();
+  editor_commit();
   object_property_add(user, "history", viewing_uid);
   saved_pages_push(&saved, viewing_uid, page.scroll.offset, &page.slide);
   history_trim();
@@ -182,7 +166,7 @@ static void history_push(char* viewing_uid){
 
 static void navigate_back(void){
 
-  commit_pending_edit();
+  editor_commit();
 
   if(g2d_slide_is_slid(&page.slide)){
     g2d_slide_reset(&page.slide);
@@ -295,44 +279,6 @@ void act_tap(uint16_t control, uint16_t prop_index, uint16_t index){
 }
 
 // Keyboard
-
-void edit_previous_word(){
-  if(page.showing_title_editor) return;
-  uint16_t words = object_property_length(user, "viewing:text");
-  if(word_index > words + 1) word_index = words + 1;
-  if(word_index == 1) return;
-  char* word = object_property_get_n(user, "viewing:text", word_index - 1);
-  if(!word) return;
-  snprintf(edit_word, 64, "%s", word);
-  edit_delete(object_property(user, "viewing"), "text", word_index - 1);
-  word_index--;
-  cursor = strlen(edit_word);
-  if(cursor) edit_word[--cursor] = 0;
-  in_word = cursor > 0;
-}
-
-void add_word(){
-  char* viewing_uid = object_property(user, "viewing");
-  if(page.showing_title_editor){
-    edit_set(viewing_uid, "title", edit_word);
-    page.showing_title_editor = false;
-    return;
-  }
-  uint16_t words = object_property_length(user, "viewing:text");
-  if(word_index > words + 1) word_index = words + 1;
-  if(word_index > words) edit_list_append(viewing_uid, "text", edit_word);
-  else                   edit_list_insert(viewing_uid, "text", word_index, edit_word);
-  word_index++;
-}
-
-bool commit_pending_edit(void){
-  if(!in_word) return false;
-  add_word();
-  in_word = false;
-  cursor = 0;
-  edit_word[0] = 0;
-  return true;
-}
 
 // ---- Swipes: the inventory ----
 

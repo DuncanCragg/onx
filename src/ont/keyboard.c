@@ -9,38 +9,6 @@
 
 #include "user-2d-internal.h"
 
-bool     in_word = false;
-bool     kbd_shift = false;
-
-char     edit_word[64];
-uint8_t  cursor=0;
-
-uint8_t kbd_page=1;
-int16_t kbd_x=0;
-int16_t kbd_y=0;
-
-int16_t text_scroll_offset=0;
-
-static void del_char() {
-  if(in_word){
-    if(cursor) edit_word[--cursor] = 0;
-    if(cursor == 0) in_word = false;
-    return;
-  }
-  edit_previous_word();
-}
-
-static void add_char(unsigned char c) {
-  if(c!=' '){
-    if(cursor >= 62) return;
-    in_word=true;
-    edit_word[cursor++]=c;
-    edit_word[cursor]=0;
-    return;
-  }
-  commit_pending_edit();
-}
-
 // The pairing trick (^= 1) relies on the enum order, so keep each A/B pair
 // adjacent if you add pages
 
@@ -77,14 +45,14 @@ static unsigned char kbd_pages[KBD_PAGES][21] = {
                       "^#0.=" }
 };
 
-static bool letter_page(){
-  return kbd_page == KBD_LETTERS_1 ||
-         kbd_page == KBD_LETTERS_2;
+static bool letter_page(void){
+  uint8_t p = page.editor.kbd_page;
+  return p == KBD_LETTERS_1 || p == KBD_LETTERS_2;
 }
 
 static unsigned char kbd_key(uint16_t ki){
-  unsigned char c = kbd_pages[kbd_page][ki];
-  return (letter_page() && !kbd_shift)? tolower(c): c;
+  unsigned char c = kbd_pages[page.editor.kbd_page][ki];
+  return (letter_page() && !page.editor.kbd_shift)? tolower(c): c;
 }
 
 enum { KEY_PAGE = 14, KEY_TYPE = 15, KEY_DELETE = 16, KEY_SHIFT = 19 };
@@ -127,18 +95,20 @@ static void key_hit(bool down,
 
   if(dragged) return;
 
+  text_editor* e = &page.editor;
+
   if(ki == KEY_SHIFT && letter_page()){
-    kbd_shift = !kbd_shift;
+    e->kbd_shift = !e->kbd_shift;
     return;
   }
   switch(ki){
-    case KEY_TYPE:   kbd_page = type_next[kbd_page]; break;
-    case KEY_PAGE:   kbd_page ^= 1;                  break; // see "pairing trick" comment
-    case KEY_DELETE: del_char();                     break;
+    case KEY_TYPE:   e->kbd_page = type_next[e->kbd_page]; break;
+    case KEY_PAGE:   e->kbd_page ^= 1;                     break;
+    case KEY_DELETE: editor_backspace();                   break;
     default:
-      add_char(kbd_key(ki));
-      if(letter_page()) kbd_shift = false;
-      kbd_page = after_key[kbd_page];
+      editor_type(kbd_key(ki));
+      if(letter_page()) e->kbd_shift = false;
+      e->kbd_page = after_key[e->kbd_page];
   }
 }
 
@@ -148,14 +118,14 @@ static void key_hit(bool down,
 
 static void kbd_drag(bool down, int16_t dx, int16_t dy, uint16_t c, uint16_t d){
   if(!down || dx+dy==0) return;
-  if(dx*dx>dy*dy) kbd_x+=dx;
-  else            kbd_y+=dy;
+  if(dx*dx>dy*dy) page.editor.kbd_x += dx;
+  else            page.editor.kbd_y += dy;
 }
 
 void show_keyboard(uint16_t g2d_node){
 
   uint16_t kbd_g2d_node = g2d_node_create(g2d_node,
-                                          kbd_x, kbd_y,
+                                          page.editor.kbd_x, page.editor.kbd_y,
                                           g2d_node_width(g2d_node), 215,
                                           kbd_drag,0,0);
   if(!kbd_g2d_node) return;
@@ -173,7 +143,7 @@ void show_keyboard(uint16_t g2d_node){
       uint16_t ki = i + j*5;
 
       unsigned char key = kbd_key(ki);
-      bool lit = (ki == KEY_SHIFT) && kbd_shift && letter_page();
+      bool lit = (ki == KEY_SHIFT) && page.editor.kbd_shift && letter_page();
 
       uint16_t key_g2d_node = g2d_node_create(kbd_g2d_node,
                                               kx, ky,

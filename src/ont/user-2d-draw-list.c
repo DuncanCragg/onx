@@ -2,7 +2,7 @@
 
 static void list_ev(bool down, int16_t dx, int16_t dy, uint16_t control, uint16_t index){
 
-  commit_pending_edit();
+  editor_commit();
 
   if(down){
 
@@ -37,12 +37,8 @@ static void list_ev(bool down, int16_t dx, int16_t dy, uint16_t control, uint16_
 }
 
 static void title_ev(bool down, int16_t dx, int16_t dy, uint16_t control, uint16_t index){
-  if(!down || page.showing_title_editor) return;
-  char* title = object_pathpair(user, "viewing", "title:1");
-  snprintf(edit_word, 64, "%s", title? title: "List");
-  cursor = strlen(edit_word);
-  in_word = true;
-  page.showing_title_editor = true;
+  if(!down || page.editor.title) return;
+  editor_begin_title(object_pathpair(user, "viewing", "title:1"));
 }
 
 static uint16_t make_in_scroll_button(uint16_t scroll_g2d_node,
@@ -92,9 +88,9 @@ void draw_list(char* path, uint16_t g2d_node) {
 
   g2d_node_rectangle(title_g2d_node, 0,0,
                      g2d_node_width(title_g2d_node),g2d_node_height(title_g2d_node),
-                     page.showing_title_editor? G2D_GREY_1D: G2D_GREY_1D/2);
+                     page.editor.title? G2D_GREY_1D: G2D_GREY_1D/2);
 
-  g2d_node_text(title_g2d_node, 30,15, G2D_BLACK, 2, "%s", page.showing_title_editor? edit_word: title);
+  g2d_node_text(title_g2d_node, 30,15, G2D_BLACK, 2, "%s", page.editor.title? page.editor.word: title);
 
   // -------------------------------------------------------
 
@@ -154,7 +150,7 @@ void draw_list(char* path, uint16_t g2d_node) {
   }
   make_in_scroll_button(scroll_g2d_node, y, LIST_ADD_NEW_BOT, "+");
 
-  if(page.showing_title_editor){
+  if(page.editor.title){
     show_keyboard(g2d_node);
   }
 }

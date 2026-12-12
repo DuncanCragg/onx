@@ -46,25 +46,27 @@ enum {
   KBD_PAGES
 };
 
-extern uint16_t word_index;
-extern bool     in_word;
-extern char     edit_word[];
-extern uint8_t  cursor;
+#define EDIT_WORD_MAX 64
+
+typedef struct {
+
+  char     word[EDIT_WORD_MAX]; // the pending word: being typed, or the title being edited
+  uint8_t  len;                 // its length: the word is pending while this is > 0
+  uint16_t word_index;          // where it goes in the text, and where the cursor is drawn
+  bool     title;               // editing the title rather than the text
+  int16_t  scroll_y;            // text scroll within the para
+
+  uint8_t  kbd_page;
+  bool     kbd_shift;
+  int16_t  kbd_x;
+  int16_t  kbd_y;
+
+} text_editor;
 
 #define KBDSTART_X 0
 #define KBDSTART_Y 120
-extern uint8_t kbd_page;
-extern bool    kbd_shift;
-extern int16_t kbd_x;
-extern int16_t kbd_y;
-
-extern int16_t text_scroll_offset;
 
 extern void show_keyboard(uint16_t g2d_node);
-
-void edit_previous_word();
-void add_word();
-bool commit_pending_edit(void);
 
 extern uint32_t loop_time;
 
@@ -140,7 +142,7 @@ typedef struct {
     uint8_t num;
   } links;
 
-  bool showing_title_editor;
+  text_editor editor;
 
 } page_state;
 
@@ -167,12 +169,21 @@ void act_back(void);                                                   // as the
 // touches the target directly; the target applies the rule when notified.
 // All are no-ops if given a NULL target or NULL value.
 
-void  edit_set(         char* target_uid, char* key, char* val);                 // key => val
-void  edit_set_int(     char* target_uid, char* key, int   val);                 // key => val (number)
-void  edit_list_prepend(char* target_uid, char* key, char* val);                 // key => val ...list
-void  edit_list_append( char* target_uid, char* key, char* val);                 // key => ...list val
-void  edit_list_insert( char* target_uid, char* key, uint16_t index, char* val); // key:index => val
-void  edit_delete(      char* target_uid, char* key, uint16_t index);            // key:index => nothing
+void edit_set(         char* target_uid, char* key, char* val);                 // key => val
+void edit_set_int(     char* target_uid, char* key, int   val);                 // key => val (number)
+void edit_list_prepend(char* target_uid, char* key, char* val);                 // key => val ...list
+void edit_list_append( char* target_uid, char* key, char* val);                 // key => ...list val
+void edit_list_insert( char* target_uid, char* key, uint16_t index, char* val); // key:index => val
+void edit_delete(      char* target_uid, char* key, uint16_t index);            // key:index => nothing
+
+// -------------------- user-2d-editor.c --------------------
+
+void editor_reset(text_editor* e);
+void editor_type(char c);                 // a space commits the word
+void editor_backspace(void);              // trims the pending word, or pulls the previous one in to trim
+bool editor_commit(void);                 // pending word into the object; false if there wasn't one
+void editor_begin_title(char* title);
+void editor_place_cursor(uint16_t wi);    // commits first, then puts the cursor before word wi
 
 // -------------------- user-2d-widgets.c --------------------
 

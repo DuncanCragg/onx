@@ -1,8 +1,6 @@
 
 #include "user-2d-internal.h"
 
-uint16_t word_index = 1;
-
 static void show_touch_point(uint16_t g2d_node){ // REVISIT: assumptions about "user_in"
   g2d_node_rectangle(g2d_node, 0,user_in.touch_y, G2D_WIDTH,1, G2D_MAGENTA);
   g2d_node_rectangle(g2d_node, user_in.touch_x,0, 1,G2D_HEIGHT, G2D_MAGENTA);
@@ -14,13 +12,13 @@ static void word_ev(bool down, int16_t dx, int16_t dy, uint16_t pending, uint16_
     switch(g2d_axis_lock_move(&page.axis_lock, AXIS_SLOP, &dx, &dy)){
 
       case G2D_AXIS_VERTICAL:
-        if(!scrolled) commit_pending_edit();
-        text_scroll_offset += dy;
+        if(!scrolled) editor_commit();
+        page.editor.scroll_y += dy;
         scrolled = true;
         break;
 
       case G2D_AXIS_HORIZONTAL:
-        if(!scrolled) commit_pending_edit();
+        if(!scrolled) editor_commit();
         scrolled = true;
         break;
 
@@ -31,11 +29,7 @@ static void word_ev(bool down, int16_t dx, int16_t dy, uint16_t pending, uint16_
   }
   g2d_axis_lock_reset(&page.axis_lock);
 
-  if(!scrolled && wi && !pending){
-    uint16_t at = word_index;
-    if(commit_pending_edit() && wi >= at) wi++; // the commit pushed later words along
-    word_index = wi;
-  }
+  if(!scrolled && wi && !pending) editor_place_cursor(wi);
   scrolled = false;
 }
 
@@ -61,6 +55,7 @@ void draw_para(char* path, uint16_t g2d_node) {
   #define CURSOR_WIDTH  3
 
   slidable pg = draw_slidable_begin(path, g2d_node, true);
+  text_editor* e = &page.editor;
 
   uint16_t container_g2d_node = pg.node;
   if(container_g2d_node){
@@ -79,32 +74,35 @@ void draw_para(char* path, uint16_t g2d_node) {
   if(text_container_g2d_node){
 
   uint16_t words=object_pathpair_length(user, path, "text");
-  uint16_t cur = word_index > words + 1? words + 1: word_index;
+  uint16_t cur = e->word_index > words + 1? words + 1: e->word_index;
+
+  bool     typing = e->len > 0;
+  bool     inserting = typing && cur <= words;
 
   uint16_t lines=(words/2)+1;
   uint16_t scroll_height=lines*LINE_HEIGHT;
 
   uint16_t text_scroll_g2d_node = g2d_node_create(text_container_g2d_node,
-                                                  0, text_scroll_offset,
+                                                  0, e->scroll_y,
                                                   wd, scroll_height,
                                                   word_ev,0,0);
   if(text_scroll_g2d_node){
 
-  bool     inserting = in_word && cur <= words;
+  bool     inserting = typing && cur <= words;
   uint16_t slots = words + 1 + (inserting? 1: 0);
 
   uint16_t k = 0;
   uint16_t j = 0;
   for(uint16_t s = 1; s <= slots; s++){
 
-    bool     edit_slot = in_word && s == cur;
+    bool     edit_slot = typing && s == cur;
     uint16_t w = (inserting && s > cur)? s - 1: s;
 
     int16_t available_width = wd - k;
 
     char*    word = 0;
     uint16_t word_width = available_width;
-    if(edit_slot) word = edit_word;
+    if(edit_slot) word = e->word;
     else
     if(w <= words) word = object_pathpair_get_n(user, path, "text", w);
     if(word) word_width = WORD_SPACING + g2d_text_width(word, 2);
@@ -129,7 +127,7 @@ void draw_para(char* path, uint16_t g2d_node) {
     }
     if(cursor_here){
       uint16_t cursor_x = k;
-      if(edit_slot) cursor_x += 6 + g2d_text_width(edit_word, 2);
+      if(edit_slot) cursor_x += 6 + g2d_text_width(e->word, 2);
       g2d_node_rectangle(text_scroll_g2d_node,
                          cursor_x, j * LINE_HEIGHT,
                          CURSOR_WIDTH, LINE_HEIGHT,
