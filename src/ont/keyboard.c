@@ -5,11 +5,10 @@
 
 #include <g2d.h>
 
-uint16_t del_this_word=0;
-char*    add_this_word=0;
+#include "user-2d-internal.h"
 
-uint16_t word_index=1;
-bool     in_word=false;
+bool     in_word = false;
+
 char     edit_word[64];
 uint8_t  cursor=0;
 
@@ -18,21 +17,6 @@ int16_t kbd_x=0;
 int16_t kbd_y=0;
 
 int16_t text_scroll_offset=0;
-
-// ---------------------- keyboard ------------------------ {
-
-static void del_word(){
-  if(word_index==1) return;
-  del_this_word=word_index-1;
-  add_this_word=0;
-  word_index--;
-}
-
-static void add_word(){
-  del_this_word=0;
-  add_this_word=edit_word;
-  word_index++;
-}
 
 static void del_char() {
   if(in_word){
@@ -85,7 +69,6 @@ static unsigned char kbd_pages[7][21]={
     " 789<"
     "^#0.=" }
 };
-
 
 #define SELECT_TYPE 15
 #define SELECT_PAGE 14
@@ -186,7 +169,5 @@ void show_keyboard(uint16_t g2d_node){
     ky+=KEY_SIZE+KEY_V_SPACE;
   }
 }
-
-// }--------------------------------------------------------
 
 

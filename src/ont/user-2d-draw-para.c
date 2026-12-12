@@ -1,6 +1,8 @@
 
 #include "user-2d-internal.h"
 
+uint16_t word_index = 1;
+
 static void show_touch_point(uint16_t g2d_node){ // REVISIT: assumptions about "user_in"
   g2d_node_rectangle(g2d_node, 0,user_in.touch_y, G2D_WIDTH,1, G2D_MAGENTA);
   g2d_node_rectangle(g2d_node, user_in.touch_x,0, 1,G2D_HEIGHT, G2D_MAGENTA);

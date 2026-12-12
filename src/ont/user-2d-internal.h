@@ -49,10 +49,10 @@ extern int16_t kbd_y;
 
 extern int16_t text_scroll_offset;
 
-extern char*    add_this_word;
-extern uint16_t del_this_word;
-
 extern void show_keyboard(uint16_t g2d_node);
+
+void del_word();
+void add_word();
 
 extern uint32_t loop_time;
 

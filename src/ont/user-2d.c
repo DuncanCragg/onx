@@ -292,6 +292,25 @@ void act_tap(uint16_t control, uint16_t prop_index, uint16_t index){
   if(index)           view_selected_item(index);
 }
 
+// Keyboard
+
+void del_word(){
+  if(page.showing_title_editor || word_index == 1) return;
+  edit_delete(object_property(user, "viewing"), "text", word_index - 1);
+  word_index--;
+}
+
+void add_word(){
+  char* viewing_uid = object_property(user, "viewing");
+  if(page.showing_title_editor){
+    edit_set(viewing_uid, "title", edit_word);
+    page.showing_title_editor = false;
+    return;
+  }
+  edit_list_append(viewing_uid, "text", edit_word);
+  word_index++;
+}
+
 // ---- Swipes: the inventory ----
 
 // Swiping a header/button left puts the viewed object itself in the inventory
@@ -392,35 +411,6 @@ static void apply_bcs_set(void){
   page.bcs_set.control=0;
 }
 
-// Words come from the keyboard code, which sets add_this_word/del_this_word.
-
-static void apply_title_word(void){
-  char* viewing_uid=object_property(user, "viewing");
-  edit_set(viewing_uid, "title", add_this_word);
-  add_this_word=0;
-  page.showing_title_editor=false;
-}
-
-static void apply_text_word(void){
-  char* viewing_uid=object_property(user, "viewing");
-  edit_list_append(viewing_uid, "text", add_this_word);
-  add_this_word=0;
-}
-
-static void apply_delete_word(void){
-  char* viewing_uid=object_property(user, "viewing");
-  edit_delete(viewing_uid, "text", del_this_word);
-  del_this_word=0;
-}
-
-static void apply_word_edits(void){
-  if(add_this_word && page.showing_title_editor) apply_title_word();
-  else
-  if(add_this_word)                         apply_text_word();
-  else
-  if(del_this_word)                         apply_delete_word();
-}
-
 // -------------------- Evaluation --------------------------
 
 #define NO_LOG_USER_WORK // DO_LOG_USER_WORK
@@ -495,7 +485,6 @@ static bool do_evaluate_user_2d(object* usr, uint8_t user_event){
     if(button_pressed) navigate_back();
   }
 
-  apply_word_edits();
   apply_bcs_set();
 
   // a touch that hit nothing when face-on changes nothing, so no need to redraw
