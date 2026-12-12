@@ -77,6 +77,16 @@ static const uint8_t after_key[KBD_PAGES] = {
   KBD_NUMBERS_1
 };
 
+
+static int16_t pressed_ki = -1;
+
+static bool types_char(uint16_t ki){
+  return ki != KEY_PAGE &&
+         ki != KEY_TYPE &&
+         ki != KEY_DELETE &&
+         !(ki == KEY_SHIFT && letter_page());
+}
+
 static void key_hit(bool down,
                     int16_t dx, int16_t dy,
                     uint16_t cb_control, uint16_t ki){
@@ -87,12 +97,13 @@ static void key_hit(bool down,
   if(down){
     moved_x += dx;
     moved_y += dy;
-    return;
   }
   bool dragged = abs(moved_x) > AXIS_SLOP || abs(moved_y) > AXIS_SLOP;
+  pressed_ki = (down && !dragged)? ki: -1;
+  if(down) return;
+
   moved_x = 0;
   moved_y = 0;
-
   if(dragged) return;
 
   text_editor* e = &page.editor;
@@ -134,6 +145,11 @@ void show_keyboard(uint16_t g2d_node){
                      g2d_node_width(kbd_g2d_node),g2d_node_height(kbd_g2d_node),
                      G2D_GREY_F);
 
+  text_editor* e = &page.editor;
+
+  unsigned char popup = 0;
+  uint16_t popup_x = 0, popup_y = 0;
+
   uint16_t kx=0;
   uint16_t ky=30;
 
@@ -143,7 +159,6 @@ void show_keyboard(uint16_t g2d_node){
       uint16_t ki = i + j*5;
 
       unsigned char key = kbd_key(ki);
-      bool lit = (ki == KEY_SHIFT) && page.editor.kbd_shift && letter_page();
 
       uint16_t key_g2d_node = g2d_node_create(kbd_g2d_node,
                                               kx, ky,
@@ -151,8 +166,16 @@ void show_keyboard(uint16_t g2d_node){
                                               KEY_SIZE+KEY_V_SPACE,
                                               key_hit, 0,ki);
 
+      bool lit = (ki == pressed_ki) || (ki == KEY_SHIFT && e->kbd_shift && letter_page());
 
-      uint16_t key_bg = lit? G2D_GREEN: G2D_GREY_1A;
+      uint16_t key_bg = lit? KEY_HILITE: G2D_GREY_1A;
+
+      if(ki == pressed_ki && types_char(ki) && key != ' '){
+        popup = key;
+        popup_x = kx;
+        popup_y = ky;
+      }
+
       g2d_node_rectangle(key_g2d_node,
                          KEY_H_SPACE/2,KEY_V_SPACE/2,
                          KEY_SIZE,KEY_SIZE, key_bg);
@@ -164,6 +187,30 @@ void show_keyboard(uint16_t g2d_node){
     kx=0;
     ky+=KEY_SIZE+KEY_V_SPACE;
   }
+
+  #define POP_W    (KEY_SIZE + 14)
+  #define POP_H    (KEY_SIZE + 14)
+  #define POP_TEXT 6
+
+  if(popup){
+    int16_t x = e->kbd_x + popup_x + KEY_H_SPACE / 2 - (POP_W - KEY_SIZE) / 2;
+    int16_t y = e->kbd_y + popup_y - POP_H - 4;
+    int16_t max_x = g2d_node_width(g2d_node) - POP_W;
+    if(x > max_x) x = max_x;
+    if(x < 0) x = 0;
+    if(y < 0) y = 0;
+
+    uint16_t pop_g2d_node = g2d_node_create(g2d_node, x, y, POP_W, POP_H, 0, 0, 0);
+    if(pop_g2d_node){
+      char s[2] = { popup, 0 };
+      g2d_node_rectangle(pop_g2d_node, 0, 0, POP_W, POP_H, KEY_HILITE);
+      g2d_node_text(pop_g2d_node,
+                    (POP_W - g2d_text_width(s, POP_TEXT)) / 2,
+                    (POP_H - 7 * POP_TEXT) / 2, // glyphs are 7 high
+                    G2D_BLACK, POP_TEXT, "%c", popup);
+    }
+  }
+
 }
 
 

@@ -36,6 +36,8 @@
 
 // -------------------- Defined elsewhere (keyboard etc.) --------------------
 
+#define KEY_HILITE G2D_GREEN // shift key when on, and the key (and pop-up) being pressed
+
 enum {
   KBD_LETTERS_1,
   KBD_LETTERS_2,
