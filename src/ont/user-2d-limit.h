@@ -23,9 +23,9 @@
  * event that's replayed runs, rather than being deferred a second time.
  */
 
-#define USER_ALERT_MIN_MS             250
+#define USER_ALERT_MIN_MS              50
 #define USER_LOG_MIN_MS               500
-#define USER_RETRY_WHILE_TOUCHED_MS   130
+#define USER_RETRY_WHILE_TOUCHED_MS    80
 
 typedef struct {
   uint32_t last_alert;
