@@ -108,6 +108,7 @@ static void reset_text_editor(void){
   cursor=0;
 
   kbd_page=1;
+  kbd_shift = false;
   kbd_x=KBDSTART_X;
   kbd_y=KBDSTART_Y;
 

@@ -2,12 +2,14 @@
 #include <stdint.h>
 #include <stdbool.h>
 #include <stdio.h>
+#include <ctype.h>
 
 #include <g2d.h>
 
 #include "user-2d-internal.h"
 
 bool     in_word = false;
+bool     kbd_shift = false;
 
 char     edit_word[64];
 uint8_t  cursor=0;
@@ -47,11 +49,11 @@ static unsigned char kbd_pages[7][21]={
   { "ERTIO"
     "ASDGH"
     "CBNM>"
-    "^#  ~" },
+    "^#  ^" },
   { "QWYUP"
     "FJKL "
     " ZXV<"
-    "^#  ~" },
+    "^#  ^" },
   { "+ ()-"
     "/'#@*"
     "%!;:>"
@@ -70,9 +72,19 @@ static unsigned char kbd_pages[7][21]={
     "^#0.=" }
 };
 
+static bool letter_page(){
+  return kbd_page == 1 || kbd_page == 2;
+}
+
+static unsigned char kbd_key(uint16_t ki){
+  unsigned char c = kbd_pages[kbd_page][ki];
+  return (letter_page() && !kbd_shift)? tolower(c): c;
+}
+
 #define SELECT_TYPE 15
 #define SELECT_PAGE 14
 #define DELETE_LAST 16
+#define SHIFT_KEY   19
 
 static void key_hit(bool down,
                     int16_t dx, int16_t dy,
@@ -106,9 +118,15 @@ static void key_hit(bool down,
 
     del_char();
   }
+  else
+  if(ki == SHIFT_KEY && letter_page()){
+    kbd_shift = !kbd_shift;
+  }
   else {
 
-    add_char(kbd_pages[kbd_page][ki]);
+    add_char(kbd_key(ki));
+
+    if(letter_page()) kbd_shift = false;
 
     if(kbd_page==2 || kbd_page==6) kbd_page--;
     else
@@ -141,14 +159,13 @@ void show_keyboard(uint16_t g2d_node){
   uint16_t kx=0;
   uint16_t ky=30;
 
-  unsigned char pressed=0;
-
   for(uint8_t j=0; j<4; j++){
     for(uint8_t i=0; i<5; i++){
 
       uint16_t ki = i + j*5;
 
-      unsigned char key = kbd_pages[kbd_page][ki];
+      unsigned char key = kbd_key(ki);
+      bool lit = ki == SHIFT_KEY && kbd_shift && letter_page();
 
       uint16_t key_g2d_node = g2d_node_create(kbd_g2d_node,
                                               kx, ky,
@@ -156,7 +173,8 @@ void show_keyboard(uint16_t g2d_node){
                                               KEY_SIZE+KEY_V_SPACE,
                                               key_hit, 0,ki);
 
-      uint16_t key_bg=(pressed==key)? G2D_GREEN: G2D_GREY_1A;
+
+      uint16_t key_bg = lit? G2D_GREEN: G2D_GREY_1A;
       g2d_node_rectangle(key_g2d_node,
                          KEY_H_SPACE/2,KEY_V_SPACE/2,
                          KEY_SIZE,KEY_SIZE, key_bg);

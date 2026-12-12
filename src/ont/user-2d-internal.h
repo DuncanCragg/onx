@@ -44,6 +44,7 @@ extern uint8_t  cursor;
 #define KBDSTART_X 0
 #define KBDSTART_Y 120
 extern uint8_t kbd_page;
+extern bool    kbd_shift;
 extern int16_t kbd_x;
 extern int16_t kbd_y;
 
