@@ -440,6 +440,7 @@ bool evaluate_user_2d(object* usr, void* user_event_) {
 
   (see user-2d-limit.h)
 */
+#define DO_USER_2D_THROTTLING // DO_USER_2D_THROTTLING
 #ifdef DO_USER_2D_THROTTLING
   static user_eval_times eval_times;
 
