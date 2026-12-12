@@ -96,16 +96,25 @@ void draw_para(char* path, uint16_t g2d_node) {
     if(w <= words) word = object_pathpair_get_n(user, path, "text", w);
     if(word) word_width = WORD_SPACING + g2d_text_width(word, 2);
 
+    bool cursor_here = (s == cur);
+
     if(k && word_width > available_width){
       // not fab way to "extend" the prev word out to full width for cursor
       g2d_node_create(text_scroll_g2d_node,
                       k, j * LINE_HEIGHT,
                       available_width, LINE_HEIGHT,
-                      word_ev, 0, (w - 1));
+                      word_ev, 0, w);
+      if(cursor_here && !edit_slot){
+        g2d_node_rectangle(text_scroll_g2d_node,
+                           k, j * LINE_HEIGHT,
+                           CURSOR_WIDTH, LINE_HEIGHT,
+                           G2D_MAGENTA);
+        cursor_here = false;
+      }
       k = 0;
       j++;
     }
-    if(s == cur){
+    if(cursor_here){
       uint16_t cursor_x = k;
       if(edit_slot) cursor_x += 6 + g2d_text_width(edit_word, 2);
       g2d_node_rectangle(text_scroll_g2d_node,
