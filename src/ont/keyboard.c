@@ -32,7 +32,7 @@ static void del_char() {
 
 static void add_char(unsigned char c) {
   if(c!=' '){
-    if(cursor==62) return;
+    if(cursor >= 62) return;
     in_word=true;
     edit_word[cursor++]=c;
     edit_word[cursor]=0;

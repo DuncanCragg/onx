@@ -61,6 +61,7 @@ void draw_para(char* path, uint16_t g2d_node) {
   if(text_container_g2d_node){
 
   uint16_t words=object_pathpair_length(user, path, "text");
+  uint16_t cur = word_index > words + 1? words + 1: word_index;
 
   uint16_t lines=(words/2)+1;
   uint16_t scroll_height=lines*LINE_HEIGHT;
@@ -71,15 +72,15 @@ void draw_para(char* path, uint16_t g2d_node) {
                                                   word_ev,0,0);
   if(text_scroll_g2d_node){
 
-  bool     inserting = in_word && word_index <= words;
+  bool     inserting = in_word && cur <= words;
   uint16_t slots = words + 1 + (inserting? 1: 0);
 
   uint16_t k = 0;
   uint16_t j = 0;
   for(uint16_t s = 1; s <= slots; s++){
 
-    bool     edit_slot = inserting && s == word_index;
-    uint16_t w = (inserting && s > word_index)? s - 1: s; // stored word shown here
+    bool     edit_slot = inserting && s == cur;
+    uint16_t w = (inserting && s > cur)? s - 1: s;
 
     int16_t available_width = wd - k;
 
@@ -103,7 +104,7 @@ void draw_para(char* path, uint16_t g2d_node) {
       k = 0;
       j++;
     }
-    if(s == word_index){
+    if(s == cur){
       g2d_node_rectangle(text_scroll_g2d_node,
                          k, j * LINE_HEIGHT,
                          CURSOR_WIDTH, LINE_HEIGHT,

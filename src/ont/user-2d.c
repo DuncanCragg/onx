@@ -296,7 +296,10 @@ void act_tap(uint16_t control, uint16_t prop_index, uint16_t index){
 // Keyboard
 
 void del_word(){
-  if(page.showing_title_editor || word_index == 1) return;
+  if(page.showing_title_editor) return;
+  uint16_t words = object_property_length(user, "viewing:text");
+  if(word_index > words + 1) word_index = words + 1;
+  if(word_index == 1) return;
   edit_delete(object_property(user, "viewing"), "text", word_index - 1);
   word_index--;
 }
@@ -309,6 +312,7 @@ void add_word(){
     return;
   }
   uint16_t words = object_property_length(user, "viewing:text");
+  if(word_index > words + 1) word_index = words + 1;
   if(word_index > words) edit_list_append(viewing_uid, "text", edit_word);
   else                   edit_list_insert(viewing_uid, "text", word_index, edit_word);
   word_index++;
