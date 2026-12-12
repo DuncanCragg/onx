@@ -51,24 +51,29 @@ static void set_edit_object(char* uid, char* key, uint16_t i, char* fmt, ...){
 // The update strings ("=> %s @." etc) are the edit-rule syntax: "=>" sets,
 // "@." stands for the existing values of the property.
 
-void edit_set(char* target_uid, char* key, char* value){
-  if(!target_uid || !value) return;
-  set_edit_object(target_uid, key, 0, "=> %s", value);
+void edit_set(char* target_uid, char* key, char* val){
+  if(!target_uid || !val) return;
+  set_edit_object(target_uid, key, 0, "=> %s", val);
 }
 
-void edit_set_int(char* target_uid, char* key, int value){
+void edit_set_int(char* target_uid, char* key, int val){
   if(!target_uid) return;
-  set_edit_object(target_uid, key, 0, "=> %d", value);
+  set_edit_object(target_uid, key, 0, "=> %d", val);
 }
 
-void edit_list_prepend(char* target_uid, char* key, char* uid){
-  if(!target_uid || !uid) return;
-  set_edit_object(target_uid, key, 0, "=> %s @.", uid);
+void edit_list_prepend(char* target_uid, char* key, char* val){
+  if(!target_uid || !val) return;
+  set_edit_object(target_uid, key, 0, "=> %s @.", val);
 }
 
-void edit_list_append(char* target_uid, char* key, char* uid){
-  if(!target_uid || !uid) return;
-  set_edit_object(target_uid, key, 0, "=> @. %s", uid);
+void edit_list_append(char* target_uid, char* key, char* val){
+  if(!target_uid || !val) return;
+  set_edit_object(target_uid, key, 0, "=> @. %s", val);
+}
+
+void edit_list_insert(char* target_uid, char* key, uint16_t index, char* val, char* next){
+  if(!target_uid || !val || !next) return;
+  set_edit_object(target_uid, key, index, "=> %s %s", val, next);
 }
 
 void edit_delete(char* target_uid, char* key, uint16_t index){
@@ -76,9 +81,17 @@ void edit_delete(char* target_uid, char* key, uint16_t index){
   set_edit_object(target_uid, key, index, "=>");
 }
 
-void edit_list_insert_before(char* target_uid, char* key, uint16_t index, char* value, char* existing){
-  if(!target_uid || !value || !existing) return;
-  set_edit_object(target_uid, key, index, "=> %s %s", value, existing);
-}
+
+
+
+
+
+
+
+
+
+
+
+
 
 
