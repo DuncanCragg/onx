@@ -36,6 +36,16 @@
 
 // -------------------- Defined elsewhere (keyboard etc.) --------------------
 
+enum {
+  KBD_LETTERS_1,
+  KBD_LETTERS_2,
+  KBD_SYMBOLS_1,
+  KBD_SYMBOLS_2,
+  KBD_NUMBERS_1,
+  KBD_NUMBERS_2,
+  KBD_PAGES
+};
+
 extern uint16_t word_index;
 extern bool     in_word;
 extern char     edit_word[];

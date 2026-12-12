@@ -43,37 +43,45 @@ static void add_char(unsigned char c) {
   cursor=0;
 }
 
-static unsigned char kbd_pages[7][21]={
+// The pairing trick (^= 1) relies on the enum order, so keep each A/B pair
+// adjacent if you add pages
 
-  { "     " },
-  { "ERTIO"
-    "ASDGH"
-    "CBNM>"
-    "^#  ^" },
-  { "QWYUP"
-    "FJKL "
-    " ZXV<"
-    "^#  ^" },
-  { "+ ()-"
-    "/'#@*"
-    "%!;:>"
-    "^#,.~" },
-  { "^&[]_"
-    " \"{}~"
-    " ?<><"
-    "^#,.~" },
-  { "+123-"
-    "/456*"
-    "%789>"
-    "^#0.=" },
-  { "^123e"
-    " 456 "
-    " 789<"
-    "^#0.=" }
+static unsigned char kbd_pages[KBD_PAGES][21] = {
+
+  [KBD_LETTERS_1] = { "ERTIO"
+                      "ASDGH"
+                      "CBNM>"
+                      "^#  ^" },
+
+  [KBD_LETTERS_2] = { "QWYUP"
+                      "FJKL "
+                      " ZXV<"
+                      "^#  ^" },
+
+  [KBD_SYMBOLS_1] = { "+ ()-"
+                      "/'#@*"
+                      "%!;:>"
+                      "^#,.~" },
+
+  [KBD_SYMBOLS_2] = { "^&[]_"
+                      " \"{}~"
+                      " ?<><"
+                      "^#,.~" },
+
+  [KBD_NUMBERS_1] = { "+123-"
+                      "/456*"
+                      "%789>"
+                      "^#0.=" },
+
+  [KBD_NUMBERS_2] = { "^123e"
+                      " 456 "
+                      " 789<"
+                      "^#0.=" }
 };
 
 static bool letter_page(){
-  return kbd_page == 1 || kbd_page == 2;
+  return kbd_page == KBD_LETTERS_1 ||
+         kbd_page == KBD_LETTERS_2;
 }
 
 static unsigned char kbd_key(uint16_t ki){
@@ -81,10 +89,27 @@ static unsigned char kbd_key(uint16_t ki){
   return (letter_page() && !kbd_shift)? tolower(c): c;
 }
 
-#define SELECT_TYPE 15
-#define SELECT_PAGE 14
-#define DELETE_LAST 16
-#define SHIFT_KEY   19
+enum { KEY_PAGE = 14, KEY_TYPE = 15, KEY_DELETE = 16, KEY_SHIFT = 19 };
+
+// pages come in A/B pairs, so KEY_PAGE flips the low bit
+
+static const uint8_t type_next[KBD_PAGES] = {
+  KBD_SYMBOLS_1,
+  KBD_SYMBOLS_1,
+  KBD_NUMBERS_1,
+  KBD_NUMBERS_1,
+  KBD_LETTERS_1,
+  KBD_LETTERS_1
+};
+
+static const uint8_t after_key[KBD_PAGES] = {
+  KBD_LETTERS_1,
+  KBD_LETTERS_1,
+  KBD_LETTERS_1,
+  KBD_LETTERS_1,
+  KBD_NUMBERS_1,
+  KBD_NUMBERS_1
+};
 
 static void key_hit(bool down,
                     int16_t dx, int16_t dy,
@@ -92,45 +117,18 @@ static void key_hit(bool down,
 
   if(down) return;
 
-  if(ki==SELECT_TYPE){
-    if(kbd_page==1 || kbd_page==2) kbd_page=3;
-    else
-    if(kbd_page==3 || kbd_page==4) kbd_page=5;
-    else
-    if(kbd_page==5 || kbd_page==6) kbd_page=1;
-  }
-  else
-  if(ki==SELECT_PAGE){
-    if(kbd_page==1) kbd_page=2;
-    else
-    if(kbd_page==2) kbd_page=1;
-    else
-    if(kbd_page==3) kbd_page=4;
-    else
-    if(kbd_page==4) kbd_page=3;
-    else
-    if(kbd_page==5) kbd_page=6;
-    else
-    if(kbd_page==6) kbd_page=5;
-  }
-  else
-  if(ki==DELETE_LAST){
-
-    del_char();
-  }
-  else
-  if(ki == SHIFT_KEY && letter_page()){
+  if(ki == KEY_SHIFT && letter_page()){
     kbd_shift = !kbd_shift;
+    return;
   }
-  else {
-
-    add_char(kbd_key(ki));
-
-    if(letter_page()) kbd_shift = false;
-
-    if(kbd_page==2 || kbd_page==6) kbd_page--;
-    else
-    if(kbd_page==3 || kbd_page==4) kbd_page=1;
+  switch(ki){
+    case KEY_TYPE:   kbd_page = type_next[kbd_page]; break;
+    case KEY_PAGE:   kbd_page ^= 1;                  break; // see "pairing trick" comment
+    case KEY_DELETE: del_char();                     break;
+    default:
+      add_char(kbd_key(ki));
+      if(letter_page()) kbd_shift = false;
+      kbd_page = after_key[kbd_page];
   }
 }
 
@@ -165,7 +163,7 @@ void show_keyboard(uint16_t g2d_node){
       uint16_t ki = i + j*5;
 
       unsigned char key = kbd_key(ki);
-      bool lit = ki == SHIFT_KEY && kbd_shift && letter_page();
+      bool lit = (ki == KEY_SHIFT) && kbd_shift && letter_page();
 
       uint16_t key_g2d_node = g2d_node_create(kbd_g2d_node,
                                               kx, ky,
