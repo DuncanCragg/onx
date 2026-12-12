@@ -166,7 +166,9 @@ void show_keyboard(uint16_t g2d_node){
                                               KEY_SIZE+KEY_V_SPACE,
                                               key_hit, 0,ki);
 
-      bool lit = (ki == pressed_ki) || (ki == KEY_SHIFT && e->kbd_shift && letter_page());
+      bool lit = (ki == pressed_ki)
+              || (ki == KEY_SHIFT && e->kbd_shift && letter_page())
+              || (ki == KEY_PAGE  && (e->kbd_page & 1));
 
       uint16_t key_bg = lit? KEY_HILITE: G2D_GREY_1A;
 
