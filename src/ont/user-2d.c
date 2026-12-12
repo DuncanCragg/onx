@@ -328,7 +328,7 @@ void act_grab_index(uint16_t index, bool delete_too){
     edit_list_prepend(inventoryuid, "list", grab_uid);
     if(delete_too){
       if(page.links.num) edit_delete(viewing_uid, page.links.types[index-1], 0);
-      else             edit_delete(viewing_uid, "list", index);
+      else               edit_delete(viewing_uid, "list", index);
     }
   }
   swipe_reset_after_draw=true;
@@ -425,6 +425,12 @@ bool evaluate_user_2d(object* usr, void* user_event_) {
     return true;
   }
 
+  uint32_t current_time=(uint32_t)time_ms();
+
+#ifdef DO_LOG_USER_WORK
+  log_write("%ld ue=%ld al=%s\n", current_time, user_event, object_property_values(usr, "Alerted:is"));
+#endif
+
 /*
   USER_EVENT_NONE_AL  rate limit 250ms, from the last such evaluation
   USER_EVENT_INITIAL  happens once, allowed in
@@ -434,13 +440,6 @@ bool evaluate_user_2d(object* usr, void* user_event_) {
 
   (see user-2d-limit.h)
 */
-
-  uint32_t current_time=(uint32_t)time_ms();
-
-#ifdef DO_LOG_USER_WORK
-  log_write("%ld ue=%ld al=%s\n", current_time, user_event, object_property_values(usr, "Alerted:is"));
-#endif
-
   static user_eval_times eval_times;
 
   uint32_t retry_at = user_event_throttle(user_event, current_time, user_in.touched, &eval_times);
@@ -449,7 +448,7 @@ bool evaluate_user_2d(object* usr, void* user_event_) {
     if(!pending_user_event_time || retry_at < pending_user_event_time) pending_user_event_time = retry_at;
     pending_user_event |= (user_event==USER_EVENT_NONE_AL)? USER_EVENT_NONE: user_event;
 #ifdef DO_LOG_USER_WORK
-  log_write("%ld %ld (throttled event)\n", current_time, (uint32_t)time_ms()-current_time);
+    log_write("%ld %ld (throttled event)\n", current_time, (uint32_t)time_ms()-current_time);
 #endif
     return true;
   }
