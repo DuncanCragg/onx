@@ -440,6 +440,7 @@ bool evaluate_user_2d(object* usr, void* user_event_) {
 
   (see user-2d-limit.h)
 */
+#ifdef DO_USER_2D_THROTTLING
   static user_eval_times eval_times;
 
   uint32_t retry_at = user_event_throttle(user_event, current_time, user_in.touched, &eval_times);
@@ -452,6 +453,7 @@ bool evaluate_user_2d(object* usr, void* user_event_) {
 #endif
     return true;
   }
+#endif
 
   // REVISIT: was disabling touch for this before...
   bool go_on = do_evaluate_user_2d(usr, user_event);
