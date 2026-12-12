@@ -76,5 +76,9 @@ void edit_delete(char* target_uid, char* key, uint16_t index){
   set_edit_object(target_uid, key, index, "=>");
 }
 
+void edit_list_insert_before(char* target_uid, char* key, uint16_t index, char* value, char* existing){
+  if(!target_uid || !value || !existing) return;
+  set_edit_object(target_uid, key, index, "=> %s %s", value, existing);
+}
 
 

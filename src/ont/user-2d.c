@@ -307,7 +307,14 @@ void add_word(){
     page.showing_title_editor = false;
     return;
   }
-  edit_list_append(viewing_uid, "text", edit_word);
+  uint16_t words = object_property_length(user, "viewing:text");
+  if(word_index > words){
+    edit_list_append(viewing_uid, "text", edit_word);
+  }
+  else{
+    char* existing = object_property_get_n(user, "viewing:text", word_index);
+    edit_list_insert_before(viewing_uid, "text", word_index, edit_word, existing);
+  }
   word_index++;
 }
 

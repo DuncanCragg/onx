@@ -65,40 +65,47 @@ void draw_para(char* path, uint16_t g2d_node) {
   uint16_t lines=(words/2)+1;
   uint16_t scroll_height=lines*LINE_HEIGHT;
 
-  if(in_word){
-    word_index=words+1;
-  }
-
   uint16_t text_scroll_g2d_node = g2d_node_create(text_container_g2d_node,
                                                   0, text_scroll_offset,
                                                   wd, scroll_height,
                                                   word_ev,0,0);
   if(text_scroll_g2d_node){
 
-  uint16_t k=0;
-  uint16_t j=0;
-  for(uint16_t w=1; w<=words+1; w++){
+  bool     inserting = in_word && word_index <= words;
+  uint16_t slots = words + 1 + (inserting? 1: 0);
 
-    int16_t available_width = wd-k;
+  uint16_t k = 0;
+  uint16_t j = 0;
+  for(uint16_t s = 1; s <= slots; s++){
+
+    bool     edit_slot = inserting && s == word_index;
+    uint16_t w = (inserting && s > word_index)? s - 1: s; // stored word shown here
+
+    int16_t available_width = wd - k;
 
     char*    word = 0;
-    uint16_t word_width=available_width;
-    if(w<=words){
+    uint16_t word_width = available_width;
+    if(edit_slot){
+      word = edit_word;
+      word_width = WORD_SPACING + g2d_text_width(word, 2);
+    }
+    else
+    if(w <= words){
       word = object_pathpair_get_n(user, path, "text", w);
-      word_width=WORD_SPACING+g2d_text_width(word, 2);
+      word_width = WORD_SPACING + g2d_text_width(word, 2);
     }
     if(k && word_width > available_width){
       // not fab way to "extend" the prev word out to full width for cursor
       g2d_node_create(text_scroll_g2d_node,
-                      k, j*LINE_HEIGHT,
+                      k, j * LINE_HEIGHT,
                       available_width, LINE_HEIGHT,
-                      word_ev,0,(w-1));
-      k=0;
+                      word_ev, 0, (w - 1));
+      k = 0;
       j++;
     }
-    if(w==word_index){
+    if(s == word_index){
       g2d_node_rectangle(text_scroll_g2d_node,
-                         k, j*LINE_HEIGHT,
+                         k, j * LINE_HEIGHT,
                          CURSOR_WIDTH, LINE_HEIGHT,
                          G2D_MAGENTA);
     }
@@ -108,7 +115,7 @@ void draw_para(char* path, uint16_t g2d_node) {
                                              word_width, LINE_HEIGHT,
                                              word_ev,0,w);
 
-    char* word_to_show = word? word: (in_word? edit_word: "");
+    char* word_to_show = word? word: ((in_word && !inserting)? edit_word: "");
     g2d_node_text(word_g2d_node, 6,2, G2D_BLACK, 2, "%s", word_to_show);
     k+=word_width;
   }
