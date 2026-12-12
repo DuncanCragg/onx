@@ -64,6 +64,7 @@ extern void show_keyboard(uint16_t g2d_node);
 
 void edit_previous_word();
 void add_word();
+bool commit_pending_edit(void);
 
 extern uint32_t loop_time;
 

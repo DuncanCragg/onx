@@ -37,9 +37,7 @@ static void add_char(unsigned char c) {
     edit_word[cursor]=0;
     return;
   }
-  if(in_word) add_word();
-  in_word=false;
-  cursor=0;
+  commit_pending_edit();
 }
 
 // The pairing trick (^= 1) relies on the enum order, so keep each A/B pair

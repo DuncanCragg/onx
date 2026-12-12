@@ -2,6 +2,8 @@
 
 static void list_ev(bool down, int16_t dx, int16_t dy, uint16_t control, uint16_t index){
 
+  commit_pending_edit();
+
   if(down){
 
     switch(g2d_axis_lock_move(&page.axis_lock, AXIS_SLOP, &dx, &dy)){

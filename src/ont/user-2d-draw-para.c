@@ -8,16 +8,21 @@ static void show_touch_point(uint16_t g2d_node){ // REVISIT: assumptions about "
   g2d_node_rectangle(g2d_node, user_in.touch_x,0, 1,G2D_HEIGHT, G2D_MAGENTA);
 }
 
-static void word_ev(bool down, int16_t dx, int16_t dy, uint16_t c, uint16_t wi){
-  static bool scrolled=false;
+static void word_ev(bool down, int16_t dx, int16_t dy, uint16_t pending, uint16_t wi){
+  static bool scrolled = false;
   if(!down){
-    if(!scrolled && wi) word_index=wi;
-    scrolled=false;
+    if(!scrolled && wi && !pending){
+      uint16_t at = word_index;
+      if(commit_pending_edit() && wi >= at) wi++; // the commit pushed later words along
+      word_index = wi;
+    }
+    scrolled = false;
   }
   else
-  if(dx+dy!=0){
-    text_scroll_offset+=dy;
-    scrolled=true;
+  if(dx + dy != 0){
+    if(!scrolled) commit_pending_edit();
+    text_scroll_offset += dy;
+    scrolled = true;
   }
 }
 
@@ -112,7 +117,7 @@ void draw_para(char* path, uint16_t g2d_node) {
     uint16_t word_g2d_node = g2d_node_create(text_scroll_g2d_node,
                                              k, j * LINE_HEIGHT,
                                              word_width, LINE_HEIGHT,
-                                             word_ev, 0, w);
+                                             word_ev, edit_slot? 1: 0, w);
 
     g2d_node_text(word_g2d_node, 6, 2, G2D_BLACK, 2, "%s", word? word: "");
     k += word_width;

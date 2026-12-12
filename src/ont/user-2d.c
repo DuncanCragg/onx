@@ -174,6 +174,7 @@ static void history_trim(void){
 // About to leave the page we're on, which is viewing_uid: remember it, and how
 // it's being shown, to come back to it.
 static void history_push(char* viewing_uid){
+  commit_pending_edit();
   object_property_add(user, "history", viewing_uid);
   saved_pages_push(&saved, viewing_uid, page.scroll.offset, &page.slide);
   history_trim();
@@ -181,8 +182,8 @@ static void history_push(char* viewing_uid){
 
 static void navigate_back(void){
 
-  // A page that's slid aside closes first: back from the raw view shows the
-  // page it's the raw view of, and only the next back leaves that page.
+  commit_pending_edit();
+
   if(g2d_slide_is_slid(&page.slide)){
     g2d_slide_reset(&page.slide);
     return;
@@ -322,6 +323,15 @@ void add_word(){
   if(word_index > words) edit_list_append(viewing_uid, "text", edit_word);
   else                   edit_list_insert(viewing_uid, "text", word_index, edit_word);
   word_index++;
+}
+
+bool commit_pending_edit(void){
+  if(!in_word) return false;
+  add_word();
+  in_word = false;
+  cursor = 0;
+  edit_word[0] = 0;
+  return true;
 }
 
 // ---- Swipes: the inventory ----
