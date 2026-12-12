@@ -79,22 +79,18 @@ void draw_para(char* path, uint16_t g2d_node) {
   uint16_t j = 0;
   for(uint16_t s = 1; s <= slots; s++){
 
-    bool     edit_slot = inserting && s == cur;
+    bool     edit_slot = in_word && s == cur;
     uint16_t w = (inserting && s > cur)? s - 1: s;
 
     int16_t available_width = wd - k;
 
     char*    word = 0;
     uint16_t word_width = available_width;
-    if(edit_slot){
-      word = edit_word;
-      word_width = WORD_SPACING + g2d_text_width(word, 2);
-    }
+    if(edit_slot) word = edit_word;
     else
-    if(w <= words){
-      word = object_pathpair_get_n(user, path, "text", w);
-      word_width = WORD_SPACING + g2d_text_width(word, 2);
-    }
+    if(w <= words) word = object_pathpair_get_n(user, path, "text", w);
+    if(word) word_width = WORD_SPACING + g2d_text_width(word, 2);
+
     if(k && word_width > available_width){
       // not fab way to "extend" the prev word out to full width for cursor
       g2d_node_create(text_scroll_g2d_node,
@@ -105,20 +101,21 @@ void draw_para(char* path, uint16_t g2d_node) {
       j++;
     }
     if(s == cur){
+      uint16_t cursor_x = k;
+      if(edit_slot) cursor_x += 6 + g2d_text_width(edit_word, 2);
       g2d_node_rectangle(text_scroll_g2d_node,
-                         k, j * LINE_HEIGHT,
+                         cursor_x, j * LINE_HEIGHT,
                          CURSOR_WIDTH, LINE_HEIGHT,
                          G2D_MAGENTA);
     }
 
     uint16_t word_g2d_node = g2d_node_create(text_scroll_g2d_node,
-                                             k, j*LINE_HEIGHT,
+                                             k, j * LINE_HEIGHT,
                                              word_width, LINE_HEIGHT,
-                                             word_ev,0,w);
+                                             word_ev, 0, w);
 
-    char* word_to_show = word? word: ((in_word && !inserting)? edit_word: "");
-    g2d_node_text(word_g2d_node, 6,2, G2D_BLACK, 2, "%s", word_to_show);
-    k+=word_width;
+    g2d_node_text(word_g2d_node, 6, 2, G2D_BLACK, 2, "%s", word? word: "");
+    k += word_width;
   }
 
   } // if(text_scroll_g2d_node)

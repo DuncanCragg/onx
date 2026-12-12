@@ -22,12 +22,11 @@ int16_t text_scroll_offset=0;
 
 static void del_char() {
   if(in_word){
-    if(cursor==0) return;
-    edit_word[--cursor]=0;
-    if(cursor==0) in_word=false;
+    if(cursor) edit_word[--cursor] = 0;
+    if(cursor == 0) in_word = false;
     return;
   }
-  del_word();
+  edit_previous_word();
 }
 
 static void add_char(unsigned char c) {

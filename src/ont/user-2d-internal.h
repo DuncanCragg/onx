@@ -62,7 +62,7 @@ extern int16_t text_scroll_offset;
 
 extern void show_keyboard(uint16_t g2d_node);
 
-void del_word();
+void edit_previous_word();
 void add_word();
 
 extern uint32_t loop_time;
