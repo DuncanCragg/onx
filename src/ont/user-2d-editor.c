@@ -2,12 +2,8 @@
 #include "user-2d-internal.h"
 
 void editor_reset(text_editor* e){
-  *e = (text_editor){
-    .word_index = 1,
-    .kbd_page   = KBD_LETTERS_1,
-    .kbd_x      = KBDSTART_X,
-    .kbd_y      = KBDSTART_Y,
-  };
+  // everything else starts at zero: page 0, shown, unshifted
+  *e = (text_editor){ .word_index = 1 };
 }
 
 bool editor_commit(void){

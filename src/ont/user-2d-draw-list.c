@@ -151,6 +151,6 @@ void draw_list(char* path, uint16_t g2d_node) {
   make_in_scroll_button(scroll_g2d_node, y, LIST_ADD_NEW_BOT, "+");
 
   if(page.editor.title){
-    show_keyboard(g2d_node);
+    show_keyboard(g2d_node, g2d_node_height(g2d_node));
   }
 }

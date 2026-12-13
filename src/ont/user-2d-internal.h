@@ -38,16 +38,6 @@
 
 #define KEY_HILITE G2D_GREEN // shift key when on, and the key (and pop-up) being pressed
 
-enum {
-  KBD_LETTERS_1,
-  KBD_LETTERS_2,
-  KBD_SYMBOLS_1,
-  KBD_SYMBOLS_2,
-  KBD_NUMBERS_1,
-  KBD_NUMBERS_2,
-  KBD_PAGES
-};
-
 #define EDIT_WORD_MAX 64
 
 typedef struct {
@@ -60,15 +50,13 @@ typedef struct {
 
   uint8_t  kbd_page;
   bool     kbd_shift;
-  int16_t  kbd_x;
-  int16_t  kbd_y;
+  bool     kbd_hidden;
 
 } text_editor;
 
-#define KBDSTART_X 0
-#define KBDSTART_Y 120
+void show_keyboard(uint16_t g2d_node, int16_t page_h);
 
-extern void show_keyboard(uint16_t g2d_node);
+uint16_t keyboard_height(void);
 
 extern uint32_t loop_time;
 

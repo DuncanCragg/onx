@@ -64,9 +64,13 @@ void draw_para(char* path, uint16_t g2d_node) {
                 "fps: %02d (%d,%d)",
                       fps, user_in.touch_x, user_in.touch_y); // REVISIT: assumptions about "user_in"
 
-  int16_t wd=g2d_node_width(g2d_node)-2*SIDE_MARGIN;
-  int16_t ht=g2d_node_height(g2d_node)-2*TOP_MARGIN;
-  if(wd<0 || ht<0) return;
+  int16_t wd=g2d_node_width(g2d_node) - 2 * SIDE_MARGIN;
+  int16_t ht=g2d_node_height(g2d_node) - TOP_MARGIN - keyboard_height();
+
+  if(wd<0 || ht<0){
+    draw_slidable_end(path, g2d_node, &pg);
+    return;
+  }
 
   uint16_t text_container_g2d_node = g2d_node_create(container_g2d_node,
                                                      SIDE_MARGIN,TOP_MARGIN, wd,ht,
@@ -145,7 +149,7 @@ void draw_para(char* path, uint16_t g2d_node) {
 
   } // if(text_scroll_g2d_node)
 
-  show_keyboard(container_g2d_node);
+  show_keyboard(container_g2d_node, g2d_node_height(g2d_node));
 
   show_touch_point(container_g2d_node);
 

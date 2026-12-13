@@ -1,4 +1,3 @@
-
 #include <stdlib.h>
 #include <stdint.h>
 #include <stdbool.h>
@@ -8,84 +7,35 @@
 #include <g2d.h>
 
 #include "user-2d-internal.h"
+#include "keyboard-layouts.h"
 
-// The pairing trick (^= 1) relies on the enum order, so keep each A/B pair
-// adjacent if you add pages
+// Another screen gets its own table in keyboard-layouts.h, picked here
+static const kbd_layout* layout = &watch_layout;
 
-static unsigned char kbd_pages[KBD_PAGES][21] = {
+#define KBD_HANDLE_H 20 // grab bar above the keys
+#define KBD_TAB_H    24 // all that shows while hidden
+#define KEY_GAP_X     7
+#define KEY_GAP_Y     2
+#define POP_MARGIN   14
 
-  [KBD_LETTERS_1] = { "ERTIO"
-                      "ASDGH"
-                      "CBNM>"
-                      "^#  ^" },
-
-  [KBD_LETTERS_2] = { "QWYUP"
-                      "FJKL "
-                      " ZXV<"
-                      "^#  ^" },
-
-  [KBD_SYMBOLS_1] = { "+ ()-"
-                      "/'#@*"
-                      "%!;:>"
-                      "^#,.~" },
-
-  [KBD_SYMBOLS_2] = { "^&[]_"
-                      " \"{}~"
-                      " ?<><"
-                      "^#,.~" },
-
-  [KBD_NUMBERS_1] = { "+123-"
-                      "/456*"
-                      "%789>"
-                      "^#0.=" },
-
-  [KBD_NUMBERS_2] = { "^123e"
-                      " 456 "
-                      " 789<"
-                      "^#0.=" }
-};
-
-static bool letter_page(void){
-  uint8_t p = page.editor.kbd_page;
-  return p == KBD_LETTERS_1 || p == KBD_LETTERS_2;
+static const kbd_pg* current_pg(void){
+  return &layout->pages[page.editor.kbd_page];
 }
 
-static unsigned char kbd_key(uint16_t ki){
-  unsigned char c = kbd_pages[page.editor.kbd_page][ki];
-  return (letter_page() && !page.editor.kbd_shift)? tolower(c): c;
+static const kbd_key* key_at(uint16_t ki){
+  return &current_pg()->rows[ki / KBD_ROW_MAX][ki % KBD_ROW_MAX];
 }
 
-enum { KEY_PAGE = 14, KEY_TYPE = 15, KEY_DELETE = 16, KEY_SHIFT = 19 };
+static char key_char(const kbd_key* k){
+  bool lower = current_pg()->letters && !page.editor.kbd_shift;
+  return lower? tolower(k->glyph): k->glyph;
+}
 
-// pages come in A/B pairs, so KEY_PAGE flips the low bit
-
-static const uint8_t type_next[KBD_PAGES] = {
-  KBD_SYMBOLS_1,
-  KBD_SYMBOLS_1,
-  KBD_NUMBERS_1,
-  KBD_NUMBERS_1,
-  KBD_LETTERS_1,
-  KBD_LETTERS_1
-};
-
-static const uint8_t after_key[KBD_PAGES] = {
-  KBD_LETTERS_1,
-  KBD_LETTERS_1,
-  KBD_LETTERS_1,
-  KBD_LETTERS_1,
-  KBD_NUMBERS_1,
-  KBD_NUMBERS_1
-};
-
+uint16_t keyboard_height(void){
+  return page.editor.kbd_hidden? KBD_TAB_H: KBD_HANDLE_H + layout->rows * layout->key_h;
+}
 
 static int16_t pressed_ki = -1;
-
-static bool types_char(uint16_t ki){
-  return ki != KEY_PAGE &&
-         ki != KEY_TYPE &&
-         ki != KEY_DELETE &&
-         !(ki == KEY_SHIFT && letter_page());
-}
 
 static void key_hit(bool down,
                     int16_t dx, int16_t dy,
@@ -106,113 +56,134 @@ static void key_hit(bool down,
   moved_y = 0;
   if(dragged) return;
 
-  text_editor* e = &page.editor;
+  text_editor*   e = &page.editor;
+  const kbd_pg*  p = current_pg();
+  const kbd_key* k = key_at(ki);
 
-  if(ki == KEY_SHIFT && letter_page()){
-    e->kbd_shift = !e->kbd_shift;
+  switch(k->role){
+    case KEY_SHIFT:  e->kbd_shift = !e->kbd_shift; break;
+    case KEY_FLIP:   e->kbd_page = p->flip;        break;
+    case KEY_MODE:   e->kbd_page = p->mode;        break;
+    case KEY_DELETE: editor_backspace();           break;
+    default:
+      editor_type(key_char(k));
+      if(p->letters) e->kbd_shift = false;
+      e->kbd_page = p->after;
+  }
+}
+
+// The grab bar when shown, and the tab when hidden: tap to toggle, or drag down / up
+
+static void handle_ev(bool down, int16_t dx, int16_t dy, uint16_t c, uint16_t d){
+
+  static int16_t moved = 0;
+
+  if(down){
+    moved += dy;
     return;
   }
-  switch(ki){
-    case KEY_TYPE:   e->kbd_page = type_next[e->kbd_page]; break;
-    case KEY_PAGE:   e->kbd_page ^= 1;                     break;
-    case KEY_DELETE: editor_backspace();                   break;
-    default:
-      editor_type(kbd_key(ki));
-      if(letter_page()) e->kbd_shift = false;
-      e->kbd_page = after_key[e->kbd_page];
-  }
+  text_editor* e = &page.editor;
+  bool hide = (moved > AXIS_SLOP)? true:
+              (moved < -AXIS_SLOP)? false: !e->kbd_hidden;
+  moved = 0;
+  if(hide && !e->kbd_hidden) editor_commit();
+  e->kbd_hidden = hide;
 }
 
-#define KEY_SIZE  41
-#define KEY_H_SPACE 7
-#define KEY_V_SPACE 1
-
-static void kbd_drag(bool down, int16_t dx, int16_t dy, uint16_t c, uint16_t d){
-  if(!down || dx+dy==0) return;
-  if(dx*dx>dy*dy) page.editor.kbd_x += dx;
-  else            page.editor.kbd_y += dy;
+static void draw_grab_bar(uint16_t g2d_node, int16_t w, int16_t h){
+  g2d_node_rectangle(g2d_node, (w - 40) / 2, (h - 4) / 2, 40, 4, G2D_GREY_1A);
 }
 
-void show_keyboard(uint16_t g2d_node){
-
-  uint16_t kbd_g2d_node = g2d_node_create(g2d_node,
-                                          page.editor.kbd_x, page.editor.kbd_y,
-                                          g2d_node_width(g2d_node), 215,
-                                          kbd_drag,0,0);
-  if(!kbd_g2d_node) return;
-
-  g2d_node_rectangle(kbd_g2d_node, 0,0,
-                     g2d_node_width(kbd_g2d_node),g2d_node_height(kbd_g2d_node),
-                     G2D_GREY_F);
+void show_keyboard(uint16_t g2d_node, int16_t page_h){
 
   text_editor* e = &page.editor;
 
+  int16_t w   = g2d_node_width(g2d_node);
+  int16_t h   = keyboard_height();
+  int16_t top = page_h - h;
+
+  uint16_t kbd_g2d_node = g2d_node_create(g2d_node, 0, top, w, h, 0,0,0);
+  if(!kbd_g2d_node) return;
+
+  g2d_node_rectangle(kbd_g2d_node, 0,0, w,h, G2D_GREY_F);
+
+  uint16_t handle_g2d_node = g2d_node_create(kbd_g2d_node,
+                                             0, 0, w, e->kbd_hidden? h: KBD_HANDLE_H,
+                                             handle_ev, 0,0);
+  if(handle_g2d_node) draw_grab_bar(handle_g2d_node, w, e->kbd_hidden? h: KBD_HANDLE_H);
+
+  if(e->kbd_hidden) return;
+
+  const kbd_pg* p = current_pg();
+
   unsigned char popup = 0;
-  uint16_t popup_x = 0, popup_y = 0;
+  int16_t popup_x = 0, popup_w = 0, popup_y = 0;
 
-  uint16_t kx=0;
-  uint16_t ky=30;
+  for(uint8_t r = 0; r < layout->rows; r++){
 
-  for(uint8_t j=0; j<4; j++){
-    for(uint8_t i=0; i<5; i++){
+    int16_t ky = KBD_HANDLE_H + r * layout->key_h;
+    uint8_t units = 0;
 
-      uint16_t ki = i + j*5;
+    for(uint8_t c = 0; c < KBD_ROW_MAX; c++){
 
-      unsigned char key = kbd_key(ki);
+      const kbd_key* key = &p->rows[r][c];
+      if(!key->units) break;
+
+      uint16_t ki = r * KBD_ROW_MAX + c;
+
+      int16_t x0 = w * units / layout->units;
+      units += key->units;
+      int16_t kw = (w * units / layout->units) - x0;
 
       uint16_t key_g2d_node = g2d_node_create(kbd_g2d_node,
-                                              kx, ky,
-                                              KEY_SIZE+KEY_H_SPACE,
-                                              KEY_SIZE+KEY_V_SPACE,
-                                              key_hit, 0,ki);
+                                              x0, ky, kw, layout->key_h,
+                                              key_hit, 0, ki);
 
       bool lit = (ki == pressed_ki)
-              || (ki == KEY_SHIFT && e->kbd_shift && letter_page())
-              || (ki == KEY_PAGE  && (e->kbd_page & 1));
-
-      uint16_t key_bg = lit? KEY_HILITE: G2D_GREY_1A;
-
-      if(ki == pressed_ki && types_char(ki) && key != ' '){
-        popup = key;
-        popup_x = kx;
-        popup_y = ky;
-      }
+              || (key->role == KEY_SHIFT && e->kbd_shift)
+              || (key->role == KEY_FLIP  && p->alt);
 
       g2d_node_rectangle(key_g2d_node,
-                         KEY_H_SPACE/2,KEY_V_SPACE/2,
-                         KEY_SIZE,KEY_SIZE, key_bg);
+                         KEY_GAP_X / 2, KEY_GAP_Y / 2,
+                         kw - KEY_GAP_X, layout->key_h - KEY_GAP_Y,
+                         lit? KEY_HILITE: G2D_GREY_1A);
 
-      g2d_node_text(key_g2d_node, 13,7, G2D_BLACK, 4, "%c", key);
+      char shown = (key->role == KEY_CHAR)? key_char(key): key->glyph;
+      if(shown == ' ') continue;
 
-      kx+=KEY_SIZE+KEY_H_SPACE;
+      char s[2] = { shown, 0 };
+      g2d_node_text(key_g2d_node,
+                    (kw - g2d_text_width(s, layout->text_size)) / 2,
+                    (layout->key_h - 7 * layout->text_size) / 2, // glyphs are 7 high
+                    G2D_BLACK, layout->text_size, "%c", shown);
+
+      if(ki == pressed_ki && key->role == KEY_CHAR){
+        popup = shown;
+        popup_x = x0;
+        popup_w = kw;
+        popup_y = top + ky;
+      }
     }
-    kx=0;
-    ky+=KEY_SIZE+KEY_V_SPACE;
   }
 
-  #define POP_W    (KEY_SIZE + 14)
-  #define POP_H    (KEY_SIZE + 14)
-  #define POP_TEXT 6
-
   if(popup){
-    int16_t x = e->kbd_x + popup_x + KEY_H_SPACE / 2 - (POP_W - KEY_SIZE) / 2;
-    int16_t y = e->kbd_y + popup_y - POP_H - 4;
-    int16_t max_x = g2d_node_width(g2d_node) - POP_W;
-    if(x > max_x) x = max_x;
+    uint8_t pop_text = layout->text_size + 2;
+    int16_t pw = popup_w + POP_MARGIN;
+    int16_t ph = layout->key_h + POP_MARGIN;
+    int16_t x  = popup_x + (popup_w - pw) / 2;
+    int16_t y  = popup_y - ph - 4;
+    if(x > w - pw) x = w - pw;
     if(x < 0) x = 0;
     if(y < 0) y = 0;
 
-    uint16_t pop_g2d_node = g2d_node_create(g2d_node, x, y, POP_W, POP_H, 0, 0, 0);
+    uint16_t pop_g2d_node = g2d_node_create(g2d_node, x, y, pw, ph, 0, 0, 0);
     if(pop_g2d_node){
       char s[2] = { popup, 0 };
-      g2d_node_rectangle(pop_g2d_node, 0, 0, POP_W, POP_H, KEY_HILITE);
+      g2d_node_rectangle(pop_g2d_node, 0, 0, pw, ph, KEY_HILITE);
       g2d_node_text(pop_g2d_node,
-                    (POP_W - g2d_text_width(s, POP_TEXT)) / 2,
-                    (POP_H - 7 * POP_TEXT) / 2, // glyphs are 7 high
-                    G2D_BLACK, POP_TEXT, "%c", popup);
+                    (pw - g2d_text_width(s, pop_text)) / 2,
+                    (ph - 7 * pop_text) / 2,
+                    G2D_BLACK, pop_text, "%c", popup);
     }
   }
-
 }
-
-
