@@ -2,8 +2,7 @@
 #include "user-2d-internal.h"
 
 void editor_reset(text_editor* e){
-  // everything else starts at zero: page 0, shown, unshifted
-  *e = (text_editor){ .word_index = 1 };
+  *e = (text_editor){ .word_index = 1, .follow = true };
 }
 
 bool editor_commit(void){
@@ -24,6 +23,7 @@ bool editor_commit(void){
   }
   e->word[0] = 0;
   e->len = 0;
+  e->follow = true;
   return true;
 }
 
@@ -36,10 +36,12 @@ void editor_type(char c){
   if(e->len >= EDIT_WORD_MAX - 2) return;
   e->word[e->len++] = c;
   e->word[e->len] = 0;
+  e->follow = true;
 }
 
 void editor_backspace(void){
   text_editor* e = &page.editor;
+  e->follow = true;
   if(e->len){
     e->word[--e->len] = 0;
     return;
@@ -70,4 +72,5 @@ void editor_place_cursor(uint16_t wi){
   uint16_t at = page.editor.word_index;
   if(editor_commit() && wi >= at) wi++; // the commit pushed later words along
   page.editor.word_index = wi;
+  page.editor.follow = true;
 }

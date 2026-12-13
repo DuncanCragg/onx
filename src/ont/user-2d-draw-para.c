@@ -1,6 +1,11 @@
 
 #include "user-2d-internal.h"
 
+#define SIDE_MARGIN  20
+#define TOP_MARGIN   30
+#define LINE_HEIGHT  20
+#define CURSOR_WIDTH  3
+
 static void show_touch_point(uint16_t g2d_node){ // REVISIT: assumptions about "user_in"
   g2d_node_rectangle(g2d_node, 0,user_in.touch_y, G2D_WIDTH,1, G2D_MAGENTA);
   g2d_node_rectangle(g2d_node, user_in.touch_x,0, 1,G2D_HEIGHT, G2D_MAGENTA);
@@ -13,6 +18,7 @@ static void word_ev(bool down, int16_t dx, int16_t dy, uint16_t pending, uint16_
 
       case G2D_AXIS_VERTICAL:
         if(!scrolled) editor_commit();
+        page.editor.follow = false;
         page.editor.scroll_y += dy;
         scrolled = true;
         break;
@@ -33,6 +39,19 @@ static void word_ev(bool down, int16_t dx, int16_t dy, uint16_t pending, uint16_
   scrolled = false;
 }
 
+typedef struct {
+  uint16_t lines;
+  uint16_t cursor_line;
+} para_metrics;
+
+static para_metrics lay_out(char* path, uint16_t text_scroll_g2d_node, int16_t wd);
+
+static void settle_scroll(text_editor* e, para_metrics m, int16_t ht);
+
+static void draw_cursor(uint16_t g2d_node, uint16_t x, uint16_t line){
+  if(g2d_node) g2d_node_rectangle(g2d_node, x, line * LINE_HEIGHT, CURSOR_WIDTH, LINE_HEIGHT, G2D_MAGENTA);
+}
+
 void draw_para(char* path, uint16_t g2d_node) {
 
   if(is_thumbnail(g2d_node)){
@@ -48,11 +67,6 @@ void draw_para(char* path, uint16_t g2d_node) {
     g2d_node_text(g2d_node, o,m, G2D_BLACK, s, "%s", word3? word3: "");
     return;
   }
-
-  #define SIDE_MARGIN  20
-  #define TOP_MARGIN   30
-  #define LINE_HEIGHT  20
-  #define CURSOR_WIDTH  3
 
   slidable pg = draw_slidable_begin(path, g2d_node, true);
   text_editor* e = &page.editor;
@@ -73,25 +87,43 @@ void draw_para(char* path, uint16_t g2d_node) {
   }
 
   uint16_t text_container_g2d_node = g2d_node_create(container_g2d_node,
-                                                     SIDE_MARGIN,TOP_MARGIN, wd,ht,
-                                                     word_ev,0,0);
+                                                     SIDE_MARGIN, TOP_MARGIN, wd, ht,
+                                                     word_ev, 0, 0);
   if(text_container_g2d_node){
 
-  uint16_t words=object_pathpair_length(user, path, "text");
-  uint16_t cur = e->word_index > words + 1? words + 1: e->word_index;
-
-  bool     typing = e->len > 0;
-  bool     inserting = typing && cur <= words;
-
-  uint16_t lines=(words/2)+1;
-  uint16_t scroll_height=lines*LINE_HEIGHT;
+  para_metrics m = lay_out(path, 0, wd);
+  settle_scroll(e, m, ht);
 
   uint16_t text_scroll_g2d_node = g2d_node_create(text_container_g2d_node,
                                                   0, e->scroll_y,
-                                                  wd, scroll_height,
-                                                  word_ev,0,0);
+                                                  wd, m.lines * LINE_HEIGHT,
+                                                  word_ev, 0, 0);
   if(text_scroll_g2d_node){
+    lay_out(path, text_scroll_g2d_node, wd);
+  }
 
+  show_keyboard(container_g2d_node, g2d_node_height(g2d_node));
+
+  show_touch_point(container_g2d_node);
+
+  } // if(text_container_g2d_node)
+
+  } // if(container_g2d_node)
+
+  draw_slidable_end(path, g2d_node, &pg);
+}
+
+/* One pass over the words: draws if given the scroll node, only measures if given 0
+ */
+static para_metrics lay_out(char* path, uint16_t text_scroll_g2d_node, int16_t wd){
+
+  text_editor* e = &page.editor;
+  para_metrics m = { 0, 0 };
+
+  uint16_t words = object_pathpair_length(user, path, "text");
+  uint16_t cur = e->word_index > words + 1? words + 1: e->word_index;
+
+  bool     typing = e->len > 0;
   bool     inserting = typing && cur <= words;
   uint16_t slots = words + 1 + (inserting? 1: 0);
 
@@ -114,48 +146,50 @@ void draw_para(char* path, uint16_t g2d_node) {
     bool cursor_here = (s == cur);
 
     if(k && word_width > available_width){
-      // not fab way to "extend" the prev word out to full width for cursor
-      g2d_node_create(text_scroll_g2d_node,
-                      k, j * LINE_HEIGHT,
-                      available_width, LINE_HEIGHT,
-                      word_ev, 0, w);
+      if(text_scroll_g2d_node){
+        // not fab way to "extend" the prev word out to full width for cursor
+        g2d_node_create(text_scroll_g2d_node,
+                        k, j * LINE_HEIGHT,
+                        available_width, LINE_HEIGHT,
+                        word_ev, 0, w);
+      }
       if(cursor_here && !edit_slot){
-        g2d_node_rectangle(text_scroll_g2d_node,
-                           k, j * LINE_HEIGHT,
-                           CURSOR_WIDTH, LINE_HEIGHT,
-                           G2D_MAGENTA);
+        m.cursor_line = j;
+        draw_cursor(text_scroll_g2d_node, k, j);
         cursor_here = false;
       }
       k = 0;
       j++;
     }
     if(cursor_here){
-      uint16_t cursor_x = k;
-      if(edit_slot) cursor_x += 6 + g2d_text_width(e->word, 2);
-      g2d_node_rectangle(text_scroll_g2d_node,
-                         cursor_x, j * LINE_HEIGHT,
-                         CURSOR_WIDTH, LINE_HEIGHT,
-                         G2D_MAGENTA);
+      m.cursor_line = j;
+      draw_cursor(text_scroll_g2d_node, edit_slot? k + 6 + g2d_text_width(e->word, 2): k, j);
     }
-
-    uint16_t word_g2d_node = g2d_node_create(text_scroll_g2d_node,
-                                             k, j * LINE_HEIGHT,
-                                             word_width, LINE_HEIGHT,
-                                             word_ev, edit_slot? 1: 0, w);
-
-    g2d_node_text(word_g2d_node, 6, 2, G2D_BLACK, 2, "%s", word? word: "");
+    if(text_scroll_g2d_node){
+      uint16_t word_g2d_node = g2d_node_create(text_scroll_g2d_node,
+                                               k, j * LINE_HEIGHT,
+                                               word_width, LINE_HEIGHT,
+                                               word_ev, edit_slot? 1: 0, w);
+      g2d_node_text(word_g2d_node, 6, 2, G2D_BLACK, 2, "%s", word? word: "");
+    }
     k += word_width;
   }
-
-  } // if(text_scroll_g2d_node)
-
-  show_keyboard(container_g2d_node, g2d_node_height(g2d_node));
-
-  show_touch_point(container_g2d_node);
-
-  } // if(text_container_g2d_node)
-
-  } // if(container_g2d_node)
-
-  draw_slidable_end(path, g2d_node, &pg);
+  m.lines = j + 1;
+  return m;
 }
+
+// Show the cursor if we're following it, then never let the text roll right off
+static void settle_scroll(text_editor* e, para_metrics m, int16_t ht){
+  int16_t cursor_y = m.cursor_line * LINE_HEIGHT;
+  int16_t min_y = ht - m.lines * LINE_HEIGHT;
+  if(min_y > 0) min_y = 0;
+  if(e->follow){
+    if(e->scroll_y + cursor_y < 0) e->scroll_y = -cursor_y;
+    else
+    if(e->scroll_y + cursor_y + LINE_HEIGHT > ht) e->scroll_y = ht - LINE_HEIGHT - cursor_y;
+  }
+  if(e->scroll_y < min_y) e->scroll_y = min_y;
+  if(e->scroll_y > 0) e->scroll_y = 0;
+}
+
+

@@ -47,6 +47,7 @@ typedef struct {
   uint16_t word_index;          // where it goes in the text, and where the cursor is drawn
   bool     title;               // editing the title rather than the text
   int16_t  scroll_y;            // text scroll within the para
+  bool     follow;              // keep the cursor on screen, until the person scrolls away
 
   uint8_t  kbd_page;
   bool     kbd_shift;

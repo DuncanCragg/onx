@@ -88,6 +88,7 @@ static void handle_ev(bool down, int16_t dx, int16_t dy, uint16_t c, uint16_t d)
   moved = 0;
   if(hide && !e->kbd_hidden) editor_commit();
   e->kbd_hidden = hide;
+  e->follow = true;
 }
 
 static void draw_grab_bar(uint16_t g2d_node, int16_t w, int16_t h){
