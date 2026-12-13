@@ -39,10 +39,14 @@ static void word_ev(bool down, int16_t dx, int16_t dy, uint16_t pending, uint16_
   scrolled = false;
 }
 
-typedef struct {
-  uint16_t lines;
-  uint16_t cursor_line;
-} para_metrics;
+static uint32_t layout_key(int16_t wd){
+  text_editor* e = &page.editor;
+  uint32_t key = object_property_int32(user, "viewing:Ver");
+  key = key * 31 + wd;
+  key = key * 31 + e->word_index;
+  for(uint8_t i = 0; i < e->len; i++) key = key * 31 + e->word[i];
+  return key;
+}
 
 static para_metrics lay_out(char* path, uint16_t text_scroll_g2d_node, int16_t wd);
 
@@ -91,12 +95,17 @@ void draw_para(char* path, uint16_t g2d_node) {
                                                      word_ev, 0, 0);
   if(text_container_g2d_node){
 
-  para_metrics m = lay_out(path, 0, wd);
-  settle_scroll(e, m, ht);
+
+  uint32_t key = layout_key(wd);
+  if(key != e->metrics_key){
+    e->metrics = lay_out(path, 0, wd);
+    e->metrics_key = key;
+  }
+  settle_scroll(e, e->metrics, ht);
 
   uint16_t text_scroll_g2d_node = g2d_node_create(text_container_g2d_node,
                                                   0, e->scroll_y,
-                                                  wd, m.lines * LINE_HEIGHT,
+                                                  wd, e->metrics.lines * LINE_HEIGHT,
                                                   word_ev, 0, 0);
   if(text_scroll_g2d_node){
     lay_out(path, text_scroll_g2d_node, wd);

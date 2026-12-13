@@ -41,6 +41,11 @@
 #define EDIT_WORD_MAX 64
 
 typedef struct {
+  uint16_t lines;
+  uint16_t cursor_line;
+} para_metrics;
+
+typedef struct {
 
   char     word[EDIT_WORD_MAX]; // the pending word: being typed, or the title being edited
   uint8_t  len;                 // its length: the word is pending while this is > 0
@@ -52,6 +57,9 @@ typedef struct {
   uint8_t  kbd_page;
   bool     kbd_shift;
   bool     kbd_hidden;
+
+  para_metrics metrics;     // from the last measure pass
+  uint32_t     metrics_key; // what that was measured against; 0 = not yet
 
 } text_editor;
 
