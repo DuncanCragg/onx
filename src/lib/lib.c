@@ -23,6 +23,12 @@ char* find_unescaped_colon(char* p){
   return 0;
 }
 
+char* replace_char_in_place(char* s, char* replace, char with){
+  char* sp = s;
+  while((sp = strpbrk(sp, replace))) *sp++ = with;
+  return s;
+}
+
 char* remove_char_in_place(char* s, char remove){
   char* pr=s;
   char* pw=s;

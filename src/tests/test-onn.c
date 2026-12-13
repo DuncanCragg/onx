@@ -640,11 +640,15 @@ void test_from_text() {
   tests_assert_equal(find_unescaped_colon("a:b\\:c"),   ":b\\:c", "found first colon not the unescaped one");
   tests_assert(     !find_unescaped_colon("a\\:b\\:c"),           "no colon if all escaped");
 
-  char banana_rem[]="banana";
+  char banana_rem[] = "banana";
   tests_assert_equal(remove_char_in_place(banana_rem, 'a'), "bnn", "can remove all of a given char");
+
+  char banana_rep[] = "banana";
+  tests_assert_equal(replace_char_in_place(banana_rep, "nb", 'm'), "mamama", "can replace all of a given char set");
 
   char banana_pre[32]; memcpy(banana_pre, "banana", strlen("banana")+1);
   tests_assert_equal(prefix_char_in_place(banana_pre, 'a', 'n'), "baanaana", "can prefix all of a given char");
+
   tests_assert_equal_num(num_tokens("   aaaa b\t c\n"), 3, "found 3 tokens");
   tests_assert_equal_num(num_tokens("a bbbb c"),        3, "found 3 tokens");
   tests_assert_equal_num(num_tokens("a   ccc"),         2, "found 2 tokens");

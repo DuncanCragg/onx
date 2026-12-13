@@ -24,8 +24,11 @@
       _a > _b ? _a : _b; })
 
 char* find_unescaped_colon(char* p);
-char* remove_char_in_place(char* s, char remove);
-char* prefix_char_in_place(char* s, char prefix, char target);
+
+char* replace_char_in_place(char* s, char* replace, char with);
+char* remove_char_in_place( char* s, char remove);
+char* prefix_char_in_place( char* s, char prefix, char target);
+
 uint16_t num_tokens(char* text);
 int32_t strto_int32(char* val);
 bool string_is_blank(char* s);
