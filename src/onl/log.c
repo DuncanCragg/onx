@@ -120,7 +120,7 @@ static void flush_saved_messages(uint8_t to){
     }
     if(to==FLUSH_TO_RTT){
       if(i==1)  log_arch_rtt_log("+---- saved messages --------------");
-      msg[strcspn(msg, "\r\n")]=0;
+      replace_char_in_place(msg, "\r\n", ' ');
       log_arch_rtt_log("| %s", msg);
       if(i==ls) log_arch_rtt_log("+----------------------------------");
       log_arch_rtt_flush();
@@ -254,7 +254,7 @@ int16_t log_write_mode_main(uint8_t mode, char* file, uint32_t line, const char*
       r=0;
       r+=snprintf(log_buffer+r, LOG_BUF_SIZE-r, "[%ld](%s:%ld) [blank]", (uint32_t)time_ms(), file, line); LOGCHK
     }
-    log_buffer[strcspn(log_buffer, "\r\n")]=0;
+    replace_char_in_place(log_buffer, "\r\n", ' ');
     log_arch_rtt_log("%s", log_buffer);
     time_delay_ms(2); // REVISIT
     log_arch_rtt_flush();
