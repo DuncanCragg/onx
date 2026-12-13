@@ -29,12 +29,14 @@ typedef struct {
   const kbd_pg* pages;     // page 0 is the first shown
 } kbd_layout;
 
-#define CH(c)    { KEY_CHAR,   c,   1 }
 #define SPACE(n) { KEY_CHAR,   ' ', n }
-#define FLIP(c)  { KEY_FLIP,   c,   1 }
-#define MODE(c)  { KEY_MODE,   c,   1 }
+
+#define CH(c)    { KEY_CHAR,   c,   1 }
 #define DEL(c)   { KEY_DELETE, c,   1 }
 #define SHIFT(c) { KEY_SHIFT,  c,   1 }
+#define MODE(c)  { KEY_MODE,   c,   1 }
+
+#define FLIP(c)  { KEY_FLIP,   c,   1 }
 
 // -------------------- Smartwatch: 5 columns on a 240 wide screen --------------------
 
@@ -81,6 +83,42 @@ static const kbd_pg watch_pages[] = {
 
 static const kbd_layout watch_layout = {
   .units = 5, .rows = 4, .key_h = 34, .text_size = 4, .pages = watch_pages
+};
+
+
+// -------------------- Tab5: 20 units across 640, full QWERTY --------------------
+
+#undef  CH
+#undef  DEL
+#undef  SHIFT
+#undef  MODE
+
+#define CH(c)    { KEY_CHAR,   c, 2 }
+#define DEL(c)   { KEY_DELETE, c, 2 }
+#define SHIFT(c) { KEY_SHIFT,  c, 2 }
+#define MODE(c)  { KEY_MODE,   c, 2 }
+
+enum { T_LET, T_SYM };
+
+static const kbd_pg tab5_pages[] = {
+
+  [T_LET] = { .letters = true, .mode = T_SYM, .after = T_LET, .rows = {
+    { CH('1'), CH('2'), CH('3'), CH('4'), CH('5'), CH('6'), CH('7'), CH('8'), CH('9'), CH('0') },
+    { CH('Q'), CH('W'), CH('E'), CH('R'), CH('T'), CH('Y'), CH('U'), CH('I'), CH('O'), CH('P') },
+    { CH('A'), CH('S'), CH('D'), CH('F'), CH('G'), CH('H'), CH('J'), CH('K'), CH('L'), DEL('<') },
+    { SHIFT('^'), CH('Z'), CH('X'), CH('C'), CH('V'), CH('B'), CH('N'), CH('M'), CH(','), CH('.') },
+    { MODE('#'), CH('-'), SPACE(10), CH('\''), CH('!'), CH('?') } } },
+
+  [T_SYM] = { .mode = T_LET, .after = T_LET, .rows = {
+    { CH('!'), CH('@'), CH('#'), CH('$'), CH('%'), CH('^'), CH('&'), CH('*'), CH('('), CH(')') },
+    { CH('`'), CH('~'), CH('-'), CH('_'), CH('='), CH('+'), CH('['), CH(']'), CH('{'), CH('}') },
+    { CH('\\'), CH('|'), CH(';'), CH(':'), CH('"'), CH('<'), CH('>'), CH('/'), CH('?'), DEL('<') },
+    { CH(','), CH('.'), CH('\''), CH('!'), CH('?'), CH(';'), CH(':'), CH('-'), CH('"'), CH('/') },
+    { MODE('#'), SPACE(18) } } },
+};
+
+static const kbd_layout tab5_layout = {
+  .units = 20, .rows = 5, .key_h = 38, .text_size = 4, .pages = tab5_pages
 };
 
 #endif

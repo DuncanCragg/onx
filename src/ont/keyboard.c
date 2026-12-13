@@ -10,7 +10,7 @@
 #include "keyboard-layouts.h"
 
 // Another screen gets its own table in keyboard-layouts.h, picked here
-static const kbd_layout* layout = &watch_layout;
+static const kbd_layout* layout = G2D_WIDTH >= 480? &tab5_layout: &watch_layout;
 
 #define KBD_HANDLE_H 20 // grab bar above the keys
 #define KBD_TAB_H    24 // all that shows while hidden
