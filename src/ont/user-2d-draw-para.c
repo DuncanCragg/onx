@@ -113,7 +113,10 @@ void draw_para(char* path, uint16_t g2d_node) {
 
   show_keyboard(container_g2d_node, g2d_node_height(g2d_node));
 
+#define NO_SHOW_CROSSHAIRS // DO_SHOW_CROSSHAIRS
+#ifdef DO_SHOW_CROSSHAIRS
   show_touch_point(container_g2d_node);
+#endif
 
   } // if(text_container_g2d_node)
 
