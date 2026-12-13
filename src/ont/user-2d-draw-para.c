@@ -67,7 +67,7 @@ void draw_para(char* path, uint16_t g2d_node) {
   int16_t wd=g2d_node_width(g2d_node) - 2 * SIDE_MARGIN;
   int16_t ht=g2d_node_height(g2d_node) - TOP_MARGIN - keyboard_height();
 
-  if(wd<0 || ht<0){
+  if(wd <= 0 || ht <= 0){
     draw_slidable_end(path, g2d_node, &pg);
     return;
   }
