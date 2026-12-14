@@ -241,6 +241,7 @@ object* object_from_text(char* obj_text, bool need_uid_ver, uint8_t max_size){
         n=object_from_parts(uid, version, devices, notifies, evaluator, cache, persist, timer, max_size);
         owned=true;
       }
+      if(!n){ log_write("Can't build object: %s\n", uid? value_string(uid): "no uid"); return 0; }
       if(!property_edit(n, key, val, LIST_EDIT_MODE_SET)) FREE_BREAK_1;
     }
     mem_freestr(key); key=0;
@@ -534,6 +535,7 @@ object* find_object(char* uid, char* nuid, bool notify) {
 
   if(!o){
     o=new_shell(value_new(uid));
+    if(!o) return 0;
     if(!add_to_cache_and_persist(o)){ object_free(o); return 0; }
   }
   if(notify){
