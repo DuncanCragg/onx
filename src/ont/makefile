@@ -642,12 +642,20 @@ $(MOD_SDK_C_SOURCES) \
 #-------------------------------------------------------------------------------
 # Targets
 
+DEBUG_BUILD ?= 0
+
+ifeq ($(DEBUG_BUILD),1)
+  GCC_STRIP = @:
+else
+  GCC_STRIP = $(GCC_ARM_TOOLCHAIN)$(GCC_ARM_PREFIX)-strip -g
+endif
+
 libonx-kernel-magic3.a: ASSEMBLER_LINE=$(M4_CPU) $(ASSEMBLER_DEFINES_MAGIC3)
 libonx-kernel-magic3.a: COMPILE_LINE=$(M4_CC_FLAGS) $(COMPILER_DEFINES_MAGIC3) $(INCLUDES_MAGIC3)
 libonx-kernel-magic3.a: $(MAGIC3_SOURCES:.c=.o) $(SDK_C_SOURCES_MAGIC3:.c=.o) $(SDK_ASSEMBLER_SOURCES_52840:.S=.o)
 	rm -f $@
 	$(GCC_ARM_TOOLCHAIN)$(GCC_ARM_PREFIX)-ar rcs $@ $^
-	$(GCC_ARM_TOOLCHAIN)$(GCC_ARM_PREFIX)-strip -g $@
+	$(GCC_STRIP) $@
 
 
 libonx-kernel-feather-sense.a: ASSEMBLER_LINE=$(M4_CPU) $(ASSEMBLER_DEFINES_FEATHER_SENSE)
@@ -876,7 +884,11 @@ OPTIM_FLAGS = -g3 -O3 # REVISIT: buggy? O2?
 
 #-------------------------------:
 
+ifeq ($(DEBUG_BUILD),1)
+M4_CPU = $(DEBUG_FLAGS) -mcpu=cortex-m4 -mthumb -mfloat-abi=hard -mfpu=fpv4-sp-d16 -mabi=aapcs
+else
 M4_CPU = $(OPTIM_FLAGS) -mcpu=cortex-m4 -mthumb -mfloat-abi=hard -mfpu=fpv4-sp-d16 -mabi=aapcs
+endif
 
 # REVISIT: is it OK to leave -fno-omit-frame-pointer on?
 M4_CC_FLAGS = $(M4_CPU) -std=gnu17
