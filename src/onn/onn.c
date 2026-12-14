@@ -843,7 +843,10 @@ bool object_property_edit(object* n, char* path, char* val, uint8_t mode) {
   if(!strcmp(path, "Notifying")){
     if(mode!=LIST_EDIT_MODE_APPEND) return false;
     if(!is_uid(val)) return false;
-    add_notify(n, val);
+    if(add_notify(n, val)){
+      value* uid = value_new(val);
+      set_to_notify(uid, 0, n->uid, 0);
+    }
     return true;
   }
   if(find_unescaped_colon(path)){
@@ -1230,8 +1233,11 @@ void onn_show_notify(){
   }
 }
 
-bool add_notify(object* o, char* notifyuid){ // Persist Notify ?? // REVISIT Yess!!
-  if(list_vals_set_add(o->notifies, notifyuid)) return true;
+bool add_notify(object* o, char* notifyuid){
+  if(list_vals_set_add(o->notifies, notifyuid)){
+    persistence_save(o, true);
+    return true;
+  }
   log_write("****** can't add notify uid %s to %s\n", notifyuid, value_string(o->uid));
   show_notifies(o); // REVISIT: drop all this and bool return with expanding lists
   return false;
