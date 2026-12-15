@@ -140,6 +140,20 @@ void test_object_set_up() {
   tests_assert(      object_property_length(  n1, "1")==1,      "now one item in the list");
   tests_assert_equal(object_property(         n1, "1"), "a",    "property '1' is 'a'");
   // UID: uid-1  is: setup  state: good mostly  1: a
+
+  tests_assert(      object_property_add(     n1, "1", "x"),    "can add another");
+  tests_assert(      object_property_add(     n1, "1", "x"),    "can add another");
+  // UID: uid-1  is: setup  state: good mostly  1: a x x
+  tests_assert(      object_property_insert(  n1, "1", "y"),    "can insert another");
+  // UID: uid-1  is: setup  state: good mostly  1: y a x x
+  tests_assert(     !object_property_remove(  n1, "1:1", "z"),  "can't delete 1st value in list if no match");
+  tests_assert(      object_property_remove(  n1, "1:1", "y"),  "can delete 1st value in list if match");
+  // UID: uid-1  is: setup  state: good mostly  1: a x x
+  tests_assert(      object_property_remove(  n1, "1:2", "x"),  "can delete 2nd value in list if match");
+  // UID: uid-1  is: setup  state: good mostly  1: a x
+  tests_assert(      object_property_remove(  n1, "1:2", "x"),  "can delete 2nd value in list if match");
+  // UID: uid-1  is: setup  state: good mostly  1: a
+
   tests_assert(      object_property_set(     n1, "1:1", ""),   "can set 1st value in 'list' to empty to delete");
   tests_assert(      object_property_length(  n1, "1")==0,      "now no property");
   tests_assert(     !object_property(         n1, "1"),         "now no such property");
@@ -593,7 +607,7 @@ void test_to_text() {
   object* n3=onn_get_from_cache("uid-3");
   object* n4=onn_get_from_cache("uid-4");
 
-  char* n1text="UID: uid-1 Ver: 37 Eval: eval_remote_notify_n1 Notify: uid-3 is: setup state: good mostly 1: a c 2: ok m8";
+  char* n1text="UID: uid-1 Ver: 43 Eval: eval_remote_notify_n1 Notify: uid-3 is: setup state: good mostly 1: a c 2: ok m8";
   char* n2text="UID: uid-2 Ver: 7 Eval: eval_remote_notify_n2 Notify: uid-3 is: local-state state: better\\: n1: uid-1";
   char* n3text="UID: uid-3 Ver: 10 Eval: eval_local_notify_n3 Notify: uid-3 uid-2 uid-4 is: local state n2: uid-2 self: uid-3 n*: uid-1 uid-2 uid-3 uid-4 uid-5 state: changed";
   char* n4text="UID: uid-4 Ver: 322 Eval: eval_remote_notify_n4 Notify: uid-1 uid-2 is: remote state ab: m\\: :c:d\\: n n3: uid-3 x:y: a :z:q\\: b last: one state: good";

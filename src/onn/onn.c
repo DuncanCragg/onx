@@ -39,6 +39,7 @@ static bool    object_property_edit(object* n, char* path, char* val, uint8_t mo
 static bool    nested_property_edit(object* n, char* path, uint16_t index, char* val, uint8_t mode);
 static bool    property_edit(object* n, char* key, char* val, uint8_t mode);
 static bool    add_notify(object* o, char* notifyuid);
+static bool    rem_notify(object* o, char* notifyuid);
 static void    save_and_notify(object* n);
 static void    show_notifies(object* o);
 static object* object_new_with_uid(value* uid, char* evaluator, char* is, uint8_t max_size);
@@ -47,6 +48,7 @@ static object* new_shell(value* uid);
 static void    run_evaluators(object* o, void* data, value* alerted, bool timedout);
 static bool    run_any_evaluators();
 static void    set_to_notify(value* uid, void* data, value* alerted, uint64_t timeout);
+static bool    clear_to_notify(value* rem_uid, void* data, value* alerted, uint64_t timeout);
 static void    run_timer(object* n);
 
 static void    persistence_init();
@@ -807,6 +809,11 @@ bool object_property_set_n(object* n, char* path, uint16_t index, char* val){
   return nested_property_edit(n, path, index, val, mode);
 }
 
+bool  object_property_remove(object* n, char* path, char* val){
+  if(!val || !*val) return false;
+  return object_property_edit(n, path, val, LIST_EDIT_MODE_DELETE);
+}
+
 bool object_property_add(object* n, char* path, char* val) {
   return object_property_edit(n, path, val, LIST_EDIT_MODE_APPEND);
 }
@@ -840,11 +847,20 @@ bool object_property_edit(object* n, char* path, char* val, uint8_t mode) {
     return set_timer(n, val);
   }
   if(!strcmp(path, "Notifying")){
-    if(mode!=LIST_EDIT_MODE_APPEND) return false;
+    if(!(mode==LIST_EDIT_MODE_APPEND || mode==LIST_EDIT_MODE_DELETE)) return false;
     if(!is_uid(val)) return false;
-    if(add_notify(n, val)){
-      value* uid = value_new(val);
-      set_to_notify(uid, 0, n->uid, 0);
+    if(mode == LIST_EDIT_MODE_APPEND){
+      if(add_notify(n, val)){
+        value* uid = value_new(val);
+        set_to_notify(uid, 0, n->uid, 0);
+      }
+    }
+    else
+    if(mode == LIST_EDIT_MODE_DELETE){
+      if(rem_notify(n, val)){
+        value* uid = value_new(val);
+        clear_to_notify(uid, 0, n->uid, 0);
+      }
     }
     return true;
   }
@@ -879,9 +895,32 @@ bool property_edit(object* n, char* key, char* val, uint8_t mode){
   }
 
   if(mode==LIST_EDIT_MODE_DELETE){
-    item* i=properties_del(n->properties, key);
-    item_free(i);
-    return !!i;
+    if(!val || !*val){
+      item* i=properties_del(n->properties, key);
+      item_free(i);
+      return !!i;
+    }
+    item* i=properties_get(n->properties, key);
+    bool matched = false;
+    switch(i->type){
+      case ITEM_VALUE: {
+        if(value_is((value*)i,val)){
+          properties_del(n->properties, key);
+          item_free(i);
+          matched = true;
+        }
+        break;
+      }
+      case ITEM_LIST: {
+        matched = list_vals_set_del((list*)i,val);
+        break;
+      }
+      case ITEM_PROPERTIES: {
+        matched = false; // REVISIT
+        break;
+      }
+    }
+    return matched;
   }
 
   if(strchr(val, ' ') || strchr(val, '\n')) return false; // don't do space-sept val yet
@@ -976,9 +1015,18 @@ bool nested_property_edit(object* n, char* path, uint16_t index, char* val, uint
           break;
         }
         case LIST_EDIT_MODE_DELETE: {
-          item* i=list_del_n(l, index);
-          item_free(i);
-          ok=!!i;
+          if(val && *val){
+            item* i = list_get_n(l, index);
+            if(i->type == ITEM_VALUE && value_is((value*)i, val)){
+              list_del_n(l, index);
+              item_free(i);
+              ok=true;
+            }
+          }else{
+            item* i = list_del_n(l, index);
+            item_free(i);
+            ok=!!i;
+          }
           if(!ok) break;
           if(list_size(l)==1){
             properties_set(n->properties, key, list_get_n(l,1));
@@ -1159,6 +1207,40 @@ static void remove_to_notify(char* rem_uid){
   CRITICAL_SECTION_EXIT(cs);
 }
 
+static bool clear_to_notify(value* rem_uid, void* data, value* alerted, uint64_t timeout){
+
+  bool found = false;
+
+  CRITICAL_SECTION_ENTER(cs);
+
+  for(uint16_t n=0; n < MAX_TO_NOTIFY; n++){
+
+  ; if(to_notify[n].type == TO_NOTIFY_FREE) continue;
+
+  ; if(!value_equal(to_notify[n].uid, rem_uid)) continue;
+
+    bool f = false;
+
+    if(!data && !alerted && !timeout && to_notify[n].type==TO_NOTIFY_NONE                                                           ) f = true;
+    if( data &&                         to_notify[n].type==TO_NOTIFY_DATA    &&             to_notify[n].details.data    == data    ) f = true;
+    if(          alerted &&             to_notify[n].type==TO_NOTIFY_ALERTED && value_equal(to_notify[n].details.alerted,   alerted)) f = true;
+    if(                      timeout && to_notify[n].type==TO_NOTIFY_TIMEOUT &&             to_notify[n].details.timeout == timeout ) f = true;
+
+    if(f){
+      found = true;
+      to_notify[n].details.data=0;
+      to_notify[n].details.alerted=0;
+      to_notify[n].details.timeout=0;
+      to_notify[n].uid=0;
+      to_notify[n].type=TO_NOTIFY_FREE;
+    }
+  }
+
+  CRITICAL_SECTION_EXIT(cs);
+
+  return found;
+}
+
 bool run_any_evaluators() {
 //if(highest_to_notify < 0) return false;
 
@@ -1248,6 +1330,14 @@ bool add_notify(object* o, char* notifyuid){
   }
   log_write("****** can't add notify uid %s to %s\n", notifyuid, value_string(o->uid));
   show_notifies(o); // REVISIT: drop all this and bool return with expanding lists
+  return false;
+}
+
+bool rem_notify(object* o, char* notifyuid){
+  if(list_vals_set_del(o->notifies, notifyuid)){
+    persistence_save(o, true);
+    return true;
+  }
   return false;
 }
 

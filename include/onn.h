@@ -70,6 +70,9 @@ char* object_get_persist(object* n);
 /** set property value; empty value deletes at path. only use inside an evaluator for 'n' */
 bool  object_property_set(object* n, char* path, char* val);
 
+/** remove/delete this value at the given path, do nothing if not matched or found */
+bool  object_property_remove(object* n, char* path, char* val);
+
 // REVISIT: object_property_add to ensure in the set
 // object_property_append to add to end of list
 
