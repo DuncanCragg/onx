@@ -225,8 +225,8 @@ static bool edit_landed(object* live, char* target){
   return object_property_contains(user, path, entry);
 }
 
-static void retire(object* rule){
-  object_property_set(rule, "Notifying", 0);
+static void retire(object* rule, char* target){
+  object_property_remove(rule, "Notifying", target);
   object_property_set(rule, "edit-target", 0);
   clear_keys(rule);
 }
@@ -260,7 +260,7 @@ static void service(char* target, uint32_t* wake){
       note_wake(wake);
       return;
     }
-    retire(live);
+    retire(live, target);
     if(!has_keys(buf)) buf = live; // the empty one is what we fill next
   }
   for(uint8_t i = 0; i < held_n; ){

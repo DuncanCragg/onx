@@ -149,10 +149,13 @@ void test_object_set_up() {
   tests_assert(     !object_property_remove(  n1, "1:1", "z"),  "can't delete 1st value in list if no match");
   tests_assert(      object_property_remove(  n1, "1:1", "y"),  "can delete 1st value in list if match");
   // UID: uid-1  is: setup  state: good mostly  1: a x x
-  tests_assert(      object_property_remove(  n1, "1:2", "x"),  "can delete 2nd value in list if match");
+  tests_assert(      object_property_remove(  n1, "1", "x"),    "can delete value in list due to match");
   // UID: uid-1  is: setup  state: good mostly  1: a x
   tests_assert(      object_property_remove(  n1, "1:2", "x"),  "can delete 2nd value in list if match");
   // UID: uid-1  is: setup  state: good mostly  1: a
+
+  tests_assert(      object_property_length(  n1, "1")==1,      "one property left");
+  tests_assert_equal(object_property(         n1, "1:1"), "a",  "it's 'a'");
 
   tests_assert(      object_property_set(     n1, "1:1", ""),   "can set 1st value in 'list' to empty to delete");
   tests_assert(      object_property_length(  n1, "1")==0,      "now no property");
