@@ -10,9 +10,19 @@
 // them all in the coordinates of the state before the first, so only the ones that can be a
 // single edit are merged: a typing run, an append run, a backspace run. The rest wait.
 
-void edit_make_keypath(char* out, char* key, uint16_t index){
-  if(index) snprintf(out, KEYPATH_LEN, "%s\\:%d", key, index);
-  else      snprintf(out, KEYPATH_LEN, "%s", key);
+// snprintf that says whether it all fitted. GCC can't second-guess it (it takes a va_list
+// so can't be inlined), and callers have to deal with a false instead of a cut-off rule.
+bool edit_fmt(char* out, uint16_t n, const char* fmt, ...){
+  va_list ap;
+  va_start(ap, fmt);
+  int w = vsnprintf(out, n, fmt, ap);
+  va_end(ap);
+  return w >= 0 && w < n;
+}
+
+bool edit_make_keypath(char* out, char* key, uint16_t index){
+  if(index) return edit_fmt(out, KEYPATH_LEN, "%s\\:%d", key, index);
+  else      return edit_fmt(out, KEYPATH_LEN, "%s", key);
 }
 
 // "text\:5" -> base "text", returns 5
@@ -33,16 +43,17 @@ uint16_t edit_token_count(char* s){
 }
 
 // a token that's a rule symbol, or starts with \, gets a \ in front (the target strips it)
-void edit_escape_tokens(char* in, char* out, uint16_t n){
+bool edit_escape_tokens(char* in, char* out, uint16_t n){
   char tmp[RULE_LEN];
-  snprintf(tmp, RULE_LEN, "%s", in);
+  if(!edit_fmt(tmp, RULE_LEN, "%s", in)) return false;
   out[0] = 0;
   char* save;
   for(char* t = strtok_r(tmp, " ", &save); t; t = strtok_r(0, " ", &save)){
     bool esc = !strcmp(t, "=>") || !strcmp(t, "@.") || !strcmp(t, "#") || !strcmp(t, "*") || t[0] == '\\';
     uint16_t l = strlen(out);
-    snprintf(out + l, n - l, "%s%s%s", l? " ": "", esc? "\\": "", t);
+    if(!edit_fmt(out + l, n - l, "%s%s%s", l? " ": "", esc? "\\": "", t)) return false;
   }
+  return true;
 }
 
 typedef enum { K_SET, K_INSERT, K_APPEND, K_DELETE, K_OTHER } rule_kind;
@@ -74,37 +85,25 @@ bool edit_merge_op(char* ekp, char* erule, char* nkp, char* nrule, char* okp, ch
   uint16_t ni = edit_split_keypath(nkp, nbase, KEYPATH_LEN);
   if(strcmp(ebase, nbase)) return false;
 
-  snprintf(okp, KEYPATH_LEN, "%s", ekp);
-  int n;
+  if(!edit_fmt(okp, KEYPATH_LEN, "%s", ekp)) return false;
+
   switch(ek){
     case K_SET:
-      if(ei != ni) return false;
-      n = snprintf(orule, RULE_LEN, "=> %s", nb);
-      break;
+      return ei == ni && edit_fmt(orule, RULE_LEN, "=> %s", nb);
     case K_APPEND:
-      if(ei != ni) return false;
-      n = snprintf(orule, RULE_LEN, "=> @. %s %s", eb, nb);
-      break;
+      return ei == ni && edit_fmt(orule, RULE_LEN, "=> @. %s %s", eb, nb);
     case K_INSERT:
       if((ei == 0) != (ni == 0)) return false; // a prepend and an insert don't merge
-      if(ni == ei + edit_token_count(eb)) n = snprintf(orule, RULE_LEN, "=> %s %s @.", eb, nb);
-      else
-      if(ni == ei)                        n = snprintf(orule, RULE_LEN, "=> %s %s @.", nb, eb);
-      else return false;
-      break;
+      if(ni == ei + edit_token_count(eb)) return edit_fmt(orule, RULE_LEN, "=> %s %s @.", eb, nb);
+      if(ni == ei)                        return edit_fmt(orule, RULE_LEN, "=> %s %s @.", nb, eb);
+      return false;
     case K_DELETE:
-      if(ni == ei){
-        n = snprintf(orule, RULE_LEN, "%s %s =>", eb, nb);
-      }
-      else
+      if(ni == ei) return edit_fmt(orule, RULE_LEN, "%s %s =>", eb, nb);
       if(ni + edit_token_count(nb) == ei){
-        edit_make_keypath(okp, nbase, ni);
-        n = snprintf(orule, RULE_LEN, "%s %s =>", nb, eb);
+        return edit_make_keypath(okp, nbase, ni) && edit_fmt(orule, RULE_LEN, "%s %s =>", nb, eb);
       }
-      else return false;
-      break;
+      return false;
     default:
       return false;
   }
-  return n > 0 && n < RULE_LEN;
 }

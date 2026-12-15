@@ -38,11 +38,11 @@
 #define EDIT_UID_LEN  128
 
 typedef struct {
-  char     key[EDIT_KEY_LEN];          // on the target: "fruits" or "fruits:3"
-  char     list[EDIT_KEY_LEN];         // "fruits"
-  char     pathkey[EDIT_KEY_LEN + 32]; // on the rule
-  uint16_t index;                      // the 3, or 0
-  uint16_t ln;                         // tokens in the rule property
+  char     key[EDIT_KEY_LEN];              // on the target: "fruits" or "fruits:3"
+  char     list[EDIT_KEY_LEN];             // "fruits"
+  char     pathkey[EDIT_KEY_LEN * 2 + 16]; // on the rule
+  uint16_t index;                          // the 3, or 0
+  uint16_t ln;                             // tokens in the rule property
   uint16_t arrow;
   uint16_t atdot;
 } edit_key;
