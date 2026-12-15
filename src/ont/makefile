@@ -298,6 +298,7 @@ TESTS_SOURCES = \
 ../tests/test-chunkbuf.c \
 ../tests/test-colours.c \
 ../tests/test-rules.c \
+../tests/test-edit-merge.c \
 
 
 FEATHER_SENSE_TEST_SOURCES = \
@@ -309,6 +310,7 @@ $(TESTS_SOURCES) \
 DONGLE_TEST_SOURCES = \
 $(TESTS_SOURCES) \
 ../tests/database-storage-test.c \
+./edit-merge.c \
 ./nordic_nrf52840_dongle/t-tests/onx.c \
 
 #-------------------------------------------------------------------------------
