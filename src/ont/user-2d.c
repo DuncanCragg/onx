@@ -456,6 +456,11 @@ static bool do_evaluate_user_2d(object* usr, uint8_t user_event){
     if(button_pressed) navigate_back();
   }
 
+  uint32_t wake = edit_flush(); /* schedule retry_at, so route wake (an
+absolute time_ms() value, 0 meaning none) into whatever that uses. Without a
+wake-up, pings happen only when something else runs the evaluator, so a stuck
+edit while idle won't retry. */
+
   apply_bcs_set();
 
   // a touch that hit nothing when face-on changes nothing, so no need to redraw

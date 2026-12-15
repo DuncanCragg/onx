@@ -341,6 +341,7 @@ MAGIC3_WATCH_SOURCES = \
 ./user-2d-draw-watch.c \
 ./user-2d-draw.c \
 ./user-2d-edit.c \
+./edit-merge.c \
 ./user-2d-widgets.c \
 ./keyboard.c \
 ./logic-evaluators.c \

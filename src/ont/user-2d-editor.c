@@ -16,7 +16,6 @@ bool editor_commit(void){
   }
   else{
     uint16_t words = object_property_length(user, "viewing:text");
-    if(e->word_index > words + 1) e->word_index = words + 1;
     if(e->word_index > words) edit_list_append(viewing_uid, "text", e->word);
     else                      edit_list_insert(viewing_uid, "text", e->word_index, e->word);
     e->word_index++;
@@ -55,7 +54,7 @@ void editor_backspace(void){
   char* word = object_property_get_n(user, "viewing:text", e->word_index - 1);
   if(!word) return;
   snprintf(e->word, EDIT_WORD_MAX, "%s", word);
-  edit_delete(object_property(user, "viewing"), "text", e->word_index - 1);
+  edit_delete_expecting(object_property(user, "viewing"), "text", e->word_index - 1, e->word);
   e->word_index--;
   e->len = strlen(e->word);
   if(e->len) e->word[--e->len] = 0;
