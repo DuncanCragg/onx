@@ -117,7 +117,14 @@ bool list_vals_set_ins(list* li, char* v){
 }
 
 bool list_vals_set_del(list* li, char* v){
-  return !!list_del_n(li, list_vals_has(li,v));
+  if(!li) return false;
+  void* i = list_del_n(li, list_vals_has(li, v));
+  item_free(i);
+  return !!i;
+}
+
+void* list_items_del(list* li, item* it){
+  return list_del_n(li, list_items_find(li, it));
 }
 
 bool list_set_n(list* li, uint16_t index, void* val) {
@@ -144,14 +151,6 @@ void* list_del_n(list* li, uint16_t index) {
   }
   li->size--;
   return v;
-}
-
-void* list_items_del(list* li, item* it){
-  return list_del_n(li, list_items_find(li, it));
-}
-
-void* list_vals_del(list* li, char* v){
-  return list_del_n(li, list_vals_has(li, v));
 }
 
 uint16_t list_size(list* li) {

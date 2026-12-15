@@ -792,8 +792,7 @@ void device_init() {
 
 bool object_property_set(object* n, char* path, char* val) {
   bool del=(!val || !*val);
-  uint8_t mode=del? LIST_EDIT_MODE_DELETE: LIST_EDIT_MODE_SET;
-  return object_property_edit(n, path, val, mode);
+  return object_property_edit(n, path, val, del? LIST_EDIT_MODE_DELETE: LIST_EDIT_MODE_SET);
 }
 
 bool object_property_set_n(object* n, char* path, uint16_t index, char* val){
@@ -1137,6 +1136,29 @@ void set_to_notify(value* uid, void* data, value* alerted, uint64_t timeout){
   CRITICAL_SECTION_EXIT(cs);
 }
 
+static void remove_to_notify(char* rem_uid){
+
+  CRITICAL_SECTION_ENTER(cs);
+
+  for(uint16_t n=0; n< MAX_TO_NOTIFY; n++){
+
+  ; if(to_notify[n].type == TO_NOTIFY_FREE) continue;
+
+    char* uid=value_string(to_notify[n].uid);
+  ; if(strcmp(uid, rem_uid)) continue;
+
+    log_write("removing %s %s\n", uid, to_notify_string(to_notify[n].type));
+
+    to_notify[n].details.data=0;
+    to_notify[n].details.alerted=0;
+    to_notify[n].details.timeout=0;
+    to_notify[n].uid=0;
+    to_notify[n].type = TO_NOTIFY_FREE;
+  }
+
+  CRITICAL_SECTION_EXIT(cs);
+}
+
 bool run_any_evaluators() {
 //if(highest_to_notify < 0) return false;
 
@@ -1188,20 +1210,6 @@ bool run_any_evaluators() {
     }
   }
   return keep_awake;
-}
-
-void remove_to_notify(char* rem_uid){
-  for(uint16_t n=0; n< MAX_TO_NOTIFY; n++){
-  ; if(to_notify[n].type == TO_NOTIFY_FREE) continue;
-    char* uid=value_string(to_notify[n].uid);
-  ; if(strcmp(uid, rem_uid)) continue;
-    log_write("removing %s %s\n", uid, to_notify_string(to_notify[n].type));
-    to_notify[n].details.data=0;
-    to_notify[n].details.alerted=0;
-    to_notify[n].details.timeout=0;
-    to_notify[n].uid=0;
-    to_notify[n].type = TO_NOTIFY_FREE;
-  }
 }
 
 void onn_show_notify(){
@@ -1725,7 +1733,7 @@ void onn_recv_object(object* n) {
     #define ITEM_SWAP(o,n,i) item_free(o->i); o->i = n->i; n->i = 0;
     ITEM_SWAP(o,n,version);
     ITEM_SWAP(o,n,properties);
-    item_free(list_vals_del(o->devices, "shell"));
+    list_vals_set_del(o->devices, "shell");
     list_vals_set_add_all(o->devices,  n->devices);  list_free(n->devices,  false); n->devices=0;
     list_vals_set_add_all(o->notifies, n->notifies); list_free(n->notifies, false); n->notifies=0;
     object_free(n);
