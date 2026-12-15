@@ -1,6 +1,7 @@
 
 #include <stdio.h>
 #include <stdlib.h>
+#include <string.h>
 #include <inttypes.h>
 
 #include <lib/tests.h>
@@ -13,17 +14,24 @@
 
 // ---------------------------------------------------------------------------------
 
+static void send_edit(object* edit, char* key, char* rule){
+  object_property_set(edit, key, rule);
+  onn_loop();
+  object_property_set(edit, key, 0);
+}
+
 void run_evaluate_edit_rule_tests() {
 
   log_write("------edit rule tests-----\n");
 
   onn_set_evaluators("eval_edit_rule", evaluate_edit_rule, 0);
 
-  object* target=object_new(0, "eval_edit_rule", "editable fruit tracker", 3);
+  object* target=object_new(0, "eval_edit_rule", "editable fruit tracker", 6);
   char* targetuid=object_property(target, "UID");
 
-  object* edit=object_new(0, 0, "fruit tracker edit rule", 3);
+  object* edit=object_new(0, 0, "fruit tracker edit rule", 8);
   object_property_add(edit, "Notifying", targetuid);
+  object_property_set(edit, "edit-target", targetuid);
 
   // ----- set and append --------------
 
@@ -255,6 +263,141 @@ void run_evaluate_edit_rule_tests() {
   tests_assert_equal_num(object_property_length(target, "fruits"), 17,
                      "evaluate_edit_rule fruits is len 17");
   object_property_set(edit, "fruits\\:12", 0);
+
+  // ----- expected state, # and *, all-or-none, coordinates, escapes, edits-done -----
+
+  object* target2 = object_new(0, "eval_edit_rule", "editable fruit tracker", 6);
+  char target2uid[128];
+  snprintf(target2uid, 128, "%s", object_property(target2, "UID"));
+
+  object* edit2 = object_new(0, 0, "fruit tracker edit rule", 8);
+  char edit2uid[128];
+  snprintf(edit2uid, 128, "%s", object_property(edit2, "UID"));
+  object_property_add(edit2, "Notifying", target2uid);
+  object_property_set(edit2, "edit-target", target2uid);
+
+  send_edit(edit2, "fruits", "=> grapes pear plum");
+  send_edit(edit2, "fruits\\:2", "pear => kiwi");
+  tests_assert_equal(object_property(target2, "fruits:2"), "kiwi",
+                     "expected 'pear' is there: replaced with kiwi");
+  send_edit(edit2, "fruits\\:2", "pear => lime");
+  tests_assert_equal(object_property(target2, "fruits:2"), "kiwi",
+                     "expected 'pear' isn't there: left alone");
+  send_edit(edit2, "fruits\\:2", "kiwi plum => lemon");
+  tests_assert_equal(object_property(target2, "fruits:2"), "lemon",
+                     "two expected items replaced by one");
+  tests_assert_equal_num(object_property_length(target2, "fruits"), 2,
+                     "fruits is len 2");
+  send_edit(edit2, "fruits", "grapes lemon => melon");
+  tests_assert_equal(object_property(target2, "fruits"), "melon",
+                     "whole expected value replaced");
+  send_edit(edit2, "fruits\\:1", "melon =>");
+  tests_assert(     !object_property(target2, "fruits"),
+                     "expected item deleted");
+
+  send_edit(edit2, "fruits", "# => grapes");
+  tests_assert_equal(object_property(target2, "fruits"), "grapes",
+                     "# sets an absent property");
+  send_edit(edit2, "fruits", "# => pear");
+  tests_assert_equal(object_property(target2, "fruits"), "grapes",
+                     "# leaves a present property alone");
+  send_edit(edit2, "fruits\\:2", "# => pear");
+  tests_assert_equal(object_property(target2, "fruits:2"), "pear",
+                     "# at size+1 appends");
+  send_edit(edit2, "fruits\\:2", "# => plum");
+  tests_assert_equal(object_property(target2, "fruits:2"), "pear",
+                     "# at an occupied index is refused");
+  send_edit(edit2, "fruits\\:5", "# => fig");
+  tests_assert_equal_num(object_property_length(target2, "fruits"), 2,
+                     "# past size+1 is refused");
+  send_edit(edit2, "fruits\\:1", "* => apple");
+  tests_assert_equal(object_property(target2, "fruits:1"), "apple",
+                     "* replaces any present value");
+  send_edit(edit2, "fruits", "* => #");
+  tests_assert(     !object_property(target2, "fruits"),
+                     "* => # deletes a present property");
+
+  send_edit(edit2, "fruits", "=> a b c");
+  object_property_set(edit2, "fruits\\:1", "a => x");
+  object_property_set(edit2, "fruits\\:3", "zzz => y");
+  onn_loop();
+  tests_assert_equal(object_property(target2, "fruits:1"), "a",
+                     "all-or-none: nothing applied while one key doesn't hold");
+  object_property_set(edit2, "fruits\\:3", "c => y");
+  onn_loop();
+  tests_assert_equal(object_property(target2, "fruits:1"), "x",
+                     "all-or-none: both applied once both hold");
+  tests_assert_equal(object_property(target2, "fruits:2"), "b",
+                     "all-or-none: leaves the rest");
+  tests_assert_equal(object_property(target2, "fruits:3"), "y",
+                     "all-or-none: both applied once both hold");
+  object_property_set(edit2, "fruits\\:1", 0);
+  object_property_set(edit2, "fruits\\:3", 0);
+
+  send_edit(edit2, "fruits", "=> p q r s");
+  object_property_set(edit2, "fruits\\:2", "=>");
+  object_property_set(edit2, "fruits\\:4", "=> t @.");
+  onn_loop();
+  tests_assert_equal(object_property(target2, "fruits:2"), "r",
+                     "indices mean the state the rule was written for: q deleted");
+  tests_assert_equal(object_property(target2, "fruits:3"), "t",
+                     "indices mean the state the rule was written for: t before s");
+  tests_assert_equal(object_property(target2, "fruits:4"), "s",
+                     "indices mean the state the rule was written for: t before s");
+  object_property_set(edit2, "fruits\\:2", 0);
+  object_property_set(edit2, "fruits\\:4", 0);
+
+  send_edit(edit2, "fruits", "=> \\=> \\# \\\\x \\*");
+  tests_assert_equal(object_property(target2, "fruits:1"), "=>",
+                     "\\=> is the word =>");
+  tests_assert_equal(object_property(target2, "fruits:2"), "#",
+                     "\\# is the word #");
+  tests_assert_equal(object_property(target2, "fruits:3"), "\\x",
+                     "\\\\x is \\x");
+  tests_assert_equal(object_property(target2, "fruits:4"), "*",
+                     "\\* is the word *");
+  send_edit(edit2, "fruits\\:2", "\\# => bang");
+  tests_assert_equal(object_property(target2, "fruits:2"), "bang",
+                     "an escaped expected token matches literally");
+
+  object_property_set(edit2, "fruits", "=> one two");
+  onn_loop();
+  tests_assert(     !strncmp(object_property(target2, "edits-done"), edit2uid, strlen(edit2uid)),
+                     "target notes the applied rule in edits-done");
+  tests_assert_equal_num(object_property_length(target2, "edits-done"), 1,
+                     "edits-done has one entry per rule, however many were applied");
+
+  object_property_set(edit2, "fruits", "=> @. three");
+  onn_loop();
+  tests_assert_equal_num(object_property_length(target2, "fruits"), 3,
+                     "rule applied");
+  object_property_add(edit2, "Notifying", target2uid);
+  onn_loop();
+  tests_assert_equal_num(object_property_length(target2, "fruits"), 3,
+                     "re-notified rule isn't applied twice");
+  object_property_set(edit2, "fruits", 0);
+
+  object_property_set(edit2, "fruits\\:1", "zzz => yyy");
+  onn_loop();
+  tests_assert_equal(object_property(target2, "fruits:1"), "one",
+                     "a rule that doesn't hold changes nothing");
+  object_property_set(target2, "fruits:1", "zzz");
+  object_property_add(edit2, "Notifying", target2uid);
+  onn_loop();
+  tests_assert_equal(object_property(target2, "fruits:1"), "yyy",
+                     "and stands: applied once the target comes to match");
+  object_property_set(edit2, "fruits\\:1", 0);
+
+  object_property_set(edit2, "edit-target", 0);
+  object_property_set(edit2, "fruits", "=> inert");
+  onn_loop();
+  tests_assert_equal(object_property(target2, "fruits:1"), "yyy",
+                     "a rule with no edit-target does nothing");
+  object_property_set(edit2, "edit-target", target2uid);
+  onn_loop();
+  tests_assert_equal(object_property(target2, "fruits"), "inert",
+                     "and applies once it names its target");
+  object_property_set(edit2, "fruits", 0);
 
   onn_loop(); time_delay_ms(150);
   onn_loop(); time_delay_ms(150);
