@@ -311,6 +311,7 @@ DONGLE_TEST_SOURCES = \
 $(TESTS_SOURCES) \
 ../tests/database-storage-test.c \
 ./edit-merge.c \
+./edit-view.c \
 ./nordic_nrf52840_dongle/t-tests/onx.c \
 
 #-------------------------------------------------------------------------------

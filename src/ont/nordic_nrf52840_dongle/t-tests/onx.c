@@ -53,6 +53,8 @@ extern void run_chunkbuf_tests();
 
 extern void run_onn_tests();
 extern void run_edit_merge_tests();
+extern void run_edit_view_tests();
+
 extern void run_evaluate_edit_rule_tests();
 extern void run_evaluate_onr_rule_tests();
 
@@ -94,6 +96,7 @@ void run_tests() {
   run_onn_tests();
 
   run_edit_merge_tests();
+  run_edit_view_tests();
   run_evaluate_edit_rule_tests();
   run_evaluate_onr_rule_tests();
 

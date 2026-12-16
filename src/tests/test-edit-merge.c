@@ -5,6 +5,7 @@
 #include <onx/log.h>
 
 #include "../ont/edit-merge.h"
+#include "../ont/edit-view.h"
 
 static void merges(char* ekp, char* erule, char* nkp, char* nrule, char* wkp, char* wrule, char* msg){
   char okp[KEYPATH_LEN], orule[RULE_LEN];
@@ -121,4 +122,113 @@ void run_edit_merge_tests() {
   snprintf(r1, RULE_LEN, "=> @. %s", big);
   snprintf(r2, RULE_LEN, "=> @. %s", big);
   refuses("text", r1, "text", r2, "a merge that wouldn't fit in a rule is refused");
+}
+
+// ----- re-anchoring -------
+
+static char* t_words[] = { 0, "a", "b", "c", "b", "d" }; // 1-based
+static char* t_at(void* ctx, char* list, uint16_t i){ return (i >= 1 && i <= 5)? t_words[i]: 0; }
+static uint16_t t_len(void* ctx, char* list){ return 5; }
+
+static void anchors(char* kp, char* rule, char* wkp, char* msg){
+  edit_text txt = { t_at, t_len, 0 };
+  char okp[KEYPATH_LEN], orule[RULE_LEN];
+  bool ok = edit_reanchor(kp, rule, &txt, okp, orule);
+  tests_assert(ok, msg);
+  if(!ok) return;
+  tests_assert_equal(okp,   wkp,  msg);
+  tests_assert_equal(orule, rule, msg);
+}
+
+static void dropped(char* kp, char* rule, char* msg){
+  edit_text txt = { t_at, t_len, 0 };
+  char okp[KEYPATH_LEN], orule[RULE_LEN];
+  tests_assert(!edit_reanchor(kp, rule, &txt, okp, orule), msg);
+}
+
+// ----- the view -------
+
+static char* base_names[] = { 0, "a", "b", "c", "d", "e" };
+
+static char* render(edit_view* v){
+  static char out[256];
+  out[0] = 0;
+  for(uint16_t i = 0; i < v->n; i++){
+    view_word* w = &v->words[i];
+    char* word = (w->flags & VIEW_ADD)? v->pending[w->src]: base_names[w->src];
+    uint16_t l = strlen(out);
+    snprintf(out + l, sizeof(out) - l, "%s%s%s", i? " ": "",
+             (w->flags & VIEW_ADD)? "+": (w->flags & VIEW_DEL)? "-": "", word);
+  }
+  return out;
+}
+
+void run_edit_view_tests() {
+
+  log_write("------edit view tests-----\n");
+
+  anchors("text\\:2", "b =>",   "text\\:2", "guarded delete: still there");
+  anchors("text\\:3", "b =>",   "text\\:2", "guarded delete: nearest, first if a tie");
+  anchors("text\\:5", "b =>",   "text\\:4", "guarded delete: moved up");
+  anchors("text\\:4", "b c =>", "text\\:2", "guarded delete of several: found elsewhere");
+  dropped("text\\:2", "z =>",   "guarded delete: not there any more");
+  anchors("text\\:3", "=> x @.", "text\\:3", "insert in range stays");
+  anchors("text\\:9", "=> x @.", "text\\:6", "insert past the end goes to the end");
+  dropped("text\\:2", "=>",     "unguarded delete isn't tried again");
+  dropped("text",     "=> @. x", "append isn't tried again");
+
+  edit_view v;
+
+  edit_view_begin(&v, 3);
+  tests_assert_equal(render(&v), "a b c", "view: nothing pending");
+
+  edit_view_apply(&v, "text", "text\\:2", "=> x @.");
+  tests_assert_equal(render(&v), "a +x b c", "view: insert in the middle");
+  tests_assert_equal_num(v.logical, 4, "view: counts it");
+
+  edit_view_apply(&v, "text", "text", "=> @. y z");
+  tests_assert_equal(render(&v), "a +x b c +y +z", "view: append several");
+
+  edit_view_apply(&v, "text", "text\\:3", "b =>");
+  tests_assert_equal(render(&v), "a +x -b c +y +z", "view: delete is by position without the deleted");
+  tests_assert_equal_num(v.logical, 5, "view: a deleted word isn't counted");
+
+  edit_view_apply(&v, "text", "text\\:3", "=> q @.");
+  tests_assert_equal(render(&v), "a +x -b +q c +y +z", "view: later insert counts positions that way");
+
+  edit_view_begin(&v, 3);
+  edit_view_apply(&v, "text", "text\\:2", "=> x @.");
+  edit_view_apply(&v, "text", "text\\:2", "x =>");
+  tests_assert_equal(render(&v), "a b c", "view: deleting a pending word takes it away");
+  tests_assert_equal_num(v.logical, 3, "view: and the count");
+
+  edit_view_begin(&v, 3);
+  edit_view_apply(&v, "text", "text\\:1", "=>");
+  tests_assert_equal(render(&v), "-a b c", "view: unguarded delete");
+
+  edit_view_begin(&v, 3);
+  edit_view_apply(&v, "text", "text\\:1", "a b =>");
+  tests_assert_equal(render(&v), "-a -b c", "view: delete several");
+
+  edit_view_begin(&v, 3);
+  edit_view_apply(&v, "text", "text", "=> x @.");
+  tests_assert_equal(render(&v), "+x a b c", "view: prepend");
+
+  edit_view_begin(&v, 3);
+  edit_view_apply(&v, "text", "text\\:4", "=> x @.");
+  tests_assert_equal(render(&v), "a b c +x", "view: insert at size+1 is at the end");
+
+  edit_view_begin(&v, 3);
+  edit_view_apply(&v, "text", "text\\:2", "=> \\=> @.");
+  tests_assert_equal(render(&v), "a +=> b c", "view: an escaped token shows as itself");
+
+  edit_view_begin(&v, 3);
+  edit_view_apply(&v, "title", "title", "=> x");
+  edit_view_apply(&v, "text",  "text\\:2", "=> x @.");
+  edit_view_apply(&v, "title", "title\\:1", "=>");
+  tests_assert_equal(render(&v), "a +x b c", "view: other lists are left alone");
+/*
+    Expected: [a +x b c]
+    Actual:   [-a +x b c]
+*/
 }
