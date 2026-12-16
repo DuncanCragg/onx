@@ -35,7 +35,6 @@ Ver. edit_flush now returns when it next needs waking.
 */
 
 #define RULE_MAX_PROPS 12
-#define HELD_MAX        4
 
 // -------------------- Key paths and rule text --------------------
 
@@ -47,6 +46,25 @@ static void rule_text(object* o, char* keyesc, char* out, uint16_t n){
     uint16_t l = strlen(out);
     snprintf(out + l, n - l, "%s%s", l? " ": "", tk? tk: "");
   }
+}
+
+static bool store_rule(object* buf, char* keypath, char* rule,
+                       char* why, uint16_t why_len){
+
+  bool result = object_property_set(buf, keypath, rule);
+
+  // Verify what actually ended up in the object.
+  char actual[RULE_LEN];
+  rule_text(buf, keypath, actual, RULE_LEN);
+
+  if(!strcmp(actual, rule)) return true;
+
+  snprintf(why, why_len,
+           "object_property_set returned %s; "
+           "stored '%s', wanted '%s'",
+           result? "true": "false", actual, rule);
+
+  return false;
 }
 
 // -------------------- The two rules for a target --------------------
@@ -112,75 +130,120 @@ static bool get_rules(char* target, bool create, object** live, object** buf){
 // Add an edit to a rule that's being built: a new key if nothing there touches the same
 // list, merged into the key that does if it can be, otherwise not at all
 
-static bool place(object* buf, char* keypath, char* rule){
+static bool place(object* buf, char* keypath, char* rule,
+                  char* why, uint16_t why_len){
 
   char base[KEYPATH_LEN];
   edit_split_keypath(keypath, base, KEYPATH_LEN);
 
+  int16_t size = object_property_size(buf, ":");
   char keyesc[KEYPATH_LEN];
-  for(int16_t i = object_property_size(buf, ":"); i >= 1; i--){
+
+  // First, deal with an existing identical keypath.
+  // There can only be one property with this name.
+  for(int16_t i = size; i >= 1; i--){
+
+    if(!is_edit_key(buf, i, keyesc)) continue;
+    if(strcmp(keyesc, keypath)) continue;
+
+    char erule[RULE_LEN], okp[KEYPATH_LEN], orule[RULE_LEN];
+    rule_text(buf, keyesc, erule, RULE_LEN);
+
+    if(!edit_merge_op(keyesc, erule, keypath, rule, okp, orule)){
+      snprintf(why, why_len,
+               "keypath %s already exists; edit_merge_op rejected the pair",
+               keyesc);
+      return false;
+    }
+
+    if(strcmp(okp, keyesc) && !object_property_set(buf, keyesc, 0)){
+      snprintf(why, why_len, "could not remove old key %s", keyesc);
+      return false;
+    }
+
+    if(!store_rule(buf, okp, orule, why, why_len)) return false;
+
+    return true;
+  }
+
+  // No identical keypath. Try merging with any existing edit
+  // against the same underlying property.
+  for(int16_t i = size; i >= 1; i--){
 
     if(!is_edit_key(buf, i, keyesc)) continue;
 
     char ebase[KEYPATH_LEN];
     edit_split_keypath(keyesc, ebase, KEYPATH_LEN);
+
     if(strcmp(ebase, base)) continue;
 
     char erule[RULE_LEN], okp[KEYPATH_LEN], orule[RULE_LEN];
     rule_text(buf, keyesc, erule, RULE_LEN);
-    if(!edit_merge_op(keyesc, erule, keypath, rule, okp, orule)) return false;
-    if(strcmp(okp, keyesc)) object_property_set(buf, keyesc, 0);
-    return object_property_set(buf, okp, orule);
+
+    // A failed merge is not necessarily fatal.
+    // Another keypath can still be added independently.
+    if(!edit_merge_op(keyesc, erule, keypath, rule, okp, orule))
+      continue;
+
+    if(strcmp(okp, keyesc) && !object_property_set(buf, keyesc, 0)){
+      snprintf(why, why_len, "could not remove old key %s", keyesc);
+      return false;
+    }
+
+    if(!store_rule(buf, okp, orule, why, why_len)) return false;
+
+    return true;
   }
-  return object_property_set(buf, keypath, rule);
+
+  // Nothing could be merged. A distinct keypath is perfectly valid.
+  //
+  // Keep two property slots available for promotion:
+  // edit-target and Notifying.
+  if(size >= RULE_MAX_PROPS - 2){
+    snprintf(why, why_len,
+             "backing rule is full (%d/%d properties); "
+             "two slots are reserved for promotion",
+             size, RULE_MAX_PROPS);
+    return false;
+  }
+
+  if(!store_rule(buf, keypath, rule, why, why_len)) return false;
+
+  return true;
 }
+
+
+static bool place_logged(object* rule, char* target,
+                         char* keypath, char* edit){
+
+  char why[512];
+
+  if(place(rule, keypath, edit, why, sizeof(why)))
+    return true;
+
+  log_write("EDIT NOT STORED: target=%s key=%s rule='%s'\n",
+            target, keypath, edit);
+
+  log_write("Reason: %s\n", why);
+
+  log_write("Current edit rule object:\n");
+  object_log(rule);
+
+  return false;
+}
+
 
 // -------------------- Edits waiting for room in the buffer --------------------
 
-typedef struct {
-  char target[MAX_UID_LEN];
-  char keypath[KEYPATH_LEN];
-  char rule[RULE_LEN];
-} held_op;
+static void submit_edit(char* target, char* keypath, char* rule){
 
-static held_op  held[HELD_MAX];
-static uint8_t  held_n = 0;
+  object* live;
+  object* buf;
 
-static int8_t last_held(char* target){
-  for(int8_t i = held_n - 1; i >= 0; i--) if(!strcmp(held[i].target, target)) return i;
-  return -1;
-}
-
-static void hold(char* target, char* keypath, char* rule){
-
-  int8_t l = last_held(target);
-  if(l >= 0){
-    char okp[KEYPATH_LEN], orule[RULE_LEN];
-    if(edit_merge_op(held[l].keypath, held[l].rule, keypath, rule, okp, orule)){
-      snprintf(held[l].keypath, KEYPATH_LEN, "%s", okp);
-      snprintf(held[l].rule, RULE_LEN, "%s", orule);
-      return;
-    }
-  }
-  if(held_n == HELD_MAX){
-    log_write("edit hold o/f");
+  if(!get_rules(target, true, &live, &buf))
     return;
-  }
-  held_op* h = &held[held_n++];
-  snprintf(h->target, MAX_UID_LEN, "%s", target);
-  snprintf(h->keypath, KEYPATH_LEN, "%s", keypath);
-  snprintf(h->rule, RULE_LEN, "%s", rule);
-}
 
-static void queue_edit(char* target, char* keypath, char* rule){
-
-  if(last_held(target) >= 0){ // they go in order
-    hold(target, keypath, rule);
-    return;
-  }
-  object* live; object* buf;
-  if(!get_rules(target, true, &live, &buf)) return;
-  if(!place(buf, keypath, rule)) hold(target, keypath, rule);
+  place_logged(buf, target, keypath, rule);
 }
 
 // -------------------- Sending, waiting, swapping --------------------
@@ -266,7 +329,7 @@ static uint16_t text_len(void* ctx, char* list){
   return object_property_length(user, path);
 }
 
-#define RETRY_MAX 4
+#define RETRY_MAX 4 // REVISIT - could be up to 12
 
 // The target refused the live rule: what it expected isn't there. Put each edit where it
 // can go now, if anywhere, back in the same rule (empty again), and send it. What can't be
@@ -300,7 +363,7 @@ static bool retry_refused(object* live, char* target){
   retire(live, target);
   if(!n) return false;
 
-  for(uint8_t i = 0; i < n; i++) place(live, kps[i], rules[i]);
+  for(uint8_t i = 0; i < n; i++) place_logged(live, target, kps[i], rules[i]);
   promote(live, target);
   return true;
 }
@@ -321,7 +384,7 @@ static void service(char* target, uint32_t* wake){
       if((int32_t)(now - ping_at) >= 0){
         log_write("pinging target about edit\n");
         object_property_add(live, "Notifying", target);
-        ping_gap = !ping_gap? 1000: (ping_gap < 16000? ping_gap * 2: ping_gap);
+        ping_gap = !ping_gap? 731: (ping_gap < 16000? ping_gap * 2: ping_gap);
         ping_at  = now + ping_gap;
       }
       note_wake(wake);
@@ -333,12 +396,6 @@ static void service(char* target, uint32_t* wake){
     }
     retire(live, target);
     if(!has_keys(buf)) buf = live; // the empty one is what we fill next
-  }
-  for(uint8_t i = 0; i < held_n; ){
-    if(strcmp(held[i].target, target)){ i++; continue; }
-    if(!place(buf, held[i].keypath, held[i].rule)) break;
-    for(uint8_t j = i + 1; j < held_n; j++) held[j - 1] = held[j];
-    held_n--;
   }
   if(has_keys(buf)){
     promote(buf, target);
@@ -382,7 +439,7 @@ void edit_set(char* target_uid, char* key, char* val){
     log_write("edit too long\n");
     return;
   }
-  queue_edit(target_uid, key, rule);
+  submit_edit(target_uid, key, rule);
 }
 
 void edit_set_int(char* target_uid, char* key, int val){
@@ -398,7 +455,7 @@ void edit_list_prepend(char* target_uid, char* key, char* val){
     log_write("edit too long\n");
     return;
   }
-  queue_edit(target_uid, key, rule);
+  submit_edit(target_uid, key, rule);
 }
 
 void edit_list_append(char* target_uid, char* key, char* val){
@@ -408,7 +465,7 @@ void edit_list_append(char* target_uid, char* key, char* val){
     log_write("edit too long\n");
     return;
   }
-  queue_edit(target_uid, key, rule);
+  submit_edit(target_uid, key, rule);
 }
 
 void edit_list_insert(char* target_uid, char* key, uint16_t index, char* val){
@@ -419,7 +476,7 @@ void edit_list_insert(char* target_uid, char* key, uint16_t index, char* val){
     log_write("edit too long\n");
     return;
   }
-  queue_edit(target_uid, keypath, rule);
+  submit_edit(target_uid, keypath, rule);
 }
 
 void edit_delete(char* target_uid, char* key, uint16_t index){
@@ -429,7 +486,7 @@ void edit_delete(char* target_uid, char* key, uint16_t index){
     log_write("edit too long\n");
     return;
   }
-  queue_edit(target_uid, keypath, "=>");
+  submit_edit(target_uid, keypath, "=>");
 }
 
 void edit_delete_expecting(char* target_uid, char* key, uint16_t index, char* expected){
@@ -440,7 +497,7 @@ void edit_delete_expecting(char* target_uid, char* key, uint16_t index, char* ex
     log_write("edit too long\n");
     return;
   }
-  queue_edit(target_uid, keypath, rule);
+  submit_edit(target_uid, keypath, rule);
 }
 
 // -------------------- What's pending, for showing --------------------
@@ -457,18 +514,13 @@ static void each_key(object* rule, edit_op_fn fn, void* ctx){
   }
 }
 
-// In the order they'll land: the live rule if it's still waiting (if it's landed, it's
-// already in the text), then the buffer, then what's held
-
+// In the order they'll land: the live rule if still waiting,
+// followed by the backing rule.
 static void each_pending(char* target, edit_op_fn fn, void* ctx){
-
   object* live; object* buf;
   if(get_rules(target, false, &live, &buf)){
     if(live && rule_state(live, target, false) == RULE_WAITING) each_key(live, fn, ctx);
     each_key(buf, fn, ctx);
-  }
-  for(uint8_t i = 0; i < held_n; i++){
-    if(!strcmp(held[i].target, target)) fn(ctx, held[i].keypath, held[i].rule);
   }
 }
 
@@ -481,11 +533,6 @@ uint32_t edit_pending_stamp(char* target){
   if(get_rules(target, false, &live, &buf)){
     h = h * 31 + object_property_int32(buf, "Ver");
     if(live) h = h * 31 + object_property_int32(live, "Ver");
-  }
-  for(uint8_t i = 0; i < held_n; i++){
-    if(strcmp(held[i].target, target)) continue;
-    for(char* c = held[i].keypath; *c; c++) h = h * 31 + *c;
-    for(char* c = held[i].rule;    *c; c++) h = h * 31 + *c;
   }
   return h;
 }

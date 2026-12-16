@@ -347,6 +347,29 @@ void run_evaluate_edit_rule_tests() {
   object_property_set(edit2, "fruits\\:2", 0);
   object_property_set(edit2, "fruits\\:4", 0);
 
+  // ----- independent, non-mergeable edits to the same list -------
+
+  send_edit(edit2, "fruits", "=> a b c d e f");
+
+  object_property_set(edit2, "fruits\\:3", "=> x @.");
+  object_property_set(edit2, "fruits\\:1", "=> y @.");
+  onn_loop();
+
+  tests_assert_equal(object_property(target2, "fruits:1"), "y", "independent edits: insertion at 1");
+  tests_assert_equal(object_property(target2, "fruits:2"), "a", "independent edits: preserves a");
+  tests_assert_equal(object_property(target2, "fruits:3"), "b", "independent edits: preserves b");
+  tests_assert_equal(object_property(target2, "fruits:4"), "x", "independent edits: insertion at 3");
+  tests_assert_equal(object_property(target2, "fruits:5"), "c", "independent edits: preserves c");
+  tests_assert_equal(object_property(target2, "fruits:6"), "d", "independent edits: preserves d");
+  tests_assert_equal_num(object_property_length(target2, "fruits"), 8, "independent edits: both insertions applied");
+
+  object_property_set(edit2, "fruits\\:1", 0);
+  object_property_set(edit2, "fruits\\:3", 0);
+
+  // ---------
+
+  onn_loop();
+
   send_edit(edit2, "fruits", "=> \\=> \\# \\\\x \\*");
   tests_assert_equal(object_property(target2, "fruits:1"), "=>",
                      "\\=> is the word =>");

@@ -73,6 +73,7 @@ void run_edit_merge_tests() {
   refuses("text\\:3", "=> a @.", "text\\:6",  "=> b @.", "insert with a gap doesn't merge");
   refuses("text\\:3", "=> a @.", "text\\:2",  "=> b @.", "insert before the earlier one doesn't merge");
   refuses("text\\:3", "=> a @.", "title\\:4", "=> b @.", "insert on another list doesn't merge");
+  refuses("text\\:3", "=> a @.", "text\\:1",  "=> b @.", "independent insertions before each other don't merge");
 
   // ----- prepend, append, set -------
 
