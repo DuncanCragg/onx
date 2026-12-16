@@ -15,9 +15,9 @@ bool editor_commit(void){
     e->title = false;
   }
   else{
-    uint16_t words = object_property_length(user, "viewing:text");
-    if(e->word_index > words) edit_list_append(viewing_uid, "text", e->word);
-    else                      edit_list_insert(viewing_uid, "text", e->word_index, e->word);
+    edit_view* v = edit_view_of("viewing");
+    if(e->word_index > v->logical) edit_list_append(viewing_uid, "text", e->word);
+    else                           edit_list_insert(viewing_uid, "text", e->word_index, e->word);
     e->word_index++;
   }
   e->word[0] = 0;
@@ -47,11 +47,11 @@ void editor_backspace(void){
   }
   if(e->title) return;
 
-  uint16_t words = object_property_length(user, "viewing:text");
-  if(e->word_index > words + 1) e->word_index = words + 1;
+  edit_view* v = edit_view_of("viewing");
+  if(e->word_index > v->logical + 1) e->word_index = v->logical + 1;
   if(e->word_index == 1) return;
 
-  char* word = object_property_get_n(user, "viewing:text", e->word_index - 1);
+  char* word = edit_view_logical_word(v, "viewing", e->word_index - 1);
   if(!word) return;
   snprintf(e->word, EDIT_WORD_MAX, "%s", word);
   edit_delete_expecting(object_property(user, "viewing"), "text", e->word_index - 1, e->word);

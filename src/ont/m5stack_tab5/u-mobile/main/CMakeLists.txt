@@ -55,6 +55,7 @@ idf_component_register(
     "../../../../ont/user-2d-draw.c"
     "../../../../ont/user-2d-edit.c"
     "../../../../ont/edit-merge.c"
+    "../../../../ont/edit-view.c"
     "../../../../ont/user-2d-widgets.c"
 
     "../../../../ont/keyboard.c"

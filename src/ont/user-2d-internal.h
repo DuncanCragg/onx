@@ -33,10 +33,12 @@
 #include "onx-u.h"
 #include "user-2d.h"
 #include "user-2d-util.h"
+#include "edit-view.h"
 
 // -------------------- Defined elsewhere (keyboard etc.) --------------------
 
 #define KEY_HILITE G2D_GREEN // shift key when on, and the key (and pop-up) being pressed
+#define PENDING_COLOUR 0x8410 // mid grey (RGB565): swap for the one in colours.h
 
 #define EDIT_WORD_MAX 64
 
@@ -60,6 +62,9 @@ typedef struct {
 
   para_metrics metrics;     // from the last measure pass
   uint32_t     metrics_key; // what that was measured against; 0 = not yet
+
+  uint16_t flash_at;    // where the target refused an edit: shown as a red tick...
+  uint32_t flash_until; // ...until this time
 
 } text_editor;
 
@@ -175,6 +180,11 @@ void edit_list_append(     char* target_uid, char* key, char* val);             
 void edit_list_insert(     char* target_uid, char* key, uint16_t index, char* val); // key:index => val
 void edit_delete(          char* target_uid, char* key, uint16_t index);            // key:index => nothing
 void edit_delete_expecting(char* target_uid, char* key, uint16_t index, char* expected);
+
+uint32_t   edit_pending_stamp(char* target);                      // changes when anything pending does
+edit_view* edit_view_of(char* path);                              // the text with what's pending applied
+char*      edit_view_text(edit_view* v, char* path, view_word* w);
+char*      edit_view_logical_word(edit_view* v, char* path, uint16_t index);
 
 uint32_t edit_flush(void);
 

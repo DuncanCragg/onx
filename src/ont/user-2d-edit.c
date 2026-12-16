@@ -207,12 +207,17 @@ static void editing_remove(char* target){
 
 // The target says it's applied a rule by listing rule-uid@Ver in edits-done
 
-static bool edit_landed(object* live, char* target){
+typedef enum { RULE_WAITING, RULE_LANDED, RULE_REFUSED } rule_state_t;
+
+// What the target says about the live rule. track: add the target to the user's "editing" list,
+// which is how we get to see its edits-done and edits-refused
+
+static rule_state_t rule_state(object* live, char* target, bool track){
 
   uint16_t at = editing_index(target);
   if(!at){
-    object_property_setwise_insert(user, "editing", target);
-    return false;
+    if(track) object_property_setwise_insert(user, "editing", target);
+    return RULE_WAITING;
   }
   char ruleuid[MAX_UID_LEN];
   snprintf(ruleuid, MAX_UID_LEN, "%s", object_property(live, "UID"));
@@ -222,7 +227,10 @@ static bool edit_landed(object* live, char* target){
 
   char path[48];
   snprintf(path, 48, "editing:%d:edits-done", at);
-  return object_property_contains(user, path, entry);
+  if(object_property_contains(user, path, entry)) return RULE_LANDED;
+  snprintf(path, 48, "editing:%d:edits-refused", at);
+  if(object_property_contains(user, path, entry)) return RULE_REFUSED;
+  return RULE_WAITING;
 }
 
 static void retire(object* rule, char* target){
@@ -239,6 +247,64 @@ static void promote(object* rule, char* target){
   ping_at  = time_ms() + 1000;
 }
 
+static void flash(char* target, uint16_t index){
+  char* viewing = object_property(user, "viewing");
+  if(!viewing || strcmp(viewing, target)) return;
+  page.editor.flash_at = index? index: 1;
+  page.editor.flash_until = (uint32_t)time_ms() + 700;
+}
+
+static char* text_at(void* ctx, char* list, uint16_t index){
+  char path[96];
+  snprintf(path, 96, "editing:%d:%s", *(uint16_t*)ctx, list);
+  return object_property_get_n(user, path, index);
+}
+
+static uint16_t text_len(void* ctx, char* list){
+  char path[96];
+  snprintf(path, 96, "editing:%d:%s", *(uint16_t*)ctx, list);
+  return object_property_length(user, path);
+}
+
+#define RETRY_MAX 4
+
+// The target refused the live rule: what it expected isn't there. Put each edit where it
+// can go now, if anywhere, back in the same rule (empty again), and send it. What can't be
+// is dropped, with a red tick where it was.
+
+static bool retry_refused(object* live, char* target){
+
+  uint16_t at = editing_index(target);
+  edit_text txt = { text_at, text_len, &at };
+
+  char kps[RETRY_MAX][KEYPATH_LEN];
+  char rules[RETRY_MAX][RULE_LEN];
+  uint8_t n = 0;
+  bool flashed = false;
+
+  char keyesc[KEYPATH_LEN];
+  for(int16_t i = 1; i <= object_property_size(live, ":"); i++){
+
+    if(!is_edit_key(live, i, keyesc)) continue;
+
+    char rule[RULE_LEN], base[KEYPATH_LEN];
+    rule_text(live, keyesc, rule, RULE_LEN);
+
+    uint16_t index = edit_split_keypath(keyesc, base, KEYPATH_LEN);
+    if(!flashed){
+      flash(target, index);
+      flashed = true;
+    }
+    if(n < RETRY_MAX && edit_reanchor(keyesc, rule, &txt, kps[n], rules[n])) n++;
+  }
+  retire(live, target);
+  if(!n) return false;
+
+  for(uint8_t i = 0; i < n; i++) place(live, kps[i], rules[i]);
+  promote(live, target);
+  return true;
+}
+
 static void note_wake(uint32_t* wake){
   if(!*wake || (int32_t)(ping_at - *wake) < 0) *wake = ping_at;
 }
@@ -249,7 +315,8 @@ static void service(char* target, uint32_t* wake){
   if(!get_rules(target, false, &live, &buf)) return;
 
   if(live){
-    if(!edit_landed(live, target)){
+    rule_state_t st = rule_state(live, target, true);
+    if(st == RULE_WAITING){
       uint32_t now = time_ms();
       if((int32_t)(now - ping_at) >= 0){
         log_write("pinging target about edit");
@@ -257,6 +324,10 @@ static void service(char* target, uint32_t* wake){
         ping_gap = !ping_gap? 1000: (ping_gap < 16000? ping_gap * 2: ping_gap);
         ping_at  = now + ping_gap;
       }
+      note_wake(wake);
+      return;
+    }
+    if(st == RULE_REFUSED && retry_refused(live, target)){
       note_wake(wake);
       return;
     }
@@ -288,6 +359,12 @@ uint32_t edit_flush(void){
     char target[MAX_UID_LEN];
     snprintf(target, MAX_UID_LEN, "%s", key + 5);
     service(target, &wake);
+  }
+  if(page.editor.flash_until){
+    uint32_t now = (uint32_t)time_ms();
+    if((int32_t)(now - page.editor.flash_until) >= 0) page.editor.flash_until = 0;
+    else
+    if(!wake || (int32_t)(page.editor.flash_until - wake) < 0) wake = page.editor.flash_until;
   }
   return wake;
 }
@@ -363,3 +440,78 @@ void edit_delete_expecting(char* target_uid, char* key, uint16_t index, char* ex
   }
   queue_edit(target_uid, keypath, rule);
 }
+
+// -------------------- What's pending, for showing --------------------
+
+typedef void (*edit_op_fn)(void* ctx, char* keypath, char* rule);
+
+static void each_key(object* rule, edit_op_fn fn, void* ctx){
+  char keyesc[KEYPATH_LEN];
+  for(int16_t i = 1; i <= object_property_size(rule, ":"); i++){
+    if(!is_edit_key(rule, i, keyesc)) continue;
+    char r[RULE_LEN];
+    rule_text(rule, keyesc, r, RULE_LEN);
+    fn(ctx, keyesc, r);
+  }
+}
+
+// In the order they'll land: the live rule if it's still waiting (if it's landed, it's
+// already in the text), then the buffer, then what's held
+
+static void each_pending(char* target, edit_op_fn fn, void* ctx){
+
+  object* live; object* buf;
+  if(get_rules(target, false, &live, &buf)){
+    if(live && rule_state(live, target, false) == RULE_WAITING) each_key(live, fn, ctx);
+    each_key(buf, fn, ctx);
+  }
+  for(uint8_t i = 0; i < held_n; i++){
+    if(!strcmp(held[i].target, target)) fn(ctx, held[i].keypath, held[i].rule);
+  }
+}
+
+uint32_t edit_pending_stamp(char* target){
+
+  uint32_t h = 17;
+  if(!target) return h;
+
+  object* live; object* buf;
+  if(get_rules(target, false, &live, &buf)){
+    h = h * 31 + object_property_int32(buf, "Ver");
+    if(live) h = h * 31 + object_property_int32(live, "Ver");
+  }
+  for(uint8_t i = 0; i < held_n; i++){
+    if(strcmp(held[i].target, target)) continue;
+    for(char* c = held[i].keypath; *c; c++) h = h * 31 + *c;
+    for(char* c = held[i].rule;    *c; c++) h = h * 31 + *c;
+  }
+  return h;
+}
+
+static edit_view the_view;
+
+static void view_op(void* ctx, char* keypath, char* rule){
+  edit_view_apply((edit_view*)ctx, "text", keypath, rule);
+}
+
+edit_view* edit_view_of(char* path){
+  edit_view_begin(&the_view, object_pathpair_length(user, path, "text"));
+  char* target = object_property(user, path);
+  if(target) each_pending(target, view_op, &the_view);
+  return &the_view;
+}
+
+char* edit_view_text(edit_view* v, char* path, view_word* w){
+  char* word = (w->flags & VIEW_ADD)? v->pending[w->src]: object_pathpair_get_n(user, path, "text", w->src);
+  return word? word: "";
+}
+
+char* edit_view_logical_word(edit_view* v, char* path, uint16_t index){
+  uint16_t seen = 0;
+  for(uint16_t i = 0; i < v->n; i++){
+    if(v->words[i].flags & VIEW_DEL) continue;
+    if(++seen == index) return edit_view_text(v, path, &v->words[i]);
+  }
+  return 0;
+}
+
