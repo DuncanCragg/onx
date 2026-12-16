@@ -400,6 +400,45 @@ void run_evaluate_edit_rule_tests() {
   object_property_set(edit2, "fruits", 0);
 
   onn_loop(); time_delay_ms(150);
+
+  // ----- refusal -----
+
+  object* target3 = object_new(0, "eval_edit_rule", "editable fruit tracker", 8);
+  char target3uid[128];
+  snprintf(target3uid, 128, "%s", object_property(target3, "UID"));
+
+  object* edit3 = object_new(0, 0, "fruit tracker edit rule", 8);
+  char edit3uid[128];
+  snprintf(edit3uid, 128, "%s", object_property(edit3, "UID"));
+  object_property_add(edit3, "Notifying", target3uid);
+  object_property_set(edit3, "edit-target", target3uid);
+
+  send_edit(edit3, "fruits", "=> grapes pear");
+  object_property_set(edit3, "fruits\\:1", "kiwi => lime");
+  onn_loop();
+  tests_assert_equal(object_property(target3, "fruits:1"), "grapes",
+                     "refused: nothing changed");
+  tests_assert_equal_num(object_property_length(target3, "edits-refused"), 1,
+                     "refused: noted in edits-refused");
+  tests_assert(     !strncmp(object_property(target3, "edits-refused"), edit3uid, strlen(edit3uid)),
+                     "refused: it's the rule that's noted");
+  object_property_add(edit3, "Notifying", target3uid);
+  onn_loop();
+  tests_assert_equal_num(object_property_length(target3, "edits-refused"), 1,
+                     "refused: re-notifying doesn't add it again");
+  tests_assert_equal_num(object_property_length(target3, "edits-done"), 1,
+                     "refused: the one rule in edits-done is the earlier set");
+
+  object_property_set(target3, "fruits:1", "kiwi");
+  object_property_add(edit3, "Notifying", target3uid);
+  onn_loop();
+  tests_assert_equal(object_property(target3, "fruits:1"), "lime",
+                     "refused rule stands, and applies once the target matches");
+  tests_assert_equal_num(object_property_length(target3, "edits-refused"), 0,
+                     "refused entry is dropped once it's applied");
+  tests_assert_equal_num(object_property_length(target3, "edits-done"), 1,
+                     "edits-done has the rule, one entry per rule");
+
   onn_loop(); time_delay_ms(150);
 }
 

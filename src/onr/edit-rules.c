@@ -199,33 +199,36 @@ static void apply_edit_key(object* o, edit_key* k){
   }
 }
 
-// edits-done: rule-uid@Ver for each rule applied, the latest only
+// edits-done and edits-refused: rule-uid@Ver for each rule, the latest only
 
-static uint16_t done_find(object* o, char* ruleuid){
-  uint16_t len = object_property_length(o, "edits-done");
+static uint16_t ledger_find(object* o, char* list, char* ruleuid){
+  uint16_t len = object_property_length(o, list);
   uint16_t ul = strlen(ruleuid);
   for(uint16_t i = 1; i <= len; i++){
-    char* e = object_property_get_n(o, "edits-done", i);
+    char* e = object_property_get_n(o, list, i);
     if(e && !strncmp(e, ruleuid, ul) && e[ul] == '@') return i;
   }
   return 0;
 }
 
-static bool done_has(object* o, char* ruleuid, char* entry){
-  uint16_t i = done_find(o, ruleuid);
+static bool ledger_has(object* o, char* list, char* ruleuid, char* entry){
+  uint16_t i = ledger_find(o, list, ruleuid);
   if(!i) return false;
-  char* e = object_property_get_n(o, "edits-done", i);
+  char* e = object_property_get_n(o, list, i);
   return e && !strcmp(e, entry);
 }
 
-static void done_record(object* o, char* ruleuid, char* entry){
-  uint16_t i = done_find(o, ruleuid);
-  if(i){
-    char path[32];
-    snprintf(path, 32, "edits-done:%d", i);
-    object_property_set(o, path, 0);
-  }
-  object_property_insert(o, "edits-done", entry);
+static void ledger_drop(object* o, char* list, char* ruleuid){
+  uint16_t i = ledger_find(o, list, ruleuid);
+  if(!i) return;
+  char path[32];
+  snprintf(path, 32, "%s:%d", list, i);
+  object_property_set(o, path, 0);
+}
+
+static void ledger_record(object* o, char* list, char* ruleuid, char* entry){
+  ledger_drop(o, list, ruleuid);
+  object_property_insert(o, list, entry);
 }
 
 bool evaluate_edit_rule(object* o, void* d){
@@ -249,7 +252,7 @@ bool evaluate_edit_rule(object* o, void* d){
 
   char entry[EDIT_UID_LEN + 16];
   snprintf(entry, sizeof(entry), "%s@%ld", ruleuid, object_property_int32(o, "Alerted:Ver"));
-  if(done_has(o, ruleuid, entry)) return true;  // already applied
+  if(ledger_has(o, "edits-done", ruleuid, entry)) return true;  // already applied
 
   uint16_t pos[EDIT_KEYS_MAX];
   uint16_t idx[EDIT_KEYS_MAX];
@@ -272,8 +275,9 @@ bool evaluate_edit_rule(object* o, void* d){
   for(uint8_t i = 0; i < n; i++){
     parse_edit_key(o, pos[i], &k);
     if(!holds(o, &k)){
-      log_write("edit rule doesn't hold\n");
-      return true;
+      log_write("edit rule doesn't hold");
+      if(!ledger_has(o, "edits-refused", ruleuid, entry)) ledger_record(o, "edits-refused", ruleuid, entry);
+      return true; // it stands: if the target comes to match, it'll be applied
     }
   }
   for(uint8_t i = 1; i < n; i++){ // highest index first
@@ -287,6 +291,7 @@ bool evaluate_edit_rule(object* o, void* d){
     parse_edit_key(o, pos[i], &k);
     apply_edit_key(o, &k);
   }
-  done_record(o, ruleuid, entry);
+  ledger_record(o, "edits-done", ruleuid, entry);
+  ledger_drop(o, "edits-refused", ruleuid);
   return true;
 }
