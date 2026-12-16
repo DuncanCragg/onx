@@ -263,7 +263,7 @@ bool evaluate_edit_rule(object* o, void* d){
   for(uint16_t i = 1; i <= size; i++){
     if(!parse_edit_key(o, i, &k)) continue;
     if(n == EDIT_KEYS_MAX){
-      log_write("edit rule has too many keys");
+      log_write("edit rule has too many keys\n");
       return true;
     }
     pos[n] = i;
@@ -275,7 +275,7 @@ bool evaluate_edit_rule(object* o, void* d){
   for(uint8_t i = 0; i < n; i++){
     parse_edit_key(o, pos[i], &k);
     if(!holds(o, &k)){
-      log_write("edit rule doesn't hold");
+      log_write("edit rule doesn't hold\n");
       if(!ledger_has(o, "edits-refused", ruleuid, entry)) ledger_record(o, "edits-refused", ruleuid, entry);
       return true; // it stands: if the target comes to match, it'll be applied
     }

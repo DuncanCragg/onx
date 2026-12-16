@@ -319,7 +319,7 @@ static void service(char* target, uint32_t* wake){
     if(st == RULE_WAITING){
       uint32_t now = time_ms();
       if((int32_t)(now - ping_at) >= 0){
-        log_write("pinging target about edit");
+        log_write("pinging target about edit\n");
         object_property_add(live, "Notifying", target);
         ping_gap = !ping_gap? 1000: (ping_gap < 16000? ping_gap * 2: ping_gap);
         ping_at  = now + ping_gap;
@@ -344,7 +344,9 @@ static void service(char* target, uint32_t* wake){
     promote(buf, target);
     note_wake(wake);
   }
-  else editing_remove(target);
+  else{
+    editing_remove(target);
+  }
 }
 
 // Call once an evaluation. Returns when it next needs to run, if it does (0 if not), ms.
@@ -377,7 +379,7 @@ void edit_set(char* target_uid, char* key, char* val){
   if(!target_uid || !val) return;
   char esc[RULE_LEN], rule[RULE_LEN];
   if(!edit_escape_tokens(val, esc, RULE_LEN) || !edit_fmt(rule, RULE_LEN, "=> %s", esc)){
-    log_write("edit too long");
+    log_write("edit too long\n");
     return;
   }
   queue_edit(target_uid, key, rule);
@@ -393,7 +395,7 @@ void edit_list_prepend(char* target_uid, char* key, char* val){
   if(!target_uid || !val) return;
   char esc[RULE_LEN], rule[RULE_LEN];
   if(!edit_escape_tokens(val, esc, RULE_LEN) || !edit_fmt(rule, RULE_LEN, "=> %s @.", esc)){
-    log_write("edit too long");
+    log_write("edit too long\n");
     return;
   }
   queue_edit(target_uid, key, rule);
@@ -403,7 +405,7 @@ void edit_list_append(char* target_uid, char* key, char* val){
   if(!target_uid || !val) return;
   char esc[RULE_LEN], rule[RULE_LEN];
   if(!edit_escape_tokens(val, esc, RULE_LEN) || !edit_fmt(rule, RULE_LEN, "=> @. %s", esc)){
-    log_write("edit too long");
+    log_write("edit too long\n");
     return;
   }
   queue_edit(target_uid, key, rule);
@@ -414,7 +416,7 @@ void edit_list_insert(char* target_uid, char* key, uint16_t index, char* val){
   char esc[RULE_LEN], rule[RULE_LEN], keypath[KEYPATH_LEN];
   if(!edit_escape_tokens(val, esc, RULE_LEN) || !edit_fmt(rule, RULE_LEN, "=> %s @.", esc) ||
      !edit_make_keypath(keypath, key, index)){
-    log_write("edit too long");
+    log_write("edit too long\n");
     return;
   }
   queue_edit(target_uid, keypath, rule);
@@ -424,7 +426,7 @@ void edit_delete(char* target_uid, char* key, uint16_t index){
   if(!target_uid) return;
   char keypath[KEYPATH_LEN];
   if(!edit_make_keypath(keypath, key, index)){
-    log_write("edit too long");
+    log_write("edit too long\n");
     return;
   }
   queue_edit(target_uid, keypath, "=>");
@@ -435,7 +437,7 @@ void edit_delete_expecting(char* target_uid, char* key, uint16_t index, char* ex
   char esc[RULE_LEN], rule[RULE_LEN], keypath[KEYPATH_LEN];
   if(!edit_escape_tokens(expected, esc, RULE_LEN) || !edit_fmt(rule, RULE_LEN, "%s =>", esc) ||
      !edit_make_keypath(keypath, key, index)){
-    log_write("edit too long");
+    log_write("edit too long\n");
     return;
   }
   queue_edit(target_uid, keypath, rule);
