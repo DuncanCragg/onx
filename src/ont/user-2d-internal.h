@@ -63,8 +63,6 @@ typedef struct {
   para_metrics metrics;     // from the last measure pass
   uint32_t     metrics_key; // what that was measured against; 0 = not yet
 
-  uint16_t flash_at;    // where the target refused an edit: shown as a red tick...
-  uint32_t flash_until; // ...until this time
 
 } text_editor;
 
@@ -186,7 +184,7 @@ edit_view* edit_view_of(char* path);                              // the text wi
 char*      edit_view_text(edit_view* v, char* path, view_word* w);
 char*      edit_view_logical_word(edit_view* v, char* path, uint16_t index);
 
-uint32_t edit_flush(void);
+void edit_flush(void);
 
 // -------------------- user-2d-editor.c --------------------
 

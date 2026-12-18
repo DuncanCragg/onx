@@ -87,4 +87,32 @@ void run_edit_rebase_tests(void){
                "projected edit applies a guarded deletion");
   const char* want7[] = {"sit", "mat", "dog"};
   expect_seq(&projected, want7, 3, "projected operations preserve their application order");
+
+  /* Guarded insertions are idempotent: the anchor must still be present, or
+     the indexed end slot must still be absent. */
+  const char* append_words[] = {"a", "b"};
+  seq(&projected, append_words, 2);
+  used = 0;
+  tests_assert(edit_sequence_apply(&projected, "list\\:3", "# => c",
+                                  storage, sizeof(storage), &used),
+               "projected edit applies an absent-slot append");
+  const char* appended_words[] = {"a", "b", "c"};
+  expect_seq(&projected, appended_words, 3, "guarded append adds one token");
+  tests_assert(!edit_sequence_apply(&projected, "list\\:3", "# => c",
+                                   storage, sizeof(storage), &used),
+               "replaying an append fails once its end slot is occupied");
+
+  const char* anchored_words[] = {"a", "b", "c"};
+  seq(&projected, anchored_words, 3);
+  used = 0;
+  tests_assert(edit_sequence_apply(&projected, "list\\:2", "b => local @.",
+                                  storage, sizeof(storage), &used),
+               "projected edit applies an insertion guarded by an anchor token");
+  const char* anchored_result[] = {"a", "local", "b", "c"};
+  expect_seq(&projected, anchored_result, 4,
+             "anchored insertion preserves the existing anchor token");
+  tests_assert(!edit_sequence_apply(&projected, "list\\:2", "b => local @.",
+                                   storage, sizeof(storage), &used),
+               "replaying an anchored insertion fails after the anchor moves");
+
 }

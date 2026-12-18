@@ -303,14 +303,45 @@ bool edit_sequence_apply(edit_sequence* seq, char* keypath, char* rule,
     return true;
   }
 
-  /* Guarded delete/replacement. Indexed editor deletes must still find exactly
-     the words the user selected; silently applying a different deletion is unsafe. */
+  /* Guarded indexed insert-at-end. This is the wire form used to make an
+     append idempotent: the slot must still be absent, and the rule must not
+     replay after a successful insertion. */
+  if(index && lhs == 1 && !strcmp(tokens[0], "#")) {
+    if(at != seq->n || atdot) return false;
+    for(uint16_t i = 0; i < nrhs; i++) {
+      char* word = tokens[rhs[i]];
+      if(word[0] == '\\') word++;
+      if(word[0] == '@' && word[1]) return false;
+      if(!seq_insert(seq, seq->n, word, storage, storage_size, storage_used)) return false;
+    }
+    return true;
+  }
+
+  /* Guarded delete/replacement or insertion anchored on an existing token.
+     Indexed editor deletes must still find exactly the words the user selected;
+     an @. marker preserves those matched words while inserting around them. */
   if(index) {
     if(at + lhs > seq->n) return false;
     for(uint16_t i = 0; i < lhs; i++) {
       char* want = tokens[i];
       if(want[0] == '\\') want++;
       if(!same_word(seq->words[at + i], want)) return false;
+    }
+    if(atdot) {
+      for(uint16_t i = 0; i < before; i++) {
+        char* word = tokens[rhs[i]];
+        if(word[0] == '\\') word++;
+        if(word[0] == '@' && word[1]) return false;
+        if(!seq_insert(seq, at + i, word, storage, storage_size, storage_used)) return false;
+      }
+      for(uint16_t i = before; i < nrhs; i++) {
+        char* word = tokens[rhs[i]];
+        if(word[0] == '\\') word++;
+        if(word[0] == '@' && word[1]) return false;
+        if(!seq_insert(seq, at + before + lhs + (i - before), word,
+                       storage, storage_size, storage_used)) return false;
+      }
+      return true;
     }
     seq_delete(seq, at, lhs);
     for(uint16_t i = 0; i < nrhs; i++) {

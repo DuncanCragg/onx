@@ -57,8 +57,24 @@ static void delete_logical(edit_view* v, uint16_t idx, uint16_t count){
   }
 }
 
-void edit_view_apply(edit_view* v, char* list, char* keypath, char* rule){
+static void insert_token_range(edit_view* v, uint16_t p, char** tokens,
+                               uint16_t start, uint16_t end){
+  char body[RULE_LEN];
+  uint16_t used = 0;
+  body[0] = 0;
+  for(uint16_t i = start; i < end; i++){
+    uint16_t len = strlen(tokens[i]);
+    uint16_t sep = used? 1: 0;
+    if((uint32_t)used + sep + len + 1 > sizeof(body)) return;
+    if(sep) body[used++] = ' ';
+    memcpy(body + used, tokens[i], len);
+    used += len;
+    body[used] = 0;
+  }
+  if(used) insert_tokens(v, p, body);
+}
 
+void edit_view_apply(edit_view* v, char* list, char* keypath, char* rule){
   char base[KEYPATH_LEN], body[RULE_LEN];
   uint16_t idx = edit_split_keypath(keypath, base, KEYPATH_LEN);
   if(strcmp(base, list)) return;
@@ -67,6 +83,51 @@ void edit_view_apply(edit_view* v, char* list, char* keypath, char* rule){
     if(idx) delete_logical(v, idx, 1);
     return;
   }
+
+  /* New wire rules carry an explicit LHS guard. Reflect these directly in the
+     pending view; edit_classify() intentionally only recognises the older,
+     unguarded editor syntax. */
+  char tmp[RULE_LEN];
+  if(strlen(rule) < sizeof(tmp)){
+    snprintf(tmp, sizeof(tmp), "%s", rule);
+    char* tokens[128];
+    uint16_t nt = 0, arrow = UINT16_MAX, atdot = UINT16_MAX;
+    char* save = 0;
+    for(char* t = strtok_r(tmp, " ", &save); t; t = strtok_r(0, " ", &save)){
+      if(nt == sizeof(tokens) / sizeof(tokens[0])) return;
+      tokens[nt++] = t;
+    }
+    for(uint16_t i = 0; i < nt; i++){
+      if(!strcmp(tokens[i], "=>")){ arrow = i; break; }
+    }
+    if(arrow != UINT16_MAX){
+      for(uint16_t i = arrow + 1; i < nt; i++){
+        if(!strcmp(tokens[i], "@.")){ atdot = i; break; }
+      }
+      uint16_t lhs = arrow;
+      if(idx && lhs){
+        if(lhs == 1 && !strcmp(tokens[0], "#")){
+          /* A guarded append is anchored at the logical end of the list. */
+          insert_token_range(v, physical_of(v, v->logical + 1), tokens,
+                             arrow + 1, nt);
+          return;
+        }
+        if(atdot != UINT16_MAX){
+          uint16_t before = atdot - arrow - 1;
+          insert_token_range(v, physical_of(v, idx), tokens, arrow + 1, atdot);
+          insert_token_range(v, physical_of(v, idx + before + lhs), tokens,
+                             atdot + 1, nt);
+          return;
+        }
+        delete_logical(v, idx, lhs);
+        insert_token_range(v, physical_of(v, idx), tokens, arrow + 1, nt);
+        return;
+      }
+    }
+  }
+
+  /* Retain support for the original unguarded operations used by the editor
+     before intent canonicalisation. */
   switch(edit_classify(rule, body, RULE_LEN)){
     case K_INSERT: insert_tokens(v, idx? physical_of(v, idx): 0, body); break;
     case K_APPEND: insert_tokens(v, v->n, body);                        break;

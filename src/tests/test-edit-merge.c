@@ -127,26 +127,6 @@ void run_edit_merge_tests() {
 
 // ----- re-anchoring -------
 
-static char* t_words[] = { 0, "a", "b", "c", "b", "d" }; // 1-based
-static char* t_at(void* ctx, char* list, uint16_t i){ return (i >= 1 && i <= 5)? t_words[i]: 0; }
-static uint16_t t_len(void* ctx, char* list){ return 5; }
-
-static void anchors(char* kp, char* rule, char* wkp, char* msg){
-  edit_text txt = { t_at, t_len, 0 };
-  char okp[KEYPATH_LEN], orule[RULE_LEN];
-  bool ok = edit_reanchor(kp, rule, &txt, okp, orule);
-  tests_assert(ok, msg);
-  if(!ok) return;
-  tests_assert_equal(okp,   wkp,  msg);
-  tests_assert_equal(orule, rule, msg);
-}
-
-static void dropped(char* kp, char* rule, char* msg){
-  edit_text txt = { t_at, t_len, 0 };
-  char okp[KEYPATH_LEN], orule[RULE_LEN];
-  tests_assert(!edit_reanchor(kp, rule, &txt, okp, orule), msg);
-}
-
 // ----- the view -------
 
 static char* base_names[] = { 0, "a", "b", "c", "d", "e" };
@@ -168,15 +148,7 @@ void run_edit_view_tests() {
 
   log_write("------edit view tests-----\n");
 
-  anchors("text\\:2", "b =>",   "text\\:2", "guarded delete: still there");
-  anchors("text\\:3", "b =>",   "text\\:2", "guarded delete: nearest, first if a tie");
-  anchors("text\\:5", "b =>",   "text\\:4", "guarded delete: moved up");
-  anchors("text\\:4", "b c =>", "text\\:2", "guarded delete of several: found elsewhere");
-  dropped("text\\:2", "z =>",   "guarded delete: not there any more");
-  anchors("text\\:3", "=> x @.", "text\\:3", "insert in range stays");
-  anchors("text\\:9", "=> x @.", "text\\:6", "insert past the end goes to the end");
-  dropped("text\\:2", "=>",     "unguarded delete isn't tried again");
-  dropped("text",     "=> @. x", "append isn't tried again");
+
 
   edit_view v;
 
@@ -228,4 +200,29 @@ void run_edit_view_tests() {
   edit_view_apply(&v, "text",  "text\\:2", "=> x @.");
   edit_view_apply(&v, "text", "title\\:1", "=>");
   tests_assert_equal(render(&v), "a +x b c", "view: other lists are left alone");
+
+  /* The canonical guarded forms generated for the single-rule protocol. */
+  edit_view_begin(&v, 3);
+  edit_view_apply(&v, "text", "text\\:4", "# => x");
+  tests_assert_equal(render(&v), "a b c +x", "view: guarded append");
+
+  edit_view_begin(&v, 3);
+  edit_view_apply(&v, "text", "text\\:2", "b => x @.");
+  tests_assert_equal(render(&v), "a +x b c", "view: guarded insert before anchor");
+
+  edit_view_begin(&v, 3);
+  edit_view_apply(&v, "text", "text\\:2", "b => @. x");
+  tests_assert_equal(render(&v), "a b +x c", "view: guarded insert after anchor");
+
+  edit_view_begin(&v, 3);
+  edit_view_apply(&v, "text", "text\\:2", "b =>");
+  tests_assert_equal(render(&v), "a -b c", "view: guarded delete");
+
+  edit_view_begin(&v, 3);
+  edit_view_apply(&v, "text", "text\\:2", "b => B");
+  tests_assert_equal(render(&v), "a -b +B c", "view: guarded replacement");
+
+  edit_view_begin(&v, 3);
+  edit_view_apply(&v, "text", "text\\:2", "b c => X Y");
+  tests_assert_equal(render(&v), "a -b -c +X +Y", "view: guarded multi-token replacement");
 }

@@ -71,47 +71,6 @@ rule_kind edit_classify(char* rule, char* body, uint16_t n){
   return K_OTHER;
 }
 
-bool edit_reanchor(char* kp, char* rule, edit_text* txt, char* okp, char* orule){
-
-  char body[RULE_LEN], base[KEYPATH_LEN];
-  rule_kind k = edit_classify(rule, body, RULE_LEN);
-  uint16_t idx = edit_split_keypath(kp, base, KEYPATH_LEN);
-  if(!idx) return false;
-
-  uint16_t len = txt->len(txt->ctx, base);
-
-  if(k == K_INSERT){
-    return edit_make_keypath(okp, base, idx > len + 1? len + 1: idx) && edit_fmt(orule, RULE_LEN, "%s", rule);
-  }
-  if(k == K_DELETE){
-
-    char tmp[RULE_LEN];
-    char* want[16];
-    uint16_t c = 0;
-    if(!edit_fmt(tmp, RULE_LEN, "%s", body)) return false;
-    char* save;
-    for(char* t = strtok_r(tmp, " ", &save); t; t = strtok_r(0, " ", &save)){
-      if(c == 16) return false;
-      want[c++] = (t[0] == '\\')? t + 1: t;
-    }
-    uint16_t best = 0;
-    uint16_t bestd = 0xffff;
-    for(uint16_t j = 1; c && j + c - 1 <= len; j++){
-      bool match = true;
-      for(uint16_t t = 0; t < c && match; t++){
-        char* have = txt->at(txt->ctx, base, j + t);
-        match = have && !strcmp(have, want[t]);
-      }
-      if(!match) continue;
-      uint16_t d = (j > idx)? j - idx: idx - j;
-      if(!best || d < bestd){ best = j; bestd = d; }
-    }
-    if(!best) return false;
-    return edit_make_keypath(okp, base, best) && edit_fmt(orule, RULE_LEN, "%s", rule);
-  }
-  return false;
-}
-
 bool edit_merge_op(char* ekp, char* erule, char* nkp, char* nrule, char* okp, char* orule){
 
   char eb[RULE_LEN], nb[RULE_LEN];

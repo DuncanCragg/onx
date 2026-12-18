@@ -170,10 +170,6 @@ static void flow_word(flow* f, char* word, uint8_t flags, uint16_t before, uint1
   }
   if(f->scroll_node){
 
-    if(e->flash_until && !edit_slot && !(flags & VIEW_DEL) && before == e->flash_at &&
-       (int32_t)((uint32_t)time_ms() - e->flash_until) < 0){
-      g2d_node_rectangle(f->scroll_node, f->k, f->j * LINE_HEIGHT, CURSOR_WIDTH, LINE_HEIGHT, G2D_RED);
-    }
     uint16_t word_g2d_node = g2d_node_create(f->scroll_node,
                                              f->k, f->j * LINE_HEIGHT,
                                              word_width, LINE_HEIGHT,

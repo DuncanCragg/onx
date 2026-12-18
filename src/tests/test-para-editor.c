@@ -56,8 +56,12 @@ void run_para_editor_tests(void) {
                      "wire rule carries an ordinary ver-edit condition");
   tests_assert_equal(object_property(rule, "onr-ping"), "1",
                      "wire rule uses onr-ping for its initial notification");
-  tests_assert_equal(object_property(rule, "text:2"), "@.",
-                     "wire rule carries the append operation");
+  tests_assert_equal(object_property_get_n(rule, "text\\:4", 1), "#",
+                     "wire append is guarded by an absent end slot");
+  tests_assert_equal(object_property_get_n(rule, "text\\:4", 2), "=>",
+                     "wire append uses an ordinary indexed ONR condition");
+  tests_assert_equal(object_property_get_n(rule, "text\\:4", 3), "rug",
+                     "wire append carries the new token");
 
   char original_rule_uid[MAX_UID_LEN];
   snprintf(original_rule_uid, sizeof(original_rule_uid), "%s", rule_uid);
@@ -66,7 +70,9 @@ void run_para_editor_tests(void) {
                      "subsequent edits reuse the same transmitted rule object");
   tests_assert_equal(object_property(rule, "onr-ping"), "2",
                      "each change to the mutable rule advances onr-ping");
-  tests_assert_equal(object_property(rule, "text:4"), "dog",
+  tests_assert_equal(object_property_get_n(rule, "text\\:4", 3), "rug",
+                     "the mutable rule retains the first appended token");
+  tests_assert_equal(object_property_get_n(rule, "text\\:4", 4), "dog",
                      "the mutable rule contains the latest combined intent");
 
   onn_loop();
@@ -125,8 +131,10 @@ void run_para_editor_tests(void) {
                      "a non-overlapping remote edit reactivates the rule on the new base");
   tests_assert_equal(object_property(disjoint_rule, "ver-edit"), "2",
                      "the rebased rule matches the latest ver-edit");
-  tests_assert_equal(object_property_get_n(disjoint_rule, "text\\:4", 2), "local",
-                     "the regenerated operation is anchored after the remote prefix edit");
+  tests_assert_equal(object_property_get_n(disjoint_rule, "text\\:4", 1), "#",
+                     "the regenerated append requires an absent end slot");
+  tests_assert_equal(object_property_get_n(disjoint_rule, "text\\:4", 3), "local",
+                     "the regenerated operation carries the local token");
   onn_loop();
   tests_assert_equal(object_property(disjoint, "text:1"), "blue",
                      "the remote prefix edit survives rebase");
@@ -220,4 +228,109 @@ void run_para_editor_tests(void) {
                "an already-satisfied scalar edit is not retransmitted");
   tests_assert(!object_property(satisfied_intent, "base-ver-edit"),
                "an already-satisfied scalar intent is cleared");
+
+  /* Non-paragraph objects use the same one-rule/one-intent protocol. Their
+     ONN Ver checkpoint is local bookkeeping, never a ver-match condition. */
+  object* list = object_new(0, "eval_para_editor_test", "list editable", 16);
+  char list_uid[MAX_UID_LEN];
+  snprintf(list_uid, sizeof(list_uid), "%s", object_property(list, "UID"));
+  object_property_set(list, "list", "a b");
+  onn_run_evaluators(list_uid, 0); onn_loop();
+  char list_base_ver[MAX_UID_LEN];
+  snprintf(list_base_ver, sizeof(list_base_ver), "%s", object_property(list, "Ver"));
+  edit_list_append(list_uid, "list", "c");
+
+  char list_intent_key[MAX_UID_LEN + 24], list_rule_key[MAX_UID_LEN + 24];
+  snprintf(list_intent_key, sizeof(list_intent_key), "edit-intent-%s", list_uid);
+  snprintf(list_rule_key, sizeof(list_rule_key), "edit-rule-%s", list_uid);
+  object* list_intent = onn_get_from_cache(object_property(responses, list_intent_key));
+  object* list_rule = onn_get_from_cache(object_property(responses, list_rule_key));
+  tests_assert(list_intent && list_rule,
+               "non-paragraph edit creates one intent and one wire rule");
+  tests_assert_equal(object_property(list_intent, "base-Ver"), list_base_ver,
+                     "non-paragraph intent checkpoints ONN Ver locally");
+  tests_assert_equal(object_property(list_rule, "uid-match"), list_uid,
+                     "non-paragraph wire rule targets the object by UID");
+  tests_assert(!object_property(list_rule, "ver-match") &&
+               !object_property(list_rule, "ver-edit") &&
+               !object_property(list_rule, "edit-done"),
+               "non-paragraph rules have no special version or wrap-up conditions");
+  tests_assert_equal(object_property_get_n(list_rule, "list\\:3", 1), "#",
+                     "non-paragraph append has an absent-slot guard");
+  tests_assert_equal(object_property_get_n(list_rule, "list\\:3", 3), "c",
+                     "non-paragraph append carries its desired value");
+
+  /* A noisy unrelated property change advances ONN Ver, but not the edit.
+     The snapshot check should merely advance base-Ver and leave the same wire
+     rule active without another ping. */
+  char original_list_rule_uid[MAX_UID_LEN];
+  snprintf(original_list_rule_uid, sizeof(original_list_rule_uid), "%s",
+           object_property(list_rule, "UID"));
+  char original_ping[16];
+  snprintf(original_ping, sizeof(original_ping), "%s", object_property(list_rule, "onr-ping"));
+  object_property_set(list, "title", "an unrelated title");
+  char unrelated_ver[MAX_UID_LEN];
+  snprintf(unrelated_ver, sizeof(unrelated_ver), "%s", object_property(list, "Ver"));
+  edit_flush();
+  tests_assert_equal(object_property(responses, list_rule_key), original_list_rule_uid,
+                     "an unrelated update reuses the same wire rule");
+  tests_assert_equal(object_property(list_intent, "base-Ver"), unrelated_ver,
+                     "an unrelated update advances only the local Ver checkpoint");
+  tests_assert_equal(object_property(list_rule, "onr-ping"), original_ping,
+                     "an unrelated update does not ping the unchanged operation again");
+  onn_loop();
+  tests_assert_equal(object_property_get_n(list, "list", 3), "c",
+                     "the pending non-paragraph operation applies after unrelated Ver noise");
+  edit_flush();
+  tests_assert(!object_property(list_rule, "uid-match"),
+               "a satisfied non-paragraph rule is disabled");
+  tests_assert(!object_property(list_intent, "base-Ver"),
+               "a satisfied non-paragraph intent releases its base version");
+
+  /* A same-property remote edit is merged rather than overwritten. */
+  object* remote_list = object_new(0, "eval_para_editor_test", "list editable", 16);
+  char remote_uid[MAX_UID_LEN];
+  snprintf(remote_uid, sizeof(remote_uid), "%s", object_property(remote_list, "UID"));
+  object_property_set(remote_list, "list", "a b");
+  onn_run_evaluators(remote_uid, 0); onn_loop();
+  edit_list_append(remote_uid, "list", "local");
+  object_property_set(remote_list, "list:1", "remote");
+  edit_flush();
+  char remote_rule_key[MAX_UID_LEN + 24];
+  snprintf(remote_rule_key, sizeof(remote_rule_key), "edit-rule-%s", remote_uid);
+  object* remote_rule = onn_get_from_cache(object_property(responses, remote_rule_key));
+  tests_assert(object_property(remote_rule, "uid-match") != 0,
+               "a disjoint non-paragraph change reactivates the single rule");
+  tests_assert_equal(object_property_get_n(remote_rule, "list\\:3", 1), "#",
+                     "a rebased non-paragraph append is guarded at the new end");
+  onn_loop();
+  tests_assert_equal(object_property_get_n(remote_list, "list", 1), "remote",
+                     "a non-paragraph rebase preserves the remote update");
+  tests_assert_equal(object_property_get_n(remote_list, "list", 3), "local",
+                     "a non-paragraph rebase applies the local append");
+  edit_flush();
+  tests_assert(!object_property(remote_rule, "uid-match"),
+               "a rebased non-paragraph intent is retired when satisfied");
+
+  /* An overlapping non-paragraph edit is left disabled and retained locally. */
+  object* conflict_list = object_new(0, "eval_para_editor_test", "list editable", 16);
+  char conflict_list_uid[MAX_UID_LEN];
+  snprintf(conflict_list_uid, sizeof(conflict_list_uid), "%s", object_property(conflict_list, "UID"));
+  object_property_set(conflict_list, "list", "a b");
+  onn_run_evaluators(conflict_list_uid, 0); onn_loop();
+  edit_delete_expecting(conflict_list_uid, "list", 1, "a");
+  object_property_set(conflict_list, "list:1", "remote");
+  edit_flush();
+  char conflict_list_intent_key[MAX_UID_LEN + 24], conflict_list_rule_key[MAX_UID_LEN + 24];
+  snprintf(conflict_list_intent_key, sizeof(conflict_list_intent_key), "edit-intent-%s", conflict_list_uid);
+  snprintf(conflict_list_rule_key, sizeof(conflict_list_rule_key), "edit-rule-%s", conflict_list_uid);
+  object* conflict_list_intent = onn_get_from_cache(object_property(responses, conflict_list_intent_key));
+  object* conflict_list_rule = onn_get_from_cache(object_property(responses, conflict_list_rule_key));
+  tests_assert(!object_property(conflict_list_rule, "uid-match"),
+               "an overlapping non-paragraph edit disables the wire rule");
+  tests_assert_equal(object_property_get_n(conflict_list, "list", 1), "remote",
+                     "an overlapping non-paragraph edit does not overwrite remote data");
+  tests_assert(object_property_length(conflict_list_intent, "list\\:1"),
+               "an overlapping non-paragraph edit retains the local intent");
+
 }
