@@ -5,6 +5,7 @@
 
 #include "user-2d-internal.h"
 #include "edit-merge.h"
+#include "edit-rebase.h"
 
 /*
 Paragraph edits now have one transmitted rule object per target, plus a
@@ -38,7 +39,7 @@ objects first.
 */
 
 #define RULE_MAX_PROPS 12
-#define PARA_INTENT_MAX_PROPS 12
+#define PARA_INTENT_MAX_PROPS 32
 #define PARA_RULE_MAX_PROPS  16
 
 // -------------------- Key paths and rule text --------------------
@@ -137,7 +138,7 @@ static bool get_rules(char* target, bool create, object** live, object** buf){
 // list, merged into the key that does if it can be, otherwise not at all
 
 static bool place(object* buf, char* keypath, char* rule,
-                  char* why, uint16_t why_len){
+                  char* why, uint16_t why_len, uint8_t max_props){
 
   char base[KEYPATH_LEN];
   edit_split_keypath(keypath, base, KEYPATH_LEN);
@@ -203,13 +204,9 @@ static bool place(object* buf, char* keypath, char* rule,
 
   // Nothing could be merged. A distinct keypath is perfectly valid.
   //
-  // Keep two property slots available for promotion:
-  // uid-match and Notifying.
-  if(size >= RULE_MAX_PROPS - 2){
+  if(size >= max_props){
     snprintf(why, why_len,
-             "backing rule is full (%d/%d properties); "
-             "two slots are reserved for promotion",
-             size, RULE_MAX_PROPS);
+             "edit object is full (%d/%u properties)", size, max_props);
     return false;
   }
 
@@ -220,11 +217,11 @@ static bool place(object* buf, char* keypath, char* rule,
 
 
 static bool place_logged(object* rule, char* target,
-                         char* keypath, char* edit){
+                         char* keypath, char* edit, uint8_t max_props){
 
   char why[512];
 
-  if(place(rule, keypath, edit, why, sizeof(why)))
+  if(place(rule, keypath, edit, why, sizeof(why), max_props))
     return true;
 
   log_write("EDIT NOT STORED: target=%s key=%s rule='%s'\n",
@@ -259,7 +256,7 @@ static void submit_edit(char* target, char* keypath, char* rule){
   if(!get_rules(target, true, &live, &buf))
     return;
 
-  place_logged(buf, target, keypath, rule);
+  place_logged(buf, target, keypath, rule, RULE_MAX_PROPS - 2);
 }
 
 // -------------------- Sending, waiting, swapping --------------------
@@ -349,6 +346,258 @@ static bool para_snapshot_base(object* intent, object* target, char* keypath){
   return object_property_set(intent, saved, "true");
 }
 
+
+#define PARA_REBASE_MAX_PROPERTIES 8
+#define PARA_REBASE_MAX_OPS       12
+
+typedef struct {
+  char keypath[KEYPATH_LEN];
+  char rule[RULE_LEN];
+} para_rebase_op;
+
+typedef struct {
+  edit_sequence base, desired, current, merged;
+  char storage[MAX_OBJ_TEXT_LEN];
+  uint16_t storage_used;
+  edit_change changes[PARA_REBASE_MAX_OPS];
+  char properties[PARA_REBASE_MAX_PROPERTIES][KEYPATH_LEN];
+  uint8_t property_count;
+  para_rebase_op ops[PARA_REBASE_MAX_OPS];
+  uint8_t op_count;
+} para_rebase_workspace;
+
+static para_rebase_workspace para_rebase_work;
+
+static bool para_sequence_from_object(edit_sequence* seq, object* o, char* key){
+  seq->n = object_property_length(o, key);
+  if(seq->n > EDIT_REBASE_MAX) return false;
+  for(uint16_t i = 0; i < seq->n; i++){
+    char* word = object_property_get_n(o, key, i + 1);
+    if(!word) return false;
+    seq->words[i] = word;
+  }
+  return true;
+}
+
+static bool para_sequence_from_base(edit_sequence* seq, object* intent, char* prop){
+  char path[KEYPATH_LEN + 16], empty[KEYPATH_LEN + 24];
+  snprintf(path, sizeof(path), "base-%s", prop);
+  snprintf(empty, sizeof(empty), "base-empty-%s", prop);
+  if(object_property_is(intent, empty, "true")){
+    seq->n = 0;
+    return true;
+  }
+  return para_sequence_from_object(seq, intent, path);
+}
+
+static bool para_snapshot_current(object* intent, object* target, char* prop){
+  char path[KEYPATH_LEN + 16], empty[KEYPATH_LEN + 24], saved[KEYPATH_LEN + 24];
+  snprintf(path, sizeof(path), "base-%s", prop);
+  snprintf(empty, sizeof(empty), "base-empty-%s", prop);
+  snprintf(saved, sizeof(saved), "base-saved-%s", prop);
+
+  uint16_t n = object_property_length(target, prop);
+  if(!n){
+    object_property_set(intent, path, 0);
+    if(!object_property_set(intent, empty, "true") &&
+       !object_property_is(intent, empty, "true")) return false;
+  }
+  else{
+    /* The sequence scratch has been consumed by the merge; reuse its storage
+       rather than reserving another MAX_OBJ_TEXT_LEN buffer in static RAM. */
+    char* values = para_rebase_work.storage;
+    size_t used = 0;
+    values[0] = 0;
+    bool same = object_property_length(intent, path) == n;
+    for(uint16_t i = 1; i <= n; i++){
+      char* word = object_property_get_n(target, prop, i);
+      if(!word) return false;
+      char* have = object_property_get_n(intent, path, i);
+      if(!have || strcmp(have, word)) same = false;
+      size_t len = strlen(word);
+      size_t sep = i > 1? 1: 0;
+      if(used + sep + len + 1 > MAX_OBJ_TEXT_LEN) return false;
+      if(sep) values[used++] = ' ';
+      memcpy(values + used, word, len);
+      used += len;
+      values[used] = 0;
+    }
+    if(!same && !object_property_set(intent, path, values)) return false;
+    object_property_set(intent, empty, 0);
+  }
+  if(!object_property_set(intent, saved, "true") &&
+     !object_property_is(intent, saved, "true")) return false;
+  return true;
+}
+
+static void para_clear_snapshot(object* intent, char* prop){
+  char path[KEYPATH_LEN + 16], empty[KEYPATH_LEN + 24], saved[KEYPATH_LEN + 24];
+  snprintf(path, sizeof(path), "base-%s", prop);
+  snprintf(empty, sizeof(empty), "base-empty-%s", prop);
+  snprintf(saved, sizeof(saved), "base-saved-%s", prop);
+  object_property_set(intent, path, 0);
+  object_property_set(intent, empty, 0);
+  object_property_set(intent, saved, 0);
+}
+
+static bool para_join_words(const edit_sequence* seq, uint16_t start,
+                            uint16_t count, char* out, uint16_t out_size){
+  size_t used = 0;
+  out[0] = 0;
+  if(start + count > seq->n) return false;
+  for(uint16_t i = 0; i < count; i++){
+    const char* word = seq->words[start + i];
+    size_t len = strlen(word), sep = i? 1: 0;
+    if(used + sep + len + 1 > out_size) return false;
+    if(sep) out[used++] = ' ';
+    memcpy(out + used, word, len);
+    used += len;
+    out[used] = 0;
+  }
+  return true;
+}
+
+static bool para_collect_properties(object* intent){
+  para_rebase_work.property_count = 0;
+  char keypath[KEYPATH_LEN], base[KEYPATH_LEN];
+  for(int16_t i = 1; i <= object_property_size(intent, ":"); i++){
+    if(!is_edit_key(intent, i, keypath)) continue;
+    edit_split_keypath(keypath, base, sizeof(base));
+    bool found = false;
+    for(uint8_t p = 0; p < para_rebase_work.property_count; p++)
+      if(!strcmp(para_rebase_work.properties[p], base)) found = true;
+    if(found) continue;
+    if(para_rebase_work.property_count == PARA_REBASE_MAX_PROPERTIES) return false;
+    snprintf(para_rebase_work.properties[para_rebase_work.property_count++],
+             KEYPATH_LEN, "%s", base);
+  }
+  return para_rebase_work.property_count > 0;
+}
+
+static bool para_make_rebase_ops(char* prop, const edit_sequence* from,
+                                 const edit_sequence* to){
+  uint16_t nchanges = 0;
+  if(!edit_sequence_diff(from, to, para_rebase_work.changes,
+                         PARA_REBASE_MAX_OPS, &nchanges)) return false;
+
+  /* A mutable rule carries one operation at a time. After it lands, the target
+     increments ver-edit and the next operation is rebased against that result.
+     Keep the whole pending delta in the local intent, in ascending order. */
+  int16_t shift = 0;
+  for(uint16_t i = 0; i < nchanges; i++){
+    edit_change* change = &para_rebase_work.changes[i];
+    char old_words[RULE_LEN], new_words[RULE_LEN];
+    char old_esc[RULE_LEN], new_esc[RULE_LEN];
+    uint16_t removed = change->end - change->start;
+    if(!para_join_words(from, change->start, removed, old_words, sizeof(old_words)) ||
+       !para_join_words(to, change->replacement_start, change->replacement_count,
+                        new_words, sizeof(new_words)) ||
+       !edit_escape_tokens(old_words, old_esc, sizeof(old_esc)) ||
+       !edit_escape_tokens(new_words, new_esc, sizeof(new_esc))) return false;
+
+    if(para_rebase_work.op_count == PARA_REBASE_MAX_OPS) return false;
+    int32_t index = (int32_t)change->start + 1 + shift;
+    if(index < 1 || index > UINT16_MAX) return false;
+    para_rebase_op* op = &para_rebase_work.ops[para_rebase_work.op_count];
+    if(!edit_make_keypath(op->keypath, prop, (uint16_t)index)) return false;
+
+    if(!removed){
+      if(!*new_esc || !edit_fmt(op->rule, sizeof(op->rule), "=> %s @.", new_esc)) return false;
+    }
+    else if(!change->replacement_count){
+      if(!edit_fmt(op->rule, sizeof(op->rule), "%s =>", old_esc)) return false;
+    }
+    else if(!edit_fmt(op->rule, sizeof(op->rule), "%s => %s", old_esc, new_esc)) return false;
+
+    para_rebase_work.op_count++;
+    shift += (int16_t)change->replacement_count - (int16_t)removed;
+  }
+  return true;
+}
+
+/* Reconstruct the user's desired value from the original snapshot and its
+   ordered editor operations, then merge that intent onto the latest target. */
+static bool para_rebase_intent(object* intent, object* target){
+  para_rebase_work.op_count = 0;
+  if(!para_collect_properties(intent)) return false;
+
+  for(uint8_t p = 0; p < para_rebase_work.property_count; p++){
+    char* prop = para_rebase_work.properties[p];
+    edit_sequence* base = &para_rebase_work.base;
+    edit_sequence* desired = &para_rebase_work.desired;
+    edit_sequence* current = &para_rebase_work.current;
+    edit_sequence* merged = &para_rebase_work.merged;
+    if(!para_sequence_from_base(base, intent, prop)) return false;
+    *desired = *base;
+    para_rebase_work.storage_used = 0;
+
+    char keypath[KEYPATH_LEN];
+    for(int16_t i = 1; i <= object_property_size(intent, ":"); i++){
+      if(!is_edit_key(intent, i, keypath)) continue;
+      char op_base[KEYPATH_LEN];
+      edit_split_keypath(keypath, op_base, sizeof(op_base));
+      if(strcmp(op_base, prop)) continue;
+      char rule[RULE_LEN];
+      rule_text(intent, keypath, rule, sizeof(rule));
+      if(!edit_sequence_apply(desired, keypath, rule,
+                              para_rebase_work.storage, sizeof(para_rebase_work.storage),
+                              &para_rebase_work.storage_used)) return false;
+    }
+
+    if(!para_sequence_from_object(current, target, prop)) return false;
+    if(edit_sequence_merge3(base, desired, current, merged) != EDIT_REBASE_MERGED)
+      return false; /* retain the original intent, disabled, on overlap or limit */
+
+    if(!edit_sequence_equal(merged, current) &&
+       !para_make_rebase_ops(prop, current, merged)) return false;
+  }
+
+  /* Check the intent object's property budget before changing any of its
+     durable state. Snapshot metadata is retained; only operation keys change. */
+  int16_t old_ops = 0;
+  char old_key[KEYPATH_LEN];
+  for(int16_t i = 1; i <= object_property_size(intent, ":"); i++)
+    if(is_edit_key(intent, i, old_key)) old_ops++;
+  int16_t non_ops = object_property_size(intent, ":") - old_ops;
+  if(non_ops + para_rebase_work.op_count > PARA_INTENT_MAX_PROPS) return false;
+
+  /* All properties merged cleanly. Only now replace the old operations and
+     advance snapshots, so a conflict never destroys the user's original intent. */
+  clear_keys(intent);
+  for(uint8_t p = 0; p < para_rebase_work.property_count; p++){
+    char* prop = para_rebase_work.properties[p];
+    bool has_ops_for_property = false;
+    for(uint8_t i = 0; i < para_rebase_work.op_count; i++){
+      char op_base[KEYPATH_LEN];
+      edit_split_keypath(para_rebase_work.ops[i].keypath, op_base, sizeof(op_base));
+      if(!strcmp(op_base, prop)) has_ops_for_property = true;
+    }
+    if(has_ops_for_property){
+      if(!para_snapshot_current(intent, target, prop)) return false;
+    }
+    else para_clear_snapshot(intent, prop);
+  }
+
+  if(!para_rebase_work.op_count){
+    object_property_set(intent, "base-ver-edit", 0);
+    return true; /* another editor already achieved the requested state */
+  }
+
+  char* version = object_property(target, "ver-edit");
+  if(!version) version = "1";
+  if(!object_property_set(intent, "base-ver-edit", version)){
+    char* existing = object_property(intent, "base-ver-edit");
+    if(!existing || strcmp(existing, version)) return false;
+  }
+
+  for(uint8_t i = 0; i < para_rebase_work.op_count; i++){
+    char why[128];
+    if(!place(intent, para_rebase_work.ops[i].keypath, para_rebase_work.ops[i].rule,
+              why, sizeof(why), PARA_INTENT_MAX_PROPS)) return false;
+  }
+  return true;
+}
+
 static bool para_copy_ops(object* from, object* to){
   char keyesc[KEYPATH_LEN];
   for(int16_t i = 1; i <= object_property_size(from, ":"); i++){
@@ -359,6 +608,9 @@ static bool para_copy_ops(object* from, object* to){
       log_write("could not copy paragraph intent to wire rule: %s\n", why);
       return false;
     }
+    /* Send one delta operation per target version. The next is rebased and
+       pinged only after edit-done has advanced the paragraph's ver-edit. */
+    return true;
   }
   return true;
 }
@@ -439,7 +691,7 @@ static bool submit_para_edit(char* target_uid, char* keypath, char* edit){
   if(!para_base_version(intent, target) ||
      !para_snapshot_base(intent, target, keypath)) return false;
 
-  if(!place_logged(intent, target_uid, keypath, edit)) return false;
+  if(!place_logged(intent, target_uid, keypath, edit, PARA_INTENT_MAX_PROPS)) return false;
 
   /* Preserve the user's intent even after the target has moved on. In that case
      the current wire rule is disabled and will be rebuilt by the rebase stage. */
@@ -482,7 +734,7 @@ static rule_state_t rule_state(object* live, char* target, bool track){
   snprintf(ruleuid, MAX_UID_LEN, "%s", object_property(live, "UID"));
 
   char entry[MAX_UID_LEN + 16];
-  snprintf(entry, sizeof(entry), "%s@%d", ruleuid, object_property_int32(live, "Ver"));
+  snprintf(entry, sizeof(entry), "%s@%ld", ruleuid, object_property_int32(live, "Ver"));
 
   char path[48];
   snprintf(path, 48, "editing:%d:edits-done", at);
@@ -557,7 +809,7 @@ static bool retry_refused(object* live, char* target){
   retire(live, target);
   if(!n) return false;
 
-  for(uint8_t i = 0; i < n; i++) place_logged(live, target, kps[i], rules[i]);
+  for(uint8_t i = 0; i < n; i++) place_logged(live, target, kps[i], rules[i], RULE_MAX_PROPS - 2);
   promote(live, target);
   return true;
 }
@@ -574,6 +826,11 @@ static void service_para(char* target, uint32_t* wake){
     if(object_property(rule, "uid-match") ||
        object_property_contains(rule, "Notifying", target))
       para_disable_rule(rule, target);
+
+    if(has_keys(intent) && para_rebase_intent(intent, target_object)){
+      if(has_keys(intent)) para_sync_rule(intent, rule, target_object, target);
+      else para_disable_rule(rule, target);
+    }
     return;
   }
 
@@ -581,8 +838,9 @@ static void service_para(char* target, uint32_t* wake){
      already-active rule. A stale base is never reactivated here. */
   bool active = object_property(rule, "uid-match") &&
                 !strcmp(object_property(rule, "uid-match"), target);
-  bool notifying = object_property_contains(rule, "Notifying", target);
-  if(has_keys(intent) && (!active || !notifying))
+  /* Notifying is consumed by the transport after it sends the ping. An active
+     rule must not be re-pinged merely because that transport marker vanished. */
+  if(has_keys(intent) && !active)
     para_sync_rule(intent, rule, target_object, target);
 }
 

@@ -311,6 +311,7 @@ DONGLE_TEST_SOURCES = \
 $(TESTS_SOURCES) \
 ../tests/database-storage-test.c \
 ./edit-merge.c \
+./edit-rebase.c \
 ./edit-view.c \
 ./nordic_nrf52840_dongle/t-tests/onx.c \
 
@@ -343,6 +344,7 @@ MAGIC3_WATCH_SOURCES = \
 ./user-2d-draw.c \
 ./user-2d-edit.c \
 ./edit-merge.c \
+./edit-rebase.c \
 ./edit-view.c \
 ./user-2d-widgets.c \
 ./keyboard.c \
