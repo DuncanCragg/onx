@@ -116,17 +116,17 @@ void init_onx(){
   magic3_io_evaluators_init();
 #endif
 
-  onn_set_evaluators("eval_default",   evaluate_edit_rule, evaluate_default, 0);
-  onn_set_evaluators("eval_editable",  evaluate_edit_rule, 0);
+  onn_set_evaluators("eval_default",   evaluate_onr_rule, evaluate_default, 0);
+  onn_set_evaluators("eval_editable",  evaluate_onr_rule, 0);
   onn_set_evaluators("eval_clock",     evaluate_clock_sync_logic, evaluate_clock_logic, 0);
   onn_set_evaluators("eval_user",      evaluate_user, 0);
-  onn_set_evaluators("eval_para",      evaluate_edit_rule, 0);
+  onn_set_evaluators("eval_para",      evaluate_onr_rule, 0);
   onn_set_evaluators("eval_battery",   evaluate_battery_in, 0);
   onn_set_evaluators("eval_touch",     evaluate_touch_in, 0);
   onn_set_evaluators("eval_button",    evaluate_button_in, 0);
 #if defined(BOARD_MAGIC3)
   onn_set_evaluators("eval_motion",    evaluate_motion_in, 0);
-  onn_set_evaluators("eval_backlight", evaluate_edit_rule, evaluate_light_logic, evaluate_backlight_out, 0);
+  onn_set_evaluators("eval_backlight", evaluate_onr_rule, evaluate_light_logic, evaluate_backlight_out, 0);
 #endif
   onn_set_evaluators("eval_about",     evaluate_about_in, 0);
 

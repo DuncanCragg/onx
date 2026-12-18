@@ -36,7 +36,7 @@ idf_component_register(
     "../../../../onn/onn.c"
     "../../../../onp/onp.c"
     "../../../../onp/logic-evaluators.c"
-    "../../../../onr/edit-rules.c"
+    "../../../../onr/rules.c"
 
     "../../../../ont/g3d.c"
     "../../../../ont/g2d.c"

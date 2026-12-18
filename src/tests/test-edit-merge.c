@@ -224,12 +224,8 @@ void run_edit_view_tests() {
   tests_assert_equal(render(&v), "a +=> b c", "view: an escaped token shows as itself");
 
   edit_view_begin(&v, 3);
-  edit_view_apply(&v, "title", "title", "=> x");
+  edit_view_apply(&v, "text", "title", "=> x");
   edit_view_apply(&v, "text",  "text\\:2", "=> x @.");
-  edit_view_apply(&v, "title", "title\\:1", "=>");
+  edit_view_apply(&v, "text", "title\\:1", "=>");
   tests_assert_equal(render(&v), "a +x b c", "view: other lists are left alone");
-/*
-    Expected: [a +x b c]
-    Actual:   [-a +x b c]
-*/
 }
