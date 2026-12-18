@@ -32,6 +32,7 @@ idf_component_register(
     "../../../../onp/onp.c"
     "../../../../onp/logic-evaluators.c"
     "../../../../onr/rules.c"
+    "../../../../ont/para-evaluators.c"
 
     "../../../../tests/test-value.c"
     "../../../../tests/test-list.c"

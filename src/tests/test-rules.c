@@ -11,6 +11,7 @@
 #include <lib/items.h>
 
 #include <onr.h>
+#include <ont.h>
 
 // ---------------------------------------------------------------------------------
 
@@ -461,6 +462,65 @@ void run_evaluate_edit_rule_tests() {
                      "a later ping applies the now-matching rule");
 
   onn_loop(); time_delay_ms(150);
+
+  // ----- paragraph semantic edit version and edit-done wrap-up -----
+
+  onn_set_evaluators("eval_para_test", evaluate_para_begin,
+                     evaluate_onr_rule, evaluate_para_wrapup, 0);
+
+  object* para = object_new(0, "eval_para_test", "para editable", 8);
+  char para_uid[128];
+  snprintf(para_uid, sizeof(para_uid), "%s", object_property(para, "UID"));
+  object_property_set(para, "text", "the cat sat mat");
+  onn_run_evaluators(para_uid, 0);
+  onn_loop();
+  tests_assert_equal(object_property(para, "ver-edit"), "1",
+                     "paragraph evaluator initialises ver-edit to 1");
+
+  /* An unrelated property changes ONN Ver, but not the semantic edit version. */
+  char para_ver_before[32];
+  snprintf(para_ver_before, sizeof(para_ver_before), "%s", object_property(para, "Ver"));
+  object_property_set(para, "radio-state", "connected");
+  tests_assert(strcmp(object_property(para, "Ver"), para_ver_before) != 0,
+               "unrelated paragraph change advances ONN Ver");
+  tests_assert_equal(object_property(para, "ver-edit"), "1",
+                     "unrelated paragraph change leaves ver-edit unchanged");
+
+  object* para_rule = object_new(0, 0, "para edit rule", 8);
+  object_property_add(para_rule, "Notifying", para_uid);
+  object_property_set(para_rule, "uid-match", para_uid);
+  object_property_set(para_rule, "ver-edit", "1");
+  object_property_set(para_rule, "text", "mat => rug");
+  object_property_set(para_rule, "edit-done", "=> true");
+  onn_loop();
+  tests_assert_equal(object_property(para, "text:4"), "rug",
+                     "paragraph edit rule rewrites text when ver-edit matches");
+  tests_assert_equal(object_property(para, "ver-edit"), "2",
+                     "paragraph wrap-up increments ver-edit once");
+  tests_assert(!object_property(para, "edit-done"),
+               "paragraph wrap-up removes the transient edit-done marker");
+
+  /* Re-pinging the same intent is now stale because its ordinary ver-edit
+     condition no longer matches. No ver-match metadata special case is used. */
+  object_property_set(para_rule, "onr-ping", "1");
+  onn_loop();
+  tests_assert_equal(object_property(para, "ver-edit"), "2",
+                     "stale ver-edit condition prevents another version bump");
+  tests_assert_equal(object_property(para, "text:4"), "rug",
+                     "stale paragraph edit does not reapply");
+
+  /* A failed text condition must not set edit-done or advance ver-edit. */
+  object* failed_para_rule = object_new(0, 0, "para edit rule", 8);
+  object_property_add(failed_para_rule, "Notifying", para_uid);
+  object_property_set(failed_para_rule, "uid-match", para_uid);
+  object_property_set(failed_para_rule, "ver-edit", "2");
+  object_property_set(failed_para_rule, "text", "missing => present");
+  object_property_set(failed_para_rule, "edit-done", "=> true");
+  onn_loop();
+  tests_assert_equal(object_property(para, "ver-edit"), "2",
+                     "non-matching paragraph edit does not advance ver-edit");
+  tests_assert(!object_property(para, "edit-done"),
+               "non-matching paragraph edit does not leave edit-done");
 
 }
 

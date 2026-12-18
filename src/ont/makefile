@@ -233,6 +233,7 @@ ONX_SOURCES = \
 ../onp/logic-evaluators.c \
 ../onp/onp.c \
 ../onr/rules.c \
+../ont/para-evaluators.c \
 
 #-------------------------------------------------------------------------------
 

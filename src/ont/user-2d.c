@@ -214,7 +214,8 @@ static object* create_new_object_like_others() {
     }
   }
 
-  object* r=object_new(0, 0, newtype, 4);
+  uint8_t max_props = !strcmp(newtype, "para editable")? 6: 4;
+  object* r=object_new(0, 0, newtype, max_props);
 
   if(!strcmp(newtype, "para editable")){
     object_set_evaluator(r, "eval_para");

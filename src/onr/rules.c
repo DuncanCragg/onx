@@ -473,8 +473,7 @@ static bool alerted_rule_targets_object(object* o) {
 bool evaluate_onr_rule(object* o, void* d) {
 
   /* A notifying rule is exposed temporarily as Alerted:. uid-match is the
-     new recipient guard; edit-target remains a transition alias for the
-     existing double-buffered UI, which is refactored in a later step. */
+     sole recipient guard; edit-target is ordinary data, not a delivery key. */
   if(object_property_contains(o, "Alerted:is", "rule") &&
      alerted_rule_targets_object(o)) {
     evaluate_rule(o, "Alerted:");

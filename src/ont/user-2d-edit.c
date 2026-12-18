@@ -7,34 +7,39 @@
 #include "edit-merge.h"
 
 /*
-Two rules per target. Each rule has an edit-other link to its twin, so
-responses only needs one entry, now keyed edit-<target> so I don't collide with
-anything else using responses (the old plain-uid mappings are simply orphaned).
-The live rule is whichever has edit-target; the buffer has none, so a target
-that observes it applies nothing.
+Paragraph edits now have one transmitted rule object per target, plus a
+separate local intent object. The intent is the durable UI-side record; the
+transmitted rule can be disabled when its ver-edit base becomes stale, without
+losing the user's pending changes. Other object types still use the temporary
+legacy two-rule path until they have their own idempotency mechanism.
 
-State-based done. The live rule has landed when the target's edits-done holds
-rule-uid@Ver. To read that for any target, not only the viewed one, I add the
-target to a list on the user object, editing, and read editing:N:edits-done.
-That drops the viewing-only limit. The target is removed from editing once it's
-idle.
+The legacy path's live rule is identified by uid-match; the buffer has none,
+so a target that observes it applies nothing.
 
-Merging happens in the rule. An edit joins the buffer as a new key if nothing
-there touches the same list, merges into the key that does if it can, and
-otherwise waits in a four-slot RAM queue. The rule text:3 => a b @. simply
-grows. Backspace runs merge too: text:3 w => followed by a delete at 2 becomes
-text:2 w2 w =>, and a delete at 3 again becomes text:3 w w2 =>. That resolves
-the delete-twice puzzle for the editor's guarded deletes.
+The legacy non-paragraph path still consults edits-done/edits-refused, but
+those acknowledgements are no longer produced by the unified ONR evaluator.
+That path is therefore a temporary placeholder and may stall; it is not part of
+the new paragraph protocol.
 
-Swap. When the live rule has landed it's stripped (it becomes the next buffer),
-the queue drains into the buffer, and the buffer goes live: edit-target set and
-Notifying added.
+The legacy non-paragraph buffer merges edits into an existing key when it
+can, and otherwise waits in a four-slot RAM queue. Backspace runs merge too:
+text:3 w => followed by a delete at 2 becomes text:2 w2 w =>, and a delete at 3
+again becomes text:3 w w2 =>. That resolves the delete-twice puzzle for the
+editor's guarded deletes.
 
-Retry. A backoff re-notify (1s doubling to 16s) using the add that doesn't bump
-Ver. edit_flush now returns when it next needs waking.
+The paragraph path pings the one mutable wire rule by incrementing onr-ping.
+Its ver-edit condition makes repeat delivery idempotent. A target-side
+ver-edit change disables that wire rule; the intent remains for rebase.
+
+The legacy non-paragraph path retains its old two-rule buffer temporarily.
+Because its old acknowledgement metadata is no longer produced, that path is
+incomplete; this change deliberately establishes the new protocol for para
+objects first.
 */
 
 #define RULE_MAX_PROPS 12
+#define PARA_INTENT_MAX_PROPS 12
+#define PARA_RULE_MAX_PROPS  16
 
 // -------------------- Key paths and rule text --------------------
 
@@ -71,7 +76,10 @@ static bool store_rule(object* buf, char* keypath, char* rule,
 
 static bool is_edit_key(object* rule, int16_t i, char* keyesc){
   object_property_key_esc(rule, ":", i, keyesc, KEYPATH_LEN);
-  return *keyesc && object_property_contains(rule, keyesc, "=>");
+  /* The paragraph intent object also stores base-* snapshots. A text token
+     such as "=>" in those snapshots must never be mistaken for an edit op. */
+  if(!*keyesc || !strncmp(keyesc, "base-", 5)) return false;
+  return object_property_contains(rule, keyesc, "=>");
 }
 
 static bool has_keys(object* rule){
@@ -109,14 +117,12 @@ static bool get_rules(char* target, bool create, object** live, object** buf){
     char auid_[MAX_UID_LEN], buid_[MAX_UID_LEN];
     snprintf(auid_, MAX_UID_LEN, "%s", object_property(a, "UID"));
     snprintf(buid_, MAX_UID_LEN, "%s", object_property(b, "UID"));
-    object_property_set(a, "edit-user",  useruid);
-    object_property_set(b, "edit-user",  useruid);
     object_property_set(a, "edit-other", buid_);
     object_property_set(b, "edit-other", auid_);
     object_property_set(responses, rkey, auid_);
   }
-  bool a_live = object_property(a, "edit-target") != 0;
-  bool b_live = object_property(b, "edit-target") != 0;
+  bool a_live = object_property(a, "uid-match") != 0;
+  bool b_live = object_property(b, "uid-match") != 0;
   if(a_live){ *live = a; *buf = b; }
   else
   if(b_live){ *live = b; *buf = a; }
@@ -198,7 +204,7 @@ static bool place(object* buf, char* keypath, char* rule,
   // Nothing could be merged. A distinct keypath is perfectly valid.
   //
   // Keep two property slots available for promotion:
-  // edit-target and Notifying.
+  // uid-match and Notifying.
   if(size >= RULE_MAX_PROPS - 2){
     snprintf(why, why_len,
              "backing rule is full (%d/%d properties); "
@@ -233,9 +239,19 @@ static bool place_logged(object* rule, char* target,
 }
 
 
-// -------------------- Edits waiting for room in the buffer --------------------
+// -------------------- Paragraph intent and its one wire rule --------------------
+
+static bool submit_para_edit(char* target, char* keypath, char* rule);
+
+// -------------------- Edits waiting for room in the legacy buffer --------------------
 
 static void submit_edit(char* target, char* keypath, char* rule){
+
+  object* target_object = onn_get_from_cache(target);
+  if(target_object && object_property_contains(target_object, "is", "para")){
+    submit_para_edit(target, keypath, rule);
+    return;
+  }
 
   object* live;
   object* buf;
@@ -248,8 +264,188 @@ static void submit_edit(char* target, char* keypath, char* rule){
 
 // -------------------- Sending, waiting, swapping --------------------
 
-static uint32_t ping_at  = 0;
-static uint32_t ping_gap = 0;
+static void note_wake(uint32_t* wake){
+  if(!wake) return;
+  uint32_t at = (uint32_t)time_ms() + 1000;
+  if(!*wake || (int32_t)(at - *wake) < 0) *wake = at;
+}
+
+static bool para_edit_state(char* target, bool create,
+                            object** intent, object** rule){
+
+  char ikey[MAX_UID_LEN + 24], rkey[MAX_UID_LEN + 24];
+  snprintf(ikey, sizeof(ikey), "edit-intent-%s", target);
+  snprintf(rkey, sizeof(rkey), "edit-rule-%s", target);
+
+  char* iuid = object_property(responses, ikey);
+  char* ruid = object_property(responses, rkey);
+  object* i = iuid? onn_get_from_cache(iuid): 0;
+  object* r = ruid? onn_get_from_cache(ruid): 0;
+
+  if(!i && create){
+    i = object_new(0, 0, "edit intent", PARA_INTENT_MAX_PROPS);
+    if(!i) return false;
+    char uid[MAX_UID_LEN];
+    snprintf(uid, sizeof(uid), "%s", object_property(i, "UID"));
+    if(!object_property_set(responses, ikey, uid)) return false;
+  }
+  if(!r && create){
+    r = object_new(0, 0, "edit rule", PARA_RULE_MAX_PROPS);
+    if(!r) return false;
+    char uid[MAX_UID_LEN];
+    snprintf(uid, sizeof(uid), "%s", object_property(r, "UID"));
+    if(!object_property_set(responses, rkey, uid)) return false;
+  }
+
+  if(!i || !r) return false;
+  *intent = i;
+  *rule = r;
+  return true;
+}
+
+static bool para_base_version(object* intent, object* target){
+  if(object_property(intent, "base-ver-edit")) return true;
+  char* version = object_property(target, "ver-edit");
+  return object_property_set(intent, "base-ver-edit", version? version: "1");
+}
+
+/* Keep the original property value beside the intent operations. The operations
+   themselves describe the user's desired change from this base; retaining both
+   lets a later rebase reconstruct that intent without relying on the wire rule. */
+static bool para_snapshot_base(object* intent, object* target, char* keypath){
+
+  char base[KEYPATH_LEN];
+  edit_split_keypath(keypath, base, sizeof(base));
+
+  char saved[KEYPATH_LEN + 24];
+  char basepath[KEYPATH_LEN + 16];
+  char emptypath[KEYPATH_LEN + 24];
+  snprintf(saved, sizeof(saved), "base-saved-%s", base);
+  if(object_property(intent, saved)) return true;
+  snprintf(basepath, sizeof(basepath), "base-%s", base);
+  snprintf(emptypath, sizeof(emptypath), "base-empty-%s", base);
+
+  uint16_t len = object_property_length(target, base);
+  if(!len){
+    if(!object_property_set(intent, emptypath, "true")) return false;
+  }
+  else{
+    char values[MAX_OBJ_TEXT_LEN];
+    size_t used = 0;
+    values[0] = 0;
+    for(uint16_t i = 1; i <= len; i++){
+      char* value = object_property_get_n(target, base, i);
+      if(!value) return false;
+      size_t n = strlen(value);
+      size_t sep = i > 1? 1: 0;
+      if(used + sep + n + 1 > sizeof(values)) return false;
+      if(sep) values[used++] = ' ';
+      memcpy(values + used, value, n);
+      used += n;
+      values[used] = 0;
+    }
+    if(!object_property_set(intent, basepath, values)) return false;
+  }
+  return object_property_set(intent, saved, "true");
+}
+
+static bool para_copy_ops(object* from, object* to){
+  char keyesc[KEYPATH_LEN];
+  for(int16_t i = 1; i <= object_property_size(from, ":"); i++){
+    if(!is_edit_key(from, i, keyesc)) continue;
+    char rule[RULE_LEN], why[128];
+    rule_text(from, keyesc, rule, sizeof(rule));
+    if(!store_rule(to, keyesc, rule, why, sizeof(why))){
+      log_write("could not copy paragraph intent to wire rule: %s\n", why);
+      return false;
+    }
+  }
+  return true;
+}
+
+static bool para_version_matches(object* intent, object* target){
+  char* base = object_property(intent, "base-ver-edit");
+  char* current = object_property(target, "ver-edit");
+  if(!base) base = "1";
+  if(!current) current = "1";
+  return !strcmp(base, current);
+}
+
+static void para_disable_rule(object* rule, char* target){
+  object_property_remove(rule, "Notifying", target);
+  object_property_set(rule, "uid-match", 0);
+}
+
+static bool para_next_ping(object* rule){
+  uint32_t ping = (uint32_t)object_property_int32(rule, "onr-ping");
+  ping++;
+  if(!ping) ping = 1;
+  return object_property_set_fmt(rule, "onr-ping", "%lu", (unsigned long)ping);
+}
+
+/* Rebuild the disposable wire rule from the independent local intent. The
+   paragraph ver-edit condition makes repeated delivery of this snapshot safe. */
+static bool para_sync_rule(object* intent, object* rule, object* target,
+                           char* target_uid){
+
+  if(!para_version_matches(intent, target)){
+    para_disable_rule(rule, target_uid);
+    return false;
+  }
+
+  bool active = object_property(rule, "uid-match") &&
+                !strcmp(object_property(rule, "uid-match"), target_uid);
+
+  /* Detach while rebuilding so a partially updated rule cannot be sent. */
+  if(object_property_contains(rule, "Notifying", target_uid)){
+    if(!object_property_remove(rule, "Notifying", target_uid) ||
+       object_property_contains(rule, "Notifying", target_uid)) return false;
+  }
+
+  if(!active && !object_property_set(rule, "uid-match", target_uid)) goto failed;
+
+  clear_keys(rule);
+  char* base = object_property(intent, "base-ver-edit");
+  if(!base) base = "1";
+  if(!object_property_set(rule, "ver-edit", base)){
+    char* existing = object_property(rule, "ver-edit");
+    if(!existing || strcmp(existing, base)) goto failed;
+  }
+  if(!para_copy_ops(intent, rule)) goto failed;
+
+  if(!object_property_set(rule, "edit-done", "=> true")){
+    char existing[RULE_LEN];
+    rule_text(rule, "edit-done", existing, sizeof(existing));
+    if(strcmp(existing, "=> true")) goto failed;
+  }
+
+  if(!para_next_ping(rule)) goto failed;
+  if(!object_property_add(rule, "Notifying", target_uid) &&
+     !object_property_contains(rule, "Notifying", target_uid)) goto failed;
+  return true;
+
+failed:
+  para_disable_rule(rule, target_uid);
+  return false;
+}
+
+static bool submit_para_edit(char* target_uid, char* keypath, char* edit){
+  object* target = onn_get_from_cache(target_uid);
+  object* intent;
+  object* rule;
+  if(!target || !object_property_contains(target, "is", "para") ||
+     !para_edit_state(target_uid, true, &intent, &rule)) return false;
+
+  if(!para_base_version(intent, target) ||
+     !para_snapshot_base(intent, target, keypath)) return false;
+
+  if(!place_logged(intent, target_uid, keypath, edit)) return false;
+
+  /* Preserve the user's intent even after the target has moved on. In that case
+     the current wire rule is disabled and will be rebuilt by the rebase stage. */
+  para_sync_rule(intent, rule, target, target_uid);
+  return true;
+}
 
 static uint16_t editing_index(char* target){
   uint16_t n = object_property_length(user, "editing");
@@ -286,7 +482,7 @@ static rule_state_t rule_state(object* live, char* target, bool track){
   snprintf(ruleuid, MAX_UID_LEN, "%s", object_property(live, "UID"));
 
   char entry[MAX_UID_LEN + 16];
-  snprintf(entry, sizeof(entry), "%s@%ld", ruleuid, object_property_int32(live, "Ver"));
+  snprintf(entry, sizeof(entry), "%s@%d", ruleuid, object_property_int32(live, "Ver"));
 
   char path[48];
   snprintf(path, 48, "editing:%d:edits-done", at);
@@ -298,16 +494,14 @@ static rule_state_t rule_state(object* live, char* target, bool track){
 
 static void retire(object* rule, char* target){
   object_property_remove(rule, "Notifying", target);
-  object_property_set(rule, "edit-target", 0);
+  object_property_set(rule, "uid-match", 0);
   clear_keys(rule);
 }
 
 static void promote(object* rule, char* target){
-  object_property_set(rule, "edit-target", target);
+  object_property_set(rule, "uid-match", target);
   object_property_add(rule, "Notifying", target);
   object_property_setwise_insert(user, "editing", target);
-  ping_gap = 0;
-  ping_at  = time_ms() + 1000;
 }
 
 static void flash(char* target, uint16_t index){
@@ -368,8 +562,28 @@ static bool retry_refused(object* live, char* target){
   return true;
 }
 
-static void note_wake(uint32_t* wake){
-  if(!*wake || (int32_t)(ping_at - *wake) < 0) *wake = ping_at;
+
+static void service_para(char* target, uint32_t* wake){
+  (void)wake;
+  object* intent;
+  object* rule;
+  object* target_object = onn_get_from_cache(target);
+  if(!target_object || !para_edit_state(target, false, &intent, &rule)) return;
+
+  if(!para_version_matches(intent, target_object)){
+    if(object_property(rule, "uid-match") ||
+       object_property_contains(rule, "Notifying", target))
+      para_disable_rule(rule, target);
+    return;
+  }
+
+  /* Recover from a locally failed rule update without periodically pinging an
+     already-active rule. A stale base is never reactivated here. */
+  bool active = object_property(rule, "uid-match") &&
+                !strcmp(object_property(rule, "uid-match"), target);
+  bool notifying = object_property_contains(rule, "Notifying", target);
+  if(has_keys(intent) && (!active || !notifying))
+    para_sync_rule(intent, rule, target_object, target);
 }
 
 static void service(char* target, uint32_t* wake){
@@ -380,14 +594,8 @@ static void service(char* target, uint32_t* wake){
   if(live){
     rule_state_t st = rule_state(live, target, true);
     if(st == RULE_WAITING){
-      uint32_t now = time_ms();
-      if((int32_t)(now - ping_at) >= 0){
-        log_write("pinging target about edit\n");
-        object_property_add(live, "Notifying", target);
-        ping_gap = !ping_gap? 731: (ping_gap < 16000? ping_gap * 2: ping_gap);
-        ping_at  = now + ping_gap;
-      }
-      note_wake(wake);
+      /* The old edits-done/refused ledger is no longer produced by ONR.
+         Do not periodically replay non-idempotent legacy operations. */
       return;
     }
     if(st == RULE_REFUSED && retry_refused(live, target)){
@@ -414,7 +622,15 @@ uint32_t edit_flush(void){
   int16_t n = object_property_size(responses, ":");
   for(int16_t i = 1; i <= n; i++){
     char* key = object_property_key(responses, ":", i);
-    if(!key || strncmp(key, "edit-", 5)) continue;
+    if(!key) continue;
+    if(!strncmp(key, "edit-intent-", 12)){
+      char target[MAX_UID_LEN];
+      snprintf(target, MAX_UID_LEN, "%s", key + 12);
+      service_para(target, &wake);
+      continue;
+    }
+    if(!strncmp(key, "edit-rule-", 10)) continue;
+    if(strncmp(key, "edit-", 5)) continue;
     char target[MAX_UID_LEN];
     snprintf(target, MAX_UID_LEN, "%s", key + 5);
     service(target, &wake);
@@ -517,6 +733,14 @@ static void each_key(object* rule, edit_op_fn fn, void* ctx){
 // In the order they'll land: the live rule if still waiting,
 // followed by the backing rule.
 static void each_pending(char* target, edit_op_fn fn, void* ctx){
+  object* target_object = onn_get_from_cache(target);
+  if(target_object && object_property_contains(target_object, "is", "para")){
+    object* intent;
+    object* rule;
+    if(para_edit_state(target, false, &intent, &rule)) each_key(intent, fn, ctx);
+    return;
+  }
+
   object* live; object* buf;
   if(get_rules(target, false, &live, &buf)){
     if(live && rule_state(live, target, false) == RULE_WAITING) each_key(live, fn, ctx);
@@ -528,6 +752,15 @@ uint32_t edit_pending_stamp(char* target){
 
   uint32_t h = 17;
   if(!target) return h;
+
+  object* target_object = onn_get_from_cache(target);
+  if(target_object && object_property_contains(target_object, "is", "para")){
+    object* intent;
+    object* rule;
+    if(para_edit_state(target, false, &intent, &rule))
+      h = h * 31 + object_property_int32(intent, "Ver");
+    return h;
+  }
 
   object* live; object* buf;
   if(get_rules(target, false, &live, &buf)){

@@ -120,7 +120,7 @@ void init_onx(){
   onn_set_evaluators("eval_editable",  evaluate_onr_rule, 0);
   onn_set_evaluators("eval_clock",     evaluate_clock_sync_logic, evaluate_clock_logic, 0);
   onn_set_evaluators("eval_user",      evaluate_user, 0);
-  onn_set_evaluators("eval_para",      evaluate_onr_rule, 0);
+  onn_set_evaluators("eval_para",      evaluate_para_begin, evaluate_onr_rule, evaluate_para_wrapup, 0);
   onn_set_evaluators("eval_battery",   evaluate_battery_in, 0);
   onn_set_evaluators("eval_touch",     evaluate_touch_in, 0);
   onn_set_evaluators("eval_button",    evaluate_button_in, 0);
@@ -164,8 +164,8 @@ void init_onx(){
     allobjects=object_new(0, "eval_editable",  "list editable", 4);
     inventory =object_new(0, "eval_editable",  "list editable", 4);
     watch     =object_new(0, "eval_default",   "watch", 8);
-    para1     =object_new(0, "eval_para",      "para editable", 4);
-    para2     =object_new(0, "eval_para",      "para editable", 4);
+    para1     =object_new(0, "eval_para",      "para editable", 6);
+    para2     =object_new(0, "eval_para",      "para editable", 6);
     notes     =object_new(0, "eval_default",   "para list editable", 4);
     about     =object_new(0, "eval_about",     "about", 4);
 
