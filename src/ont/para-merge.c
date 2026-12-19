@@ -21,6 +21,7 @@ static uint16_t match_count;
 static diff_hunk remote_hunks[DIFF_MAX_HUNKS];
 static diff_hunk local_hunks[DIFF_MAX_HUNKS];
 static bool skip_local[DIFF_MAX_HUNKS];
+static bool skip_remote[DIFF_MAX_HUNKS];
 
 static bool same_word(const char* a, const char* b) {
   return a && b && !strcmp(a, b);
@@ -149,6 +150,7 @@ para_merge_result para_sequence_merge3(const para_sequence* base,
                                         para_sequence* merged) {
   uint16_t nr = 0, nl = 0;
   memset(skip_local, 0, sizeof(skip_local));
+  memset(skip_remote, 0, sizeof(skip_remote));
   if(!make_diff(base, current, remote_hunks, &nr) ||
      !make_diff(base, desired, local_hunks, &nl)) return PARA_MERGE_LIMIT;
 
@@ -156,13 +158,19 @@ para_merge_result para_sequence_merge3(const para_sequence* base,
   diff_hunk* local = local_hunks;
   for(uint16_t i = 0; i < nl; i++) {
     for(uint16_t j = 0; j < nr; j++) {
-      if(local[i].start == remote[j].start && local[i].end == remote[j].end &&
-         (replacement_equal(&local[i], desired, &remote[j], current) ||
-          replacement_is_prefix(&local[i], desired, &remote[j], current))) {
-        /* The remote side made the same change, or already contains the full
-           desired replacement followed by an additional remote append. */
-        skip_local[i] = true;
-        break;
+      if(local[i].start == remote[j].start && local[i].end == remote[j].end) {
+        if(replacement_equal(&local[i], desired, &remote[j], current) ||
+           replacement_is_prefix(&local[i], desired, &remote[j], current)) {
+          /* The remote side made the same change, or already contains the
+             desired replacement followed by an additional remote append. */
+          skip_local[i] = true;
+          break;
+        }
+        if(replacement_is_prefix(&remote[j], current, &local[i], desired)) {
+          /* The local replacement already includes the remote insertion. */
+          skip_remote[j] = true;
+          break;
+        }
       }
       if(ranges_overlap(&local[i], &remote[j])) return PARA_MERGE_CONFLICT;
     }
@@ -173,6 +181,7 @@ para_merge_result para_sequence_merge3(const para_sequence* base,
   uint16_t ri = 0, li = 0, cursor = 0;
   merged->n = 0;
   while(ri < nr || li < nl) {
+    if(ri < nr && skip_remote[ri]) { ri++; continue; }
     bool take_remote = li >= nl || skip_local[li] ||
       (ri < nr && (remote[ri].start < local[li].start ||
        (remote[ri].start == local[li].start && remote[ri].start == remote[ri].end)));

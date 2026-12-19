@@ -68,6 +68,19 @@ static void run_para_merge_unit_tests(void) {
                          "a remote append after the desired replacement satisfies the intent");
   tests_assert(para_sequence_equal(&merged, &prefix_current),
                "prefix-satisfied merge retains the remote trailing words");
+
+  para_sequence anchor_desired = {
+    .words = {"the", "wild", "crazy", "fat", "cat", "sat", "on", "me"}, .n = 8
+  };
+  para_sequence anchor_current = {
+    .words = {"the", "wild", "fat", "cat", "sat", "on", "me"}, .n = 7
+  };
+  tests_assert_equal_num(para_sequence_merge3(&prefix_base, &anchor_desired,
+                                               &anchor_current, &merged),
+                         PARA_MERGE_OK,
+                         "a local insertion extends a remote insertion at the same anchor");
+  tests_assert(para_sequence_equal(&merged, &anchor_desired),
+               "same-anchor remote prefix is not duplicated in the merged paragraph");
 }
 
 static object* new_para(const char* text, char* uid_out) {
@@ -128,6 +141,8 @@ void run_para_editor_tests(void) {
                      "intent records the original paragraph text");
   tests_assert_equal(object_property_values(intent, "text"), "cat sat mat rug",
                      "intent records the desired paragraph text");
+  tests_assert_equal(object_property(intent, "onr-ping"), "1",
+                     "paragraph intent pings its target on submission");
   para_text_view* view = para_text_view_of("viewing");
   tests_assert_equal_num(view->n, 4,
                          "pending paragraph view uses desired text");
@@ -177,6 +192,54 @@ void run_para_editor_tests(void) {
   tests_assert_equal(object_property_values(para, "text"),
                      "cat sat mat rug dog",
                      "target accepts direct insert/delete intent updates");
+
+  /* The originator rebases its own intent when the visible paragraph has
+     independently acquired a prefix of the requested same-anchor insertion. */
+  char rebase_uid[MAX_UID_LEN];
+  object* rebase = new_para("the fat cat sat on me", rebase_uid);
+  object_property_set(user, "viewing", rebase_uid);
+  edit_list_insert(rebase_uid, "text", 2, "wild crazy");
+  char rebase_key[MAX_UID_LEN + 32];
+  snprintf(rebase_key, sizeof(rebase_key), "para-edit-intent-%s", rebase_uid);
+  object* rebase_intent = onn_get_from_cache(object_property(responses, rebase_key));
+  object_property_set(rebase, "text", "the wild fat cat sat on me");
+  object_property_set(rebase, "ver-edit", "2");
+  view = para_text_view_of("viewing");
+  tests_assert(view->pending,
+               "an unsatisfied local intent remains pending after reconciliation");
+  tests_assert_equal(object_property_values(rebase_intent, "base-text"),
+                     "the wild fat cat sat on me",
+                     "originator rebases its intent to the visible paragraph");
+  tests_assert_equal(object_property_values(rebase_intent, "text"),
+                     "the wild crazy fat cat sat on me",
+                     "originator preserves the complete desired insertion");
+  onn_loop();
+  tests_assert_equal(object_property_values(rebase, "text"),
+                     "the wild crazy fat cat sat on me",
+                     "target applies the rebased intent without duplicating its prefix");
+
+  /* If the paragraph itself already shows the requested edit, the originator
+     retires its local intent and stops notifying the target. */
+  char satisfied_uid[MAX_UID_LEN];
+  object* satisfied = new_para("the fat cat sat on me", satisfied_uid);
+  object_property_set(user, "viewing", satisfied_uid);
+  edit_list_insert(satisfied_uid, "text", 2, "wild");
+  char satisfied_key[MAX_UID_LEN + 32];
+  snprintf(satisfied_key, sizeof(satisfied_key), "para-edit-intent-%s", satisfied_uid);
+  object* satisfied_intent = onn_get_from_cache(object_property(responses, satisfied_key));
+  object_property_set(satisfied, "text", "the wild fat cat sat on me");
+  object_property_set(satisfied, "ver-edit", "2");
+  view = para_text_view_of("viewing");
+  tests_assert(!view->pending,
+               "visible paragraph state retires an already-satisfied local intent");
+  tests_assert_equal(object_property_values(satisfied_intent, "base-text"),
+                     "the wild fat cat sat on me",
+                     "satisfied intent base follows the visible paragraph");
+  tests_assert_equal(object_property_values(satisfied_intent, "text"),
+                     "the wild fat cat sat on me",
+                     "satisfied intent desired text follows the visible paragraph");
+  tests_assert(!object_property_contains(satisfied_intent, "Notifying", satisfied_uid),
+               "satisfied local intent stops notifying its target");
 
   /* Two independent users edit disjoint parts from the same original base. */
   char disjoint_uid[MAX_UID_LEN];

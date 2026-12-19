@@ -263,6 +263,186 @@ static bool set_or_same(object* o, const char* key, const char* value) {
   return property_is_single_value(o, key, value);
 }
 
+
+#define PARA_INTENT_RETRY_MS 2000
+
+static struct {
+  para_sequence base, desired, current, merged;
+  char current_text[MAX_OBJ_TEXT_LEN];
+  char merged_text[MAX_OBJ_TEXT_LEN];
+} para_intent_work;
+
+static char para_retry_target_uid[MAX_UID_LEN];
+static char para_retry_target_version[32];
+static uint32_t para_retry_at_ms;
+
+static bool para_sequence_from_property(para_sequence* seq, object* o,
+                                        const char* key) {
+  seq->n = object_property_length(o, (char*)key);
+  if(seq->n > PARA_MERGE_MAX) return false;
+  for(uint16_t i = 0; i < seq->n; i++) {
+    char* word = object_property_get_n(o, (char*)key, i + 1);
+    if(!word) return false;
+    seq->words[i] = word;
+  }
+  return true;
+}
+
+static bool para_sequence_to_text(const para_sequence* seq, char* out,
+                                  size_t out_size) {
+  size_t used = 0;
+  if(!out_size) return false;
+  out[0] = 0;
+  for(uint16_t i = 0; i < seq->n; i++) {
+    const char* word = seq->words[i];
+    size_t len = strlen(word), sep = i? 1: 0;
+    if(used + sep + len + 1 > out_size) return false;
+    if(sep) out[used++] = ' ';
+    memcpy(out + used, word, len);
+    used += len;
+    out[used] = 0;
+  }
+  return true;
+}
+
+static bool para_property_matches_text(object* o, const char* key,
+                                        const char* wanted) {
+  uint16_t n = object_property_length(o, (char*)key);
+  const char* at = wanted? wanted: "";
+  for(uint16_t i = 1; i <= n; i++) {
+    char* have = object_property_get_n(o, (char*)key, i);
+    if(!have || !*at) return false;
+    const char* end = strchr(at, ' ');
+    size_t len = end? (size_t)(end - at): strlen(at);
+    if(strlen(have) != len || strncmp(have, at, len)) return false;
+    at = end? end + 1: at + len;
+  }
+  return !*at;
+}
+
+static bool para_set_property_text(object* o, const char* key,
+                                   const char* text) {
+  if(object_property_set(o, (char*)key, (char*)(text && *text? text: 0)))
+    return true;
+  return para_property_matches_text(o, key, text);
+}
+
+static bool para_retry_due(char* target_uid, const char* target_version) {
+  uint32_t now = (uint32_t)time_ms();
+  if(strcmp(para_retry_target_uid, target_uid) ||
+     strcmp(para_retry_target_version, target_version))
+    return true;
+  return (uint32_t)(now - para_retry_at_ms) >= PARA_INTENT_RETRY_MS;
+}
+
+static void para_retry_record(char* target_uid, const char* target_version) {
+  snprintf(para_retry_target_uid, sizeof(para_retry_target_uid), "%s", target_uid);
+  snprintf(para_retry_target_version, sizeof(para_retry_target_version), "%s",
+           target_version);
+  para_retry_at_ms = (uint32_t)time_ms();
+}
+
+static void para_request_begin_update(object* request, char* target_uid) {
+  if(object_property_contains(request, "Notifying", target_uid))
+    object_property_remove(request, "Notifying", target_uid);
+}
+
+static void para_request_restore_pending_notify(object* request,
+                                                char* target_uid) {
+  if(!para_sequence_equal_properties(request, "base-text", "text") &&
+     !object_property_contains(request, "Notifying", target_uid))
+    object_property_add(request, "Notifying", target_uid);
+}
+
+static bool para_request_send(object* request, char* target_uid,
+                              const char* target_version) {
+  uint32_t ping = (uint32_t)object_property_int32(request, "onr-ping") + 1;
+  if(!ping) ping = 1;
+  if(!object_property_set_fmt(request, "onr-ping", "%lu", (unsigned long)ping))
+    return false;
+  if(!object_property_add(request, "Notifying", target_uid) &&
+     !object_property_contains(request, "Notifying", target_uid)) return false;
+  para_retry_record(target_uid, target_version);
+  return true;
+}
+
+static bool para_request_finish_update(object* request, char* target_uid,
+                                       object* target) {
+  if(para_sequence_equal_properties(request, "base-text", "text")) {
+    para_request_begin_update(request, target_uid);
+    return true;
+  }
+  char* version = object_property(target, "ver-edit");
+  if(!version) version = "1";
+  return para_request_send(request, target_uid, version);
+}
+
+/* Reconcile the UI-owned intent against the paragraph currently visible here.
+   The paragraph is the acknowledgement: a satisfied merge retires the local
+   pending state; otherwise the intent is rebased and, when requested, pinged. */
+static bool para_reconcile_intent(char* target_uid, object* target,
+                                  object* request, bool send) {
+  if(!target_uid || !target || !request ||
+     !object_property(request, "base-ver-edit")) return true;
+
+  para_sequence* base = &para_intent_work.base;
+  para_sequence* desired = &para_intent_work.desired;
+  para_sequence* current = &para_intent_work.current;
+  para_sequence* merged = &para_intent_work.merged;
+  if(!para_sequence_from_property(base, request, "base-text") ||
+     !para_sequence_from_property(desired, request, "text") ||
+     !para_sequence_from_property(current, target, "text")) return true;
+
+  para_merge_result result = para_sequence_merge3(base, desired, current, merged);
+  char* version = object_property(target, "ver-edit");
+  if(!version) version = "1";
+
+  if(!para_sequence_to_text(current, para_intent_work.current_text,
+                            sizeof(para_intent_work.current_text))) return true;
+
+  if(result == PARA_MERGE_OK && para_sequence_equal(merged, current)) {
+    /* The visible paragraph already evidences the requested change. Retire
+       the local intent and its subscription; no acknowledgement travels back. */
+    para_request_begin_update(request, target_uid);
+    if(!para_set_property_text(request, "base-text",
+                               para_intent_work.current_text) ||
+       !para_set_property_text(request, "text", para_intent_work.current_text) ||
+       !set_or_same(request, "base-ver-edit", version)) {
+      para_request_restore_pending_notify(request, target_uid);
+      return true;
+    }
+    return false;
+  }
+
+  if(result == PARA_MERGE_OK && !para_sequence_equal(base, current)) {
+    /* Preserve the user's edit while moving its base to the newly visible
+       paragraph. Serialize both sequences before changing the old base: the
+       merged words may still point into that base's property storage. */
+    if(!para_sequence_to_text(merged, para_intent_work.merged_text,
+                              sizeof(para_intent_work.merged_text))) return true;
+    para_request_begin_update(request, target_uid);
+    if(!para_set_property_text(request, "base-text",
+                               para_intent_work.current_text) ||
+       !para_set_property_text(request, "text", para_intent_work.merged_text) ||
+       !set_or_same(request, "base-ver-edit", version)) {
+      para_request_restore_pending_notify(request, target_uid);
+      return true;
+    }
+    if(send && !para_request_send(request, target_uid, version))
+      para_request_restore_pending_notify(request, target_uid);
+    return true;
+  }
+
+  if(send && para_retry_due(target_uid, version)) {
+    /* No paragraph evidence yet (lost request or unresolved conflict).
+       Re-ping at a bounded rate, or immediately when the visible version moves. */
+    para_request_begin_update(request, target_uid);
+    if(!para_request_send(request, target_uid, version))
+      para_request_restore_pending_notify(request, target_uid);
+  }
+  return true;
+}
+
 static bool generic_edit_rule_type(object* target, char* out, size_t out_size) {
   /* The first is-token is the target's primary object type. The ONR matcher
      treats the rule's type tokens as a subset of the target's is tokens. */
@@ -322,13 +502,21 @@ static void submit_para_edit(char* target_uid, object* target,
                                  "para edit intent", PARA_INTENT_MAX_PROPS, true);
   if(!request) return;
 
+  para_reconcile_intent(target_uid, target, request, false);
+  para_request_begin_update(request, target_uid);
   bool fresh = !object_property(request, "base-ver-edit") ||
                para_sequence_equal_properties(request, "base-text", "text");
-  if(fresh && !para_reset_base(request, target, target_uid)) return;
-  if(!para_apply_ui_edit(request, operation, index, value, expected)) return;
+  if(fresh && !para_reset_base(request, target, target_uid)) {
+    para_request_restore_pending_notify(request, target_uid);
+    return;
+  }
+  if(!para_apply_ui_edit(request, operation, index, value, expected)) {
+    para_request_restore_pending_notify(request, target_uid);
+    return;
+  }
 
-  if(!object_property_add(request, "Notifying", target_uid) &&
-     !object_property_contains(request, "Notifying", target_uid)) return;
+  if(!para_request_finish_update(request, target_uid, target))
+    para_request_restore_pending_notify(request, target_uid);
 }
 
 static void submit_edit_rule(char* target_uid, char* keypath, char* operation) {
@@ -437,6 +625,8 @@ static para_text_view the_para_view;
 para_text_view* para_text_view_of(char* path) {
   char* target_uid = object_property(user, path);
   object* request = target_uid? paragraph_request(target_uid): 0;
+  object* target = target_uid? onn_get_from_cache(target_uid): 0;
+  if(request && target) para_reconcile_intent(target_uid, target, request, true);
   bool pending = request &&
                  !para_sequence_equal_properties(request, "base-text", "text");
   uint16_t n = pending? object_property_length(request, "text"):
