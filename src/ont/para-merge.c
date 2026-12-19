@@ -1,0 +1,208 @@
+#include <string.h>
+#include <stdlib.h>
+
+#include "para-merge.h"
+
+#define DIFF_MAX_HUNKS (PARA_MERGE_MAX + 1)
+
+typedef struct {
+  uint16_t start, end, replacement_start, replacement_count;
+} diff_hunk;
+
+/* Hirschberg LCS uses linear scratch space rather than a 257x257 matrix, which
+   would be an unreasonable allocation on the smaller ONX devices. The editor
+   runs on the normal single-threaded ONN loop, so this scratch is non-reentrant. */
+static uint16_t lcs_prev[PARA_MERGE_MAX + 1];
+static uint16_t lcs_next[PARA_MERGE_MAX + 1];
+static uint16_t lcs_forward[PARA_MERGE_MAX + 1];
+static uint16_t match_base[PARA_MERGE_MAX];
+static uint16_t match_other[PARA_MERGE_MAX];
+static uint16_t match_count;
+static diff_hunk remote_hunks[DIFF_MAX_HUNKS];
+static diff_hunk local_hunks[DIFF_MAX_HUNKS];
+static bool skip_local[DIFF_MAX_HUNKS];
+
+static bool same_word(const char* a, const char* b) {
+  return a && b && !strcmp(a, b);
+}
+
+static void lcs_row(const para_sequence* a, uint16_t a_start, uint16_t a_end,
+                    const para_sequence* b, uint16_t b_start, uint16_t b_end,
+                    bool reverse_a, bool reverse_b, uint16_t* result) {
+  uint16_t n = a_end - a_start;
+  uint16_t m = b_end - b_start;
+  memset(lcs_prev, 0, (m + 1) * sizeof(uint16_t));
+  for(uint16_t i = 0; i < n; i++) {
+    lcs_next[0] = 0;
+    const char* aw = a->words[reverse_a? a_end - i - 1: a_start + i];
+    for(uint16_t j = 1; j <= m; j++) {
+      const char* bw = b->words[reverse_b? b_end - j: b_start + j - 1];
+      if(same_word(aw, bw)) lcs_next[j] = lcs_prev[j - 1] + 1;
+      else lcs_next[j] = lcs_prev[j] > lcs_next[j - 1]? lcs_prev[j]: lcs_next[j - 1];
+    }
+    memcpy(lcs_prev, lcs_next, (m + 1) * sizeof(uint16_t));
+  }
+  if(result) memcpy(result, lcs_prev, (m + 1) * sizeof(uint16_t));
+}
+
+static void lcs_pairs(const para_sequence* a, uint16_t a_start, uint16_t a_end,
+                      const para_sequence* b, uint16_t b_start, uint16_t b_end) {
+  uint16_t n = a_end - a_start;
+  uint16_t m = b_end - b_start;
+  if(!n || !m || match_count >= PARA_MERGE_MAX) return;
+
+  if(n == 1) {
+    for(uint16_t j = b_start; j < b_end; j++) {
+      if(same_word(a->words[a_start], b->words[j])) {
+        match_base[match_count] = a_start;
+        match_other[match_count] = j;
+        match_count++;
+        break;
+      }
+    }
+    return;
+  }
+
+  uint16_t a_mid = a_start + n / 2;
+  lcs_row(a, a_start, a_mid, b, b_start, b_end, false, false, lcs_forward);
+  /* The reverse row is consumed immediately from lcs_prev; only the forward
+     row needs a separate retained buffer. This saves one MAX_LIST_SIZE row. */
+  lcs_row(a, a_mid, a_end, b, b_start, b_end, true, true, 0);
+
+  uint16_t split = 0, best = 0;
+  for(uint16_t j = 0; j <= m; j++) {
+    uint16_t score = lcs_forward[j] + lcs_prev[m - j];
+    if(score > best) { best = score; split = j; }
+  }
+
+  lcs_pairs(a, a_start, a_mid, b, b_start, b_start + split);
+  lcs_pairs(a, a_mid, a_end, b, b_start + split, b_end);
+}
+
+static bool make_diff(const para_sequence* from, const para_sequence* to,
+                      diff_hunk* hunks, uint16_t* nhunks) {
+  if(from->n > PARA_MERGE_MAX || to->n > PARA_MERGE_MAX) return false;
+  match_count = 0;
+  lcs_pairs(from, 0, from->n, to, 0, to->n);
+
+  uint16_t ai = 0, bi = 0, count = 0;
+  for(uint16_t m = 0; m < match_count; m++) {
+    uint16_t ma = match_base[m], mb = match_other[m];
+    if(ma > ai || mb > bi) {
+      if(count == DIFF_MAX_HUNKS) return false;
+      hunks[count++] = (diff_hunk){ ai, ma, bi, (uint16_t)(mb - bi) };
+    }
+    ai = ma + 1;
+    bi = mb + 1;
+  }
+  if(ai < from->n || bi < to->n) {
+    if(count == DIFF_MAX_HUNKS) return false;
+    hunks[count++] = (diff_hunk){ ai, from->n, bi, (uint16_t)(to->n - bi) };
+  }
+  *nhunks = count;
+  return true;
+}
+
+static bool replacement_equal(const diff_hunk* a, const para_sequence* av,
+                              const diff_hunk* b, const para_sequence* bv) {
+  if(a->replacement_count != b->replacement_count) return false;
+  for(uint16_t i = 0; i < a->replacement_count; i++)
+    if(!same_word(av->words[a->replacement_start + i],
+                  bv->words[b->replacement_start + i])) return false;
+  return true;
+}
+
+/* True when the first replacement is an exact token prefix of the second.
+   A longer remote replacement can therefore already contain the user's whole
+   requested replacement, with only a later append added by another editor. */
+static bool replacement_is_prefix(const diff_hunk* prefix,
+                                  const para_sequence* prefix_value,
+                                  const diff_hunk* full,
+                                  const para_sequence* full_value) {
+  if(!prefix->replacement_count ||
+     prefix->replacement_count > full->replacement_count) return false;
+  for(uint16_t i = 0; i < prefix->replacement_count; i++)
+    if(!same_word(prefix_value->words[prefix->replacement_start + i],
+                  full_value->words[full->replacement_start + i])) return false;
+  return true;
+}
+
+static bool ranges_overlap(const diff_hunk* a, const diff_hunk* b) {
+  bool ai = a->start == a->end;
+  bool bi = b->start == b->end;
+  if(ai && bi) return false; /* independent inserts at one anchor are retained */
+  if(ai) return a->start >= b->start && a->start <= b->end;
+  if(bi) return b->start >= a->start && b->start <= a->end;
+  return a->start < b->end && b->start < a->end;
+}
+
+static bool append_words(para_sequence* out, const para_sequence* from,
+                         uint16_t start, uint16_t count) {
+  if((uint32_t)out->n + count > PARA_MERGE_MAX) return false;
+  for(uint16_t i = 0; i < count; i++) out->words[out->n++] = from->words[start + i];
+  return true;
+}
+
+para_merge_result para_sequence_merge3(const para_sequence* base,
+                                        const para_sequence* desired,
+                                        const para_sequence* current,
+                                        para_sequence* merged) {
+  uint16_t nr = 0, nl = 0;
+  memset(skip_local, 0, sizeof(skip_local));
+  if(!make_diff(base, current, remote_hunks, &nr) ||
+     !make_diff(base, desired, local_hunks, &nl)) return PARA_MERGE_LIMIT;
+
+  diff_hunk* remote = remote_hunks;
+  diff_hunk* local = local_hunks;
+  for(uint16_t i = 0; i < nl; i++) {
+    for(uint16_t j = 0; j < nr; j++) {
+      if(local[i].start == remote[j].start && local[i].end == remote[j].end &&
+         (replacement_equal(&local[i], desired, &remote[j], current) ||
+          replacement_is_prefix(&local[i], desired, &remote[j], current))) {
+        /* The remote side made the same change, or already contains the full
+           desired replacement followed by an additional remote append. */
+        skip_local[i] = true;
+        break;
+      }
+      if(ranges_overlap(&local[i], &remote[j])) return PARA_MERGE_CONFLICT;
+    }
+  }
+
+  /* Merge ordered changes by their base coordinates. Remote insertions at the
+     same anchor are emitted first, then local insertions, retaining both. */
+  uint16_t ri = 0, li = 0, cursor = 0;
+  merged->n = 0;
+  while(ri < nr || li < nl) {
+    bool take_remote = li >= nl || skip_local[li] ||
+      (ri < nr && (remote[ri].start < local[li].start ||
+       (remote[ri].start == local[li].start && remote[ri].start == remote[ri].end)));
+    if(take_remote && ri >= nr) take_remote = false;
+    if(take_remote) {
+      diff_hunk* h = &remote[ri++];
+      if(h->start < cursor || !append_words(merged, base, cursor, h->start - cursor) ||
+         !append_words(merged, current, h->replacement_start, h->replacement_count))
+        return PARA_MERGE_LIMIT;
+      cursor = h->end;
+      continue;
+    }
+
+    if(li < nl && skip_local[li]) { li++; continue; }
+    if(li >= nl) continue;
+    diff_hunk* h = &local[li++];
+    if(h->start < cursor || !append_words(merged, base, cursor, h->start - cursor) ||
+       !append_words(merged, desired, h->replacement_start, h->replacement_count))
+      return PARA_MERGE_LIMIT;
+    cursor = h->end;
+  }
+  if(cursor > base->n || !append_words(merged, base, cursor, base->n - cursor))
+    return PARA_MERGE_LIMIT;
+  return PARA_MERGE_OK;
+}
+
+
+bool para_sequence_equal(const para_sequence* a, const para_sequence* b) {
+  if(a->n != b->n) return false;
+  for(uint16_t i = 0; i < a->n; i++)
+    if(!same_word(a->words[i], b->words[i])) return false;
+  return true;
+}

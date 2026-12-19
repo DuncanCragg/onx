@@ -52,12 +52,17 @@ static bool rule_is_applicable(object* target, char* rulepath) {
   if(!object_property_contains(target, ispath, "rule")) return false;
 
   uint16_t n = object_property_length(target, ispath);
+  bool has_target_type = false;
   for(uint16_t i = 1; i <= n; i++) {
     char* type = object_property_get_n(target, ispath, i);
+    /* "edit" and "rule" identify this as an ONR editing request; they are
+       not target object types. The remaining is-tokens are subset-matched,
+       so "bcs edit rule" applies to both "bcs" and "amazing bcs" targets. */
     if(!type || !strcmp(type, "rule") || !strcmp(type, "edit")) continue;
+    has_target_type = true;
     if(!object_property_contains(target, "is", type)) return false;
   }
-  return true;
+  return has_target_type;
 }
 
 /* Build the one shared representation of a rule property, regardless of
@@ -275,9 +280,31 @@ static bool metadata_condition_matches(object* target, char* rulepath,
 }
 
 /* First pass: every LHS and metadata condition must match before any RHS runs. */
+static bool rule_is_edit_rule(object* target, char* rulepath) {
+  char ispath[MAX_PATH_LEN];
+  snprintf(ispath, sizeof(ispath), "%sis", rulepath);
+  return object_property_contains(target, ispath, "edit") &&
+         object_property_contains(target, ispath, "rule");
+}
+
+static bool has_single_metadata_match(object* target, char* rulepath,
+                                      const char* key) {
+  char path[MAX_PATH_LEN];
+  int n = snprintf(path, sizeof(path), "%s%s", rulepath, key);
+  return n > 0 && (size_t)n < sizeof(path) &&
+         object_property_length(target, path) == 1;
+}
+
 static bool scan_rule_conditions(object* target, char* rulepath) {
 
   if(!rule_is_applicable(target, rulepath)) return false;
+
+  /* Generic edit rules are compare-and-set requests. Both metadata guards are
+     mandatory; semantic response types such as "para edit intent" are handled
+     by their target evaluator and deliberately omit ver-match. */
+  if(rule_is_edit_rule(target, rulepath) &&
+     (!has_single_metadata_match(target, rulepath, "uid-match") ||
+      !has_single_metadata_match(target, rulepath, "ver-match"))) return false;
 
   int16_t size = object_property_size(target, rulepath);
   rule_key k;

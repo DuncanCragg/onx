@@ -234,6 +234,7 @@ ONX_SOURCES = \
 ../onp/onp.c \
 ../onr/rules.c \
 ../ont/para-evaluators.c \
+../ont/para-merge.c \
 
 #-------------------------------------------------------------------------------
 
@@ -298,7 +299,6 @@ TESTS_SOURCES = \
 ../tests/test-chunkbuf.c \
 ../tests/test-colours.c \
 ../tests/test-rules.c \
-../tests/test-edit-merge.c \
 
 
 FEATHER_SENSE_TEST_SOURCES = \
@@ -310,9 +310,6 @@ $(TESTS_SOURCES) \
 DONGLE_TEST_SOURCES = \
 $(TESTS_SOURCES) \
 ../tests/database-storage-test.c \
-./edit-merge.c \
-./edit-rebase.c \
-./edit-view.c \
 ./nordic_nrf52840_dongle/t-tests/onx.c \
 
 #-------------------------------------------------------------------------------
@@ -343,9 +340,6 @@ MAGIC3_WATCH_SOURCES = \
 ./user-2d-draw-watch.c \
 ./user-2d-draw.c \
 ./user-2d-edit.c \
-./edit-merge.c \
-./edit-rebase.c \
-./edit-view.c \
 ./user-2d-widgets.c \
 ./keyboard.c \
 ./logic-evaluators.c \

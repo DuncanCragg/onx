@@ -33,7 +33,6 @@
 #include "onx-u.h"
 #include "user-2d.h"
 #include "user-2d-util.h"
-#include "edit-view.h"
 
 // -------------------- Defined elsewhere (keyboard etc.) --------------------
 
@@ -41,6 +40,13 @@
 #define PENDING_COLOUR 0x8410 // mid grey (RGB565): swap for the one in colours.h
 
 #define EDIT_WORD_MAX 64
+#define PARA_VIEW_MAX 300
+
+typedef struct {
+  uint16_t n;
+  uint16_t logical;
+  bool pending;
+} para_text_view;
 
 typedef struct {
   uint16_t lines;
@@ -167,8 +173,9 @@ void act_back(void);                                                   // as the
 
 // -------------------- user-2d-edit.c --------------------
 
-// Each asks target_uid's "edit rule" to change one property. Nothing here
-// touches the target directly; the target applies the rule when notified.
+// Simple object edits are sent as target-type "edit rule" responses and use
+// uid-match/ver-match optimistic locking. Paragraph text uses a semantic
+// "para edit intent" response, reconciled by the target paragraph evaluator.
 // All are no-ops if given a NULL target or NULL value.
 
 void edit_set(             char* target_uid, char* key, char* val);                 // key => val
@@ -179,12 +186,11 @@ void edit_list_insert(     char* target_uid, char* key, uint16_t index, char* va
 void edit_delete(          char* target_uid, char* key, uint16_t index);            // key:index => nothing
 void edit_delete_expecting(char* target_uid, char* key, uint16_t index, char* expected);
 
-uint32_t   edit_pending_stamp(char* target);                      // changes when anything pending does
-edit_view* edit_view_of(char* path);                              // the text with what's pending applied
-char*      edit_view_text(edit_view* v, char* path, view_word* w);
-char*      edit_view_logical_word(edit_view* v, char* path, uint16_t index);
+uint32_t   edit_pending_stamp(char* target);                      // changes when pending paragraph text changes
+para_text_view* para_text_view_of(char* path);
+char*      para_text_view_word(para_text_view* v, char* path, uint16_t index);
+char*      para_text_view_logical_word(para_text_view* v, char* path, uint16_t index);
 
-void edit_flush(void);
 
 // -------------------- user-2d-editor.c --------------------
 

@@ -38,6 +38,7 @@ idf_component_register(
     "../../../../onp/logic-evaluators.c"
     "../../../../onr/rules.c"
     "../../../../ont/para-evaluators.c"
+    "../../../../ont/para-merge.c"
 
     "../../../../ont/g3d.c"
     "../../../../ont/g2d.c"
@@ -55,9 +56,6 @@ idf_component_register(
     "../../../../ont/user-2d-draw-watch.c"
     "../../../../ont/user-2d-draw.c"
     "../../../../ont/user-2d-edit.c"
-    "../../../../ont/edit-merge.c"
-    "../../../../ont/edit-rebase.c"
-    "../../../../ont/edit-view.c"
     "../../../../ont/user-2d-widgets.c"
 
     "../../../../ont/keyboard.c"

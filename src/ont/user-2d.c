@@ -457,8 +457,6 @@ static bool do_evaluate_user_2d(object* usr, uint8_t user_event){
     if(button_pressed) navigate_back();
   }
 
-  edit_flush();
-
   apply_bcs_set();
 
   // a touch that hit nothing when face-on changes nothing, so no need to redraw

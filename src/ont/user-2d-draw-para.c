@@ -49,7 +49,7 @@ static uint32_t layout_key(int16_t wd){
   return key;
 }
 
-static para_metrics lay_out(char* path, edit_view* v, uint16_t text_scroll_g2d_node, int16_t wd);
+static para_metrics lay_out(char* path, para_text_view* v, uint16_t text_scroll_g2d_node, int16_t wd);
 
 static void settle_scroll(text_editor* e, para_metrics m, int16_t ht);
 
@@ -96,7 +96,7 @@ void draw_para(char* path, uint16_t g2d_node) {
                                                      word_ev, 0, 0);
   if(text_container_g2d_node){
 
-  edit_view* v = edit_view_of(path);
+  para_text_view* v = para_text_view_of(path);
 
   uint32_t key = layout_key(wd);
   if(key != e->metrics_key){
@@ -140,7 +140,7 @@ typedef struct {
 // word: 0 for the stretch at the end. before: where the cursor would be to put it before this
 // word. tap: where a tap on it puts the cursor, 0 if it can't (a pending delete)
 
-static void flow_word(flow* f, char* word, uint8_t flags, uint16_t before, uint16_t tap,
+static void flow_word(flow* f, char* word, bool pending, uint16_t before, uint16_t tap,
                       bool edit_slot, bool cursor_here){
 
   text_editor* e = &page.editor;
@@ -174,11 +174,7 @@ static void flow_word(flow* f, char* word, uint8_t flags, uint16_t before, uint1
                                              f->k, f->j * LINE_HEIGHT,
                                              word_width, LINE_HEIGHT,
                                              word_ev, edit_slot? 1: 0, tap);
-    bool pending = flags & (VIEW_ADD | VIEW_DEL);
     g2d_node_text(word_g2d_node, 6, 2, pending? PENDING_COLOUR: G2D_BLACK, 2, "%s", word? word: "");
-    if(flags & VIEW_DEL){
-      g2d_node_rectangle(word_g2d_node, 6, LINE_HEIGHT / 2, word_width - WORD_SPACING, 1, PENDING_COLOUR);
-    }
   }
   f->k += word_width;
 }
@@ -186,7 +182,7 @@ static void flow_word(flow* f, char* word, uint8_t flags, uint16_t before, uint1
 /* One pass over the words, as they'll be once what's pending has landed: draws if given
  * the scroll node, only measures if given 0
  */
-static para_metrics lay_out(char* path, edit_view* v, uint16_t text_scroll_g2d_node, int16_t wd){
+static para_metrics lay_out(char* path, para_text_view* v, uint16_t text_scroll_g2d_node, int16_t wd){
 
   text_editor* e = &page.editor;
   flow f = { text_scroll_g2d_node, wd, 0, 0, { 0, 0 } };
@@ -196,23 +192,19 @@ static para_metrics lay_out(char* path, edit_view* v, uint16_t text_scroll_g2d_n
   bool     typed = false; // the word being typed is already in
   uint16_t seen = 0;      // words so far that aren't deleted
 
-  for(uint16_t i = 0; i < v->n; i++){
-
-    view_word* w = &v->words[i];
-    bool     del = w->flags & VIEW_DEL;
+  for(uint16_t i = 1; i <= v->n; i++){
     uint16_t before = seen + 1;
-
-    if(typing && !typed && !del && before == cur){
-      flow_word(&f, e->word, 0, cur, cur, true, true);
+    if(typing && !typed && before == cur){
+      flow_word(&f, e->word, false, cur, cur, true, true);
       typed = true;
     }
-    flow_word(&f, edit_view_text(v, path, w), w->flags, before, del? 0: before,
-              false, !typing && !del && before == cur);
-    if(!del) seen++;
+    flow_word(&f, para_text_view_word(v, path, i), v->pending,
+              before, before, false, !typing && before == cur);
+    seen++;
   }
   uint16_t end = seen + 1;
-  if(typing && !typed) flow_word(&f, e->word, 0, end, end, true, true);
-  else                 flow_word(&f, 0, 0, end, end, false, !typing && cur == end);
+  if(typing && !typed) flow_word(&f, e->word, false, end, end, true, true);
+  else                 flow_word(&f, 0, false, end, end, false, !typing && cur == end);
 
   f.m.lines = f.j + 1;
   return f.m;

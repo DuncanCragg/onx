@@ -7,464 +7,321 @@
 #include <ont.h>
 
 #include "user-2d-internal.h"
+#include "para-merge.h"
+
+static void run_para_merge_unit_tests(void) {
+  para_sequence base = { .words = {"a", "b", "a", "b"}, .n = 4 };
+  para_sequence desired = { .words = {"a", "b", "a", "x"}, .n = 4 };
+  para_sequence current = { .words = {"a", "q", "a", "b"}, .n = 4 };
+  para_sequence merged = {0};
+
+  tests_assert_equal_num(para_sequence_merge3(&base, &desired, &current, &merged),
+                         PARA_MERGE_OK,
+                         "repeated words permit disjoint paragraph changes");
+  para_sequence repeated_expected = {
+    .words = {"a", "q", "a", "x"}, .n = 4
+  };
+  tests_assert(para_sequence_equal(&merged, &repeated_expected),
+               "repeated-word merge preserves both intended changes");
+
+  para_sequence insert_base = { .words = {"cat", "sat"}, .n = 2 };
+  para_sequence insert_desired = { .words = {"cat", "quick", "sat"}, .n = 3 };
+  para_sequence insert_current = { .words = {"cat", "quiet", "sat"}, .n = 3 };
+  tests_assert_equal_num(para_sequence_merge3(&insert_base, &insert_desired,
+                                               &insert_current, &merged),
+                         PARA_MERGE_OK,
+                         "concurrent insertions at one anchor are retained");
+  para_sequence insert_expected = {
+    .words = {"cat", "quiet", "quick", "sat"}, .n = 4
+  };
+  tests_assert(para_sequence_equal(&merged, &insert_expected),
+               "same-anchor insertions retain remote-first ordering");
+
+  para_sequence conflict_base = { .words = {"the", "cat", "sat"}, .n = 3 };
+  para_sequence conflict_desired = { .words = {"the", "dog", "sat"}, .n = 3 };
+  para_sequence conflict_current = { .words = {"the", "fox", "sat"}, .n = 3 };
+  tests_assert_equal_num(para_sequence_merge3(&conflict_base, &conflict_desired,
+                                               &conflict_current, &merged),
+                         PARA_MERGE_CONFLICT,
+                         "overlapping paragraph replacements conflict");
+
+  para_sequence satisfied_current = { .words = {"the", "dog", "sat"}, .n = 3 };
+  tests_assert_equal_num(para_sequence_merge3(&conflict_base, &conflict_desired,
+                                               &satisfied_current, &merged),
+                         PARA_MERGE_OK,
+                         "an already-satisfied paragraph intention merges cleanly");
+  tests_assert(para_sequence_equal(&merged, &satisfied_current),
+               "already-satisfied merge produces the current sequence");
+
+  para_sequence prefix_base = {
+    .words = {"the", "fat", "cat", "sat", "on", "me"}, .n = 6
+  };
+  para_sequence prefix_desired = {
+    .words = {"the", "fat", "cat", "sat", "on", "my", "rug"}, .n = 7
+  };
+  para_sequence prefix_current = {
+    .words = {"the", "fat", "cat", "sat", "on", "my", "rug", "ooo"}, .n = 8
+  };
+  tests_assert_equal_num(para_sequence_merge3(&prefix_base, &prefix_desired,
+                                               &prefix_current, &merged),
+                         PARA_MERGE_OK,
+                         "a remote append after the desired replacement satisfies the intent");
+  tests_assert(para_sequence_equal(&merged, &prefix_current),
+               "prefix-satisfied merge retains the remote trailing words");
+}
+
+static object* new_para(const char* text, char* uid_out) {
+  object* para = object_new(0, "eval_para_editor_test", "para editable", 16);
+  snprintf(uid_out, MAX_UID_LEN, "%s", object_property(para, "UID"));
+  object_property_set(para, "text", (char*)text);
+  onn_run_evaluators(uid_out, 0);
+  onn_loop();
+  return para;
+}
+
+static object* new_para_intent(char* target_uid, const char* base,
+                               const char* desired) {
+  object* intent = object_new(0, 0, "para edit intent", 12);
+  object_property_set(intent, "target-uid", target_uid);
+  object_property_set(intent, "base-ver-edit", "1");
+  object_property_set(intent, "base-text", (char*)base);
+  object_property_set(intent, "text", (char*)desired);
+  object_property_add(intent, "Notifying", target_uid);
+  return intent;
+}
 
 void run_para_editor_tests(void) {
-  log_write("------paragraph editor protocol tests-----\n");
+  log_write("------paragraph edit intent tests-----\n");
+  run_para_merge_unit_tests();
 
   onn_set_evaluators("eval_para_editor_test", evaluate_para_begin,
-                     evaluate_onr_rule, evaluate_para_wrapup, 0);
-
-  object* para = object_new(0, "eval_para_editor_test", "para editable", 12);
-  char target_uid[MAX_UID_LEN];
-  snprintf(target_uid, sizeof(target_uid), "%s", object_property(para, "UID"));
-  object_property_set(para, "text", "cat => mat");
-  onn_run_evaluators(target_uid, 0);
-  onn_loop();
-
-  tests_assert_equal(object_property(para, "ver-edit"), "1",
-                     "paragraph editor starts from ver-edit 1");
+                     evaluate_para_requests, evaluate_onr_rule,
+                     evaluate_para_wrapup, 0);
+  onn_set_evaluators("eval_onr_rule", evaluate_onr_rule, 0);
 
   user = object_new(0, 0, "user", 12);
   useruid = object_property(user, "UID");
-  responses = object_new(0, 0, "user responses", 32);
-  object_property_set(user, "viewing", target_uid);
+  responses = object_new(0, 0, "user responses", 64);
 
-  edit_list_append(target_uid, "text", "rug");
+  char para_uid[MAX_UID_LEN];
+  object* para = new_para("cat sat mat", para_uid);
+  object_property_set(user, "viewing", para_uid);
+  tests_assert_equal(object_property(para, "ver-edit"), "1",
+                     "paragraph starts with ver-edit 1");
 
-  char intent_key[MAX_UID_LEN + 24];
-  char rule_key[MAX_UID_LEN + 24];
-  snprintf(intent_key, sizeof(intent_key), "edit-intent-%s", target_uid);
-  snprintf(rule_key, sizeof(rule_key), "edit-rule-%s", target_uid);
-  char intent_uid[MAX_UID_LEN], rule_uid[MAX_UID_LEN];
-  snprintf(intent_uid, sizeof(intent_uid), "%s", object_property(responses, intent_key));
-  snprintf(rule_uid, sizeof(rule_uid), "%s", object_property(responses, rule_key));
-  object* intent = onn_get_from_cache(intent_uid);
-  object* rule = onn_get_from_cache(rule_uid);
-
-  tests_assert(intent && rule, "paragraph edit creates a separate intent and wire rule");
+  edit_list_append(para_uid, "text", "rug");
+  char intent_key[MAX_UID_LEN + 32];
+  snprintf(intent_key, sizeof(intent_key), "para-edit-intent-%s", para_uid);
+  object* intent = onn_get_from_cache(object_property(responses, intent_key));
+  tests_assert(intent != 0, "paragraph edit creates a semantic intent object");
+  tests_assert(object_property_contains(intent, "is", "para") &&
+               object_property_contains(intent, "is", "edit") &&
+               object_property_contains(intent, "is", "intent"),
+               "paragraph request type is para edit intent");
+  tests_assert_equal(object_property(intent, "target-uid"), para_uid,
+                     "semantic request identifies its target with target-uid");
+  tests_assert(!object_property(intent, "uid-match"),
+               "semantic intent does not misuse ONR metadata matching");
   tests_assert_equal(object_property(intent, "base-ver-edit"), "1",
-                     "intent retains its original semantic version");
-  tests_assert_equal(object_property(intent, "base-text"), "cat",
-                     "intent retains first base token");
-  tests_assert_equal(object_property(intent, "base-text:2"), "=>",
-                     "intent retains second base token");
-  tests_assert_equal(object_property(intent, "base-text:3"), "mat",
-                     "intent retains third base token");
-  tests_assert_equal(object_property(rule, "uid-match"), target_uid,
-                     "wire rule targets the paragraph through uid-match");
-  tests_assert_equal(object_property(rule, "ver-edit"), "1",
-                     "wire rule carries an ordinary ver-edit condition");
-  tests_assert_equal(object_property(rule, "onr-ping"), "1",
-                     "wire rule uses onr-ping for its initial notification");
-  tests_assert_equal(object_property_get_n(rule, "text\\:4", 1), "#",
-                     "wire append is guarded by an absent end slot");
-  tests_assert_equal(object_property_get_n(rule, "text\\:4", 2), "=>",
-                     "wire append uses an ordinary indexed ONR condition");
-  tests_assert_equal(object_property_get_n(rule, "text\\:4", 3), "rug",
-                     "wire append carries the new token");
-
-  char original_rule_uid[MAX_UID_LEN];
-  snprintf(original_rule_uid, sizeof(original_rule_uid), "%s", rule_uid);
-  edit_list_append(target_uid, "text", "dog");
-  tests_assert_equal(object_property(responses, rule_key), original_rule_uid,
-                     "subsequent edits reuse the same transmitted rule object");
-  tests_assert_equal(object_property(rule, "onr-ping"), "2",
-                     "a further slider/edit action re-pings the unchanged operation");
-  tests_assert_equal(object_property_get_n(rule, "text\\:4", 3), "rug",
-                     "the outstanding rule remains the first appended token");
+                     "intent records the paragraph semantic base version");
+  tests_assert_equal(object_property_values(intent, "base-text"), "cat sat mat",
+                     "intent records the original paragraph text");
+  tests_assert_equal(object_property_values(intent, "text"), "cat sat mat rug",
+                     "intent records the desired paragraph text");
+  para_text_view* view = para_text_view_of("viewing");
+  tests_assert_equal_num(view->n, 4,
+                         "pending paragraph view uses desired text");
+  tests_assert(view->pending, "pending paragraph view is marked as pending");
+  tests_assert_equal(para_text_view_word(view, "viewing", 4), "rug",
+                     "pending paragraph view exposes the desired final word");
 
   onn_loop();
-  tests_assert_equal(object_property(para, "text:4"), "rug",
-                     "paragraph applies the one outstanding wire operation");
+  tests_assert_equal(object_property_values(para, "text"), "cat sat mat rug",
+                     "paragraph target applies the semantic intent");
   tests_assert_equal(object_property(para, "ver-edit"), "2",
-                     "paragraph wrap-up advances ver-edit for the first operation");
-  tests_assert(!object_property(para, "edit-done"),
-               "paragraph wrap-up consumes edit-done");
+                     "paragraph increments ver-edit once after applying intent");
+  tests_assert_equal(object_property_values(intent, "base-text"), "cat sat mat rug",
+                     "target advances the intent base after accepting the merge");
+  tests_assert_equal(object_property_values(intent, "text"), "cat sat mat rug",
+                     "target folds the accepted merge into desired text");
+  tests_assert_equal(object_property(intent, "base-ver-edit"), "2",
+                     "target advances the intent's semantic version checkpoint");
 
-  edit_flush();
-  tests_assert_equal(object_property(rule, "uid-match"), target_uid,
-                     "the next local operation is sent after the first lands");
-  tests_assert_equal(object_property(rule, "ver-edit"), "2",
-                     "the next operation uses the new semantic version");
-  tests_assert_equal(object_property(rule, "onr-ping"), "3",
-                     "sending the next operation advances the ping");
-  tests_assert_equal(object_property_get_n(rule, "text\\:5", 3), "dog",
-                     "the next wire operation contains the latest combined intent");
-  edit_flush();
-  tests_assert_equal(object_property(rule, "onr-ping"), "3",
-                     "an active in-flight operation is not needlessly pinged again");
+  /* Deliver the same intent again. The updated base makes this a no-op. */
+  object_property_remove(intent, "Notifying", para_uid);
+  object_property_add(intent, "Notifying", para_uid);
   onn_loop();
-  tests_assert_equal(object_property(para, "text:5"), "dog",
-                     "the second paragraph operation is applied");
+  tests_assert_equal(object_property(para, "ver-edit"), "2",
+                     "duplicate intent delivery does not increment ver-edit");
+
+  /* The same mutable intent can carry a subsequent edit from its accepted base. */
+  edit_list_append(para_uid, "text", "dog");
+  tests_assert_equal(object_property_values(intent, "base-text"), "cat sat mat rug",
+                     "a later edit starts from the last accepted paragraph state");
+  tests_assert_equal(object_property_values(intent, "text"), "cat sat mat rug dog",
+                     "a later edit updates desired text directly");
+  onn_loop();
+  tests_assert_equal(object_property_values(para, "text"), "cat sat mat rug dog",
+                     "the target applies a later edit on the same intent");
   tests_assert_equal(object_property(para, "ver-edit"), "3",
-                     "the second substantial edit advances ver-edit again");
-  edit_flush();
-  tests_assert(!object_property(rule, "uid-match"),
-               "the intent retires after both operations are applied");
-
-  edit_list_append(target_uid, "text", "newer");
-  tests_assert_equal(object_property(intent, "base-ver-edit"), "3",
-                     "a new edit after satisfaction starts from the current version");
-  tests_assert_equal(object_property(rule, "ver-edit"), "3",
-                     "the reused wire rule carries the current semantic version");
-  tests_assert_equal(object_property(rule, "onr-ping"), "4",
-                     "reusing the wire rule advances its ping");
+                     "a later substantial edit advances ver-edit once");
+  edit_list_insert(para_uid, "text", 2, "quick");
+  tests_assert_equal(object_property_values(intent, "text"),
+                     "cat quick sat mat rug dog",
+                     "paragraph insertion updates desired text directly");
+  edit_delete_expecting(para_uid, "text", 2, "quick");
+  tests_assert_equal(object_property_values(intent, "text"),
+                     "cat sat mat rug dog",
+                     "paragraph deletion updates desired text directly");
   onn_loop();
-  tests_assert_equal(object_property(para, "text:6"), "newer",
-                     "a new edit after satisfaction is applied");
-  tests_assert_equal(object_property(para, "ver-edit"), "4",
-                     "the next substantial edit advances ver-edit again");
-  edit_flush();
-  tests_assert(!object_property(rule, "uid-match"),
-               "the final satisfied intent retires");
+  tests_assert_equal(object_property_values(para, "text"),
+                     "cat sat mat rug dog",
+                     "target accepts direct insert/delete intent updates");
 
-  /* A disjoint remote edit is retained while the user's append is rebased. */
-  object* disjoint = object_new(0, "eval_para_editor_test", "para editable", 12);
+  /* Two independent users edit disjoint parts from the same original base. */
   char disjoint_uid[MAX_UID_LEN];
-  snprintf(disjoint_uid, sizeof(disjoint_uid), "%s", object_property(disjoint, "UID"));
-  object_property_set(disjoint, "text", "red cat sat");
-  onn_run_evaluators(disjoint_uid, 0); onn_loop();
-  edit_list_append(disjoint_uid, "text", "local");
-  char disjoint_rule_key[MAX_UID_LEN + 24];
-  snprintf(disjoint_rule_key, sizeof(disjoint_rule_key), "edit-rule-%s", disjoint_uid);
-  object* disjoint_rule = onn_get_from_cache(object_property(responses, disjoint_rule_key));
-  object_property_set(disjoint, "text:1", "blue");
-  object_property_set(disjoint, "ver-edit", "2");
-  edit_flush();
-  tests_assert_equal(object_property(disjoint_rule, "uid-match"), disjoint_uid,
-                     "a non-overlapping remote edit reactivates the rule on the new base");
-  tests_assert_equal(object_property(disjoint_rule, "ver-edit"), "2",
-                     "the rebased rule matches the latest ver-edit");
-  tests_assert_equal(object_property_get_n(disjoint_rule, "text\\:4", 1), "#",
-                     "the regenerated append requires an absent end slot");
-  tests_assert_equal(object_property_get_n(disjoint_rule, "text\\:4", 3), "local",
-                     "the regenerated operation carries the local token");
+  object* disjoint = new_para("cat sat mat", disjoint_uid);
+  object* insert_intent = new_para_intent(disjoint_uid, "cat sat mat",
+                                          "cat quickly sat mat");
   onn_loop();
-  tests_assert_equal(object_property(disjoint, "text:1"), "blue",
-                     "the remote prefix edit survives rebase");
-  tests_assert_equal(object_property(disjoint, "text:4"), "local",
-                     "the user's non-overlapping append is applied");
+  object* replace_intent = new_para_intent(disjoint_uid, "cat sat mat",
+                                           "cat sat rug");
+  onn_loop();
+  tests_assert_equal(object_property_values(disjoint, "text"), "cat quickly sat rug",
+                     "target merges independent intents from separate users");
+  tests_assert_equal(object_property_values(insert_intent, "base-text"),
+                     "cat quickly sat mat",
+                     "first intent advances its own base");
+  tests_assert_equal(object_property_values(replace_intent, "base-text"),
+                     "cat quickly sat rug",
+                     "second intent advances to the merged target state");
   tests_assert_equal(object_property(disjoint, "ver-edit"), "3",
-                     "a rebased edit advances the paragraph version");
-  edit_flush();
-  tests_assert(!object_property(disjoint_rule, "uid-match"),
-               "the rebased intent is cleared after it lands");
+                     "each accepted independent intent advances ver-edit once");
 
-  /* Multiple rebased changes to one list are sent one per version. Each later
-     deletion is re-anchored after the preceding deletion has landed. */
-  object* multi = object_new(0, "eval_para_editor_test", "para editable", 12);
-  char multi_uid[MAX_UID_LEN];
-  snprintf(multi_uid, sizeof(multi_uid), "%s", object_property(multi, "UID"));
-  object_property_set(multi, "text", "a b c d");
-  onn_run_evaluators(multi_uid, 0); onn_loop();
-  edit_delete_expecting(multi_uid, "text", 2, "b");
-  edit_delete_expecting(multi_uid, "text", 3, "d");
-  object_property_set(multi, "text:1", "A");
-  object_property_set(multi, "ver-edit", "2");
-  edit_flush();
-  char multi_rule_key[MAX_UID_LEN + 24];
-  snprintf(multi_rule_key, sizeof(multi_rule_key), "edit-rule-%s", multi_uid);
-  object* multi_rule = onn_get_from_cache(object_property(responses, multi_rule_key));
-  tests_assert(object_property_length(multi_rule, "text\\:2"),
-               "the first wire rule carries only the first pending deletion");
-  tests_assert(!object_property_length(multi_rule, "text\\:3"),
-               "later deletions remain local until the first one lands");
-  onn_loop();
-  tests_assert_equal(object_property_get_n(multi, "text", 1), "A",
-                     "the first step keeps the remote replacement");
-  tests_assert_equal(object_property_get_n(multi, "text", 2), "c",
-                     "the first step applies the first local deletion");
-  tests_assert_equal_num(object_property_length(multi, "text"), 3,
-                         "the second local deletion is still pending");
-  edit_flush();
-  tests_assert(object_property_length(multi_rule, "text\\:3"),
-               "the next delta is re-anchored after the first version bump");
-  onn_loop();
-  tests_assert_equal(object_property_get_n(multi, "text", 1), "A",
-                     "the second step keeps the remote replacement");
-  tests_assert_equal(object_property_get_n(multi, "text", 2), "c",
-                     "the second step applies the remaining local deletion");
-  tests_assert_equal_num(object_property_length(multi, "text"), 2,
-                         "one-at-a-time rebasing leaves no shifted deletion behind");
-  edit_flush();
-
-  /* An overlapping remote replacement is not overwritten and the original
-     intent remains available for later UI conflict handling. */
-  object* conflict = object_new(0, "eval_para_editor_test", "para editable", 12);
+  /* Concurrent edits to the same word conflict; the target keeps the first. */
   char conflict_uid[MAX_UID_LEN];
-  snprintf(conflict_uid, sizeof(conflict_uid), "%s", object_property(conflict, "UID"));
-  object_property_set(conflict, "text", "cat sat");
-  onn_run_evaluators(conflict_uid, 0); onn_loop();
-  edit_delete_expecting(conflict_uid, "text", 1, "cat");
-  char conflict_intent_key[MAX_UID_LEN + 24], conflict_rule_key[MAX_UID_LEN + 24];
-  snprintf(conflict_intent_key, sizeof(conflict_intent_key), "edit-intent-%s", conflict_uid);
-  snprintf(conflict_rule_key, sizeof(conflict_rule_key), "edit-rule-%s", conflict_uid);
-  object* conflict_intent = onn_get_from_cache(object_property(responses, conflict_intent_key));
-  object* conflict_rule = onn_get_from_cache(object_property(responses, conflict_rule_key));
-  object_property_set(conflict, "text:1", "dog");
-  object_property_set(conflict, "ver-edit", "2");
-  edit_flush();
-  tests_assert(!object_property(conflict_rule, "uid-match"),
-               "an overlapping conflict leaves the wire rule disabled");
-  tests_assert_equal(object_property(conflict, "text:1"), "dog",
-                     "a conflicting remote edit is never overwritten");
-  tests_assert_equal(object_property(conflict_intent, "base-ver-edit"), "1",
-                     "a conflict retains the original intent base");
-  tests_assert_equal(object_property(conflict_intent, "checkpoint-ver-edit"), "2",
-                     "the conflict checkpoint advances without changing its original base");
-  tests_assert(object_property_length(conflict_intent, "text\\:1"),
-               "a conflict retains the user's original edit operation");
-
-  /* A scalar property change made remotely to the exact desired value is done. */
-  object* satisfied = object_new(0, "eval_para_editor_test", "para editable", 12);
-  char satisfied_uid[MAX_UID_LEN];
-  snprintf(satisfied_uid, sizeof(satisfied_uid), "%s", object_property(satisfied, "UID"));
-  object_property_set(satisfied, "title", "old");
-  onn_run_evaluators(satisfied_uid, 0); onn_loop();
-  edit_set(satisfied_uid, "title", "new");
-  char satisfied_intent_key[MAX_UID_LEN + 24], satisfied_rule_key[MAX_UID_LEN + 24];
-  snprintf(satisfied_intent_key, sizeof(satisfied_intent_key), "edit-intent-%s", satisfied_uid);
-  snprintf(satisfied_rule_key, sizeof(satisfied_rule_key), "edit-rule-%s", satisfied_uid);
-  object* satisfied_intent = onn_get_from_cache(object_property(responses, satisfied_intent_key));
-  object* satisfied_rule = onn_get_from_cache(object_property(responses, satisfied_rule_key));
-  object_property_set(satisfied, "title", "new");
-  object_property_set(satisfied, "ver-edit", "2");
-  edit_flush();
-  tests_assert(!object_property(satisfied_rule, "uid-match"),
-               "an already-satisfied scalar edit is not retransmitted");
-  tests_assert(!object_property(satisfied_intent, "base-ver-edit"),
-               "an already-satisfied scalar intent is cleared");
-
-  /* Non-paragraph objects use the same one-rule/one-intent protocol. Their
-     ONN Ver checkpoint is local bookkeeping, never a ver-match condition. */
-  object* list = object_new(0, "eval_para_editor_test", "list editable", 16);
-  char list_uid[MAX_UID_LEN];
-  snprintf(list_uid, sizeof(list_uid), "%s", object_property(list, "UID"));
-  object_property_set(list, "list", "a b");
-  onn_run_evaluators(list_uid, 0); onn_loop();
-  char list_base_ver[MAX_UID_LEN];
-  snprintf(list_base_ver, sizeof(list_base_ver), "%s", object_property(list, "Ver"));
-  edit_list_append(list_uid, "list", "c");
-
-  char list_intent_key[MAX_UID_LEN + 24], list_rule_key[MAX_UID_LEN + 24];
-  snprintf(list_intent_key, sizeof(list_intent_key), "edit-intent-%s", list_uid);
-  snprintf(list_rule_key, sizeof(list_rule_key), "edit-rule-%s", list_uid);
-  object* list_intent = onn_get_from_cache(object_property(responses, list_intent_key));
-  object* list_rule = onn_get_from_cache(object_property(responses, list_rule_key));
-  tests_assert(list_intent && list_rule,
-               "non-paragraph edit creates one intent and one wire rule");
-  tests_assert_equal(object_property(list_intent, "base-Ver"), list_base_ver,
-                     "non-paragraph intent checkpoints ONN Ver locally");
-  tests_assert_equal(object_property(list_rule, "uid-match"), list_uid,
-                     "non-paragraph wire rule targets the object by UID");
-  tests_assert(!object_property(list_rule, "ver-match") &&
-               !object_property(list_rule, "ver-edit") &&
-               !object_property(list_rule, "edit-done"),
-               "non-paragraph rules have no special version or wrap-up conditions");
-  tests_assert_equal(object_property_get_n(list_rule, "list\\:3", 1), "#",
-                     "non-paragraph append has an absent-slot guard");
-  tests_assert_equal(object_property_get_n(list_rule, "list\\:3", 3), "c",
-                     "non-paragraph append carries its desired value");
-
-  /* A noisy unrelated property change advances ONN Ver, but not the edit.
-     The snapshot check should merely advance base-Ver and leave the same wire
-     rule active without another ping. */
-  char original_list_rule_uid[MAX_UID_LEN];
-  snprintf(original_list_rule_uid, sizeof(original_list_rule_uid), "%s",
-           object_property(list_rule, "UID"));
-  char original_ping[16];
-  snprintf(original_ping, sizeof(original_ping), "%s", object_property(list_rule, "onr-ping"));
-  object_property_set(list, "title", "an unrelated title");
-  char unrelated_ver[MAX_UID_LEN];
-  snprintf(unrelated_ver, sizeof(unrelated_ver), "%s", object_property(list, "Ver"));
-  edit_flush();
-  tests_assert_equal(object_property(responses, list_rule_key), original_list_rule_uid,
-                     "an unrelated update reuses the same wire rule");
-  tests_assert_equal(object_property(list_intent, "base-Ver"), unrelated_ver,
-                     "an unrelated update advances only the local Ver checkpoint");
-  tests_assert_equal(object_property(list_rule, "onr-ping"), original_ping,
-                     "an unrelated update does not ping the unchanged operation again");
+  object* conflict = new_para("the cat sat", conflict_uid);
+  object* first = new_para_intent(conflict_uid, "the cat sat", "the dog sat");
   onn_loop();
-  tests_assert_equal(object_property_get_n(list, "list", 3), "c",
-                     "the pending non-paragraph operation applies after unrelated Ver noise");
-  edit_flush();
-  tests_assert(!object_property(list_rule, "uid-match"),
-               "a satisfied non-paragraph rule is disabled");
-  tests_assert(!object_property(list_intent, "base-Ver"),
-               "a satisfied non-paragraph intent releases its base version");
-
-  /* A same-property remote edit is merged rather than overwritten. */
-  object* remote_list = object_new(0, "eval_para_editor_test", "list editable", 16);
-  char remote_uid[MAX_UID_LEN];
-  snprintf(remote_uid, sizeof(remote_uid), "%s", object_property(remote_list, "UID"));
-  object_property_set(remote_list, "list", "a b");
-  onn_run_evaluators(remote_uid, 0); onn_loop();
-  edit_list_append(remote_uid, "list", "local");
-  object_property_set(remote_list, "list:1", "remote");
-  edit_flush();
-  char remote_rule_key[MAX_UID_LEN + 24];
-  snprintf(remote_rule_key, sizeof(remote_rule_key), "edit-rule-%s", remote_uid);
-  object* remote_rule = onn_get_from_cache(object_property(responses, remote_rule_key));
-  tests_assert(object_property(remote_rule, "uid-match") != 0,
-               "a disjoint non-paragraph change reactivates the single rule");
-  tests_assert_equal(object_property_get_n(remote_rule, "list\\:3", 1), "#",
-                     "a rebased non-paragraph append is guarded at the new end");
+  object* second = new_para_intent(conflict_uid, "the cat sat", "the fox sat");
   onn_loop();
-  tests_assert_equal(object_property_get_n(remote_list, "list", 1), "remote",
-                     "a non-paragraph rebase preserves the remote update");
-  tests_assert_equal(object_property_get_n(remote_list, "list", 3), "local",
-                     "a non-paragraph rebase applies the local append");
-  edit_flush();
-  tests_assert(!object_property(remote_rule, "uid-match"),
-               "a rebased non-paragraph intent is retired when satisfied");
-
-  /* An overlapping non-paragraph edit is left disabled and retained locally. */
-  object* conflict_list = object_new(0, "eval_para_editor_test", "list editable", 16);
-  char conflict_list_uid[MAX_UID_LEN];
-  snprintf(conflict_list_uid, sizeof(conflict_list_uid), "%s", object_property(conflict_list, "UID"));
-  object_property_set(conflict_list, "list", "a b");
-  onn_run_evaluators(conflict_list_uid, 0); onn_loop();
-  edit_delete_expecting(conflict_list_uid, "list", 1, "a");
-  object_property_set(conflict_list, "list:1", "remote");
-  edit_flush();
-  char conflict_list_intent_key[MAX_UID_LEN + 24], conflict_list_rule_key[MAX_UID_LEN + 24];
-  snprintf(conflict_list_intent_key, sizeof(conflict_list_intent_key), "edit-intent-%s", conflict_list_uid);
-  snprintf(conflict_list_rule_key, sizeof(conflict_list_rule_key), "edit-rule-%s", conflict_list_uid);
-  object* conflict_list_intent = onn_get_from_cache(object_property(responses, conflict_list_intent_key));
-  object* conflict_list_rule = onn_get_from_cache(object_property(responses, conflict_list_rule_key));
-  tests_assert(!object_property(conflict_list_rule, "uid-match"),
-               "an overlapping non-paragraph edit disables the wire rule");
-  tests_assert_equal(object_property_get_n(conflict_list, "list", 1), "remote",
-                     "an overlapping non-paragraph edit does not overwrite remote data");
-  tests_assert(object_property_length(conflict_list_intent, "list\\:1"),
-               "an overlapping non-paragraph edit retains the local intent");
+  tests_assert_equal(object_property_values(conflict, "text"), "the dog sat",
+                     "overlapping paragraph intent does not overwrite the first edit");
+  tests_assert_equal(object_property_values(second, "base-text"), "the cat sat",
+                     "conflicting intent retains its original base");
+  tests_assert_equal(object_property_values(second, "text"), "the fox sat",
+                     "conflicting intent retains the user's desired text");
+  tests_assert_equal(object_property_values(first, "base-text"), "the dog sat",
+                     "accepted intent advances its own base");
 
 
-  /* Multi-property BCS editing must let independent controls progress even
-     when another control has been changed remotely. */
-  object* bcs = object_new(0, "eval_para_editor_test", "bcs editable", 16);
+  /* A target which already contains the requested replacement plus a later
+     append must satisfy the stale intent rather than leave it permanently
+     conflicted. */
+  char prefix_uid[MAX_UID_LEN];
+  object* prefix = new_para("the fat cat sat on me", prefix_uid);
+  object_property_set(prefix, "text", "the fat cat sat on my rug ooo");
+  object_property_set(prefix, "ver-edit", "7");
+  object* prefix_intent = new_para_intent(prefix_uid,
+    "the fat cat sat on me", "the fat cat sat on my rug");
+  onn_loop();
+  tests_assert_equal(object_property_values(prefix, "text"),
+                     "the fat cat sat on my rug ooo",
+                     "prefix-satisfied intent preserves the target's later append");
+  tests_assert_equal(object_property_values(prefix_intent, "base-text"),
+                     "the fat cat sat on my rug ooo",
+                     "prefix-satisfied intent advances its base to the target");
+  tests_assert_equal(object_property_values(prefix_intent, "text"),
+                     "the fat cat sat on my rug ooo",
+                     "prefix-satisfied intent retires the stale requested text");
+  tests_assert_equal(object_property(prefix_intent, "base-ver-edit"), "7",
+                     "prefix-satisfied intent catches up to the current semantic version");
+
+  /* Generic edits use target-type edit rules with mandatory ONN metadata
+     compare-and-set guards. */
   char bcs_uid[MAX_UID_LEN];
+  object* bcs = object_new(0, "eval_onr_rule", "bcs editable", 12);
   snprintf(bcs_uid, sizeof(bcs_uid), "%s", object_property(bcs, "UID"));
-  object_property_set(bcs, "brightness", "213");
-  object_property_set(bcs, "colour", "32");
-  object_property_set(bcs, "softness", "52");
-  onn_run_evaluators(bcs_uid, 0); onn_loop();
+  object_property_set(bcs, "colour", "128");
+  char bcs_ver[MAX_UID_LEN];
+  snprintf(bcs_ver, sizeof(bcs_ver), "%s", object_property(bcs, "Ver"));
+  edit_set_int(bcs_uid, "colour", 111);
 
-  edit_set_int(bcs_uid, "colour", 106);
-  edit_set_int(bcs_uid, "colour", 113);
-  edit_set_int(bcs_uid, "brightness", 79);
-  edit_set_int(bcs_uid, "softness", 153);
-
-  char bcs_intent_key[MAX_UID_LEN + 24], bcs_rule_key[MAX_UID_LEN + 24];
-  snprintf(bcs_intent_key, sizeof(bcs_intent_key), "edit-intent-%s", bcs_uid);
-  snprintf(bcs_rule_key, sizeof(bcs_rule_key), "edit-rule-%s", bcs_uid);
-  object* bcs_intent = onn_get_from_cache(object_property(responses, bcs_intent_key));
-  object* bcs_rule = onn_get_from_cache(object_property(responses, bcs_rule_key));
-
-  /* Simulate the other device changing two sliders while this device still
-     wants all three values. Brightness remains independent and should send. */
-  object_property_set(bcs, "colour", "220");
-  object_property_set(bcs, "softness", "210");
-  edit_flush();
-
+  char rule_key[MAX_UID_LEN + 24];
+  snprintf(rule_key, sizeof(rule_key), "edit-rule-%s", bcs_uid);
+  object* bcs_rule = onn_get_from_cache(object_property(responses, rule_key));
+  tests_assert(bcs_rule != 0, "generic edit creates a rule response");
+  tests_assert(object_property_contains(bcs_rule, "is", "bcs") &&
+               object_property_contains(bcs_rule, "is", "edit") &&
+               object_property_contains(bcs_rule, "is", "rule"),
+               "generic BCS request type is bcs edit rule");
   tests_assert_equal(object_property(bcs_rule, "uid-match"), bcs_uid,
-                     "a safe BCS property keeps the shared wire rule active");
-  tests_assert(object_property_length(bcs_rule, "brightness\\:1"),
-               "the non-conflicting brightness edit is transmitted");
-  tests_assert(!object_property_length(bcs_rule, "colour\\:1") &&
-               !object_property_length(bcs_rule, "softness\\:1"),
-               "conflicting colour and softness edits are withheld from the wire");
-  tests_assert(object_property_is(bcs_intent, "base-saved-colour", "conflict") &&
-               object_property_is(bcs_intent, "base-saved-softness", "conflict"),
-               "each overlapping BCS property is independently marked conflicted");
-
+                     "generic edit rule matches target UID metadata");
+  tests_assert_equal(object_property(bcs_rule, "ver-match"), bcs_ver,
+                     "generic edit rule matches target Ver metadata");
   onn_loop();
-  tests_assert_equal(object_property(bcs, "brightness"), "79",
-                     "the independent brightness edit is applied");
-  tests_assert_equal(object_property(bcs, "colour"), "220",
-                     "the remote colour value is preserved");
-  tests_assert_equal(object_property(bcs, "softness"), "210",
-                     "the remote softness value is preserved");
-  edit_flush();
-  tests_assert(!object_property(bcs_rule, "uid-match"),
-               "the rule is disabled when only conflicting BCS edits remain");
-  tests_assert(!object_property_length(bcs_intent, "brightness\\:1"),
-               "an applied BCS property is retired from the intent");
-  tests_assert((object_property_length(bcs_intent, "colour\\:1") ||
-                object_property_contains(bcs_intent, "colour", "=>")) &&
-               (object_property_length(bcs_intent, "softness\\:1") ||
-                object_property_contains(bcs_intent, "softness", "=>")),
-               "conflicting BCS intentions remain available locally");
+  tests_assert_equal(object_property(bcs, "colour"), "111",
+                     "generic BCS edit rule applies with matching version");
 
-  /* A later remote value which matches the user's intent satisfies that
-     property independently, without requiring the other conflict to resolve. */
-  object_property_set(bcs, "colour", "113");
-  edit_flush();
-  tests_assert(!object_property_length(bcs_intent, "colour\\:1"),
-               "a remotely satisfied BCS colour intention is retired");
-  tests_assert(object_property_length(bcs_intent, "softness\\:1") ||
-               object_property_contains(bcs_intent, "softness", "=>"),
-               "the unresolved softness intention remains");
-
-  object_property_set(bcs, "softness", "153");
-  edit_flush();
-  tests_assert(!object_property_length(bcs_intent, "softness\\:1"),
-               "a remotely satisfied BCS softness intention is retired");
-  tests_assert(!object_property(bcs_intent, "base-Ver"),
-               "the BCS intent is released when every property is satisfied");
-
-  /* Rapid slider movements must not replace the one operation already in
-     flight. Coalesce all later values locally until that operation is observed. */
-  object* inflight = object_new(0, "eval_para_editor_test", "bcs editable", 16);
-  char inflight_uid[MAX_UID_LEN];
-  snprintf(inflight_uid, sizeof(inflight_uid), "%s", object_property(inflight, "UID"));
-  object_property_set(inflight, "colour", "36");
-  onn_run_evaluators(inflight_uid, 0); onn_loop();
-  edit_set_int(inflight_uid, "colour", 124);
-  char inflight_intent_key[MAX_UID_LEN + 24], inflight_rule_key[MAX_UID_LEN + 24];
-  snprintf(inflight_intent_key, sizeof(inflight_intent_key), "edit-intent-%s", inflight_uid);
-  snprintf(inflight_rule_key, sizeof(inflight_rule_key), "edit-rule-%s", inflight_uid);
-  object* inflight_intent = onn_get_from_cache(object_property(responses, inflight_intent_key));
-  object* inflight_rule = onn_get_from_cache(object_property(responses, inflight_rule_key));
-  tests_assert_equal(object_property_get_n(inflight_rule, "colour\\:1", 1), "36",
-                     "the first slider request is guarded by the original value");
-  tests_assert_equal(object_property_get_n(inflight_rule, "colour\\:1", 3), "124",
-                     "the first slider request carries its outgoing value");
-  uint16_t first_flight_size = object_property_length(inflight_intent, "onr-inflight");
-  int slider_values[] = {75, 72, 70, 63, 57, 49, 41, 35, 32, 29,
-                         33, 45, 66, 75, 76, 78, 5};
-  for(uint8_t i = 0; i < sizeof(slider_values)/sizeof(slider_values[0]); i++)
-    edit_set_int(inflight_uid, "colour", slider_values[i]);
-
-  tests_assert_equal(object_property_get_n(inflight_rule, "colour\\:1", 1), "36",
-                     "later slider movements do not replace an outstanding guard");
-  tests_assert_equal(object_property_get_n(inflight_rule, "colour\\:1", 3), "124",
-                     "the in-flight wire operation remains immutable");
-  tests_assert_equal_num(object_property_length(inflight_intent, "onr-inflight"),
-                         first_flight_size,
-                         "rapid slider movement retains one snapshot instead of evicting old ones");
-
-  /* The original request arrives after more than sixteen later UI values have
-     been entered. Detect it and send only the latest desired value from there. */
-  object_property_set(inflight, "colour", "124");
-  edit_flush();
-  tests_assert_equal(object_property(inflight_rule, "uid-match"), inflight_uid,
-                     "a delayed first request is recognised as our own progress");
-  tests_assert_equal(object_property_get_n(inflight_rule, "colour\\:1", 1), "124",
-                     "the next request is guarded by the observed intermediate value");
-  tests_assert_equal(object_property_get_n(inflight_rule, "colour\\:1", 3), "5",
-                     "the next request carries the latest slider intention");
-  tests_assert_equal(object_property(inflight_intent, "base-colour"), "124",
-                     "the local base advances to the observed request result");
+  /* A later simple edit uses the new target Ver and therefore becomes a new
+     compare-and-set request, rather than replaying the old one. */
+  edit_set_int(bcs_uid, "colour", 55);
   onn_loop();
-  tests_assert_equal(object_property(inflight, "colour"), "5",
-                     "the target reaches the latest slider value after coalescing");
-  edit_flush();
-  tests_assert(!object_property(inflight_rule, "uid-match"),
-               "the mutable rule retires after the latest slider value lands");
-  tests_assert(!object_property_length(inflight_intent, "colour\\:1"),
-               "the completed slider intention is removed");
-  tests_assert(!object_property_length(inflight_intent, "onr-inflight"),
-               "completed slider edits release their in-flight snapshot");
+  tests_assert_equal(object_property(bcs, "colour"), "55",
+                     "a new simple edit uses the latest target version");
 
+  /* A bcs edit rule matches the bcs type token even when another is-token
+     precedes it on the target ("amazing bcs"). */
+  char amazing_uid[MAX_UID_LEN];
+  object* amazing_bcs = object_new(0, "eval_onr_rule", "amazing bcs", 12);
+  snprintf(amazing_uid, sizeof(amazing_uid), "%s", object_property(amazing_bcs, "UID"));
+  object_property_set(amazing_bcs, "colour", "128");
+
+  object* typed_rule = object_new(0, 0, "bcs edit rule", 8);
+  char typed_rule_uid[MAX_UID_LEN];
+  snprintf(typed_rule_uid, sizeof(typed_rule_uid), "%s", object_property(typed_rule, "UID"));
+  object_property_set(typed_rule, "uid-match", amazing_uid);
+  object_property_set(typed_rule, "colour", "128 => 111");
+  object_property_set(amazing_bcs, "Rules", typed_rule_uid);
+  char amazing_ver[MAX_UID_LEN];
+  snprintf(amazing_ver, sizeof(amazing_ver), "%s", object_property(amazing_bcs, "Ver"));
+  object_property_set(typed_rule, "ver-match", amazing_ver);
+  onn_run_evaluators(amazing_uid, 0);
+  onn_loop();
+  tests_assert_equal(object_property(amazing_bcs, "colour"), "111",
+                     "bcs edit rule matches the bcs token in amazing bcs");
+
+  object* unguarded_rule = object_new(0, 0, "bcs edit rule", 8);
+  char unguarded_uid[MAX_UID_LEN];
+  snprintf(unguarded_uid, sizeof(unguarded_uid), "%s", object_property(unguarded_rule, "UID"));
+  object_property_set(unguarded_rule, "uid-match", amazing_uid);
+  object_property_set(unguarded_rule, "colour", "111 => 99");
+  object_property_add(amazing_bcs, "Rules", unguarded_uid);
+  onn_run_evaluators(amazing_uid, 0);
+  onn_loop();
+  tests_assert_equal(object_property(amazing_bcs, "colour"), "111",
+                     "generic edit rule without ver-match is rejected");
+
+  /* A stale compare-and-set rule must not apply, even when its property LHS
+     still matches. Refreshing ver-match makes the same operation applicable. */
+  object* stale_rule = object_new(0, 0, "bcs edit rule", 8);
+  char stale_rule_uid[MAX_UID_LEN];
+  snprintf(stale_rule_uid, sizeof(stale_rule_uid), "%s", object_property(stale_rule, "UID"));
+  object_property_set(stale_rule, "uid-match", amazing_uid);
+  object_property_set(stale_rule, "colour", "111 => 55");
+  char stale_ver[MAX_UID_LEN];
+  snprintf(stale_ver, sizeof(stale_ver), "%s", object_property(amazing_bcs, "Ver"));
+  object_property_set(stale_rule, "ver-match", stale_ver);
+  object_property_add(amazing_bcs, "Rules", stale_rule_uid);
+  onn_run_evaluators(amazing_uid, 0);
+  onn_loop();
+  tests_assert_equal(object_property(amazing_bcs, "colour"), "111",
+                     "stale generic edit rule is rejected by ver-match");
+
+  snprintf(amazing_ver, sizeof(amazing_ver), "%s", object_property(amazing_bcs, "Ver"));
+  object_property_set(stale_rule, "ver-match", amazing_ver);
+  onn_run_evaluators(amazing_uid, 0);
+  onn_loop();
+  tests_assert_equal(object_property(amazing_bcs, "colour"), "55",
+                     "generic edit rule applies after refreshing ver-match");
 }

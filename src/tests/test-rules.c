@@ -30,7 +30,7 @@ void run_evaluate_edit_rule_tests() {
   object* target=object_new(0, "eval_onr_rule", "fruit tracker", 6);
   char* targetuid=object_property(target, "UID");
 
-  object* edit=object_new(0, 0, "fruit tracker edit rule", 8);
+  object* edit=object_new(0, 0, "fruit tracker rule", 8);
   object_property_add(edit, "Notifying", targetuid);
   object_property_set(edit, "uid-match", targetuid);
 
@@ -271,7 +271,7 @@ void run_evaluate_edit_rule_tests() {
   char target2uid[128];
   snprintf(target2uid, 128, "%s", object_property(target2, "UID"));
 
-  object* edit2 = object_new(0, 0, "fruit tracker edit rule", 8);
+  object* edit2 = object_new(0, 0, "fruit tracker rule", 8);
   object_property_add(edit2, "Notifying", target2uid);
   object_property_set(edit2, "uid-match", target2uid);
 
@@ -431,7 +431,7 @@ void run_evaluate_edit_rule_tests() {
   char legacy_target_uid[128];
   snprintf(legacy_target_uid, sizeof(legacy_target_uid), "%s",
            object_property(legacy_target, "UID"));
-  object* legacy_edit = object_new(0, 0, "fruit tracker edit rule", 8);
+  object* legacy_edit = object_new(0, 0, "fruit tracker rule", 8);
   object_property_add(legacy_edit, "Notifying", legacy_target_uid);
   object_property_set(legacy_edit, "edit-target", legacy_target_uid);
   send_edit(legacy_edit, "fruits", "=> legacy");
@@ -446,7 +446,7 @@ void run_evaluate_edit_rule_tests() {
   char target3uid[128];
   snprintf(target3uid, sizeof(target3uid), "%s", object_property(target3, "UID"));
 
-  object* edit3 = object_new(0, 0, "fruit tracker edit rule", 8);
+  object* edit3 = object_new(0, 0, "fruit tracker rule", 8);
   object_property_add(edit3, "Notifying", target3uid);
   object_property_set(edit3, "uid-match", target3uid);
 
@@ -463,64 +463,43 @@ void run_evaluate_edit_rule_tests() {
 
   onn_loop(); time_delay_ms(150);
 
-  // ----- paragraph semantic edit version and edit-done wrap-up -----
+  // ----- target-type edit rules and mandatory optimistic locking -----
 
-  onn_set_evaluators("eval_para_test", evaluate_para_begin,
-                     evaluate_onr_rule, evaluate_para_wrapup, 0);
+  object* bcs_target = object_new(0, "eval_onr_rule", "amazing bcs", 8);
+  char bcs_uid[MAX_UID_LEN];
+  snprintf(bcs_uid, sizeof(bcs_uid), "%s", object_property(bcs_target, "UID"));
+  object_property_set(bcs_target, "brightness", "128");
 
-  object* para = object_new(0, "eval_para_test", "para editable", 8);
-  char para_uid[128];
-  snprintf(para_uid, sizeof(para_uid), "%s", object_property(para, "UID"));
-  object_property_set(para, "text", "the cat sat mat");
-  onn_run_evaluators(para_uid, 0);
+  object* bcs_rule = object_new(0, 0, "bcs edit rule", 8);
+  object_property_set(bcs_rule, "uid-match", bcs_uid);
+  char bcs_ver[32];
+  snprintf(bcs_ver, sizeof(bcs_ver), "%s", object_property(bcs_target, "Ver"));
+  object_property_set(bcs_rule, "ver-match", bcs_ver);
+  object_property_set(bcs_rule, "brightness", "128 => 220");
+  object_property_add(bcs_rule, "Notifying", bcs_uid);
   onn_loop();
-  tests_assert_equal(object_property(para, "ver-edit"), "1",
-                     "paragraph evaluator initialises ver-edit to 1");
+  tests_assert_equal(object_property(bcs_target, "brightness"), "220",
+                     "bcs edit rule matches a target with additional is-tags");
 
-  /* An unrelated property changes ONN Ver, but not the semantic edit version. */
-  char para_ver_before[32];
-  snprintf(para_ver_before, sizeof(para_ver_before), "%s", object_property(para, "Ver"));
-  object_property_set(para, "radio-state", "connected");
-  tests_assert(strcmp(object_property(para, "Ver"), para_ver_before) != 0,
-               "unrelated paragraph change advances ONN Ver");
-  tests_assert_equal(object_property(para, "ver-edit"), "1",
-                     "unrelated paragraph change leaves ver-edit unchanged");
-
-  object* para_rule = object_new(0, 0, "para edit rule", 8);
-  object_property_add(para_rule, "Notifying", para_uid);
-  object_property_set(para_rule, "uid-match", para_uid);
-  object_property_set(para_rule, "ver-edit", "1");
-  object_property_set(para_rule, "text", "mat => rug");
-  object_property_set(para_rule, "edit-done", "=> true");
+  object_property_remove(bcs_rule, "Notifying", bcs_uid);
+  object_property_set(bcs_target, "brightness", "128");
+  object_property_add(bcs_rule, "Notifying", bcs_uid);
   onn_loop();
-  tests_assert_equal(object_property(para, "text:4"), "rug",
-                     "paragraph edit rule rewrites text when ver-edit matches");
-  tests_assert_equal(object_property(para, "ver-edit"), "2",
-                     "paragraph wrap-up increments ver-edit once");
-  tests_assert(!object_property(para, "edit-done"),
-               "paragraph wrap-up removes the transient edit-done marker");
+  tests_assert_equal(object_property(bcs_target, "brightness"), "128",
+                     "stale ver-match prevents a second application");
 
-  /* Re-pinging the same intent is now stale because its ordinary ver-edit
-     condition no longer matches. No ver-match metadata special case is used. */
-  object_property_set(para_rule, "onr-ping", "1");
+  object* unguarded_target = object_new(0, "eval_onr_rule", "bcs", 8);
+  char unguarded_uid[MAX_UID_LEN];
+  snprintf(unguarded_uid, sizeof(unguarded_uid), "%s",
+           object_property(unguarded_target, "UID"));
+  object_property_set(unguarded_target, "brightness", "128");
+  object* unguarded_rule = object_new(0, 0, "bcs edit rule", 8);
+  object_property_set(unguarded_rule, "uid-match", unguarded_uid);
+  object_property_set(unguarded_rule, "brightness", "128 => 220");
+  object_property_add(unguarded_rule, "Notifying", unguarded_uid);
   onn_loop();
-  tests_assert_equal(object_property(para, "ver-edit"), "2",
-                     "stale ver-edit condition prevents another version bump");
-  tests_assert_equal(object_property(para, "text:4"), "rug",
-                     "stale paragraph edit does not reapply");
-
-  /* A failed text condition must not set edit-done or advance ver-edit. */
-  object* failed_para_rule = object_new(0, 0, "para edit rule", 8);
-  object_property_add(failed_para_rule, "Notifying", para_uid);
-  object_property_set(failed_para_rule, "uid-match", para_uid);
-  object_property_set(failed_para_rule, "ver-edit", "2");
-  object_property_set(failed_para_rule, "text", "missing => present");
-  object_property_set(failed_para_rule, "edit-done", "=> true");
-  onn_loop();
-  tests_assert_equal(object_property(para, "ver-edit"), "2",
-                     "non-matching paragraph edit does not advance ver-edit");
-  tests_assert(!object_property(para, "edit-done"),
-               "non-matching paragraph edit does not leave edit-done");
+  tests_assert_equal(object_property(unguarded_target, "brightness"), "128",
+                     "edit rule without ver-match is not applied");
 
 }
 

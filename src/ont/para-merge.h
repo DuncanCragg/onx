@@ -1,0 +1,30 @@
+#ifndef PARA_MERGE_H
+#define PARA_MERGE_H
+
+#include <stdbool.h>
+#include <stdint.h>
+
+#include <onn.h>
+
+#define PARA_MERGE_MAX MAX_LIST_SIZE
+
+typedef struct {
+  const char* words[PARA_MERGE_MAX];
+  uint16_t n;
+} para_sequence;
+
+typedef enum {
+  PARA_MERGE_OK,
+  PARA_MERGE_CONFLICT,
+  PARA_MERGE_LIMIT
+} para_merge_result;
+
+/* Merge a user's intended sequence onto the paragraph's current sequence. */
+para_merge_result para_sequence_merge3(const para_sequence* base,
+                                       const para_sequence* desired,
+                                       const para_sequence* current,
+                                       para_sequence* merged);
+
+bool para_sequence_equal(const para_sequence* a, const para_sequence* b);
+
+#endif
