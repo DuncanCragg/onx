@@ -1,4 +1,5 @@
 #include <string.h>
+#include <stdlib.h>
 #include "user-2d-internal.h"
 #include "edit-merge.h"
 #include "edit-rebase.h"
@@ -49,9 +50,10 @@ static bool store_rule(object* buf, char* keypath, char* rule,
 
 static bool is_edit_key(object* rule, int16_t i, char* keyesc){
   object_property_key_esc(rule, ":", i, keyesc, KEYPATH_LEN);
-  /* Intent objects also store base-* snapshots. A property value token such as
-     "=>" must never be mistaken for an edit operation. */
-  if(!*keyesc || !strncmp(keyesc, "base-", 5)) return false;
+  /* Intent objects also store base-* snapshots and onr-* transport history.
+     A value token such as "=>" must never be mistaken for an edit operation. */
+  if(!*keyesc || !strncmp(keyesc, "base-", 5) ||
+     !strncmp(keyesc, "onr-", 4)) return false;
   return object_property_contains(rule, keyesc, "=>");
 }
 
@@ -67,6 +69,39 @@ static void clear_keys(object* rule){
   char keyesc[KEYPATH_LEN];
   for(int16_t i = object_property_size(rule, ":"); i >= 1; i--){
     if(is_edit_key(rule, i, keyesc)) object_property_set(rule, keyesc, 0);
+  }
+}
+
+static bool edit_property_conflicted(object* intent, char* prop){
+  char saved[KEYPATH_LEN + 24];
+  snprintf(saved, sizeof(saved), "base-saved-%s", prop);
+  return object_property_is(intent, saved, "conflict");
+}
+
+static bool edit_set_property_conflicted(object* intent, char* prop, bool conflicted){
+  char saved[KEYPATH_LEN + 24];
+  snprintf(saved, sizeof(saved), "base-saved-%s", prop);
+  const char* value = conflicted? "conflict": "true";
+  if(object_property_set(intent, saved, (char*)value)) return true;
+  return object_property_is(intent, saved, (char*)value);
+}
+
+static bool edit_has_sendable_keys(object* intent){
+  char keypath[KEYPATH_LEN], base[KEYPATH_LEN];
+  for(int16_t i = 1; i <= object_property_size(intent, ":"); i++){
+    if(!is_edit_key(intent, i, keypath)) continue;
+    edit_split_keypath(keypath, base, sizeof(base));
+    if(!edit_property_conflicted(intent, base)) return true;
+  }
+  return false;
+}
+
+static void edit_clear_property_keys(object* intent, char* prop){
+  char keypath[KEYPATH_LEN], base[KEYPATH_LEN];
+  for(int16_t i = object_property_size(intent, ":"); i >= 1; i--){
+    if(!is_edit_key(intent, i, keypath)) continue;
+    edit_split_keypath(keypath, base, sizeof(base));
+    if(!strcmp(base, prop)) object_property_set(intent, keypath, 0);
   }
 }
 
@@ -223,6 +258,12 @@ static const char* edit_base_version_key(object* target){
   return edit_is_paragraph(target)? "base-ver-edit": "base-Ver";
 }
 
+/* Paragraph base-ver-edit is the original intent base. The checkpoint tracks
+   how far we've already rebased, without discarding that original version. */
+static const char* edit_checkpoint_version_key(object* target){
+  return edit_is_paragraph(target)? "checkpoint-ver-edit": "base-Ver";
+}
+
 static const char* edit_current_version(object* target){
   char* version = object_property(target, edit_version_key(target));
   if(version) return version;
@@ -230,9 +271,14 @@ static const char* edit_current_version(object* target){
 }
 
 static bool edit_base_version(object* intent, object* target){
-  const char* key = edit_base_version_key(target);
-  if(object_property(intent, (char*)key)) return true;
-  return object_property_set(intent, (char*)key, (char*)edit_current_version(target));
+  const char* base_key = edit_base_version_key(target);
+  const char* checkpoint_key = edit_checkpoint_version_key(target);
+  const char* version = edit_current_version(target);
+  if(!object_property(intent, (char*)base_key) &&
+     !object_property_set(intent, (char*)base_key, (char*)version)) return false;
+  if(!object_property(intent, (char*)checkpoint_key) &&
+     !object_property_set(intent, (char*)checkpoint_key, (char*)version)) return false;
+  return true;
 }
 
 /* Keep the original property value beside the intent operations. The operations
@@ -286,8 +332,11 @@ typedef struct {
 
 typedef struct {
   edit_sequence base, desired, current, merged;
+  edit_sequence flight_base, flight, flight_check;
   char storage[MAX_OBJ_TEXT_LEN];
+  char flight_storage[MAX_OBJ_TEXT_LEN];
   uint16_t storage_used;
+  uint16_t flight_storage_used;
   edit_change changes[EDIT_REBASE_MAX_OPS];
   char properties[EDIT_REBASE_MAX_PROPERTIES][KEYPATH_LEN];
   uint8_t property_count;
@@ -317,6 +366,278 @@ static bool edit_sequence_from_base(edit_sequence* seq, object* intent, char* pr
     return true;
   }
   return edit_sequence_from_object(seq, intent, path);
+}
+
+static bool edit_parse_count(const char* text, uint16_t* count){
+  if(!text || !*text) return false;
+  char* end = 0;
+  unsigned long n = strtoul(text, &end, 10);
+  if(!end || *end || n > EDIT_REBASE_MAX) return false;
+  *count = (uint16_t)n;
+  return true;
+}
+
+/* onr-inflight is a bounded local history of rule snapshots which may still
+   arrive after the mutable wire object has already been updated. Each record
+   stores: property, base sequence, keypath, and the actual guarded operation. */
+static bool edit_inflight_record_end(object* intent, uint16_t start,
+                                     uint16_t* end){
+  uint16_t len = object_property_length(intent, "onr-inflight");
+  if(start < 1 || start + 1 > len) return false;
+  uint16_t base_count;
+  if(!edit_parse_count(object_property_get_n(intent, "onr-inflight", start + 1),
+                       &base_count)) return false;
+  uint32_t at = (uint32_t)start + 2 + base_count;
+  if(at + 1 > len) return false;
+  uint16_t rule_count;
+  if(!edit_parse_count(object_property_get_n(intent, "onr-inflight", (uint16_t)at + 1),
+                       &rule_count)) return false;
+  at += 2 + rule_count;
+  if(at > (uint32_t)len + 1) return false;
+  *end = (uint16_t)at;
+  return true;
+}
+
+static bool edit_flight_append_token(char* out, size_t cap, size_t* used,
+                                     const char* token){
+  size_t len = token? strlen(token): 0;
+  size_t sep = *used? 1: 0;
+  if(*used + sep + len + 1 > cap) return false;
+  if(sep) out[(*used)++] = ' ';
+  if(len) memcpy(out + *used, token, len);
+  *used += len;
+  out[*used] = 0;
+  return true;
+}
+
+static bool edit_flight_append(object* intent, object* target,
+                               char* keypath, char* rule){
+  /* There is deliberately only one outstanding operation per target. While
+     it is in flight, new UI changes update the durable intent, not the wire
+     rule. This prevents an old delayed delivery from falling out of a bounded
+     history of superseded mutable-rule snapshots. */
+  if(object_property_length(intent, "onr-inflight")) return false;
+
+  char base[KEYPATH_LEN];
+  edit_split_keypath(keypath, base, sizeof(base));
+  uint16_t base_count = object_property_length(target, base);
+  uint16_t rule_count = edit_token_count(rule);
+  uint16_t new_record_tokens = (uint16_t)(base_count + rule_count + 4);
+  if(new_record_tokens > MAX_LIST_SIZE) return false;
+
+  size_t used = 0;
+  char* encoded = edit_rebase_work.storage;
+  encoded[0] = 0;
+
+  char count_text[8];
+  if(!edit_flight_append_token(encoded, MAX_OBJ_TEXT_LEN, &used, base) ||
+     !edit_fmt(count_text, sizeof(count_text), "%u", base_count) ||
+     !edit_flight_append_token(encoded, MAX_OBJ_TEXT_LEN, &used, count_text)) return false;
+  for(uint16_t i = 1; i <= base_count; i++){
+    char* word = object_property_get_n(target, base, i);
+    if(!word || !edit_flight_append_token(encoded, MAX_OBJ_TEXT_LEN, &used, word)) return false;
+  }
+
+  if(!edit_flight_append_token(encoded, MAX_OBJ_TEXT_LEN, &used, keypath)) return false;
+  if(!edit_fmt(count_text, sizeof(count_text), "%u", rule_count) ||
+     !edit_flight_append_token(encoded, MAX_OBJ_TEXT_LEN, &used, count_text)) return false;
+  char rule_copy[RULE_LEN];
+  if(!edit_fmt(rule_copy, sizeof(rule_copy), "%s", rule)) return false;
+  char* save = 0;
+  for(char* token = strtok_r(rule_copy, " ", &save); token;
+      token = strtok_r(0, " ", &save)){
+    if(!edit_flight_append_token(encoded, MAX_OBJ_TEXT_LEN, &used, token)) return false;
+  }
+
+  if(object_property_set(intent, "onr-inflight", encoded)) return true;
+  char* stored = object_property(intent, "onr-inflight");
+  return stored && !strcmp(stored, encoded);
+}
+
+static bool edit_flight_find(object* intent, char* prop,
+                             const edit_sequence* current){
+  uint16_t len = object_property_length(intent, "onr-inflight");
+  uint16_t at = 1;
+  while(at <= len){
+    char* record_prop = object_property_get_n(intent, "onr-inflight", at++);
+    uint16_t base_count;
+    if(!edit_parse_count(object_property_get_n(intent, "onr-inflight", at++),
+                         &base_count)) return false;
+    if((uint32_t)at + base_count > (uint32_t)len + 1) return false;
+
+    edit_rebase_work.flight_base.n = base_count;
+    for(uint16_t i = 0; i < base_count; i++)
+      edit_rebase_work.flight_base.words[i] =
+        object_property_get_n(intent, "onr-inflight", at++);
+
+    char keypath[KEYPATH_LEN];
+    char* stored_keypath = object_property_get_n(intent, "onr-inflight", at++);
+    if(!stored_keypath || !edit_fmt(keypath, sizeof(keypath), "%s", stored_keypath)) return false;
+
+    uint16_t rule_count;
+    if(!edit_parse_count(object_property_get_n(intent, "onr-inflight", at++),
+                         &rule_count)) return false;
+    if((uint32_t)at + rule_count > (uint32_t)len + 1) return false;
+
+    char operation[RULE_LEN];
+    size_t used = 0;
+    operation[0] = 0;
+    for(uint16_t i = 0; i < rule_count; i++){
+      char* token = object_property_get_n(intent, "onr-inflight", at++);
+      if(!edit_flight_append_token(operation, sizeof(operation), &used, token)) return false;
+    }
+
+    char operation_prop[KEYPATH_LEN];
+    edit_split_keypath(keypath, operation_prop, sizeof(operation_prop));
+    if(strcmp(record_prop, prop) || strcmp(operation_prop, prop)) continue;
+
+    edit_rebase_work.flight = edit_rebase_work.flight_base;
+    edit_rebase_work.flight_storage_used = 0;
+    if(!edit_sequence_apply(&edit_rebase_work.flight, keypath, operation,
+                            edit_rebase_work.flight_storage,
+                            sizeof(edit_rebase_work.flight_storage),
+                            &edit_rebase_work.flight_storage_used)) continue;
+
+    if(edit_sequence_merge3(&edit_rebase_work.flight_base,
+                            &edit_rebase_work.flight, current,
+                            &edit_rebase_work.flight_check) == EDIT_REBASE_MERGED &&
+       edit_sequence_equal(&edit_rebase_work.flight_check, current)) return true;
+  }
+  return false;
+}
+
+typedef enum {
+  EDIT_FLIGHT_NONE,
+  EDIT_FLIGHT_PENDING,
+  EDIT_FLIGHT_APPLIED,
+  EDIT_FLIGHT_CONFLICT
+} edit_flight_state;
+
+/* Classify the single outstanding operation. APPLIED means the target now
+   contains its result (possibly alongside disjoint remote changes); PENDING
+   means the guarded operation can still apply to the current property; anything
+   else is a real overlap. We also read older multi-entry histories so devices
+   can recover cleanly after upgrading from the previous bounded-history code. */
+static edit_flight_state edit_flight_check(object* intent, object* target){
+  uint16_t len = object_property_length(intent, "onr-inflight");
+  if(!len) return EDIT_FLIGHT_NONE;
+
+  bool pending = false;
+  uint16_t at = 1;
+  while(at <= len){
+    char* record_prop = object_property_get_n(intent, "onr-inflight", at++);
+    uint16_t base_count;
+    if(!record_prop ||
+       !edit_parse_count(object_property_get_n(intent, "onr-inflight", at++),
+                         &base_count)) return EDIT_FLIGHT_CONFLICT;
+    if((uint32_t)at + base_count > (uint32_t)len + 1) return EDIT_FLIGHT_CONFLICT;
+
+    edit_rebase_work.flight_base.n = base_count;
+    for(uint16_t i = 0; i < base_count; i++)
+      edit_rebase_work.flight_base.words[i] =
+        object_property_get_n(intent, "onr-inflight", at++);
+
+    char keypath[KEYPATH_LEN];
+    char* stored_keypath = object_property_get_n(intent, "onr-inflight", at++);
+    if(!stored_keypath || !edit_fmt(keypath, sizeof(keypath), "%s", stored_keypath))
+      return EDIT_FLIGHT_CONFLICT;
+
+    uint16_t rule_count;
+    if(!edit_parse_count(object_property_get_n(intent, "onr-inflight", at++),
+                         &rule_count)) return EDIT_FLIGHT_CONFLICT;
+    if((uint32_t)at + rule_count > (uint32_t)len + 1) return EDIT_FLIGHT_CONFLICT;
+
+    char operation[RULE_LEN];
+    size_t used = 0;
+    operation[0] = 0;
+    for(uint16_t i = 0; i < rule_count; i++){
+      char* token = object_property_get_n(intent, "onr-inflight", at++);
+      if(!edit_flight_append_token(operation, sizeof(operation), &used, token))
+        return EDIT_FLIGHT_CONFLICT;
+    }
+
+    char op_property[KEYPATH_LEN];
+    edit_split_keypath(keypath, op_property, sizeof(op_property));
+    if(strcmp(record_prop, op_property)) continue;
+
+    if(!edit_sequence_from_object(&edit_rebase_work.current, target, record_prop))
+      return EDIT_FLIGHT_CONFLICT;
+
+    /* First ask whether this snapshot's result is already visible. */
+    edit_rebase_work.flight = edit_rebase_work.flight_base;
+    edit_rebase_work.flight_storage_used = 0;
+    if(edit_sequence_apply(&edit_rebase_work.flight, keypath, operation,
+                           edit_rebase_work.flight_storage,
+                           sizeof(edit_rebase_work.flight_storage),
+                           &edit_rebase_work.flight_storage_used) &&
+       edit_sequence_merge3(&edit_rebase_work.flight_base,
+                            &edit_rebase_work.flight,
+                            &edit_rebase_work.current,
+                            &edit_rebase_work.flight_check) == EDIT_REBASE_MERGED &&
+       edit_sequence_equal(&edit_rebase_work.flight_check,
+                           &edit_rebase_work.current)) return EDIT_FLIGHT_APPLIED;
+
+    /* If the exact guarded operation still applies to the current value, it
+       has not landed yet. Keep the wire rule unchanged, even if the user has
+       continued moving the slider locally. */
+    edit_rebase_work.flight_check = edit_rebase_work.current;
+    edit_rebase_work.flight_storage_used = 0;
+    if(edit_sequence_apply(&edit_rebase_work.flight_check, keypath, operation,
+                           edit_rebase_work.flight_storage,
+                           sizeof(edit_rebase_work.flight_storage),
+                           &edit_rebase_work.flight_storage_used)) pending = true;
+  }
+
+  if(!pending) return EDIT_FLIGHT_CONFLICT;
+
+  /* A paragraph rule is also guarded by ver-edit. If that semantic version
+     moved without this operation appearing, the old rule is no longer live,
+     even when its text-level guard would still match. Rebase it instead. */
+  if(edit_is_paragraph(target)){
+    char* checkpoint = object_property(intent,
+                         (char*)edit_checkpoint_version_key(target));
+    const char* current_version = edit_current_version(target);
+    if(checkpoint && strcmp(checkpoint, current_version))
+      return EDIT_FLIGHT_CONFLICT;
+  }
+
+  return EDIT_FLIGHT_PENDING;
+}
+
+static bool edit_collect_properties(object* intent);
+
+
+static bool edit_flight_clear_property(object* intent, char* prop){
+  uint16_t len = object_property_length(intent, "onr-inflight");
+  uint16_t at = 1;
+  size_t used = 0;
+  char* encoded = edit_rebase_work.storage;
+  encoded[0] = 0;
+  while(at <= len){
+    uint16_t start = at;
+    char* record_prop = object_property_get_n(intent, "onr-inflight", at++);
+    uint16_t end;
+    if(!edit_inflight_record_end(intent, start, &end)) return false;
+    if(strcmp(record_prop, prop)){
+      for(uint16_t i = start; i < end; i++){
+        char* token = object_property_get_n(intent, "onr-inflight", i);
+        if(!edit_flight_append_token(encoded, MAX_OBJ_TEXT_LEN, &used, token)) return false;
+      }
+    }
+    at = end;
+  }
+  if(used){
+    if(object_property_set(intent, "onr-inflight", encoded)) return true;
+    char* stored = object_property(intent, "onr-inflight");
+    return stored && !strcmp(stored, encoded);
+  }
+  object_property_set(intent, "onr-inflight", 0);
+  return object_property_length(intent, "onr-inflight") == 0;
+}
+
+static bool edit_flight_clear_all(object* intent){
+  object_property_set(intent, "onr-inflight", 0);
+  return object_property_length(intent, "onr-inflight") == 0;
 }
 
 static bool edit_snapshot_current(object* intent, object* target, char* prop){
@@ -464,6 +785,14 @@ static bool edit_rebase_intent(object* intent, object* target){
   edit_rebase_work.op_count = 0;
   if(!edit_collect_properties(intent)) return false;
 
+  /* Rebase each property independently. A conflict on one property must not
+     prevent safe changes to another property from progressing. Conflicted
+     operations and their original snapshots remain intact in the intent. */
+  bool conflicts[EDIT_REBASE_MAX_PROPERTIES] = { false };
+  bool changed[EDIT_REBASE_MAX_PROPERTIES] = { false };
+  bool flight_progress[EDIT_REBASE_MAX_PROPERTIES] = { false };
+  uint8_t generated_ops[EDIT_REBASE_MAX_PROPERTIES] = { 0 };
+
   for(uint8_t p = 0; p < edit_rebase_work.property_count; p++){
     char* prop = edit_rebase_work.properties[p];
     edit_sequence* base = &edit_rebase_work.base;
@@ -488,48 +817,88 @@ static bool edit_rebase_intent(object* intent, object* target){
     }
 
     if(!edit_sequence_from_object(current, target, prop)) return false;
-    if(edit_sequence_merge3(base, desired, current, merged) != EDIT_REBASE_MERGED)
-      return false; /* retain the original intent, disabled, on overlap or limit */
 
+    /* A target may apply an older snapshot of the mutable wire rule after a
+       newer one has already been sent. Recognise any still-in-flight operation
+       which is now visible, then continue from that state instead of treating
+       our own delayed result as a competing edit. */
+    edit_rebase_result result;
+    if(edit_flight_find(intent, prop, current)){
+      flight_progress[p] = true;
+      result = edit_sequence_merge3(&edit_rebase_work.flight, desired,
+                                    current, merged);
+    }
+    else{
+      result = edit_sequence_merge3(base, desired, current, merged);
+    }
+    if(result == EDIT_REBASE_CONFLICT || result == EDIT_REBASE_LIMIT){
+      conflicts[p] = true;
+      continue;
+    }
+
+    changed[p] = true;
+    uint8_t before = edit_rebase_work.op_count;
     if(!edit_sequence_equal(merged, current) &&
        !edit_make_rebase_ops(prop, current, merged)) return false;
+    generated_ops[p] = (uint8_t)(edit_rebase_work.op_count - before);
   }
 
-  /* Check the intent object's property budget before changing any of its
-     durable state. Snapshot metadata is retained; only operation keys change. */
+  /* Account for retained conflict operations as well as newly generated ones
+     before modifying the durable intent object. */
+  uint8_t retained_ops = 0;
   int16_t old_ops = 0;
   char old_key[KEYPATH_LEN];
-  for(int16_t i = 1; i <= object_property_size(intent, ":"); i++)
-    if(is_edit_key(intent, i, old_key)) old_ops++;
+  for(int16_t i = 1; i <= object_property_size(intent, ":"); i++){
+    if(!is_edit_key(intent, i, old_key)) continue;
+    old_ops++;
+    char base[KEYPATH_LEN];
+    edit_split_keypath(old_key, base, sizeof(base));
+    for(uint8_t p = 0; p < edit_rebase_work.property_count; p++)
+      if(conflicts[p] && !strcmp(base, edit_rebase_work.properties[p])) retained_ops++;
+  }
   int16_t non_ops = object_property_size(intent, ":") - old_ops;
-  if(non_ops + edit_rebase_work.op_count > EDIT_INTENT_MAX_PROPS) return false;
+  if(non_ops + retained_ops + edit_rebase_work.op_count > EDIT_INTENT_MAX_PROPS)
+    return false;
 
-  /* All properties merged cleanly. Only now replace the old operations and
-     advance snapshots, so a conflict never destroys the user's original intent. */
-  clear_keys(intent);
+  /* Replace only the properties which merged cleanly. Conflicted properties
+     retain their original operations and base snapshots for a later retry. */
   for(uint8_t p = 0; p < edit_rebase_work.property_count; p++){
     char* prop = edit_rebase_work.properties[p];
-    bool has_ops_for_property = false;
-    for(uint8_t i = 0; i < edit_rebase_work.op_count; i++){
-      char op_base[KEYPATH_LEN];
-      edit_split_keypath(edit_rebase_work.ops[i].keypath, op_base, sizeof(op_base));
-      if(!strcmp(op_base, prop)) has_ops_for_property = true;
+    if(conflicts[p]){
+      if(!edit_set_property_conflicted(intent, prop, true)) return false;
+      continue;
     }
-    if(has_ops_for_property){
+
+    if(!changed[p]) return false;
+    edit_clear_property_keys(intent, prop);
+    if(!edit_set_property_conflicted(intent, prop, false)) return false;
+
+    if(generated_ops[p]){
       if(!edit_snapshot_current(intent, target, prop)) return false;
     }
     else edit_clear_snapshot(intent, prop);
+
+    /* Once a published operation is observed (or the desired value is already
+       present), older snapshots based on that property state can no longer be
+       applied. Keep unrelated-property flight records intact. */
+    if(flight_progress[p] || !generated_ops[p])
+      if(!edit_flight_clear_property(intent, prop)) return false;
   }
 
+  /* A conflict is local intent, not a reason to keep the old object version as
+     the checkpoint. Revisit it when the target changes again. */
   const char* version_key = edit_base_version_key(target);
+  const char* checkpoint_key = edit_checkpoint_version_key(target);
   const char* version = edit_current_version(target);
-  if(!edit_rebase_work.op_count){
+  if(!retained_ops && !edit_rebase_work.op_count){
     object_property_set(intent, (char*)version_key, 0);
-    return true; /* another editor already achieved the requested state */
+    if(strcmp(version_key, checkpoint_key))
+      object_property_set(intent, (char*)checkpoint_key, 0);
+    return true; /* every requested property is already satisfied */
   }
 
-  if(!object_property_set(intent, (char*)version_key, (char*)version)){
-    char* existing = object_property(intent, (char*)version_key);
+  if(!object_property_set(intent, (char*)checkpoint_key, (char*)version)){
+    char* existing = object_property(intent, (char*)checkpoint_key);
     if(!existing || strcmp(existing, version)) return false;
   }
 
@@ -541,25 +910,39 @@ static bool edit_rebase_intent(object* intent, object* target){
   return true;
 }
 
-static bool edit_copy_ops(object* from, object* to){
+typedef struct {
+  char keypath[KEYPATH_LEN];
+  char rule[RULE_LEN];
+  bool present;
+} edit_flight_op;
+
+static bool edit_copy_ops(object* from, object* to, edit_flight_op* outgoing){
+  memset(outgoing, 0, sizeof(*outgoing));
   char keyesc[KEYPATH_LEN];
   for(int16_t i = 1; i <= object_property_size(from, ":"); i++){
     if(!is_edit_key(from, i, keyesc)) continue;
+    char base[KEYPATH_LEN];
+    edit_split_keypath(keyesc, base, sizeof(base));
+    if(edit_property_conflicted(from, base)) continue;
     char rule[RULE_LEN], why[128];
     rule_text(from, keyesc, rule, sizeof(rule));
     if(!store_rule(to, keyesc, rule, why, sizeof(why))){
       log_write("could not copy edit intent to wire rule: %s\n", why);
       return false;
     }
+    if(!edit_fmt(outgoing->keypath, sizeof(outgoing->keypath), "%s", keyesc) ||
+       !edit_fmt(outgoing->rule, sizeof(outgoing->rule), "%s", rule)) return false;
+    outgoing->present = true;
     /* Send one guarded delta at a time; the next one is rebased after the
-       target's semantic version or ONN Ver advances. */
+       target's semantic version or an in-flight result becomes visible. */
     return true;
   }
   return true;
 }
 
 static bool edit_version_matches(object* intent, object* target){
-  char* base = object_property(intent, (char*)edit_base_version_key(target));
+  char* base = object_property(intent, (char*)edit_checkpoint_version_key(target));
+  if(!base) base = object_property(intent, (char*)edit_base_version_key(target));
   const char* current = edit_current_version(target);
   return base && !strcmp(base, current);
 }
@@ -582,7 +965,7 @@ static bool edit_snapshots_match_current(object* intent, object* target){
 }
 
 static bool edit_advance_base_version(object* intent, object* target){
-  const char* key = edit_base_version_key(target);
+  const char* key = edit_checkpoint_version_key(target);
   const char* version = edit_current_version(target);
   if(object_property_set(intent, (char*)key, (char*)version)) return true;
   char* have = object_property(intent, (char*)key);
@@ -599,6 +982,17 @@ static bool edit_next_ping(object* rule){
   ping++;
   if(!ping) ping = 1;
   return object_property_set_fmt(rule, "onr-ping", "%lu", (unsigned long)ping);
+}
+
+/* While a request is outstanding, ping the same immutable operation again.
+   Further slider changes remain local until the target reports progress. */
+static void edit_reping_rule(object* rule, char* target_uid){
+  char* uid_match = object_property(rule, "uid-match");
+  if(!uid_match || strcmp(uid_match, target_uid)) return;
+  if(!edit_next_ping(rule)) return;
+  if(!object_property_add(rule, "Notifying", target_uid) &&
+     !object_property_contains(rule, "Notifying", target_uid))
+    log_write("could not re-notify in-flight edit for %s\n", target_uid);
 }
 
 /* Rebuild the disposable wire rule from the independent local intent. Each
@@ -628,14 +1022,15 @@ static bool edit_sync_rule(object* intent, object* rule, object* target,
   object_property_set(rule, "ver-edit", 0);
   object_property_set(rule, "edit-done", 0);
   if(paragraph){
-    char* base = object_property(intent, "base-ver-edit");
+    char* base = (char*)edit_current_version(target);
     if(!base) base = "1";
     if(!object_property_set(rule, "ver-edit", base)){
       char* existing = object_property(rule, "ver-edit");
       if(!existing || strcmp(existing, base)) goto failed;
     }
   }
-  if(!edit_copy_ops(intent, rule)) goto failed;
+  edit_flight_op outgoing;
+  if(!edit_copy_ops(intent, rule, &outgoing)) goto failed;
 
   if(paragraph && !object_property_set(rule, "edit-done", "=> true")){
     char existing[RULE_LEN];
@@ -643,6 +1038,10 @@ static bool edit_sync_rule(object* intent, object* rule, object* target,
     if(strcmp(existing, "=> true")) goto failed;
   }
 
+  /* Persist the exact outgoing operation before notifying transport. Never
+     send an edit which cannot be recognised when it later appears on target. */
+  if(outgoing.present &&
+     !edit_flight_append(intent, target, outgoing.keypath, outgoing.rule)) goto failed;
   if(!edit_next_ping(rule)) goto failed;
   if(!object_property_add(rule, "Notifying", target_uid) &&
      !object_property_contains(rule, "Notifying", target_uid)) goto failed;
@@ -663,10 +1062,25 @@ static void submit_edit(char* target_uid, char* keypath, char* edit){
      !edit_snapshot_base(intent, target, keypath)) return;
   if(!place_logged(intent, target_uid, keypath, edit, EDIT_INTENT_MAX_PROPS)) return;
 
-  /* Canonicalise even the first submission into guarded indexed operations.
-     This is what makes a single mutable rule safe to deliver more than once. */
+  edit_flight_state flight = edit_flight_check(intent, target);
+  if(flight == EDIT_FLIGHT_PENDING){
+    /* Coalesce slider movement in the intent. Do not replace the one request
+       which may already be travelling through the mesh. */
+    edit_reping_rule(rule, target_uid);
+    return;
+  }
+  if(flight == EDIT_FLIGHT_APPLIED){
+    edit_disable_rule(rule, target_uid);
+    /* edit_rebase_intent recognises the applied snapshot and advances its base. */
+  }
+  else if(flight == EDIT_FLIGHT_CONFLICT){
+    edit_disable_rule(rule, target_uid);
+    edit_flight_clear_all(intent);
+  }
+
+  /* Canonicalise the latest durable intent into guarded operations. */
   if(edit_rebase_intent(intent, target)){
-    if(has_keys(intent)) edit_sync_rule(intent, rule, target, target_uid);
+    if(edit_has_sendable_keys(intent)) edit_sync_rule(intent, rule, target, target_uid);
     else edit_disable_rule(rule, target_uid);
   }
   else edit_disable_rule(rule, target_uid);
@@ -680,22 +1094,42 @@ static void service_edit(char* target_uid){
      recreating after cache or transport lifecycle changes. */
   if(!target || !edit_state(target_uid, true, &intent, &rule)) return;
 
+  edit_flight_state flight = edit_flight_check(intent, target);
+  if(flight == EDIT_FLIGHT_PENDING){
+    /* ONN Ver may move for unrelated changes on ordinary objects. Advance only
+       the local checkpoint when all edited properties still equal their saved
+       bases; never rebuild or ping the outstanding wire operation here. */
+    if(!edit_is_paragraph(target) && !edit_version_matches(intent, target) &&
+       edit_snapshots_match_current(intent, target))
+      edit_advance_base_version(intent, target);
+    return;
+  }
+
+  if(flight == EDIT_FLIGHT_APPLIED || flight == EDIT_FLIGHT_CONFLICT){
+    edit_disable_rule(rule, target_uid);
+    if(flight == EDIT_FLIGHT_CONFLICT) edit_flight_clear_all(intent);
+    if(has_keys(intent) && edit_rebase_intent(intent, target)){
+      if(edit_has_sendable_keys(intent)) edit_sync_rule(intent, rule, target, target_uid);
+      else edit_disable_rule(rule, target_uid);
+    }
+    return;
+  }
+
   if(!edit_version_matches(intent, target)){
     /* General Ver is deliberately only a wake-up hint. If none of the
-       properties this user is editing changed, retain the in-flight rule. */
-    if(!edit_is_paragraph(target) &&
-       edit_snapshots_match_current(intent, target)){
+       properties this user is editing changed, retain the active wire rule. */
+    if(!edit_is_paragraph(target) && edit_snapshots_match_current(intent, target)){
       edit_advance_base_version(intent, target);
       bool active = object_property(rule, "uid-match") &&
                     !strcmp(object_property(rule, "uid-match"), target_uid);
-      if(has_keys(intent) && !active)
+      if(edit_has_sendable_keys(intent) && !active)
         edit_sync_rule(intent, rule, target, target_uid);
       return;
     }
 
     edit_disable_rule(rule, target_uid);
     if(has_keys(intent) && edit_rebase_intent(intent, target)){
-      if(has_keys(intent)) edit_sync_rule(intent, rule, target, target_uid);
+      if(edit_has_sendable_keys(intent)) edit_sync_rule(intent, rule, target, target_uid);
       else edit_disable_rule(rule, target_uid);
     }
     return;
@@ -705,7 +1139,7 @@ static void service_edit(char* target_uid){
      because that marker disappeared after transmission. */
   bool active = object_property(rule, "uid-match") &&
                 !strcmp(object_property(rule, "uid-match"), target_uid);
-  if(has_keys(intent) && !active)
+  if(edit_has_sendable_keys(intent) && !active)
     edit_sync_rule(intent, rule, target, target_uid);
 }
 

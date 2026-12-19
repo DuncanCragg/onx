@@ -69,50 +69,54 @@ void run_para_editor_tests(void) {
   tests_assert_equal(object_property(responses, rule_key), original_rule_uid,
                      "subsequent edits reuse the same transmitted rule object");
   tests_assert_equal(object_property(rule, "onr-ping"), "2",
-                     "each change to the mutable rule advances onr-ping");
+                     "a further slider/edit action re-pings the unchanged operation");
   tests_assert_equal(object_property_get_n(rule, "text\\:4", 3), "rug",
-                     "the mutable rule retains the first appended token");
-  tests_assert_equal(object_property_get_n(rule, "text\\:4", 4), "dog",
-                     "the mutable rule contains the latest combined intent");
+                     "the outstanding rule remains the first appended token");
 
   onn_loop();
   tests_assert_equal(object_property(para, "text:4"), "rug",
-                     "paragraph applies the single mutable wire rule");
-  tests_assert_equal(object_property(para, "text:5"), "dog",
-                     "paragraph applies the latest combined edit too");
+                     "paragraph applies the one outstanding wire operation");
   tests_assert_equal(object_property(para, "ver-edit"), "2",
-                     "paragraph wrap-up advances ver-edit");
+                     "paragraph wrap-up advances ver-edit for the first operation");
   tests_assert(!object_property(para, "edit-done"),
                "paragraph wrap-up consumes edit-done");
 
   edit_flush();
-  tests_assert(!object_property(rule, "uid-match"),
-               "a satisfied wire rule is disabled when target ver-edit advances");
-  tests_assert(!object_property_contains(rule, "Notifying", target_uid),
-               "a satisfied wire rule stops notifying the target");
-  tests_assert(!object_property_length(intent, "text"),
-               "a remote result that already satisfies the intent clears its operations");
-  tests_assert(!object_property(intent, "base-ver-edit"),
-               "a satisfied intent releases its old base version");
-
-  edit_list_append(target_uid, "text", "newer");
-  tests_assert_equal(object_property(intent, "base-ver-edit"), "2",
-                     "a new edit after satisfaction starts from the current version");
+  tests_assert_equal(object_property(rule, "uid-match"), target_uid,
+                     "the next local operation is sent after the first lands");
   tests_assert_equal(object_property(rule, "ver-edit"), "2",
-                     "the reused wire rule carries the new semantic version");
+                     "the next operation uses the new semantic version");
   tests_assert_equal(object_property(rule, "onr-ping"), "3",
-                     "reusing the wire rule advances its ping");
+                     "sending the next operation advances the ping");
+  tests_assert_equal(object_property_get_n(rule, "text\\:5", 3), "dog",
+                     "the next wire operation contains the latest combined intent");
   edit_flush();
   tests_assert_equal(object_property(rule, "onr-ping"), "3",
-                     "an active rebased rule is not needlessly pinged again");
+                     "an active in-flight operation is not needlessly pinged again");
+  onn_loop();
+  tests_assert_equal(object_property(para, "text:5"), "dog",
+                     "the second paragraph operation is applied");
+  tests_assert_equal(object_property(para, "ver-edit"), "3",
+                     "the second substantial edit advances ver-edit again");
+  edit_flush();
+  tests_assert(!object_property(rule, "uid-match"),
+               "the intent retires after both operations are applied");
+
+  edit_list_append(target_uid, "text", "newer");
+  tests_assert_equal(object_property(intent, "base-ver-edit"), "3",
+                     "a new edit after satisfaction starts from the current version");
+  tests_assert_equal(object_property(rule, "ver-edit"), "3",
+                     "the reused wire rule carries the current semantic version");
+  tests_assert_equal(object_property(rule, "onr-ping"), "4",
+                     "reusing the wire rule advances its ping");
   onn_loop();
   tests_assert_equal(object_property(para, "text:6"), "newer",
                      "a new edit after satisfaction is applied");
-  tests_assert_equal(object_property(para, "ver-edit"), "3",
+  tests_assert_equal(object_property(para, "ver-edit"), "4",
                      "the next substantial edit advances ver-edit again");
   edit_flush();
   tests_assert(!object_property(rule, "uid-match"),
-               "the second satisfied intent is retired after application");
+               "the final satisfied intent retires");
 
   /* A disjoint remote edit is retained while the user's append is rebased. */
   object* disjoint = object_new(0, "eval_para_editor_test", "para editable", 12);
@@ -206,6 +210,8 @@ void run_para_editor_tests(void) {
                      "a conflicting remote edit is never overwritten");
   tests_assert_equal(object_property(conflict_intent, "base-ver-edit"), "1",
                      "a conflict retains the original intent base");
+  tests_assert_equal(object_property(conflict_intent, "checkpoint-ver-edit"), "2",
+                     "the conflict checkpoint advances without changing its original base");
   tests_assert(object_property_length(conflict_intent, "text\\:1"),
                "a conflict retains the user's original edit operation");
 
@@ -332,5 +338,133 @@ void run_para_editor_tests(void) {
                      "an overlapping non-paragraph edit does not overwrite remote data");
   tests_assert(object_property_length(conflict_list_intent, "list\\:1"),
                "an overlapping non-paragraph edit retains the local intent");
+
+
+  /* Multi-property BCS editing must let independent controls progress even
+     when another control has been changed remotely. */
+  object* bcs = object_new(0, "eval_para_editor_test", "bcs editable", 16);
+  char bcs_uid[MAX_UID_LEN];
+  snprintf(bcs_uid, sizeof(bcs_uid), "%s", object_property(bcs, "UID"));
+  object_property_set(bcs, "brightness", "213");
+  object_property_set(bcs, "colour", "32");
+  object_property_set(bcs, "softness", "52");
+  onn_run_evaluators(bcs_uid, 0); onn_loop();
+
+  edit_set_int(bcs_uid, "colour", 106);
+  edit_set_int(bcs_uid, "colour", 113);
+  edit_set_int(bcs_uid, "brightness", 79);
+  edit_set_int(bcs_uid, "softness", 153);
+
+  char bcs_intent_key[MAX_UID_LEN + 24], bcs_rule_key[MAX_UID_LEN + 24];
+  snprintf(bcs_intent_key, sizeof(bcs_intent_key), "edit-intent-%s", bcs_uid);
+  snprintf(bcs_rule_key, sizeof(bcs_rule_key), "edit-rule-%s", bcs_uid);
+  object* bcs_intent = onn_get_from_cache(object_property(responses, bcs_intent_key));
+  object* bcs_rule = onn_get_from_cache(object_property(responses, bcs_rule_key));
+
+  /* Simulate the other device changing two sliders while this device still
+     wants all three values. Brightness remains independent and should send. */
+  object_property_set(bcs, "colour", "220");
+  object_property_set(bcs, "softness", "210");
+  edit_flush();
+
+  tests_assert_equal(object_property(bcs_rule, "uid-match"), bcs_uid,
+                     "a safe BCS property keeps the shared wire rule active");
+  tests_assert(object_property_length(bcs_rule, "brightness\\:1"),
+               "the non-conflicting brightness edit is transmitted");
+  tests_assert(!object_property_length(bcs_rule, "colour\\:1") &&
+               !object_property_length(bcs_rule, "softness\\:1"),
+               "conflicting colour and softness edits are withheld from the wire");
+  tests_assert(object_property_is(bcs_intent, "base-saved-colour", "conflict") &&
+               object_property_is(bcs_intent, "base-saved-softness", "conflict"),
+               "each overlapping BCS property is independently marked conflicted");
+
+  onn_loop();
+  tests_assert_equal(object_property(bcs, "brightness"), "79",
+                     "the independent brightness edit is applied");
+  tests_assert_equal(object_property(bcs, "colour"), "220",
+                     "the remote colour value is preserved");
+  tests_assert_equal(object_property(bcs, "softness"), "210",
+                     "the remote softness value is preserved");
+  edit_flush();
+  tests_assert(!object_property(bcs_rule, "uid-match"),
+               "the rule is disabled when only conflicting BCS edits remain");
+  tests_assert(!object_property_length(bcs_intent, "brightness\\:1"),
+               "an applied BCS property is retired from the intent");
+  tests_assert((object_property_length(bcs_intent, "colour\\:1") ||
+                object_property_contains(bcs_intent, "colour", "=>")) &&
+               (object_property_length(bcs_intent, "softness\\:1") ||
+                object_property_contains(bcs_intent, "softness", "=>")),
+               "conflicting BCS intentions remain available locally");
+
+  /* A later remote value which matches the user's intent satisfies that
+     property independently, without requiring the other conflict to resolve. */
+  object_property_set(bcs, "colour", "113");
+  edit_flush();
+  tests_assert(!object_property_length(bcs_intent, "colour\\:1"),
+               "a remotely satisfied BCS colour intention is retired");
+  tests_assert(object_property_length(bcs_intent, "softness\\:1") ||
+               object_property_contains(bcs_intent, "softness", "=>"),
+               "the unresolved softness intention remains");
+
+  object_property_set(bcs, "softness", "153");
+  edit_flush();
+  tests_assert(!object_property_length(bcs_intent, "softness\\:1"),
+               "a remotely satisfied BCS softness intention is retired");
+  tests_assert(!object_property(bcs_intent, "base-Ver"),
+               "the BCS intent is released when every property is satisfied");
+
+  /* Rapid slider movements must not replace the one operation already in
+     flight. Coalesce all later values locally until that operation is observed. */
+  object* inflight = object_new(0, "eval_para_editor_test", "bcs editable", 16);
+  char inflight_uid[MAX_UID_LEN];
+  snprintf(inflight_uid, sizeof(inflight_uid), "%s", object_property(inflight, "UID"));
+  object_property_set(inflight, "colour", "36");
+  onn_run_evaluators(inflight_uid, 0); onn_loop();
+  edit_set_int(inflight_uid, "colour", 124);
+  char inflight_intent_key[MAX_UID_LEN + 24], inflight_rule_key[MAX_UID_LEN + 24];
+  snprintf(inflight_intent_key, sizeof(inflight_intent_key), "edit-intent-%s", inflight_uid);
+  snprintf(inflight_rule_key, sizeof(inflight_rule_key), "edit-rule-%s", inflight_uid);
+  object* inflight_intent = onn_get_from_cache(object_property(responses, inflight_intent_key));
+  object* inflight_rule = onn_get_from_cache(object_property(responses, inflight_rule_key));
+  tests_assert_equal(object_property_get_n(inflight_rule, "colour\\:1", 1), "36",
+                     "the first slider request is guarded by the original value");
+  tests_assert_equal(object_property_get_n(inflight_rule, "colour\\:1", 3), "124",
+                     "the first slider request carries its outgoing value");
+  uint16_t first_flight_size = object_property_length(inflight_intent, "onr-inflight");
+  int slider_values[] = {75, 72, 70, 63, 57, 49, 41, 35, 32, 29,
+                         33, 45, 66, 75, 76, 78, 5};
+  for(uint8_t i = 0; i < sizeof(slider_values)/sizeof(slider_values[0]); i++)
+    edit_set_int(inflight_uid, "colour", slider_values[i]);
+
+  tests_assert_equal(object_property_get_n(inflight_rule, "colour\\:1", 1), "36",
+                     "later slider movements do not replace an outstanding guard");
+  tests_assert_equal(object_property_get_n(inflight_rule, "colour\\:1", 3), "124",
+                     "the in-flight wire operation remains immutable");
+  tests_assert_equal_num(object_property_length(inflight_intent, "onr-inflight"),
+                         first_flight_size,
+                         "rapid slider movement retains one snapshot instead of evicting old ones");
+
+  /* The original request arrives after more than sixteen later UI values have
+     been entered. Detect it and send only the latest desired value from there. */
+  object_property_set(inflight, "colour", "124");
+  edit_flush();
+  tests_assert_equal(object_property(inflight_rule, "uid-match"), inflight_uid,
+                     "a delayed first request is recognised as our own progress");
+  tests_assert_equal(object_property_get_n(inflight_rule, "colour\\:1", 1), "124",
+                     "the next request is guarded by the observed intermediate value");
+  tests_assert_equal(object_property_get_n(inflight_rule, "colour\\:1", 3), "5",
+                     "the next request carries the latest slider intention");
+  tests_assert_equal(object_property(inflight_intent, "base-colour"), "124",
+                     "the local base advances to the observed request result");
+  onn_loop();
+  tests_assert_equal(object_property(inflight, "colour"), "5",
+                     "the target reaches the latest slider value after coalescing");
+  edit_flush();
+  tests_assert(!object_property(inflight_rule, "uid-match"),
+               "the mutable rule retires after the latest slider value lands");
+  tests_assert(!object_property_length(inflight_intent, "colour\\:1"),
+               "the completed slider intention is removed");
+  tests_assert(!object_property_length(inflight_intent, "onr-inflight"),
+               "completed slider edits release their in-flight snapshot");
 
 }
