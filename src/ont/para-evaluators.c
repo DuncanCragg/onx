@@ -6,17 +6,8 @@
 
 #include "para-merge.h"
 
-/* The paragraph evaluator chain is single-threaded. These snapshots let the
-   paragraph type advance ver-edit once after all request and ONR evaluators
-   have finished changing text. */
-static char para_text_before[MAX_OBJ_TEXT_LEN];
-static char para_text_after[MAX_OBJ_TEXT_LEN];
-static char para_snapshot_uid[MAX_UID_LEN];
-static bool para_snapshot_valid;
-static char para_pending_intent_uid[MAX_UID_LEN];
-
-/* Sequence arrays are pointer-heavy at MAX_LIST_SIZE. Keep this workspace out
-   of the embedded evaluator stack; para_sequence_merge3 uses static scratch too. */
+/* Keep sequence workspaces out of the embedded evaluator stack;
+   para_sequence_merge3 uses static scratch too. */
 static struct {
   para_sequence base, desired, current, merged;
   char text[MAX_OBJ_TEXT_LEN];
@@ -66,25 +57,6 @@ static bool para_property_matches_text(object* o, const char* key,
   return !*at;
 }
 
-/* Serialise with a non-text delimiter so token boundaries are unambiguous. */
-static bool para_text_signature(object* o, char* out, size_t out_size) {
-  size_t used = 0;
-  uint16_t n = object_property_length(o, "text");
-  if(!out_size) return false;
-  out[0] = 0;
-  for(uint16_t i = 1; i <= n; i++) {
-    char* word = object_property_get_n(o, "text", i);
-    if(!word) return false;
-    size_t len = strlen(word);
-    if(used + len + 2 > out_size) return false;
-    memcpy(out + used, word, len);
-    used += len;
-    out[used++] = '\x1f';
-    out[used] = 0;
-  }
-  return true;
-}
-
 static bool para_intent_targets(object* o) {
   char* uid = object_property(o, "UID");
   char* target_uid = object_property(o, "Alerted:target-uid");
@@ -123,38 +95,13 @@ static bool evaluate_para_edit_intent(object* o) {
   if(!para_sequence_to_text(merged, text, sizeof(para_request_work.text))) return true;
 
   bool target_changes = !para_sequence_equal(merged, current);
-  if(target_changes && !object_property_set(o, "text", text[0]? text: 0) &&
-     !para_property_matches_text(o, "text", text)) return true;
-
-  /* The intent is also the checkpoint. Once a merge is accepted, advance
-     both base-text and text to the merged state. This folds remote disjoint
-     changes into the shared intent and makes duplicate delivery a no-op.
-     A later local edit starts from this accepted state, without an inflight
-     record or target-side acknowledgement ledger. */
-  if(!object_property_set(intent, "base-text", text[0]? text: 0) &&
-     !para_property_matches_text(intent, "base-text", text)) return true;
-  if(!object_property_set(intent, "text", text[0]? text: 0) &&
-     !para_property_matches_text(intent, "text", text)) return true;
-
-  snprintf(para_pending_intent_uid, sizeof(para_pending_intent_uid), "%s", intent_uid);
-  return true;
-}
-
-bool evaluate_para_begin(object* o, void* d) {
-  para_pending_intent_uid[0] = 0;
-  if(!o || !object_property_contains(o, "is", "para")) {
-    para_snapshot_valid = false;
-    return true;
+  if(target_changes) {
+    if(!object_property_set(o, "text", text[0]? text: 0) &&
+       !para_property_matches_text(o, "text", text)) return true;
+    /* The paragraph itself is the acknowledgement. Mark a real semantic
+       change for the wrap-up evaluator; never write back into the intent. */
+    object_property_set(o, "edit-done", "true");
   }
-
-  if(!object_property(o, "ver-edit"))
-    object_property_set(o, "ver-edit", "1");
-
-  para_snapshot_valid = para_text_signature(o, para_text_before,
-                                             sizeof(para_text_before));
-  if(para_snapshot_valid)
-    snprintf(para_snapshot_uid, sizeof(para_snapshot_uid), "%s",
-             object_property(o, "UID"));
   return true;
 }
 
@@ -165,27 +112,21 @@ bool evaluate_para_requests(object* o, void* d) {
 
 bool evaluate_para_wrapup(object* o, void* d) {
   if(!o || !object_property_contains(o, "is", "para")) return true;
-  if(!para_snapshot_valid ||
-     strcmp(para_snapshot_uid, object_property(o, "UID"))) return true;
 
-  bool changed = para_text_signature(o, para_text_after, sizeof(para_text_after)) &&
-                 strcmp(para_text_before, para_text_after);
-  para_snapshot_valid = false;
+  /* Older persisted paragraphs also acquire their initial semantic version
+     the next time they pass through the evaluator chain. */
+  if(!object_property(o, "ver-edit"))
+    object_property_set(o, "ver-edit", "1");
+
+  if(!object_property_contains(o, "edit-done", "true")) return true;
 
   int32_t version = object_property_int32(o, "ver-edit");
   if(version < 1) version = 1;
-  if(changed) {
-    if(!object_property_set_fmt(o, "ver-edit", "%ld", (long)version + 1))
-      return false;
-    version++;
-  }
+  if(!object_property_set_fmt(o, "ver-edit", "%ld", (long)version + 1))
+    return false;
 
-  /* Record the semantic version corresponding to the accepted base. This is
-     progress state on the intent itself, not a separate acknowledgement. */
-  if(para_pending_intent_uid[0]) {
-    object* intent = onn_get_from_cache(para_pending_intent_uid);
-    if(intent) object_property_set_fmt(intent, "base-ver-edit", "%ld", (long)version);
-    para_pending_intent_uid[0] = 0;
-  }
+  /* edit-done is an evaluator-internal marker. Remove it before observers
+     can receive the resulting paragraph state. */
+  object_property_set(o, "edit-done", 0);
   return true;
 }

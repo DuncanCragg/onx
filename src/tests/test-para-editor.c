@@ -86,6 +86,7 @@ static void run_para_merge_unit_tests(void) {
 static object* new_para(const char* text, char* uid_out) {
   object* para = object_new(0, "eval_para_editor_test", "para editable", 16);
   snprintf(uid_out, MAX_UID_LEN, "%s", object_property(para, "UID"));
+  object_property_set(para, "ver-edit", "1");
   object_property_set(para, "text", (char*)text);
   onn_run_evaluators(uid_out, 0);
   onn_loop();
@@ -107,9 +108,8 @@ void run_para_editor_tests(void) {
   log_write("------paragraph edit intent tests-----\n");
   run_para_merge_unit_tests();
 
-  onn_set_evaluators("eval_para_editor_test", evaluate_para_begin,
-                     evaluate_para_requests, evaluate_onr_rule,
-                     evaluate_para_wrapup, 0);
+  onn_set_evaluators("eval_para_editor_test", evaluate_para_requests,
+                     evaluate_onr_rule, evaluate_para_wrapup, 0);
   onn_set_evaluators("eval_onr_rule", evaluate_onr_rule, 0);
 
   user = object_new(0, 0, "user", 12);
@@ -155,12 +155,19 @@ void run_para_editor_tests(void) {
                      "paragraph target applies the semantic intent");
   tests_assert_equal(object_property(para, "ver-edit"), "2",
                      "paragraph increments ver-edit once after applying intent");
+  tests_assert_equal(object_property_values(intent, "base-text"), "cat sat mat",
+                     "target does not write back into the origin-owned intent");
+  tests_assert(!object_property(para, "edit-done"),
+               "wrap-up removes the transient edit marker");
+  view = para_text_view_of("viewing");
+  tests_assert(!view->pending,
+               "originating UI reconciles its intent from the changed paragraph");
   tests_assert_equal(object_property_values(intent, "base-text"), "cat sat mat rug",
-                     "target advances the intent base after accepting the merge");
+                     "originating UI advances its local intent base");
   tests_assert_equal(object_property_values(intent, "text"), "cat sat mat rug",
-                     "target folds the accepted merge into desired text");
+                     "originating UI retires the satisfied desired text");
   tests_assert_equal(object_property(intent, "base-ver-edit"), "2",
-                     "target advances the intent's semantic version checkpoint");
+                     "originating UI records the visible semantic version");
 
   /* Deliver the same intent again. The updated base makes this a no-op. */
   object_property_remove(intent, "Notifying", para_uid);
@@ -253,11 +260,11 @@ void run_para_editor_tests(void) {
   tests_assert_equal(object_property_values(disjoint, "text"), "cat quickly sat rug",
                      "target merges independent intents from separate users");
   tests_assert_equal(object_property_values(insert_intent, "base-text"),
-                     "cat quickly sat mat",
-                     "first intent advances its own base");
+                     "cat sat mat",
+                     "target does not rewrite the first origin-owned intent");
   tests_assert_equal(object_property_values(replace_intent, "base-text"),
-                     "cat quickly sat rug",
-                     "second intent advances to the merged target state");
+                     "cat sat mat",
+                     "target does not rewrite the second origin-owned intent");
   tests_assert_equal(object_property(disjoint, "ver-edit"), "3",
                      "each accepted independent intent advances ver-edit once");
 
@@ -274,8 +281,8 @@ void run_para_editor_tests(void) {
                      "conflicting intent retains its original base");
   tests_assert_equal(object_property_values(second, "text"), "the fox sat",
                      "conflicting intent retains the user's desired text");
-  tests_assert_equal(object_property_values(first, "base-text"), "the dog sat",
-                     "accepted intent advances its own base");
+  tests_assert_equal(object_property_values(first, "base-text"), "the cat sat",
+                     "target leaves the first origin-owned intent unchanged");
 
 
   /* A target which already contains the requested replacement plus a later
@@ -292,14 +299,15 @@ void run_para_editor_tests(void) {
                      "the fat cat sat on my rug ooo",
                      "prefix-satisfied intent preserves the target's later append");
   tests_assert_equal(object_property_values(prefix_intent, "base-text"),
-                     "the fat cat sat on my rug ooo",
-                     "prefix-satisfied intent advances its base to the target");
+                     "the fat cat sat on me",
+                     "target leaves the origin-owned base untouched");
   tests_assert_equal(object_property_values(prefix_intent, "text"),
-                     "the fat cat sat on my rug ooo",
-                     "prefix-satisfied intent retires the stale requested text");
-  tests_assert_equal(object_property(prefix_intent, "base-ver-edit"), "7",
-                     "prefix-satisfied intent catches up to the current semantic version");
-
+                     "the fat cat sat on my rug",
+                     "target leaves the user's desired text untouched");
+  tests_assert_equal(object_property(prefix, "ver-edit"), "7",
+                     "already-satisfied paragraph state does not increment its version");
+  tests_assert(!object_property(prefix, "edit-done"),
+               "already-satisfied intent does not leave an edit marker");
   /* Generic edits use target-type edit rules with mandatory ONN metadata
      compare-and-set guards. */
   char bcs_uid[MAX_UID_LEN];
@@ -387,4 +395,48 @@ void run_para_editor_tests(void) {
   onn_loop();
   tests_assert_equal(object_property(amazing_bcs, "colour"), "55",
                      "generic edit rule applies after refreshing ver-match");
+  /* Attached paragraph rules carry edit-done as an RHS marker. Multiple
+     rules may run, but wrap-up advances the semantic version only once. */
+  char rule_para_uid[MAX_UID_LEN];
+  object* rule_para = new_para("the cat sat", rule_para_uid);
+  object_property_set(rule_para, "title", "old");
+
+  object* title_rule = object_new(0, 0, "para rule", 8);
+  object_property_set(title_rule, "title", "old => new");
+  object_property_set(title_rule, "edit-done", "=> true");
+  object_property_add(rule_para, "Rules", object_property(title_rule, "UID"));
+
+  object* text_rule = object_new(0, 0, "para rule", 8);
+  object_property_set(text_rule, "text", "the cat => the dog");
+  object_property_set(text_rule, "edit-done", "=> true");
+  object_property_add(rule_para, "Rules", object_property(text_rule, "UID"));
+
+  onn_run_evaluators(rule_para_uid, 0);
+  onn_loop();
+  tests_assert_equal(object_property(rule_para, "title"), "new",
+                     "attached paragraph rule changes the title");
+  tests_assert_equal(object_property_values(rule_para, "text"), "the dog sat",
+                     "attached paragraph rule changes the text");
+  tests_assert_equal(object_property(rule_para, "ver-edit"), "2",
+                     "multiple attached rules advance ver-edit only once");
+  tests_assert(!object_property(rule_para, "edit-done"),
+               "attached-rule marker is removed before observers see the paragraph");
+
+  /* Alerted paragraph edit rules have the same marker, plus their ONN guards. */
+  char alerted_para_uid[MAX_UID_LEN];
+  object* alerted_para = new_para("the dog sat", alerted_para_uid);
+  object* alerted_rule = object_new(0, 0, "para edit rule", 8);
+  object_property_set(alerted_rule, "uid-match", alerted_para_uid);
+  object_property_set(alerted_rule, "ver-match", object_property(alerted_para, "Ver"));
+  object_property_set(alerted_rule, "text", "the dog => the fox");
+  object_property_set(alerted_rule, "edit-done", "=> true");
+  object_property_add(alerted_rule, "Notifying", alerted_para_uid);
+  onn_loop();
+  tests_assert_equal(object_property_values(alerted_para, "text"), "the fox sat",
+                     "Alerted paragraph rule changes the text");
+  tests_assert_equal(object_property(alerted_para, "ver-edit"), "2",
+                     "Alerted paragraph rule advances ver-edit");
+  tests_assert(!object_property(alerted_para, "edit-done"),
+               "Alerted-rule marker is removed before observers see the paragraph");
+
 }

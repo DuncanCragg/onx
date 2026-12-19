@@ -219,6 +219,7 @@ static object* create_new_object_like_others() {
 
   if(!strcmp(newtype, "para editable")){
     object_set_evaluator(r, "eval_para");
+    object_property_set(r, "ver-edit", "1");
     object_property_set(r, "text", "--");
   }
   else{
