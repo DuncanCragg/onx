@@ -250,10 +250,12 @@ static bool property_condition_matches(object* target, object* rule,
   return false;
 }
 
+#define snprintf_nowarn(...) ((snprintf(__VA_ARGS__) < 0)? printf("oops\n"): (void)0)
+
 static bool metadata_condition_matches(object* target, char* rulepath,
                                        const char* key) {
   char rule_value_path[MAX_PATH_LEN];
-  snprintf(rule_value_path, sizeof(rule_value_path), "%s%s", rulepath, key);
+  snprintf_nowarn(rule_value_path, sizeof(rule_value_path), "%s%s", rulepath, key);
   if(object_property_length(target, rule_value_path) != 1) return false;
   char* wanted = object_property_get_n(target, rule_value_path, 1);
   if(!wanted) return false;
