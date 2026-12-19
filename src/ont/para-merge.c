@@ -128,6 +128,22 @@ static bool replacement_is_prefix(const diff_hunk* prefix,
   return true;
 }
 
+/* True when the first replacement is an exact token suffix of the second.
+   The remote replacement may already contain the local requested insertion
+   at its end, or vice versa. */
+static bool replacement_is_suffix(const diff_hunk* suffix,
+                                  const para_sequence* suffix_value,
+                                  const diff_hunk* full,
+                                  const para_sequence* full_value) {
+  if(!suffix->replacement_count ||
+     suffix->replacement_count > full->replacement_count) return false;
+  uint16_t offset = full->replacement_count - suffix->replacement_count;
+  for(uint16_t i = 0; i < suffix->replacement_count; i++)
+    if(!same_word(suffix_value->words[suffix->replacement_start + i],
+                  full_value->words[full->replacement_start + offset + i])) return false;
+  return true;
+}
+
 static bool ranges_overlap(const diff_hunk* a, const diff_hunk* b) {
   bool ai = a->start == a->end;
   bool bi = b->start == b->end;
@@ -160,14 +176,16 @@ para_merge_result para_sequence_merge3(const para_sequence* base,
     for(uint16_t j = 0; j < nr; j++) {
       if(local[i].start == remote[j].start && local[i].end == remote[j].end) {
         if(replacement_equal(&local[i], desired, &remote[j], current) ||
-           replacement_is_prefix(&local[i], desired, &remote[j], current)) {
+           replacement_is_prefix(&local[i], desired, &remote[j], current) ||
+           replacement_is_suffix(&local[i], desired, &remote[j], current)) {
           /* The remote side made the same change, or already contains the
-             desired replacement followed by an additional remote append. */
+             desired replacement at either end of its replacement. */
           skip_local[i] = true;
           break;
         }
-        if(replacement_is_prefix(&remote[j], current, &local[i], desired)) {
-          /* The local replacement already includes the remote insertion. */
+        if(replacement_is_prefix(&remote[j], current, &local[i], desired) ||
+           replacement_is_suffix(&remote[j], current, &local[i], desired)) {
+          /* The local replacement already contains the remote insertion. */
           skip_remote[j] = true;
           break;
         }

@@ -69,6 +69,39 @@ static void run_para_merge_unit_tests(void) {
   tests_assert(para_sequence_equal(&merged, &prefix_current),
                "prefix-satisfied merge retains the remote trailing words");
 
+  para_sequence suffix_base = {
+    .words = {"my", "fat", "cat", "sat", "on", "my", "bamboo", "chair"}, .n = 8
+  };
+  para_sequence suffix_desired = {
+    .words = {"my", "fat", "cat", "sat", "on", "my", "bamboo", "chair",
+              "in", "the", "corner"}, .n = 11
+  };
+  para_sequence suffix_current = {
+    .words = {"my", "fat", "cat", "sat", "on", "my", "bamboo", "chair",
+              "in", "the", "garden", "in", "the", "corner"}, .n = 14
+  };
+  tests_assert_equal_num(para_sequence_merge3(&suffix_base, &suffix_desired,
+                                               &suffix_current, &merged),
+                         PARA_MERGE_OK,
+                         "remote insertion ending with the local insertion satisfies it");
+  tests_assert(para_sequence_equal(&merged, &suffix_current),
+               "suffix-satisfied merge does not duplicate the local trailing words");
+
+  para_sequence suffix_reverse_desired = {
+    .words = {"my", "fat", "cat", "sat", "on", "my", "bamboo", "chair",
+              "in", "the", "garden", "in", "the", "corner"}, .n = 14
+  };
+  para_sequence suffix_reverse_current = {
+    .words = {"my", "fat", "cat", "sat", "on", "my", "bamboo", "chair",
+              "in", "the", "corner"}, .n = 11
+  };
+  tests_assert_equal_num(para_sequence_merge3(&suffix_base,
+                                               &suffix_reverse_desired,
+                                               &suffix_reverse_current, &merged),
+                         PARA_MERGE_OK,
+                         "local insertion ending with the remote insertion subsumes it");
+  tests_assert(para_sequence_equal(&merged, &suffix_reverse_desired),
+               "reverse suffix overlap preserves the longer local insertion");
   para_sequence anchor_desired = {
     .words = {"the", "wild", "crazy", "fat", "cat", "sat", "on", "me"}, .n = 8
   };
