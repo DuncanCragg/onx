@@ -123,6 +123,14 @@ float   max_fps = 111;
 // doesn't snap back before the data has caught up with what was done to it.
 static bool swipe_reset_after_draw=false;
 
+static char* viewing_object_type(void) {
+  return object_property_get_n(user, "viewing:is", 1);
+}
+
+static char* inventory_object_type(void) {
+  return object_property_get_n(user, "inventory:is", 1);
+}
+
 // The uid of what's at `index` in the viewed object: a linked object if it's
 // showing link types, else the nth list entry. Null if there isn't one.
 static char* viewing_item_uid(uint16_t index){
@@ -238,8 +246,8 @@ static void add_new_list_item(uint16_t control){
   char* new_uid = o? object_property(o, "UID"): 0;
 
   if(new_uid && viewing_uid){
-    if(control==LIST_ADD_NEW_TOP) edit_list_prepend(viewing_uid, "list", new_uid);
-    else                          edit_list_append( viewing_uid, "list", new_uid);
+    if(control==LIST_ADD_NEW_TOP) edit_list_prepend(viewing_uid, viewing_object_type(), "list", new_uid);
+    else                          edit_list_append( viewing_uid, viewing_object_type(), "list", new_uid);
   }
 }
 
@@ -287,7 +295,7 @@ void act_tap(uint16_t control, uint16_t prop_index, uint16_t index){
 // Swiping a header/button left puts the viewed object itself in the inventory
 void act_grab_control(void){
   char* viewing_uid=object_property(user, "viewing");
-  edit_list_prepend(inventoryuid, "list", viewing_uid);
+  edit_list_prepend(inventoryuid, inventory_object_type(), "list", viewing_uid);
   swipe_reset_after_draw=true;
 }
 
@@ -296,10 +304,10 @@ void act_grab_index(uint16_t index, bool delete_too){
   char* viewing_uid=object_property(user, "viewing");
   char* grab_uid=viewing_item_uid(index);
   if(grab_uid){
-    edit_list_prepend(inventoryuid, "list", grab_uid);
+    edit_list_prepend(inventoryuid, inventory_object_type(), "list", grab_uid);
     if(delete_too){
-      if(page.links.num) edit_delete(viewing_uid, page.links.types[index-1], 0);
-      else               edit_delete(viewing_uid, "list", index);
+      if(page.links.num) edit_delete(viewing_uid, viewing_object_type(), page.links.types[index-1], 0);
+      else               edit_delete(viewing_uid, viewing_object_type(), "list", index);
     }
   }
   swipe_reset_after_draw=true;
@@ -327,9 +335,9 @@ void act_drop_control(uint16_t control){
   char* drop_uid = object_property_get_n(user, "inventory:list", 1);
   if(drop_uid){
     char* viewing_uid=object_property(user, "viewing");
-    if(control==LIST_ADD_NEW_TOP) edit_list_prepend(viewing_uid, "list", drop_uid);
+    if(control==LIST_ADD_NEW_TOP) edit_list_prepend(viewing_uid, viewing_object_type(), "list", drop_uid);
     else
-    if(control==LIST_ADD_NEW_BOT) edit_list_append( viewing_uid, "list", drop_uid);
+    if(control==LIST_ADD_NEW_BOT) edit_list_append( viewing_uid, viewing_object_type(), "list", drop_uid);
     else
     if(control==RAW_HEAD){
       char propname[128];
@@ -338,9 +346,9 @@ void act_drop_control(uint16_t control){
       }
       else sprintf_propname_from_inv_is(propname, 128);
 
-      edit_list_prepend(viewing_uid, propname, drop_uid);
+      edit_list_prepend(viewing_uid, viewing_object_type(), propname, drop_uid);
     }
-    edit_delete(inventoryuid, "list", 1);
+    edit_delete(inventoryuid, inventory_object_type(), "list", 1);
   }
   swipe_reset_after_draw=true;
 }
@@ -361,8 +369,9 @@ void act_drop_index(uint16_t index){
       }
       else sprintf_propname_from_inv_is(propname, 128);
 
-      edit_list_prepend(into_uid, propname, drop_uid);
-      edit_delete(inventoryuid, "list", 1);
+      edit_list_prepend(into_uid, object_property_get_n(user, targetis, 1),
+                       propname, drop_uid);
+      edit_delete(inventoryuid, inventory_object_type(), "list", 1);
     }
   }
   swipe_reset_after_draw=true;
@@ -376,9 +385,9 @@ void act_drop_index(uint16_t index){
 static void apply_bcs_set(void){
   if(!page.bcs_set.control) return;
   char* viewing_uid=object_property(user, "viewing");
-  if(page.bcs_set.control == BCS_B) edit_set_int(viewing_uid, "brightness", page.bcs_set.brightness);
-  if(page.bcs_set.control == BCS_C) edit_set_int(viewing_uid, "colour",     page.bcs_set.colour);
-  if(page.bcs_set.control == BCS_S) edit_set_int(viewing_uid, "softness",   page.bcs_set.softness);
+  if(page.bcs_set.control == BCS_B) edit_set_int(viewing_uid, viewing_object_type(), "brightness", page.bcs_set.brightness);
+  if(page.bcs_set.control == BCS_C) edit_set_int(viewing_uid, viewing_object_type(), "colour",     page.bcs_set.colour);
+  if(page.bcs_set.control == BCS_S) edit_set_int(viewing_uid, viewing_object_type(), "softness",   page.bcs_set.softness);
   page.bcs_set.control=0;
 }
 

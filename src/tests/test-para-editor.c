@@ -155,7 +155,7 @@ void run_para_editor_tests(void) {
   tests_assert_equal(object_property(para, "ver-edit"), "1",
                      "paragraph starts with ver-edit 1");
 
-  edit_list_append(para_uid, "text", "rug");
+  para_edit_append(para_uid, "rug");
   char intent_key[MAX_UID_LEN + 32];
   snprintf(intent_key, sizeof(intent_key), "para-edit-intent-%s", para_uid);
   object* intent = onn_get_from_cache(object_property(responses, intent_key));
@@ -210,7 +210,7 @@ void run_para_editor_tests(void) {
                      "duplicate intent delivery does not increment ver-edit");
 
   /* The same mutable intent can carry a subsequent edit from its accepted base. */
-  edit_list_append(para_uid, "text", "dog");
+  para_edit_append(para_uid, "dog");
   tests_assert_equal(object_property_values(intent, "base-text"), "cat sat mat rug",
                      "a later edit starts from the last accepted paragraph state");
   tests_assert_equal(object_property_values(intent, "text"), "cat sat mat rug dog",
@@ -220,11 +220,11 @@ void run_para_editor_tests(void) {
                      "the target applies a later edit on the same intent");
   tests_assert_equal(object_property(para, "ver-edit"), "3",
                      "a later substantial edit advances ver-edit once");
-  edit_list_insert(para_uid, "text", 2, "quick");
+  para_edit_insert(para_uid, 2, "quick");
   tests_assert_equal(object_property_values(intent, "text"),
                      "cat quick sat mat rug dog",
                      "paragraph insertion updates desired text directly");
-  edit_delete_expecting(para_uid, "text", 2, "quick");
+  para_edit_delete_expecting(para_uid, 2, "quick");
   tests_assert_equal(object_property_values(intent, "text"),
                      "cat sat mat rug dog",
                      "paragraph deletion updates desired text directly");
@@ -238,7 +238,7 @@ void run_para_editor_tests(void) {
   char rebase_uid[MAX_UID_LEN];
   object* rebase = new_para("the fat cat sat on me", rebase_uid);
   object_property_set(user, "viewing", rebase_uid);
-  edit_list_insert(rebase_uid, "text", 2, "wild crazy");
+  para_edit_insert(rebase_uid, 2, "wild crazy");
   char rebase_key[MAX_UID_LEN + 32];
   snprintf(rebase_key, sizeof(rebase_key), "para-edit-intent-%s", rebase_uid);
   object* rebase_intent = onn_get_from_cache(object_property(responses, rebase_key));
@@ -263,7 +263,7 @@ void run_para_editor_tests(void) {
   char satisfied_uid[MAX_UID_LEN];
   object* satisfied = new_para("the fat cat sat on me", satisfied_uid);
   object_property_set(user, "viewing", satisfied_uid);
-  edit_list_insert(satisfied_uid, "text", 2, "wild");
+  para_edit_insert(satisfied_uid, 2, "wild");
   char satisfied_key[MAX_UID_LEN + 32];
   snprintf(satisfied_key, sizeof(satisfied_key), "para-edit-intent-%s", satisfied_uid);
   object* satisfied_intent = onn_get_from_cache(object_property(responses, satisfied_key));
@@ -349,7 +349,7 @@ void run_para_editor_tests(void) {
   object_property_set(bcs, "colour", "128");
   char bcs_ver[MAX_UID_LEN];
   snprintf(bcs_ver, sizeof(bcs_ver), "%s", object_property(bcs, "Ver"));
-  edit_set_int(bcs_uid, "colour", 111);
+  edit_set_int(bcs_uid, "bcs", "colour", 111);
 
   char rule_key[MAX_UID_LEN + 24];
   snprintf(rule_key, sizeof(rule_key), "edit-rule-%s", bcs_uid);
@@ -369,7 +369,7 @@ void run_para_editor_tests(void) {
 
   /* A later simple edit uses the new target Ver and therefore becomes a new
      compare-and-set request, rather than replaying the old one. */
-  edit_set_int(bcs_uid, "colour", 55);
+  edit_set_int(bcs_uid, "bcs", "colour", 55);
   onn_loop();
   tests_assert_equal(object_property(bcs, "colour"), "55",
                      "a new simple edit uses the latest target version");

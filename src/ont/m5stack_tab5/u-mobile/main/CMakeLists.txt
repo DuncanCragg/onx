@@ -56,6 +56,7 @@ idf_component_register(
     "../../../../ont/user-2d-draw-watch.c"
     "../../../../ont/user-2d-draw.c"
     "../../../../ont/user-2d-edit.c"
+    "../../../../ont/user-2d-para-edit.c"
     "../../../../ont/user-2d-widgets.c"
 
     "../../../../ont/keyboard.c"

@@ -11,13 +11,14 @@ bool editor_commit(void){
 
   char* viewing_uid = object_property(user, "viewing");
   if(e->title){
-    edit_set(viewing_uid, "title", e->word);
+    edit_set(viewing_uid, object_property_get_n(user, "viewing:is", 1),
+             "title", e->word);
     e->title = false;
   }
   else{
     para_text_view* v = para_text_view_of("viewing");
-    if(e->word_index > v->logical) edit_list_append(viewing_uid, "text", e->word);
-    else                           edit_list_insert(viewing_uid, "text", e->word_index, e->word);
+    if(e->word_index > v->n) para_edit_append(viewing_uid, e->word);
+    else                           para_edit_insert(viewing_uid, e->word_index, e->word);
     e->word_index++;
   }
   e->word[0] = 0;
@@ -48,13 +49,14 @@ void editor_backspace(void){
   if(e->title) return;
 
   para_text_view* v = para_text_view_of("viewing");
-  if(e->word_index > v->logical + 1) e->word_index = v->logical + 1;
+  if(e->word_index > v->n + 1) e->word_index = v->n + 1;
   if(e->word_index == 1) return;
 
-  char* word = para_text_view_logical_word(v, "viewing", e->word_index - 1);
+  char* word = para_text_view_word(v, "viewing", e->word_index - 1);
   if(!word) return;
   snprintf(e->word, EDIT_WORD_MAX, "%s", word);
-  edit_delete_expecting(object_property(user, "viewing"), "text", e->word_index - 1, e->word);
+  para_edit_delete_expecting(object_property(user, "viewing"),
+                             e->word_index - 1, e->word);
   e->word_index--;
   e->len = strlen(e->word);
   if(e->len) e->word[--e->len] = 0;

@@ -45,7 +45,7 @@ static uint32_t layout_key(int16_t wd){
   key = key * 31 + wd;
   key = key * 31 + e->word_index;
   for(uint8_t i = 0; i < e->len; i++) key = key * 31 + e->word[i];
-  key = key * 31 + edit_pending_stamp(object_property(user, "viewing"));
+  key = key * 31 + para_edit_pending_stamp(object_property(user, "viewing"));
   return key;
 }
 
@@ -187,7 +187,7 @@ static para_metrics lay_out(char* path, para_text_view* v, uint16_t text_scroll_
   text_editor* e = &page.editor;
   flow f = { text_scroll_g2d_node, wd, 0, 0, { 0, 0 } };
 
-  uint16_t cur = e->word_index > v->logical + 1? v->logical + 1: e->word_index;
+  uint16_t cur = e->word_index > v->n + 1? v->n + 1: e->word_index;
   bool     typing = e->len > 0;
   bool     typed = false; // the word being typed is already in
   uint16_t seen = 0;      // words so far that aren't deleted
