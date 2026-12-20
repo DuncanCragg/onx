@@ -13,8 +13,6 @@
 #define MAX_VER_LEN  16
 #define MAX_CCH_LEN  32
 
-#define MAX_OBJECT_SIZE    64
-#define MAX_LIST_SIZE     256
 #define MAX_OBJ_TEXT_LEN 2048
 #define MAX_PATH_LEN      256
 #define MAX_OBJECTS       128
@@ -42,12 +40,11 @@ typedef struct {
     uid:       if any (will generate one otherwise)
     evaluator: name of callback function, set in onn_set_evaluators(), to get and set values on this Object
     is:        string type name (e.g. "light", "button")
-    max_size:  max number of properties
  */
-object* object_new(char* uid, char* evaluator, char* is, uint8_t max_size);
+object* object_new(char* uid, char* evaluator, char* is);
 
 /** create a new local Object from text. */
-object* object_new_from(char* text, uint8_t max_size);
+object* object_new_from(char* text);
 
 /** re-set evaluator callback. */
 void object_set_evaluator(object* n, char* evaluator);
