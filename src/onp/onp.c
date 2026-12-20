@@ -3,6 +3,13 @@
 #include <stdio.h>
 #include <string.h>
 
+#if defined(ESP_PLATFORM)
+#include <esp_attr.h>
+#define ONP_TIMER_IRAM_ATTR IRAM_ATTR
+#else
+#define ONP_TIMER_IRAM_ATTR
+#endif
+
 #include <onx/mem.h>
 #include <onx/time.h>
 #include <onx/log.h>
@@ -328,7 +335,7 @@ void on_connect(char* channel) {
              num_waiting_on_connect);
 }
 
-void connect_time_cb(void* token) {
+void ONP_TIMER_IRAM_ATTR connect_time_cb(void* token) {
   if(token == &connect_serial_token)
     __atomic_fetch_add(&connected_serial_due, 1u, __ATOMIC_RELAXED);
   else
