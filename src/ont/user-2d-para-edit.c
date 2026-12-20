@@ -30,15 +30,6 @@ static bool para_sequence_from_text(para_sequence* sequence, const char* text,
   return true;
 }
 
-static bool para_sequence_append(para_sequence* to, const para_sequence* from,
-                                 uint16_t start, uint16_t count) {
-  if((uint32_t)start + count > from->n ||
-     (uint32_t)to->n + count > PARA_MERGE_MAX) return false;
-  for(uint16_t i = 0; i < count; i++)
-    to->words[to->n++] = from->words[start + i];
-  return true;
-}
-
 /* Paragraph editing changes the desired sequence directly. No ONR keypaths or
    rule expressions are constructed for semantic paragraph requests. */
 static bool para_apply_ui_edit(object* request, para_text_operation operation,
