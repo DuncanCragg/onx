@@ -15,6 +15,7 @@
 
 #include <onx/time.h>
 #include <onx/log.h>
+#include <onx/irq-callbacks.h>
 
 // ----------------------------------------------------
 
