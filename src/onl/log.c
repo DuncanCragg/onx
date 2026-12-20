@@ -30,6 +30,12 @@ static volatile list* saved_messages = 0;
 
 static volatile bool initialised=false;
 
+/* Formatting or buffering a log message in an ISR is not safe. Count such
+   attempts here and report them later from log_loop(). */
+static uint32_t irq_log_calls=0;
+static uint32_t irq_log_calls_reported=0;
+static uint32_t irq_mem_violations_reported=0;
+
 static CRITICAL_SECTION cs;
 
 static log_usb_cb the_log_usb_cb=0;
@@ -143,6 +149,22 @@ bool log_loop() {
 
   if(!initialised) return true;
 
+  uint32_t irq_logs=__atomic_load_n(&irq_log_calls, __ATOMIC_RELAXED);
+  if(irq_logs!=irq_log_calls_reported){
+    uint32_t dropped=irq_logs-irq_log_calls_reported;
+    irq_log_calls_reported=irq_logs;
+    log_write("log: suppressed %lu interrupt-context log call(s) (total %lu)\\n",
+              (unsigned long)dropped, (unsigned long)irq_logs);
+  }
+
+  uint32_t irq_mem=mem_irq_violations();
+  if(irq_mem!=irq_mem_violations_reported){
+    uint32_t violations=irq_mem-irq_mem_violations_reported;
+    irq_mem_violations_reported=irq_mem;
+    log_write("memory: rejected %lu interrupt-context heap operation(s) (total %lu)\\n",
+              (unsigned long)violations, (unsigned long)irq_mem);
+  }
+
   if(!log_arch_loop()) return false;
 
   if(char_recvd){
@@ -184,7 +206,15 @@ int16_t log_write_mode(uint8_t mode, char* file, uint32_t line, const char* fmt,
   int16_t r=0;
 
   va_list args;
-  va_start(args, fmt); // REVISIT: technically va_end() should precede each early return
+  va_start(args, fmt);
+
+  /* Never format or buffer arbitrary messages in interrupt context. In
+     particular, printf implementations may use allocator state internally. */
+  if(in_interrupt_context()){
+    __atomic_fetch_add(&irq_log_calls, 1u, __ATOMIC_RELAXED);
+    va_end(args);
+    return 0;
+  }
 
   bool fl=(mode==1 || mode==3);
 #ifdef NARROW_LOGGING
