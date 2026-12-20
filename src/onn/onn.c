@@ -14,6 +14,7 @@
 #include <onx/log.h>
 #include <onx/random.h>
 #include <onx/time.h>
+#include <onx/gpio.h>
 #include <lib/items.h>
 
 #include <lib/database.h>
