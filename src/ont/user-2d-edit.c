@@ -46,6 +46,7 @@ static object* response_for(char* target_uid, const char* prefix,
   if(!response && create) {
     response = object_new(0, 0, (char*)type, max_props);
     if(!response) return 0;
+    if(!object_property_setwise_insert(response, "Notifying", target_uid)) return 0;
     char response_uid[MAX_UID_LEN];
     snprintf(response_uid, sizeof(response_uid), "%s", object_property(response, "UID"));
     if(!object_property_set(responses, key, response_uid)) return 0;
@@ -105,7 +106,6 @@ static void submit_generic_edit(char* target_uid, object* target,
   uint32_t ping = (uint32_t)object_property_int32(request, "onr-ping") + 1;
   if(!ping) ping = 1;
   if(!object_property_set_fmt(request, "onr-ping", "%lu", (unsigned long)ping)) return;
-  if(!object_property_setwise_insert(request, "Notifying", target_uid)) return;
 }
 
 static void submit_edit_rule(char* target_uid, char* target_type,

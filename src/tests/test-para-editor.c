@@ -133,7 +133,7 @@ static object* new_para_intent(char* target_uid, const char* base,
   object_property_set(intent, "base-ver-edit", "1");
   object_property_set(intent, "base-text", (char*)base);
   object_property_set(intent, "text", (char*)desired);
-  object_property_add(intent, "Notifying", target_uid);
+  object_property_setwise_insert(intent, "Notifying", target_uid);
   return intent;
 }
 
@@ -222,8 +222,10 @@ void run_para_editor_tests(void) {
   tests_assert_equal(object_property(intent, "base-ver-edit"), "2",
                      "originating UI records the visible semantic version");
 
-  /* Deliver the same intent again. The updated base makes this a no-op. */
-  object_property_add(intent, "Notifying", para_uid);
+  /* Re-adding the existing subscription forces a notification without
+     changing Ver. */
+  tests_assert(object_property_setwise_insert(intent, "Notifying", para_uid),
+               "set-wise Notifying insertion re-alerts an existing subscriber");
   onn_loop();
   tests_assert_equal(object_property(para, "ver-edit"), "2",
                      "redelivering a completed intent does not increment ver-edit");
@@ -277,8 +279,8 @@ void run_para_editor_tests(void) {
                      "the wild crazy fat cat sat on me",
                      "target applies the rebased intent without duplicating its prefix");
 
-  /* If the paragraph itself already shows the requested edit, the originator
-     retires its local intent and stops notifying the target. */
+  /* If the paragraph already shows the requested edit, the originator retires
+     the pending edit but retains the subscription for later edits on this UID. */
   char satisfied_uid[MAX_UID_LEN];
   object* satisfied = new_para("the fat cat sat on me", satisfied_uid);
   object_property_set(user, "viewing", satisfied_uid);
@@ -297,8 +299,14 @@ void run_para_editor_tests(void) {
   tests_assert_equal(object_property_values(satisfied_intent, "text"),
                      "the wild fat cat sat on me",
                      "satisfied intent desired text follows the visible paragraph");
-  tests_assert(!object_property_contains(satisfied_intent, "Notifying", satisfied_uid),
-               "satisfied local intent stops notifying its target");
+  tests_assert(has_notify(satisfied_intent, satisfied_uid),
+               "satisfied local intent retains its target subscription");
+
+  para_edit_append(satisfied_uid, "again");
+  onn_loop();
+  tests_assert_equal(object_property_values(satisfied, "text"),
+                     "the wild fat cat sat on me again",
+                     "a retained subscription delivers a later edit");
 
   /* Two independent users edit disjoint parts from the same original base. */
   char disjoint_uid[MAX_UID_LEN];

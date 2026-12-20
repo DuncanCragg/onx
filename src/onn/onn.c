@@ -827,7 +827,7 @@ bool object_property_setwise_insert(object* n, char* path, char* val){
   if(!strcmp(path, "Notifying")){
     return object_property_edit(n, path, val, LIST_EDIT_MODE_APPEND);
   }
-  if(object_property_contains(n, path, val)) return false;
+  if(object_property_contains(n, path, val)) return true;
   return object_property_insert(n, path, val);
 }
 

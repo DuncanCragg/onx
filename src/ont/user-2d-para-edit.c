@@ -162,6 +162,7 @@ static object* response_for(char* target_uid, const char* prefix,
   if(!response && create) {
     response = object_new(0, 0, (char*)type, max_props);
     if(!response) return 0;
+    if(!object_property_setwise_insert(response, "Notifying", target_uid)) return 0;
     char response_uid[MAX_UID_LEN];
     snprintf(response_uid, sizeof(response_uid), "%s", object_property(response, "UID"));
     if(!object_property_set(responses, key, response_uid)) return 0;
@@ -319,32 +320,21 @@ static void para_retry_record(char* target_uid, const char* target_version) {
   para_retry_at_ms = (uint32_t)time_ms();
 }
 
-static void para_request_restore_pending_notify(object* request,
-                                                char* target_uid) {
-  if(!para_sequence_equal_properties(request, "base-text", "text"))
-    object_property_setwise_insert(request, "Notifying", target_uid);
-}
-
-static bool para_request_send(object* request, char* target_uid,
+static void para_request_send(object* request, char* target_uid,
                               const char* target_version) {
   uint32_t ping = (uint32_t)object_property_int32(request, "notify-ping") + 1;
   if(!ping) ping = 1;
   if(!object_property_set_fmt(request, "notify-ping", "%lu", (unsigned long)ping))
-    return false;
-  if(!object_property_setwise_insert(request, "Notifying", target_uid))
-    return false;
+    return;
   para_retry_record(target_uid, target_version);
-  return true;
 }
 
-static bool para_request_finish_update(object* request, char* target_uid,
+static void para_request_finish_update(object* request, char* target_uid,
                                        object* target) {
-  if(para_sequence_equal_properties(request, "base-text", "text")) {
-    return true;
-  }
+  if(para_sequence_equal_properties(request, "base-text", "text")) return;
   char* version = object_property(target, "ver-edit");
   if(!version) version = "1";
-  return para_request_send(request, target_uid, version);
+  para_request_send(request, target_uid, version);
 }
 
 /* Reconcile the UI-owned intent against the paragraph currently visible here.
@@ -371,13 +361,12 @@ static bool para_reconcile_intent(char* target_uid, object* target,
                             sizeof(para_intent_work.current_text))) return true;
 
   if(result == PARA_MERGE_OK && para_sequence_equal(merged, current)) {
-    /* The visible paragraph already evidences the requested change. Retire
-       the local intent and its subscription; no acknowledgement travels back. */
+    /* The visible paragraph evidences the requested change. Retire the
+       pending edit but retain the subscription for later edits on this UID. */
     if(!para_set_property_text(request, "base-text",
                                para_intent_work.current_text) ||
        !para_set_property_text(request, "text", para_intent_work.current_text) ||
        !set_or_same(request, "base-ver-edit", version)) {
-      para_request_restore_pending_notify(request, target_uid);
       return true;
     }
     return false;
@@ -393,19 +382,16 @@ static bool para_reconcile_intent(char* target_uid, object* target,
                                para_intent_work.current_text) ||
        !para_set_property_text(request, "text", para_intent_work.merged_text) ||
        !set_or_same(request, "base-ver-edit", version)) {
-      para_request_restore_pending_notify(request, target_uid);
       return true;
     }
-    if(send && !para_request_send(request, target_uid, version))
-      para_request_restore_pending_notify(request, target_uid);
+    if(send) para_request_send(request, target_uid, version);
     return true;
   }
 
   if(send && para_retry_due(target_uid, version)) {
     /* No paragraph evidence yet (lost request or unresolved conflict).
        Re-ping at a bounded rate, or immediately when the visible version moves. */
-    if(!para_request_send(request, target_uid, version))
-      para_request_restore_pending_notify(request, target_uid);
+    para_request_send(request, target_uid, version);
   }
   return true;
 }
@@ -422,17 +408,10 @@ static void submit_para_edit(char* target_uid,
   para_reconcile_intent(target_uid, target, request, false);
   bool fresh = !object_property(request, "base-ver-edit") ||
                para_sequence_equal_properties(request, "base-text", "text");
-  if(fresh && !para_reset_base(request, target, target_uid)) {
-    para_request_restore_pending_notify(request, target_uid);
-    return;
-  }
-  if(!para_apply_ui_edit(request, operation, index, value, expected)) {
-    para_request_restore_pending_notify(request, target_uid);
-    return;
-  }
+  if(fresh && !para_reset_base(request, target, target_uid)) return;
+  if(!para_apply_ui_edit(request, operation, index, value, expected)) return;
 
-  if(!para_request_finish_update(request, target_uid, target))
-    para_request_restore_pending_notify(request, target_uid);
+  para_request_finish_update(request, target_uid, target);
 }
 
 
