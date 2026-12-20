@@ -38,6 +38,7 @@ static item*   nested_property_item(object* n, char* path, object* t, bool notif
 static bool    object_property_edit(object* n, char* path, char* val, uint8_t mode);
 static bool    nested_property_edit(object* n, char* path, uint16_t index, char* val, uint8_t mode);
 static bool    property_edit(object* n, char* key, char* val, uint8_t mode);
+static bool    transaction_metadata_path(char* path);
 static bool    add_notify(object* o, char* notifyuid);
 static bool    rem_notify(object* o, char* notifyuid);
 static void    save_and_notify(object* n);
@@ -824,6 +825,7 @@ bool object_property_set_n(object* n, char* path, uint16_t index, char* val){
   if(!n->running_evals && list_size(n->notifies)){
     NOT_IN_EVAL(n, "Editing", "E!")
   }
+  if(n->transaction_shadow && transaction_metadata_path(path)) return false;
   if(!strcmp(path, "Timer")) return false;
   if(!strcmp(path, "Notifying")) return false;
   bool del=(!val || !*val);
@@ -856,6 +858,27 @@ bool object_property_setwise_insert(object* n, char* path, char* val){
 // ------------------------------------------------------
 
 
+/* Metadata fields have storage and side effects outside the property map.
+   A transaction is restricted to ordinary properties. */
+static bool is_metadata_key(const char* key){
+  return !strcmp(key,"UID") || !strcmp(key,"Ver") ||
+         !strcmp(key,"Devices") || !strcmp(key,"Notify") ||
+         !strcmp(key,"Eval") || !strcmp(key,"Cache") ||
+         !strcmp(key,"Persist") || !strcmp(key,"Timer") ||
+         !strcmp(key,"Notifying") || !strcmp(key,"Alerted");
+}
+
+static bool transaction_metadata_path(char* path){
+  if(!path || !*path) return true;
+  size_t length=strlen(path)+1;
+  char key[length];
+  memcpy(key,path,length);
+  char* colon=find_unescaped_colon(key);
+  if(colon) *colon=0;
+  remove_char_in_place(key,'\\');
+  return is_metadata_key(key);
+}
+
 /* These helpers operate on one direct property key. They preserve values as
    interned items and never serialise a sequence to text and parse it again. */
 static bool direct_property_key(char* path, char* key, size_t capacity){
@@ -864,12 +887,7 @@ static bool direct_property_key(char* path, char* key, size_t capacity){
   if(length>=capacity) return false;
   memcpy(key,path,length+1);
   remove_char_in_place(key,'\\');
-  if(!*key || !strcmp(key,"UID") || !strcmp(key,"Ver") ||
-     !strcmp(key,"Devices") || !strcmp(key,"Notify") ||
-     !strcmp(key,"Eval") || !strcmp(key,"Cache") ||
-     !strcmp(key,"Persist") || !strcmp(key,"Timer") ||
-     !strcmp(key,"Notifying") || !strcmp(key,"Alerted")) return false;
-  return true;
+  return *key && !is_metadata_key(key);
 }
 
 static size_t property_sequence_length(item* i){
@@ -1004,8 +1022,7 @@ bool object_property_edit(object* n, char* path, char* val, uint8_t mode) {
     NOT_IN_EVAL(n, "Editing", "E!");
   }
   if(mode!=LIST_EDIT_MODE_DELETE && (!val || !*val)) return false;
-  if(n->transaction_shadow &&
-     (!strcmp(path, "Timer") || !strcmp(path, "Notifying"))) return false;
+  if(n->transaction_shadow && transaction_metadata_path(path)) return false;
   if(!strcmp(path, "Timer")){
     if(!(mode==LIST_EDIT_MODE_SET || mode==LIST_EDIT_MODE_DELETE)) return false;
     bool zero=val && !strcmp(val, "0");
