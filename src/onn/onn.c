@@ -7,6 +7,13 @@
 #include <ctype.h>
 #include <sys/stat.h>
 
+#if defined(ESP_PLATFORM)
+#include <esp_attr.h>
+#define ONN_TIMER_IRAM_ATTR IRAM_ATTR
+#else
+#define ONN_TIMER_IRAM_ATTR
+#endif
+
 #include <sync-and-mem.h>
 
 #include <onx/mem.h>
@@ -1377,7 +1384,7 @@ typedef struct notification {
 static volatile notification to_notify[MAX_TO_NOTIFY];
 static volatile int highest_to_notify=0;
 
-void just_wake_up(void*){}
+void ONN_TIMER_IRAM_ATTR just_wake_up(void*){}
 
 void start_timer_for_soonest_timeout_if_in_future() {
   uint64_t soonest=0;
