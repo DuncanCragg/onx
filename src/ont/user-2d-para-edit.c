@@ -106,19 +106,30 @@ static bool para_apply_ui_edit(object* request, para_text_operation operation,
 }
 
 typedef struct {
-  const para_sequence* text;
+  const para_sequence* base;
+  const para_sequence* desired;
   const char* version;
   const char* target_uid;
-} para_reset_context;
+} para_intent_update;
 
-static bool reset_para_intent(object* shadow, void* context) {
-  const para_reset_context* reset = context;
-  return object_property_set_values(shadow, "base-text",
-                                    reset->text->words, reset->text->n) &&
-         object_property_set_values(shadow, "text",
-                                    reset->text->words, reset->text->n) &&
-         object_property_set(shadow, "base-ver-edit", (char*)reset->version) &&
-         object_property_set(shadow, "target-uid", (char*)reset->target_uid);
+static bool update_para_intent(object* shadow, void* context) {
+  const para_intent_update* update = context;
+  if(!object_property_set_values(shadow, "base-text",
+                                update->base->words, update->base->n) ||
+     !object_property_set_values(shadow, "text",
+                                update->desired->words, update->desired->n) ||
+     !object_property_set(shadow, "base-ver-edit", (char*)update->version))
+    return false;
+  return !update->target_uid ||
+         object_property_set(shadow, "target-uid", (char*)update->target_uid);
+}
+
+static bool para_update_intent(object* request, const para_sequence* base,
+                               const para_sequence* desired,
+                               const char* version, const char* target_uid) {
+  para_intent_update update = { base, desired, version, target_uid };
+  return object_transaction(request, update_para_intent, &update) !=
+         OBJECT_TRANSACTION_FAILED;
 }
 
 static bool para_reset_base(object* request, object* target, char* target_uid) {
@@ -126,9 +137,7 @@ static bool para_reset_base(object* request, object* target, char* target_uid) {
   if(!para_sequence_from_property(&text, target, "text")) return false;
   char* version = object_property(target, "ver-edit");
   if(!version) version = "1";
-  para_reset_context reset = { &text, version, target_uid };
-  return object_transaction(request, reset_para_intent, &reset) !=
-         OBJECT_TRANSACTION_FAILED;
+  return para_update_intent(request, &text, &text, version, target_uid);
 }
 
 #define PARA_INTENT_RETRY_MS 2000
@@ -140,29 +149,6 @@ static struct {
 static char para_retry_target_uid[MAX_UID_LEN];
 static char para_retry_target_version[32];
 static uint32_t para_retry_at_ms;
-
-typedef struct {
-  const para_sequence* base;
-  const para_sequence* desired;
-  const char* version;
-} para_intent_update;
-
-static bool update_para_intent(object* shadow, void* context) {
-  const para_intent_update* update = context;
-  return object_property_set_values(shadow, "base-text",
-                                    update->base->words, update->base->n) &&
-         object_property_set_values(shadow, "text",
-                                    update->desired->words, update->desired->n) &&
-         object_property_set(shadow, "base-ver-edit", (char*)update->version);
-}
-
-static bool para_update_intent(object* request, const para_sequence* base,
-                               const para_sequence* desired,
-                               const char* version) {
-  para_intent_update update = { base, desired, version };
-  return object_transaction(request, update_para_intent, &update) !=
-         OBJECT_TRANSACTION_FAILED;
-}
 
 static bool para_retry_due(char* target_uid, const char* target_version) {
   uint32_t now = (uint32_t)time_ms();
@@ -220,13 +206,13 @@ static bool para_reconcile_intent(char* target_uid, object* target,
   if(result == PARA_MERGE_OK && para_sequence_equal(merged, current)) {
     /* The visible paragraph evidences the requested change. Retire the
        pending edit but retain the subscription for later edits on this UID. */
-    if(!para_update_intent(request, current, current, version)) return true;
+    if(!para_update_intent(request, current, current, version, 0)) return true;
     return false;
   }
 
   if(result == PARA_MERGE_OK && !para_sequence_equal(base, current)) {
     /* Preserve the user's edit while advancing its base to the visible state. */
-    if(!para_update_intent(request, current, merged, version)) return true;
+    if(!para_update_intent(request, current, merged, version, 0)) return true;
     if(send) para_request_send(request, target_uid, version);
     return true;
   }
