@@ -459,7 +459,10 @@ char* object_property_values(object* n, char* path) {
     return v;
   }
   if(i->type==ITEM_LIST){
-    char b[MAX_PROP_VAL_TEXT_LEN]; *b=0;
+    /* This deprecated helper returns borrowed text, not an interned value.
+       The scratch buffer remains valid only until the next call. */
+    static char b[MAX_PROP_VAL_TEXT_LEN];
+    *b=0;
     int ln=0;
     int j; int sz=list_size((list*)i);
     for(j=1; j<=sz; j++){
@@ -475,7 +478,7 @@ char* object_property_values(object* n, char* path) {
         if(ln>=MAX_PROP_VAL_TEXT_LEN) return 0;
       }
     }
-    return strlen(b)? value_string(value_new(b)): 0; // not a single value!
+    return strlen(b)? b: 0; // borrowed scratch text; not a single value
   }
   return 0;
 }
@@ -724,12 +727,16 @@ bool object_property_contains_peek(object* n, char* path, char* expected) {
 // ---------------------------------------------------------------------------------
 
 static bool set_timer(object* n, char* timer) {
+  char* e;
+  uint32_t tm=strtol(timer,&e,10);
+  if(*e) return false;
+
   value* replacement=value_new(timer);
   if(!replacement) return false;
-  value_free(n->timer);
+  value* previous=n->timer;
   n->timer=replacement;
-  char* e; uint32_t tm=strtol(timer,&e,10);
-  if(*e) return false;
+  value_free(previous);
+
   set_to_notify(n->uid, 0, 0, time_ms()+tm);
   return true;
 }
@@ -888,90 +895,123 @@ bool object_property_edit(object* n, char* path, char* val, uint8_t mode) {
 bool property_edit(object* n, char* key, char* val, uint8_t mode){
 
   if(mode==LIST_EDIT_MODE_SET){
-    item* i=properties_get(n->properties, key);
+    item* previous=(item*)properties_get(n->properties, key);
     if(!(strchr(val, ' ') || strchr(val, '\n'))){
-      if(i && i->type==ITEM_VALUE && value_is((value*)i, val)) return false;
-      item_free(i);
-      return properties_set(n->properties, key, value_new(val));
+      if(previous && previous->type==ITEM_VALUE &&
+         value_is((value*)previous, val)) return false;
+
+      value* replacement=value_new(val);
+      if(!replacement) return false;
+      if(!properties_set(n->properties, key, replacement)){
+        value_free(replacement);
+        return false;
+      }
+      item_free(previous);
+      return true;
     }
-    list* l=list_vals_new_from(val);
-    if(i && i->type==ITEM_LIST && list_vals_equal((list*)i, l)){ list_free(l, true); return false; }
-    item_free(i);
-    bool ok=properties_set(n->properties, key, l);
-    if(!ok) list_free(l, true);
-    return ok;
+
+    list* replacement=list_vals_new_from(val);
+    if(!replacement) return false;
+    if(previous && previous->type==ITEM_LIST &&
+       list_vals_equal((list*)previous, replacement)){
+      list_free(replacement, true);
+      return false;
+    }
+    if(!properties_set(n->properties, key, replacement)){
+      list_free(replacement, true);
+      return false;
+    }
+    item_free(previous);
+    return true;
   }
 
   if(mode==LIST_EDIT_MODE_DELETE){
     if(!val || !*val){
-      item* i=properties_del(n->properties, key);
+      item* i=(item*)properties_del(n->properties, key);
       item_free(i);
       return !!i;
     }
-    item* i=properties_get(n->properties, key);
-    bool matched = false;
+    item* i=(item*)properties_get(n->properties, key);
+    if(!i) return false;
     switch(i->type){
       case ITEM_VALUE: {
-        if(value_is((value*)i,val)){
-          properties_del(n->properties, key);
-          item_free(i);
-          matched = true;
-        }
-        break;
+        if(!value_is((value*)i,val)) return false;
+        item_free(properties_del(n->properties, key));
+        return true;
       }
-      case ITEM_LIST: {
-        matched = list_vals_set_del((list*)i,val);
-        break;
-      }
-      case ITEM_PROPERTIES: {
-        matched = false; // REVISIT
-        break;
-      }
+      case ITEM_LIST:
+        return list_vals_set_del((list*)i,val);
+      case ITEM_PROPERTIES:
+        return false; // REVISIT
     }
-    return matched;
+    return false;
   }
 
   if(strchr(val, ' ') || strchr(val, '\n')) return false; // don't do space-sept val yet
 
-  item* i=properties_get(n->properties, key);
-  if(!i){
-    return properties_set(n->properties, key, value_new(val));
+  item* previous=(item*)properties_get(n->properties, key);
+  if(!previous){
+    value* replacement=value_new(val);
+    if(!replacement) return false;
+    if(!properties_set(n->properties, key, replacement)){
+      value_free(replacement);
+      return false;
+    }
+    return true;
   }
-  switch(i->type){
+
+  switch(previous->type){
     case ITEM_VALUE: {
-      list* l=list_new();
+      list* replacement=list_new();
+      value* added=value_new(val);
+      if(!replacement || !added){
+        list_free(replacement, false);
+        value_free(added);
+        return false;
+      }
+
       bool ok=false;
       switch(mode){
-        case LIST_EDIT_MODE_PREPEND: {
-          ok=      list_add(l,value_new(val));
-          ok=ok && list_add(l,i);
+        case LIST_EDIT_MODE_PREPEND:
+          ok=list_add(replacement, added);
+          if(ok) ok=list_add(replacement, previous);
           break;
-        }
-        case LIST_EDIT_MODE_APPEND: {
-          ok=      list_add(l,i);
-          ok=ok && list_add(l,value_new(val));
+        case LIST_EDIT_MODE_APPEND:
+          ok=list_add(replacement, previous);
+          if(ok) ok=list_add(replacement, added);
           break;
-        }
       }
-      ok=ok && properties_set(n->properties, key, l);
-      if(!ok) list_free(l, true);
-      return ok;
+      if(!ok){
+        list_free(replacement, false);
+        value_free(added);
+        return false;
+      }
+      if(!properties_set(n->properties, key, replacement)){
+        list_free(replacement, false);
+        value_free(added);
+        return false;
+      }
+      /* The old scalar and new value are now both owned by the list. */
+      return true;
     }
     case ITEM_LIST: {
-      list* l=(list*)i;
+      list* l=(list*)previous;
+      value* added=value_new(val);
+      if(!added) return false;
+      bool ok=false;
       switch(mode){
-        case LIST_EDIT_MODE_PREPEND: {
-          return list_ins_n(l,1,value_new(val));
-        }
-        case LIST_EDIT_MODE_APPEND: {
-          return list_add(l,value_new(val));
-        }
+        case LIST_EDIT_MODE_PREPEND:
+          ok=list_ins_n(l,1,added);
+          break;
+        case LIST_EDIT_MODE_APPEND:
+          ok=list_add(l,added);
+          break;
       }
-      return false;
+      if(!ok) value_free(added);
+      return ok;
     }
-    case ITEM_PROPERTIES: {
+    case ITEM_PROPERTIES:
       return false;
-    }
   }
   return false;
 }
@@ -990,64 +1030,76 @@ bool nested_property_edit(object* n, char* path, uint16_t index, char* val, uint
     char* e; index=(uint16_t)strtol(c,&e,10);
   }
   remove_char_in_place(key, '\\');
-  item* i=properties_get(n->properties, key);
+  item* previous=(item*)properties_get(n->properties, key);
   bool ok=false;
-  if(!i){
+
+  if(!previous){
     if(mode==LIST_EDIT_MODE_DELETE) return true;
     if(index==1){
-      ok=properties_set(n->properties, key, value_new(val));
+      value* replacement=value_new(val);
+      if(!replacement) return false;
+      ok=properties_set(n->properties, key, replacement);
+      if(!ok) value_free(replacement);
     }
   }
-  else
-  switch(i->type){
-    case ITEM_VALUE: {
-      if(index && index==1){
-        ok=property_edit(n, key, val, mode);
-      }
+  else switch(previous->type){
+    case ITEM_VALUE:
+      if(index==1) ok=property_edit(n, key, val, mode);
       break;
-    }
+
     case ITEM_LIST: {
-      list* l=(list*)i;
+      list* l=(list*)previous;
       switch(mode){
         case LIST_EDIT_MODE_SET: {
-          item_free(list_get_n(l, index));
-          ok=list_set_n(l, index, value_new(val));
+          value* replacement=value_new(val);
+          if(!replacement) break;
+          item* old=(item*)list_get_n(l, index);
+          if(!old || !list_set_n(l, index, replacement)){
+            value_free(replacement);
+            break;
+          }
+          item_free(old);
+          ok=true;
           break;
         }
-        case LIST_EDIT_MODE_PREPEND: {
-          ok=list_ins_n(l, index, value_new(val));
-          break;
-        }
+        case LIST_EDIT_MODE_PREPEND:
         case LIST_EDIT_MODE_APPEND: {
-          ok=list_ins_n(l, index+1, value_new(val));
+          value* added=value_new(val);
+          if(!added) break;
+          size_t at=(mode==LIST_EDIT_MODE_PREPEND)? index: (size_t)index+1;
+          ok=list_ins_n(l, at, added);
+          if(!ok) value_free(added);
           break;
         }
         case LIST_EDIT_MODE_DELETE: {
+          item* old=(item*)list_get_n(l, index);
           if(val && *val){
-            item* i = list_get_n(l, index);
-            if(i->type == ITEM_VALUE && value_is((value*)i, val)){
-              list_del_n(l, index);
-              item_free(i);
-              ok=true;
-            }
-          }else{
-            item* i = list_del_n(l, index);
-            item_free(i);
-            ok=!!i;
+            if(!old || old->type!=ITEM_VALUE || !value_is((value*)old, val)) break;
           }
-          if(!ok) break;
+          if(!old) break;
+          list_del_n(l, index);
+          item_free(old);
+          ok=true;
           if(list_size(l)==1){
-            properties_set(n->properties, key, list_get_n(l,1));
-            list_free(l, false);
+            item* remaining=(item*)list_get_n(l,1);
+            if(properties_set(n->properties, key, remaining)){
+              /* Transfer the final item out of the list into the property. */
+              list_free(l, false);
+            }
+            else {
+              ok=false;
+            }
           }
           break;
         }
       }
-    }
-    case ITEM_PROPERTIES: {
       break;
     }
+
+    case ITEM_PROPERTIES:
+      break;
   }
+
   if(ok) save_and_notify(n);
   return ok;
 }
