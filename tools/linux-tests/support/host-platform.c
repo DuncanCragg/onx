@@ -82,6 +82,8 @@ uint64_t time_es(void) { return 1700000000 + host_ms/1000; }
 uint16_t time_tick(time_up_cb cb, void* a, uint32_t every) {(void)cb;(void)a;(void)every; return 1;}
 uint16_t time_once(time_up_cb cb, void* a, uint32_t after) {(void)cb;(void)a;(void)after; return 1;}
 bool time_stop(uint16_t id) {(void)id; return true;}
+void time_loop(void) {}
+void gpio_loop(void) {}
 
 /* In-memory flash used by ONN's real persistence layer. */
 #define HOST_SECTOR_SIZE 2048
