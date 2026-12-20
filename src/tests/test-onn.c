@@ -667,6 +667,12 @@ void test_from_text() {
   char banana_rem[] = "banana";
   tests_assert_equal(remove_char_in_place(banana_rem, 'a'), "bnn", "can remove all of a given char");
 
+  char all_removed[] = "xxxxx";
+  tests_assert_equal(remove_char_in_place(all_removed, 'x'), "", "can remove every character including the terminator-adjacent one");
+
+  char single_removed[] = "x";
+  tests_assert_equal(remove_char_in_place(single_removed, 'x'), "", "can remove the only character in a string");
+
   char banana_rep[] = "banana";
   tests_assert_equal(replace_char_in_place(banana_rep, "nb", 'm'), "mamama", "can replace all of a given char set");
 
@@ -906,6 +912,115 @@ void test_timer() {
 
 // ---------------------------------------------------------------------------------
 
+
+static uint8_t transaction_watcher_calls=0;
+
+static bool evaluate_transaction_watcher(object* o, void* data){
+  (void)o;
+  (void)data;
+  transaction_watcher_calls++;
+  return true;
+}
+
+static bool transaction_abort_after_edit(object* shadow, void* context){
+  (void)context;
+  static const char* const invalid_values[]={"valid","not valid"};
+  if(!object_property_set(shadow,"rollback-only","temporary")) return false;
+  return object_property_set_values(shadow,"invalid-sequence",invalid_values,2);
+}
+
+static const char* const transaction_sequence[]={"red","green","blue"};
+
+static bool transaction_change_many(object* shadow, void* context){
+  (void)context;
+  if(!object_property_set(shadow,"alpha","one")) return false;
+  if(!object_property_set(shadow,"beta","two")) return false;
+  if(!object_property_set_values(shadow,"sequence",
+                                 transaction_sequence,3)) return false;
+  return object_property_copy(shadow,"sequence","sequence-copy");
+}
+
+static bool transaction_no_change(object* shadow, void* context){
+  (void)context;
+  if(!object_property_set(shadow,"alpha","one")) return false;
+  return object_property_set_values(shadow,"sequence",
+                                    transaction_sequence,3);
+}
+
+static bool transaction_reorder_property(object* shadow, void* context){
+  (void)context;
+  if(!object_property_set(shadow,"alpha",0)) return false;
+  return object_property_set(shadow,"alpha","one");
+}
+
+void test_transactions(){
+
+  onn_set_evaluators("eval_transaction_watcher",evaluate_transaction_watcher,0);
+  object* target=object_new("uid-transaction-target",0,"transaction-target");
+  object* watcher=object_new("uid-transaction-watcher",
+                             "eval_transaction_watcher","transaction-watcher");
+  tests_assert(target && watcher,"can create transaction test objects");
+  if(!target || !watcher) return;
+
+  tests_assert(object_property_add(target,"Notifying","uid-transaction-watcher"),
+               "can subscribe transaction watcher");
+  onn_loop();
+  tests_assert_equal_num(transaction_watcher_calls,1,
+                         "initial transaction watcher notification delivered");
+  transaction_watcher_calls=0;
+
+  int32_t version=object_property_int32(target,"Ver");
+  object_transaction_result result=
+    object_transaction(target,transaction_abort_after_edit,0);
+  tests_assert_equal_num(result,OBJECT_TRANSACTION_FAILED,
+                         "failed transaction reports Failed");
+  tests_assert(!object_property(target,"rollback-only"),
+               "failed transaction discards earlier shadow edit");
+  tests_assert_equal_num(object_property_int32(target,"Ver"),version,
+                         "failed transaction leaves Ver unchanged");
+  onn_loop();
+  tests_assert_equal_num(transaction_watcher_calls,0,
+                         "failed transaction does not notify subscribers");
+
+  result=object_transaction(target,transaction_change_many,0);
+  tests_assert_equal_num(result,OBJECT_TRANSACTION_CHANGED,
+                         "multi-edit transaction reports Changed");
+  version++;
+  tests_assert_equal_num(object_property_int32(target,"Ver"),version,
+                         "multi-edit transaction increments Ver exactly once");
+  tests_assert_equal(object_property_get_n(target,"sequence",1),"red",
+                     "array property setter stores first value");
+  tests_assert_equal(object_property_get_n(target,"sequence",3),"blue",
+                     "array property setter stores final value");
+  tests_assert(object_property_sequences_equal(target,"sequence","sequence-copy"),
+               "copied property sequence compares equal");
+  onn_loop();
+  tests_assert_equal_num(transaction_watcher_calls,1,
+                         "changed transaction notifies subscriber once");
+  transaction_watcher_calls=0;
+
+  result=object_transaction(target,transaction_no_change,0);
+  tests_assert_equal_num(result,OBJECT_TRANSACTION_UNCHANGED,
+                         "no-op transaction reports Unchanged");
+  tests_assert_equal_num(object_property_int32(target,"Ver"),version,
+                         "no-op transaction does not increment Ver");
+  onn_loop();
+  tests_assert_equal_num(transaction_watcher_calls,0,
+                         "no-op transaction does not notify subscribers");
+
+  result=object_transaction(target,transaction_reorder_property,0);
+  tests_assert_equal_num(result,OBJECT_TRANSACTION_CHANGED,
+                         "insertion-order-only transaction reports Changed");
+  version++;
+  tests_assert_equal_num(object_property_int32(target,"Ver"),version,
+                         "insertion-order change increments Ver once");
+  tests_assert_equal(object_property_key(target,"",5),"alpha",
+                     "transaction preserves changed property insertion order");
+  onn_loop();
+  tests_assert_equal_num(transaction_watcher_calls,1,
+                         "second changed transaction notifies subscriber once");
+}
+
 void run_onn_tests() {
 
   log_write("\n----------ONN tests-----------\n");
@@ -1012,6 +1127,8 @@ void run_onn_tests() {
   tests_assert_equal_num(evaluate_timer_n4_called, 2, "evaluate_timer_n4 was called again, after 180");
 
   } /* -------------------------------- */
+
+  test_transactions();
 }
 
 // ---------------------------------------------------------------------------------
