@@ -828,6 +828,50 @@ void run_evaluate_onr_rule_tests() {
                      "# => auto leaves a present property alone");
 
   }
+  } /* ---------------- */ {
+
+  log_write("------atomic RHS transaction test-----\\n");
+
+  object* rule=object_new(0,0,"onr test rule");
+  char* ruleuid=object_property(rule,"UID");
+
+  /* The first RHS edit succeeds on the shadow. The second fails while
+     resolving @missing, so neither edit may reach the live target. */
+  object_property_set(rule,"first","old => changed");
+  object_property_set(rule,"second","=> @missing");
+
+  object* target=object_new(0,"eval_onr_rule","onr transaction target");
+  char* targetuid=object_property(target,"UID");
+  object_property_set(target,"Rules",ruleuid);
+  object_property_set(target,"first","old");
+
+  int32_t before_abort=object_property_int32(target,"Ver");
+  onn_run_evaluators(targetuid,0);
+  onn_loop();
+
+  tests_assert_equal(object_property(target,"first"),"old",
+                     "failed later RHS operation rolls back earlier RHS edit");
+  tests_assert(!object_property(target,"second"),
+               "failed RHS leaves later property absent");
+  tests_assert_equal_num(object_property_int32(target,"Ver"),before_abort,
+                         "failed multi-property RHS does not increment Ver");
+
+  /* Supply the missing reference and retry. Both RHS edits should now commit
+     as one transaction and therefore increment Ver exactly once. */
+  object_property_set(target,"missing","resolved");
+  int32_t before_commit=object_property_int32(target,"Ver");
+
+  onn_run_evaluators(targetuid,0);
+  onn_loop();
+
+  tests_assert_equal(object_property(target,"first"),"changed",
+                     "successful multi-property RHS commits its first edit");
+  tests_assert_equal(object_property(target,"second"),"resolved",
+                     "successful multi-property RHS resolves later reference");
+  tests_assert_equal_num(object_property_int32(target,"Ver"),before_commit+1,
+                         "successful multi-property RHS increments Ver once");
+
+
 }
 
 
