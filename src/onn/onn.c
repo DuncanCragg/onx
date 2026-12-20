@@ -377,19 +377,22 @@ char* get_val(char** sp) {
 }
 
 void object_set_evaluator(object* n, char* evaluator) {
-  n->evaluator=value_new(evaluator);
+  value* replacement=value_new(evaluator);
+  if(!replacement) return;
+  value* previous=n->evaluator;
+  n->evaluator=replacement;
+  value_free(previous);
   persistence_save(n, true);
 }
 
 // ------------------------------------------------------
 
 void object_set_cache(object* n, char* cache) {
-  if(!cache || !*cache){
-    n->cache=0;
-  }
-  else{
-    n->cache=value_new(cache);
-  }
+  value* replacement=(!cache || !*cache)? 0: value_new(cache);
+  if(cache && *cache && !replacement) return;
+  value* previous=n->cache;
+  n->cache=replacement;
+  value_free(previous);
   persistence_save(n, true);
 }
 
@@ -398,12 +401,11 @@ char* object_get_cache(object* n) {
 }
 
 void object_set_persist(object* n, char* persist){
-  if(!persist || !*persist){
-    n->persist=0;
-  }
-  else{
-    n->persist=value_new(persist);
-  }
+  value* replacement=(!persist || !*persist)? 0: value_new(persist);
+  if(persist && *persist && !replacement) return;
+  value* previous=n->persist;
+  n->persist=replacement;
+  value_free(previous);
   persistence_save(n, true);
 }
 
@@ -722,8 +724,10 @@ bool object_property_contains_peek(object* n, char* path, char* expected) {
 // ---------------------------------------------------------------------------------
 
 static bool set_timer(object* n, char* timer) {
+  value* replacement=value_new(timer);
+  if(!replacement) return false;
   value_free(n->timer);
-  n->timer=value_new(timer);
+  n->timer=replacement;
   char* e; uint32_t tm=strtol(timer,&e,10);
   if(*e) return false;
   set_to_notify(n->uid, 0, 0, time_ms()+tm);
@@ -736,8 +740,10 @@ static void run_timer(object* n){
 }
 
 static bool zero_timer(object* n) {
+  value* replacement=value_new("0");
+  if(!replacement) return false;
   value_free(n->timer);
-  n->timer=value_new("0");
+  n->timer=replacement;
   save_and_notify(n);
   return true;
 }
