@@ -319,10 +319,6 @@ static void para_retry_record(char* target_uid, const char* target_version) {
   para_retry_at_ms = (uint32_t)time_ms();
 }
 
-static void para_request_begin_update(object* request, char* target_uid) {
-  object_property_remove(request, "Notifying", target_uid);
-}
-
 static void para_request_restore_pending_notify(object* request,
                                                 char* target_uid) {
   if(!para_sequence_equal_properties(request, "base-text", "text"))
@@ -344,7 +340,6 @@ static bool para_request_send(object* request, char* target_uid,
 static bool para_request_finish_update(object* request, char* target_uid,
                                        object* target) {
   if(para_sequence_equal_properties(request, "base-text", "text")) {
-    para_request_begin_update(request, target_uid);
     return true;
   }
   char* version = object_property(target, "ver-edit");
@@ -378,7 +373,6 @@ static bool para_reconcile_intent(char* target_uid, object* target,
   if(result == PARA_MERGE_OK && para_sequence_equal(merged, current)) {
     /* The visible paragraph already evidences the requested change. Retire
        the local intent and its subscription; no acknowledgement travels back. */
-    para_request_begin_update(request, target_uid);
     if(!para_set_property_text(request, "base-text",
                                para_intent_work.current_text) ||
        !para_set_property_text(request, "text", para_intent_work.current_text) ||
@@ -395,7 +389,6 @@ static bool para_reconcile_intent(char* target_uid, object* target,
        merged words may still point into that base's property storage. */
     if(!para_sequence_to_text(merged, para_intent_work.merged_text,
                               sizeof(para_intent_work.merged_text))) return true;
-    para_request_begin_update(request, target_uid);
     if(!para_set_property_text(request, "base-text",
                                para_intent_work.current_text) ||
        !para_set_property_text(request, "text", para_intent_work.merged_text) ||
@@ -411,7 +404,6 @@ static bool para_reconcile_intent(char* target_uid, object* target,
   if(send && para_retry_due(target_uid, version)) {
     /* No paragraph evidence yet (lost request or unresolved conflict).
        Re-ping at a bounded rate, or immediately when the visible version moves. */
-    para_request_begin_update(request, target_uid);
     if(!para_request_send(request, target_uid, version))
       para_request_restore_pending_notify(request, target_uid);
   }
@@ -428,7 +420,6 @@ static void submit_para_edit(char* target_uid,
   if(!request) return;
 
   para_reconcile_intent(target_uid, target, request, false);
-  para_request_begin_update(request, target_uid);
   bool fresh = !object_property(request, "base-ver-edit") ||
                para_sequence_equal_properties(request, "base-text", "text");
   if(fresh && !para_reset_base(request, target, target_uid)) {
