@@ -45,7 +45,7 @@ static uint32_t layout_key(int16_t wd){
   key = key * 31 + wd;
   key = key * 31 + e->word_index;
   for(uint8_t i = 0; i < e->len; i++) key = key * 31 + e->word[i];
-  key = key * 31 + para_edit_pending_stamp(object_property(user, "viewing"));
+  key = key * 31 + para_edit_key(object_property(user, "viewing"));
   return key;
 }
 

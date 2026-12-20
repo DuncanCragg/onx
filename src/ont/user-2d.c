@@ -306,8 +306,8 @@ void act_grab_index(uint16_t index, bool delete_too){
   if(grab_uid){
     edit_list_prepend(inventoryuid, inventory_object_type(), "list", grab_uid);
     if(delete_too){
-      if(page.links.num) edit_delete(viewing_uid, viewing_object_type(), page.links.types[index-1], 0);
-      else               edit_delete(viewing_uid, viewing_object_type(), "list", index);
+      if(page.links.num) edit_delete_at(viewing_uid, viewing_object_type(), page.links.types[index-1], 0);
+      else               edit_delete_at(viewing_uid, viewing_object_type(), "list", index);
     }
   }
   swipe_reset_after_draw=true;
@@ -348,7 +348,7 @@ void act_drop_control(uint16_t control){
 
       edit_list_prepend(viewing_uid, viewing_object_type(), propname, drop_uid);
     }
-    edit_delete(inventoryuid, inventory_object_type(), "list", 1);
+    edit_delete_at(inventoryuid, inventory_object_type(), "list", 1);
   }
   swipe_reset_after_draw=true;
 }
@@ -371,7 +371,7 @@ void act_drop_index(uint16_t index){
 
       edit_list_prepend(into_uid, object_property_get_n(user, targetis, 1),
                        propname, drop_uid);
-      edit_delete(inventoryuid, inventory_object_type(), "list", 1);
+      edit_delete_at(inventoryuid, inventory_object_type(), "list", 1);
     }
   }
   swipe_reset_after_draw=true;

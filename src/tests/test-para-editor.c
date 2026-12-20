@@ -245,7 +245,7 @@ void run_para_editor_tests(void) {
   tests_assert_equal(object_property_values(intent, "text"),
                      "cat quick sat mat rug dog",
                      "paragraph insertion updates desired text directly");
-  para_edit_delete_expecting(para_uid, 2, "quick");
+  para_edit_delete_this(para_uid, 2, "quick");
   tests_assert_equal(object_property_values(intent, "text"),
                      "cat sat mat rug dog",
                      "paragraph deletion updates desired text directly");

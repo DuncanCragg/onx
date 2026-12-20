@@ -66,7 +66,6 @@ static bool set_or_same(object* o, const char* key, const char* value) {
   return property_is_single_value(o, key, value);
 }
 
-
 static bool generic_edit_rule_type(const char* target_type,
                                    char* out, size_t out_size) {
   /* The caller supplies the target's primary is-token. The ONR matcher treats
@@ -108,12 +107,10 @@ static void submit_generic_edit(char* target_uid, object* target,
   if(!object_property_set_fmt(request, "onr-ping", "%lu", (unsigned long)ping)) return;
 }
 
-static void submit_edit_rule(char* target_uid, char* target_type,
-                              char* keypath, char* operation) {
+static void submit_edit_rule(char* target_uid, char* target_type, char* keypath, char* operation) {
   object* target = onn_get_from_cache(target_uid);
   if(target) submit_generic_edit(target_uid, target, target_type, keypath, operation);
 }
-
 
 void edit_set(char* target_uid, char* target_type, char* key, char* val) {
   if(!target_uid || !target_type || !key || !val) return;
@@ -145,8 +142,7 @@ void edit_list_append(char* target_uid, char* target_type, char* key, char* val)
   submit_edit_rule(target_uid, target_type, key, rule);
 }
 
-void edit_list_insert(char* target_uid, char* target_type, char* key,
-                      uint16_t index, char* val) {
+void edit_list_insert(char* target_uid, char* target_type, char* key, uint16_t index, char* val) {
   if(!target_uid || !target_type || !key || !val) return;
   char escaped[EDIT_RULE_LEN], rule[EDIT_RULE_LEN], keypath[EDIT_KEYPATH_LEN];
   if(!edit_escape_tokens(val, escaped, sizeof(escaped)) ||
@@ -155,18 +151,17 @@ void edit_list_insert(char* target_uid, char* target_type, char* key,
   submit_edit_rule(target_uid, target_type, keypath, rule);
 }
 
-void edit_delete(char* target_uid, char* target_type, char* key, uint16_t index) {
+void edit_delete_at(char* target_uid, char* target_type, char* key, uint16_t index) {
   if(!target_uid || !target_type || !key) return;
   char keypath[EDIT_KEYPATH_LEN];
   if(!edit_keypath(keypath, key, index)) return;
   submit_edit_rule(target_uid, target_type, keypath, "=>");
 }
 
-void edit_delete_expecting(char* target_uid, char* target_type, char* key,
-                           uint16_t index, char* expected) {
-  if(!target_uid || !target_type || !key || !expected) return;
+void edit_delete_this(char* target_uid, char* target_type, char* key, uint16_t index, char* val){
+  if(!target_uid || !target_type || !key || !val) return;
   char escaped[EDIT_RULE_LEN], rule[EDIT_RULE_LEN], keypath[EDIT_KEYPATH_LEN];
-  if(!edit_escape_tokens(expected, escaped, sizeof(escaped)) ||
+  if(!edit_escape_tokens(val, escaped, sizeof(escaped)) ||
      !edit_format(rule, sizeof(rule), "%s =>", escaped) ||
      !edit_keypath(keypath, key, index)) return;
   submit_edit_rule(target_uid, target_type, keypath, rule);

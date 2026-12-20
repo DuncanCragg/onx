@@ -43,11 +43,6 @@
 #define PARA_VIEW_MAX 300
 
 typedef struct {
-  uint16_t n;
-  bool pending;
-} para_text_view;
-
-typedef struct {
   uint16_t lines;
   uint16_t cursor_line;
 } para_metrics;
@@ -67,7 +62,6 @@ typedef struct {
 
   para_metrics metrics;     // from the last measure pass
   uint32_t     metrics_key; // what that was measured against; 0 = not yet
-
 
 } text_editor;
 
@@ -171,30 +165,37 @@ void act_drop_index(uint16_t index);                                   // ...int
 void act_back(void);                                                   // as the back button: closes a slid-aside page, else goes back
 
 // -------------------- user-2d-edit.c --------------------
-
+//
 // Generic object edits: the caller supplies the target's primary is-token.
 // These create typed ONR edit rules guarded by uid-match/ver-match.
-void edit_set(char* target_uid, char* target_type, char* key, char* val);
-void edit_set_int(char* target_uid, char* target_type, char* key, int val);
-void edit_list_prepend(char* target_uid, char* target_type, char* key, char* val);
-void edit_list_append(char* target_uid, char* target_type, char* key, char* val);
-void edit_list_insert(char* target_uid, char* target_type, char* key,
-                      uint16_t index, char* val);
-void edit_delete(char* target_uid, char* target_type, char* key, uint16_t index);
-void edit_delete_expecting(char* target_uid, char* target_type, char* key,
-                           uint16_t index, char* expected);
+void edit_set(         char* target_uid, char* target_type, char* key,                 char* val);
+void edit_set_int(     char* target_uid, char* target_type, char* key,                 int   val);
+void edit_list_prepend(char* target_uid, char* target_type, char* key,                 char* val);
+void edit_list_append( char* target_uid, char* target_type, char* key,                 char* val);
+void edit_list_insert( char* target_uid, char* target_type, char* key, uint16_t index, char* val);
+void edit_delete_at(   char* target_uid, char* target_type, char* key, uint16_t index);
+void edit_delete_this( char* target_uid, char* target_type, char* key, uint16_t index, char* val);
 
+// ------------------- user-2d-para-edit.c ----------------------------
+//
 // Paragraph text edits use persistent semantic intent, not generic ONR rules.
-void para_edit_set(char* target_uid, char* value);
-void para_edit_prepend(char* target_uid, char* value);
-void para_edit_append(char* target_uid, char* value);
-void para_edit_insert(char* target_uid, uint16_t index, char* value);
-void para_edit_delete(char* target_uid, uint16_t index);
-void para_edit_delete_expecting(char* target_uid, uint16_t index, char* expected);
-uint32_t para_edit_pending_stamp(char* target_uid);
-para_text_view* para_text_view_of(char* path);
-char* para_text_view_word(para_text_view* view, char* path, uint16_t index);
+// user-2d-editor.c is currently the only user of this para_edit API, and only
+// uses para_edit_append(); para_edit_insert(); and para_edit_delete_this();
+void     para_edit_set(        char* target_uid,                 char* val);
+void     para_edit_prepend(    char* target_uid,                 char* val);
+void     para_edit_append(     char* target_uid,                 char* val);
+void     para_edit_insert(     char* target_uid, uint16_t index, char* val);
+void     para_edit_delete_at(  char* target_uid, uint16_t index);
+void     para_edit_delete_this(char* target_uid, uint16_t index, char* val);
+uint32_t para_edit_key(        char* target_uid);
 
+typedef struct {
+  uint16_t n;
+  bool pending;
+} para_text_view;
+
+para_text_view* para_text_view_of(char* path);
+char*           para_text_view_word(para_text_view* view, char* path, uint16_t index);
 
 // -------------------- user-2d-editor.c --------------------
 

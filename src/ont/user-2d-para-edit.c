@@ -354,6 +354,7 @@ static bool para_reconcile_intent(char* target_uid, object* target,
      !para_sequence_from_property(current, target, "text")) return true;
 
   para_merge_result result = para_sequence_merge3(base, desired, current, merged);
+
   char* version = object_property(target, "ver-edit");
   if(!version) version = "1";
 
@@ -399,6 +400,7 @@ static bool para_reconcile_intent(char* target_uid, object* target,
 static void submit_para_edit(char* target_uid,
                              para_text_operation operation, uint16_t index,
                              const char* value, const char* expected) {
+
   object* target = target_uid? onn_get_from_cache(target_uid): 0;
   if(!target) return;
   object* request = response_for(target_uid, "para-edit-intent-",
@@ -406,6 +408,7 @@ static void submit_para_edit(char* target_uid,
   if(!request) return;
 
   para_reconcile_intent(target_uid, target, request, false);
+
   bool fresh = !object_property(request, "base-ver-edit") ||
                para_sequence_equal_properties(request, "base-text", "text");
   if(fresh && !para_reset_base(request, target, target_uid)) return;
@@ -415,29 +418,34 @@ static void submit_para_edit(char* target_uid,
 }
 
 
-void para_edit_set(char* target_uid, char* value) {
-  if(target_uid && value) submit_para_edit(target_uid, PARA_SET_TEXT, 0, value, 0);
+void para_edit_set(char* target_uid, char* val) {
+  if(!target_uid || !val) return;
+  submit_para_edit(target_uid, PARA_SET_TEXT, 0, val, 0);
 }
 
-void para_edit_prepend(char* target_uid, char* value) {
-  if(target_uid && value) submit_para_edit(target_uid, PARA_PREPEND_TEXT, 0, value, 0);
+void para_edit_prepend(char* target_uid, char* val) {
+  if(!target_uid || !val) return;
+  submit_para_edit(target_uid, PARA_PREPEND_TEXT, 0, val, 0);
 }
 
-void para_edit_append(char* target_uid, char* value) {
-  if(target_uid && value) submit_para_edit(target_uid, PARA_APPEND_TEXT, 0, value, 0);
+void para_edit_append(char* target_uid, char* val) {
+  if(!target_uid || !val) return;
+  submit_para_edit(target_uid, PARA_APPEND_TEXT, 0, val, 0);
 }
 
-void para_edit_insert(char* target_uid, uint16_t index, char* value) {
-  if(target_uid && value) submit_para_edit(target_uid, PARA_INSERT_TEXT, index, value, 0);
+void para_edit_insert(char* target_uid, uint16_t index, char* val) {
+  if(!target_uid || !val) return;
+  submit_para_edit(target_uid, PARA_INSERT_TEXT, index, val, 0);
 }
 
-void para_edit_delete(char* target_uid, uint16_t index) {
-  if(target_uid) submit_para_edit(target_uid, PARA_DELETE_TEXT, index, 0, 0);
+void para_edit_delete_at(char* target_uid, uint16_t index) {
+  if(!target_uid) return;
+  submit_para_edit(target_uid, PARA_DELETE_TEXT, index, 0, 0);
 }
 
-void para_edit_delete_expecting(char* target_uid, uint16_t index, char* expected) {
-  if(target_uid && expected)
-    submit_para_edit(target_uid, PARA_DELETE_EXPECTING_TEXT, index, 0, expected);
+void para_edit_delete_this(char* target_uid, uint16_t index, char* val) {
+  if(!target_uid || !val) return;
+  submit_para_edit(target_uid, PARA_DELETE_EXPECTING_TEXT, index, 0, val);
 }
 
 static object* paragraph_request(char* target_uid) {
@@ -445,7 +453,7 @@ static object* paragraph_request(char* target_uid) {
                       PARA_INTENT_MAX_PROPS, false);
 }
 
-uint32_t para_edit_pending_stamp(char* target_uid) {
+uint32_t para_edit_key(char* target_uid) {
   object* request = target_uid? paragraph_request(target_uid): 0;
   return request? (uint32_t)object_property_int32(request, "Ver"): 0;
 }
@@ -460,7 +468,7 @@ para_text_view* para_text_view_of(char* path) {
   bool pending = request &&
                  !para_sequence_equal_properties(request, "base-text", "text");
   uint16_t n = pending? object_property_length(request, "text"):
-                       object_pathpair_length(user, path, "text");
+                        object_pathpair_length(user, path, "text");
   if(n > PARA_VIEW_MAX) n = PARA_VIEW_MAX;
   the_para_view.n = n;
   the_para_view.pending = pending;
