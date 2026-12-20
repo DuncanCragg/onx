@@ -32,6 +32,7 @@ void     time_delay_us(uint32_t us);
 void     time_es_set(uint64_t es); // set current epoch seconds
 uint64_t time_es();                // Unix epoch seconds
 
+/* Timer callbacks are dispatched by time_loop() in main-loop context. */
 typedef void (*time_up_cb)(void* arg);
 
 uint16_t time_tick(time_up_cb cb, void* arg, uint32_t every_ms);
