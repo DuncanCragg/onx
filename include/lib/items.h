@@ -28,13 +28,15 @@ char* unknown_to_text(void* u, char* b, uint16_t s);
   item_is_type(i,ITEM_VALUE)     ? value_to_text((value*)i,b,n): unknown_to_text(i,b,n) \
 )))
 
-// REVISIT: properties_equal
+item* item_copy(item* i);
+bool properties_equal(properties* op1, properties* op2);
+
 #define item_equal(i,j) (\
   !i? !j: (\
   !j? false: (\
   item_is_type(i,ITEM_VALUE)      && item_is_type(j,ITEM_VALUE)?      value_equal((value*)i,(value*)j): (\
   item_is_type(i,ITEM_LIST)       && item_is_type(j,ITEM_LIST)?       list_vals_equal((list*)i,(list*)j): (\
-  item_is_type(i,ITEM_PROPERTIES) && item_is_type(j,ITEM_PROPERTIES)? false: false \
+  item_is_type(i,ITEM_PROPERTIES) && item_is_type(j,ITEM_PROPERTIES)? properties_equal((properties*)i,(properties*)j): false \
 )))))
 
 #define item_log(i) do{\
@@ -61,6 +63,7 @@ char* unknown_to_text(void* u, char* b, uint16_t s);
 
 properties* properties_new_(char* func, uint32_t line, uint16_t max_size);
 #define     properties_new(max_size) properties_new_((char*)__FUNCTION__, __LINE__, max_size)
+properties* properties_copy(properties* op);
 bool        properties_set(properties* op, char* key, void* i);
 void*       properties_get(properties* op, char* key);
 void*       properties_del(properties* op, char* key);
@@ -86,6 +89,8 @@ list*    list_vals_new_from_fixed(char* text);
 list*    list_new_from_array(void** items, uint16_t max_size);
 #define  list_new_from(...) list_new_from_array((void*[]){__VA_ARGS__}, sizeof((void*[]){__VA_ARGS__}) / sizeof(void*))
 list*    list_copy(list* li);
+/* Deep copy a list of immutable value items; list_copy() remains shallow. */
+list*    list_vals_copy(list* li);
 bool     list_add(list* li, void* val);
 bool     list_vals_add(list* li, char* v);
 bool     list_vals_set_add(list* li, char* v);

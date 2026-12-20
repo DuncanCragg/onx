@@ -56,7 +56,12 @@ properties* properties_new_(char* func, uint32_t line, uint16_t max_size){
   op->size=0;
   op->lists=mem_alloc_p((op->buckets)*sizeof(hash_item*));
   op->keys=(char**)mem_alloc_p(max_size*sizeof(char*));
-  if(!op->lists || !op->keys) return 0;
+  if(!op->lists || !op->keys){
+    mem_free(op->lists);
+    mem_free(op->keys);
+    mem_free(op);
+    return 0;
+  }
   int i; for(i=0; i< op->buckets; i++) op->lists[i]=0;
   return op;
 }
@@ -73,12 +78,14 @@ bool properties_set(properties* op, char* key, void* i) {
       log_write("properties hit max_size %s:%ld{%s:%d/%d}\n", op->func, op->line, key, op->size, op->max_size);
       return false;
     }
-    (*lisp)=mem_alloc(sizeof(hash_item));
-    if(!(*lisp)) return false;
-    (*lisp)->key=mem_strdup(key);
-    op->keys[op->size]=(*lisp)->key;
-    (*lisp)->item=i;
-    (*lisp)->next=0;
+    hash_item* entry=mem_alloc(sizeof(hash_item));
+    if(!entry) return false;
+    entry->key=mem_strdup(key);
+    if(!entry->key){ mem_free(entry); return false; }
+    entry->item=i;
+    entry->next=0;
+    (*lisp)=entry;
+    op->keys[op->size]=entry->key;
     op->size++;
     WARN_SZLG(op, key);
   }
@@ -169,6 +176,55 @@ void properties_free(properties* op, bool free_items) {
   mem_free(op->keys);
   mem_free(op->lists);
   mem_free(op);
+}
+
+/* Copy supported property items recursively. Values are immutable/interned;
+   lists and property maps receive independent containers. */
+item* item_copy(item* i){
+  if(!i) return 0;
+  switch(i->type){
+    case ITEM_VALUE:      return (item*)value_ref((value*)i);
+    case ITEM_LIST:       return (item*)list_vals_copy((list*)i);
+    case ITEM_PROPERTIES: return (item*)properties_copy((properties*)i);
+    default:              return 0;
+  }
+}
+
+properties* properties_copy(properties* op){
+  if(!op) return 0;
+  properties* copy=properties_new(op->max_size);
+  if(!copy) return 0;
+  for(uint16_t i=1; i<=op->size; i++){
+    char* key=properties_key_n(op,i);
+    if(!key){
+      properties_free(copy,true);
+      return 0;
+    }
+    item* value=item_copy((item*)properties_get(op,key));
+    if(!value || !properties_set(copy,key,value)){
+      item_free(value);
+      properties_free(copy,true);
+      return 0;
+    }
+  }
+  return copy;
+}
+
+/* Property maps are equal by key/value content, independent of insertion order
+   and spare capacity. */
+bool properties_equal(properties* op1, properties* op2){
+  if(!op1) return !op2;
+  if(!op2) return false;
+  if(op1==op2) return true;
+  if(op1->size!=op2->size) return false;
+  for(uint16_t i=1; i<=op1->size; i++){
+    char* key=properties_key_n(op1,i);
+    if(!key) return false;
+    void* left=properties_get(op1,key);
+    void* right=properties_get(op2,key);
+    if(!left || !right || !item_equal((item*)left,(item*)right)) return false;
+  }
+  return true;
 }
 
 uint16_t properties_size(properties* op) {

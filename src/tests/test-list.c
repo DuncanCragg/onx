@@ -25,6 +25,13 @@ void test_list() {
   tests_assert_equal(item_to_text(list_get_n(li,2),buf,32), "3", "2nd item is 3");
   tests_assert(                  !list_get_n(li,3),               "3rd item is null");
 
+  list* value_copy=list_vals_copy(li);
+  tests_assert(                   value_copy && value_copy!=li,      "list_vals_copy creates a distinct list");
+  tests_assert(                   list_vals_equal(li,value_copy),    "list_vals_copy preserves values");
+  tests_assert(                   list_vals_add(value_copy,"extra"), "can mutate copied value list");
+  tests_assert_equal_num(         list_size(li),2,                    "mutating copied list leaves source size unchanged");
+  list_free(value_copy,true);
+
                                  list_set_n(li,2,value_new("5"));
 
   tests_assert(                   list_size( li)==2,               "size should still be 2");

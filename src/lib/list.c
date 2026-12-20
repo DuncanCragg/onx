@@ -23,7 +23,7 @@ list* list_new(uint16_t max_size) {
   li->type=ITEM_LIST;
   li->max_size=max_size;
   li->vals=(void**)mem_alloc(max_size*sizeof(void*));
-  if(!li->vals) return 0;
+  if(!li->vals){ mem_free(li); return 0; }
   li->size=0;
   return li;
 }
@@ -58,6 +58,28 @@ list* list_copy(list* li){
   list* lj=list_new(li->max_size);
   for(uint16_t j=0; j<li->size; j++){
     list_add(lj,li->vals[j]);
+  }
+  return lj;
+}
+
+/* Deep-copy a value sequence. Values are immutable and interned, so only
+   their references need to be retained; the list storage itself is distinct. */
+list* list_vals_copy(list* li){
+  if(!li) return 0;
+  list* lj=list_new(li->max_size);
+  if(!lj) return 0;
+  for(uint16_t j=0; j<li->size; j++){
+    value* v=(value*)li->vals[j];
+    if(!item_is_type(v,ITEM_VALUE)){
+      list_free(lj,true);
+      return 0;
+    }
+    value* ref=value_ref(v);
+    if(!ref || !list_add(lj,ref)){
+      value_free(ref);
+      list_free(lj,true);
+      return 0;
+    }
   }
   return lj;
 }

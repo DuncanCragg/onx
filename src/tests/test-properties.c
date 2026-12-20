@@ -94,9 +94,62 @@ void test_properties() {
 
 void run_properties_tests() {
 
+void test_properties_copy_equal() {
+  properties* original=properties_new(4);
+  list* colours=list_new(3);
+  properties* meta=properties_new(2);
+
+  list_add(colours,value_new("red"));
+  list_add(colours,value_new("blue"));
+  properties_set(meta,"ripe",value_new("yes"));
+  properties_set(original,"name",value_new("fruit"));
+  properties_set(original,"colours",colours);
+  properties_set(original,"meta",meta);
+
+  properties* copy=properties_copy(original);
+  tests_assert(                 copy!=0,                              "properties_copy succeeds");
+  tests_assert(                 properties_equal(original,copy),     "copied property maps are equal");
+  tests_assert(                 item_equal((item*)original,(item*)copy), "item_equal compares property maps");
+  tests_assert(                 properties_get(original,"colours")!=properties_get(copy,"colours"),
+                                                                    "copied sequence has independent storage");
+  tests_assert(                 properties_get(original,"meta")!=properties_get(copy,"meta"),
+                                                                    "nested property map has independent storage");
+
+  properties* reordered=properties_new(4);
+  properties_set(reordered,"meta",item_copy((item*)properties_get(original,"meta")));
+  properties_set(reordered,"colours",item_copy((item*)properties_get(original,"colours")));
+  properties_set(reordered,"name",item_copy((item*)properties_get(original,"name")));
+  tests_assert(                 properties_equal(original,reordered),
+                                                                    "property equality ignores insertion order");
+  properties_free(reordered,true);
+
+  list* copied_colours=(list*)properties_get(copy,"colours");
+  tests_assert(                 list_vals_add(copied_colours,"green"), "can mutate copied sequence");
+  tests_assert_equal_num(       list_size((list*)properties_get(original,"colours")),2,
+                                                                    "copy mutation leaves source sequence unchanged");
+  tests_assert(                !properties_equal(original,copy),     "changed sequence makes maps unequal");
+  tests_assert(                 list_vals_set_del(copied_colours,"green"), "can restore copied sequence");
+  tests_assert(                 properties_equal(original,copy),     "restored copy compares equal");
+
+  properties* copied_meta=(properties*)properties_get(copy,"meta");
+  item* old_ripe=(item*)properties_del(copied_meta,"ripe");
+  item_free(old_ripe);
+  tests_assert(                 properties_set(copied_meta,"ripe",value_new("no")),
+                                                                    "can mutate copied nested map");
+  tests_assert(                !properties_equal(original,copy),     "changed nested map makes maps unequal");
+
+  tests_assert(                 properties_equal(0,0),              "two null property maps are equal");
+  tests_assert(                !properties_equal(original,0),       "non-null and null property maps are unequal");
+
+  properties_free(original,true);
+  properties_free(copy,true);
+}
+
+
   log_write("------properties tests-----\n");
 
   test_items();
   test_properties();
+  test_properties_copy_equal();
 }
 
