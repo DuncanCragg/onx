@@ -905,7 +905,8 @@ static item* property_sequence_item(item* i, size_t index){
 static bool item_sequence_matches_values(item* previous,
                                           const char* const values[],
                                           size_t count){
-  if(!previous) return count==0;
+  if(!count) return !previous;
+  if(!previous) return false;
   size_t length=property_sequence_length(previous);
   if(length==(size_t)-1 || length!=count) return false;
   for(size_t i=1; i<=count; i++){
