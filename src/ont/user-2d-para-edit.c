@@ -5,7 +5,6 @@
 #include "user-2d-internal.h"
 #include "para-merge.h"
 
-#define PARA_INTENT_MAX_PROPS 8
 #define EDIT_RULE_LEN 256
 
 typedef struct {
