@@ -144,5 +144,5 @@ bool time_stop(uint16_t id) {
 
 
 
-/* ESP_TIMER_TASK already dispatches callbacks outside interrupt context. */
+/* ESP_TIMER_ISR dispatches callbacks directly in interrupt context. */
 void time_loop(void) {}
