@@ -19,14 +19,17 @@
 
 static volatile bool initialised=false;
 
-static volatile uint64_t epoch_seconds=1675959628;
+static CRITICAL_SECTION epoch_cs = { .lock = ATOMIC_FLAG_INIT };
+static uint64_t epoch_seconds=1675959628;
 
 static void every_second(void*) {
+  CRITICAL_SECTION_ENTER(epoch_cs);
   epoch_seconds++;
+  CRITICAL_SECTION_EXIT(epoch_cs);
 }
 
 void time_init_set(uint64_t es) {
-  if(es) epoch_seconds=es;
+  if(es) time_es_set(es);
   time_init();
 }
 
@@ -45,11 +48,16 @@ void time_init() {
 
 uint64_t time_es() {
   if(!initialised) return 0;
-  return epoch_seconds;
+  CRITICAL_SECTION_ENTER(epoch_cs);
+  uint64_t es=epoch_seconds;
+  CRITICAL_SECTION_EXIT(epoch_cs);
+  return es;
 }
 
 void time_es_set(uint64_t es) {
+  CRITICAL_SECTION_ENTER(epoch_cs);
   epoch_seconds=es;
+  CRITICAL_SECTION_EXIT(epoch_cs);
 }
 
 uint32_t time_s() {
