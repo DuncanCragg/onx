@@ -117,7 +117,7 @@ static void run_para_merge_unit_tests(void) {
 }
 
 static object* new_para(const char* text, char* uid_out) {
-  object* para = object_new(0, "eval_para_editor_test", "para editable", 16);
+  object* para = object_new(0, "eval_para_editor_test", "para editable");
   snprintf(uid_out, MAX_UID_LEN, "%s", object_property(para, "UID"));
   object_property_set(para, "ver-edit", "1");
   object_property_set(para, "text", (char*)text);
@@ -128,7 +128,7 @@ static object* new_para(const char* text, char* uid_out) {
 
 static object* new_para_intent(char* target_uid, const char* base,
                                const char* desired) {
-  object* intent = object_new(0, 0, "para edit intent", 12);
+  object* intent = object_new(0, 0, "para edit intent");
   object_property_set(intent, "target-uid", target_uid);
   object_property_set(intent, "base-ver-edit", "1");
   object_property_set(intent, "base-text", (char*)base);
@@ -153,11 +153,11 @@ void run_para_editor_tests(void) {
                      evaluate_onr_rule, evaluate_para_wrapup, 0);
   onn_set_evaluators("eval_onr_rule", evaluate_onr_rule, 0);
 
-  user = object_new(0, 0, "user", 12);
+  user = object_new(0, 0, "user");
   useruid = object_property(user, "UID");
-  responses = object_new(0, 0, "user responses", 64);
+  responses = object_new(0, 0, "user responses");
 
-  object* setwise_test = object_new(0, 0, "setwise test", 8);
+  object* setwise_test = object_new(0, 0, "setwise test");
   tests_assert(object_property_set(setwise_test, "Tags", "one"),
                "set-wise test object starts with one list value");
   tests_assert(object_property_setwise_insert(setwise_test, "Tags", "two"),
@@ -371,7 +371,7 @@ void run_para_editor_tests(void) {
   /* Generic edits use target-type edit rules with mandatory ONN metadata
      compare-and-set guards. */
   char bcs_uid[MAX_UID_LEN];
-  object* bcs = object_new(0, "eval_onr_rule", "bcs editable", 12);
+  object* bcs = object_new(0, "eval_onr_rule", "bcs editable");
   snprintf(bcs_uid, sizeof(bcs_uid), "%s", object_property(bcs, "UID"));
   object_property_set(bcs, "colour", "128");
   char bcs_ver[MAX_UID_LEN];
@@ -412,11 +412,11 @@ void run_para_editor_tests(void) {
   /* A bcs edit rule matches the bcs type token even when another is-token
      precedes it on the target ("amazing bcs"). */
   char amazing_uid[MAX_UID_LEN];
-  object* amazing_bcs = object_new(0, "eval_onr_rule", "amazing bcs", 12);
+  object* amazing_bcs = object_new(0, "eval_onr_rule", "amazing bcs");
   snprintf(amazing_uid, sizeof(amazing_uid), "%s", object_property(amazing_bcs, "UID"));
   object_property_set(amazing_bcs, "colour", "128");
 
-  object* typed_rule = object_new(0, 0, "bcs edit rule", 8);
+  object* typed_rule = object_new(0, 0, "bcs edit rule");
   char typed_rule_uid[MAX_UID_LEN];
   snprintf(typed_rule_uid, sizeof(typed_rule_uid), "%s", object_property(typed_rule, "UID"));
   object_property_set(typed_rule, "uid-match", amazing_uid);
@@ -430,7 +430,7 @@ void run_para_editor_tests(void) {
   tests_assert_equal(object_property(amazing_bcs, "colour"), "111",
                      "bcs edit rule matches the bcs token in amazing bcs");
 
-  object* unguarded_rule = object_new(0, 0, "bcs edit rule", 8);
+  object* unguarded_rule = object_new(0, 0, "bcs edit rule");
   char unguarded_uid[MAX_UID_LEN];
   snprintf(unguarded_uid, sizeof(unguarded_uid), "%s", object_property(unguarded_rule, "UID"));
   object_property_set(unguarded_rule, "uid-match", amazing_uid);
@@ -443,7 +443,7 @@ void run_para_editor_tests(void) {
 
   /* A stale compare-and-set rule must not apply, even when its property LHS
      still matches. Refreshing ver-match makes the same operation applicable. */
-  object* stale_rule = object_new(0, 0, "bcs edit rule", 8);
+  object* stale_rule = object_new(0, 0, "bcs edit rule");
   char stale_rule_uid[MAX_UID_LEN];
   snprintf(stale_rule_uid, sizeof(stale_rule_uid), "%s", object_property(stale_rule, "UID"));
   object_property_set(stale_rule, "uid-match", amazing_uid);
@@ -469,12 +469,12 @@ void run_para_editor_tests(void) {
   object* rule_para = new_para("the cat sat", rule_para_uid);
   object_property_set(rule_para, "title", "old");
 
-  object* title_rule = object_new(0, 0, "para rule", 8);
+  object* title_rule = object_new(0, 0, "para rule");
   object_property_set(title_rule, "title", "old => new");
   object_property_set(title_rule, "edit-done", "=> true");
   object_property_add(rule_para, "Rules", object_property(title_rule, "UID"));
 
-  object* text_rule = object_new(0, 0, "para rule", 8);
+  object* text_rule = object_new(0, 0, "para rule");
   object_property_set(text_rule, "text", "the cat => the dog");
   object_property_set(text_rule, "edit-done", "=> true");
   object_property_add(rule_para, "Rules", object_property(text_rule, "UID"));
@@ -493,7 +493,7 @@ void run_para_editor_tests(void) {
   /* Alerted paragraph edit rules have the same marker, plus their ONN guards. */
   char alerted_para_uid[MAX_UID_LEN];
   object* alerted_para = new_para("the dog sat", alerted_para_uid);
-  object* alerted_rule = object_new(0, 0, "para edit rule", 8);
+  object* alerted_rule = object_new(0, 0, "para edit rule");
   object_property_set(alerted_rule, "uid-match", alerted_para_uid);
   object_property_set(alerted_rule, "ver-match", object_property(alerted_para, "Ver"));
   object_property_set(alerted_rule, "text", "the dog => the fox");
