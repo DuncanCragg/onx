@@ -22,6 +22,10 @@ typedef enum {
   PARA_MERGE_LIMIT
 } para_merge_result;
 
+/* Append a bounded slice of one sequence to another. */
+bool para_sequence_append(para_sequence* to, const para_sequence* from,
+                          uint16_t start, uint16_t count);
+
 /* Merge a user's intended sequence onto the paragraph's current sequence. */
 para_merge_result para_sequence_merge3(const para_sequence* base,
                                        const para_sequence* desired,
