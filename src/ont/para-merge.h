@@ -13,6 +13,9 @@ typedef struct {
   uint16_t n;
 } para_sequence;
 
+/* Read an ONN property sequence without serialising it through text. */
+bool para_sequence_from_property(para_sequence* sequence, object* o, char* path);
+
 typedef enum {
   PARA_MERGE_OK,
   PARA_MERGE_CONFLICT,
