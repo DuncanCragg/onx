@@ -4,6 +4,7 @@
 #include <nrfx_timer.h>
 
 #include <sync-and-mem.h>
+#include "irq-callbacks.h"
 
 #include <onx/time.h>
 #include <onx/log.h>
@@ -37,35 +38,6 @@ typedef struct {
 } time_slot_t;
 
 static time_slot_t slots[TIME_MAX_TIMERS];
-
-/* Timer callbacks are never run in the hardware interrupt. */
-#define TIME_CALLBACK_QUEUE_SIZE 32u
-
-typedef struct {
-  time_up_cb cb;
-  void* arg;
-} time_callback_event_t;
-
-static time_callback_event_t callback_queue[TIME_CALLBACK_QUEUE_SIZE];
-static volatile uint8_t callback_head=0;
-static volatile uint8_t callback_tail=0;
-static volatile uint32_t callback_overflows=0;
-static uint32_t callback_overflows_reported=0;
-
-static void time_queue_callback(time_up_cb cb, void* arg) {
-  if(!cb) return;
-
-  uint8_t next=(uint8_t)((callback_head+1u) % TIME_CALLBACK_QUEUE_SIZE);
-  if(next==callback_tail){
-    if(callback_overflows!=UINT32_MAX) callback_overflows++;
-    return;
-  }
-
-  callback_queue[callback_head].cb=cb;
-  callback_queue[callback_head].arg=arg;
-  __DMB();
-  callback_head=next;
-}
 
 // ---------------------------------------------------------------
 
@@ -134,7 +106,7 @@ static void time_timer_handler( nrf_timer_event_t event_type, void* p_context) {
         slots[i].cb  = 0;
         slots[i].arg = 0;
     }
-    time_queue_callback(cb, arg);
+    irq_callbacks_enqueue_timer(cb, arg);
   }
 
   time_program_next();
@@ -359,27 +331,4 @@ bool time_stop(uint16_t id) {
 
 
 
-/*
- * Called from the main loop. Snapshot the queue head so callbacks which arrange
- * more timer work cannot keep this dispatch pass running indefinitely.
- */
-void time_loop(void) {
-  if(in_interrupt_context()) { log_write("time_loop called in interrupt context\n"); return; }
 
-  uint8_t stop=callback_head;
-  while(callback_tail!=stop){
-    uint8_t tail=callback_tail;
-    time_callback_event_t event=callback_queue[tail];
-    __DMB();
-    callback_tail=(uint8_t)((tail+1u) % TIME_CALLBACK_QUEUE_SIZE);
-    if(event.cb) event.cb(event.arg);
-  }
-
-  uint32_t overflows=callback_overflows;
-  if(overflows!=callback_overflows_reported){
-    uint32_t dropped=overflows-callback_overflows_reported;
-    callback_overflows_reported=overflows;
-    log_write("time: dropped %lu deferred callback(s) (total %lu)\n",
-              (unsigned long)dropped, (unsigned long)overflows);
-  }
-}
