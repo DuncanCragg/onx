@@ -250,7 +250,7 @@ object* object_from_text(char* obj_text, bool need_uid_ver){
     mem_freestr(val); val=0;
   }
   if(!n && !failed && uid && (version || !need_uid_ver)){
-    n=object_from_parts(uid, version, devices, notifies, evaluator, cache, persist, timer, max_size);
+    n=object_from_parts(uid, version, devices, notifies, evaluator, cache, persist, timer);
     owned=true;
   }
   if(!owned){
@@ -307,7 +307,7 @@ object* new_shell(value* uid){
   n->uid=uid;
   n->version=value_new("0");
   n->devices  = list_vals_new_from("shell");
-  n->notifies = list_new(OBJECT_MAX_NOTIFIES);
+  n->notifies = list_new();
   n->properties=properties_new();
   return n;
 }
