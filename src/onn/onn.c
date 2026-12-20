@@ -868,13 +868,19 @@ bool object_property_edit(object* n, char* path, char* val, uint8_t mode) {
     if(mode == LIST_EDIT_MODE_APPEND){
       if(!add_notify(n, val)) return false;
       value* uid = value_new(val);
-      set_to_notify(uid, 0, n->uid, 0);
+      if(uid){
+        set_to_notify(uid, 0, n->uid, 0);
+        value_free(uid);
+      }
     }
     else
     if(mode == LIST_EDIT_MODE_DELETE){
       if(rem_notify(n, val)){
         value* uid = value_new(val);
-        clear_to_notify(uid, 0, n->uid, 0);
+        if(uid){
+          clear_to_notify(uid, 0, n->uid, 0);
+          value_free(uid);
+        }
       }
     }
     return true;
@@ -1217,14 +1223,22 @@ void set_to_notify(value* uid, void* data, value* alerted, uint64_t timeout){
     highest_to_notify=h;
     for(n=0; n<MAX_TO_NOTIFY; n++){
       if(to_notify[n].type!=TO_NOTIFY_FREE) continue;
-      ;            to_notify[n].uid=uid;     // Must set type last below ↓ to keep thread safety
-      if(data){    to_notify[n].details.data    = data;    to_notify[n].type=TO_NOTIFY_DATA;    }
+      value* uid_ref=value_ref(uid);
+      value* alerted_ref=alerted? value_ref(alerted): 0;
+      if(!uid_ref || (alerted && !alerted_ref)){
+        value_free(uid_ref);
+        value_free(alerted_ref);
+        log_write("could not retain notification values\\n");
+        break;
+      }
+      ;            to_notify[n].uid=uid_ref; // Publish type last for thread safety.
+      if(data){    to_notify[n].details.data    = data;       to_notify[n].type=TO_NOTIFY_DATA;    }
       else
-      if(alerted){ to_notify[n].details.alerted = alerted; to_notify[n].type=TO_NOTIFY_ALERTED; }
+      if(alerted){ to_notify[n].details.alerted = alerted_ref; to_notify[n].type=TO_NOTIFY_ALERTED; }
       else
-      if(timeout){ to_notify[n].details.timeout = timeout; to_notify[n].type=TO_NOTIFY_TIMEOUT; }
+      if(timeout){ to_notify[n].details.timeout = timeout;    to_notify[n].type=TO_NOTIFY_TIMEOUT; }
       else {
-                   to_notify[n].details.timeout=0;         to_notify[n].type=TO_NOTIFY_NONE;
+                   to_notify[n].details.timeout=0;            to_notify[n].type=TO_NOTIFY_NONE;
       }
       if(n>highest_to_notify) highest_to_notify=n;
       break;
@@ -1257,11 +1271,16 @@ static void remove_to_notify(char* rem_uid){
 
     log_write("removing %s %s\n", uid, to_notify_string(to_notify[n].type));
 
+    value* uid_ref=(value*)to_notify[n].uid;
+    value* alerted_ref=to_notify[n].type==TO_NOTIFY_ALERTED?
+                       (value*)to_notify[n].details.alerted: 0;
     to_notify[n].details.data=0;
     to_notify[n].details.alerted=0;
     to_notify[n].details.timeout=0;
     to_notify[n].uid=0;
     to_notify[n].type = TO_NOTIFY_FREE;
+    value_free(uid_ref);
+    value_free(alerted_ref);
   }
 
   CRITICAL_SECTION_EXIT(cs);
@@ -1288,11 +1307,16 @@ static bool clear_to_notify(value* rem_uid, void* data, value* alerted, uint64_t
 
     if(f){
       found = true;
+      value* uid_ref=(value*)to_notify[n].uid;
+      value* alerted_ref=to_notify[n].type==TO_NOTIFY_ALERTED?
+                         (value*)to_notify[n].details.alerted: 0;
       to_notify[n].details.data=0;
       to_notify[n].details.alerted=0;
       to_notify[n].details.timeout=0;
       to_notify[n].uid=0;
       to_notify[n].type=TO_NOTIFY_FREE;
+      value_free(uid_ref);
+      value_free(alerted_ref);
     }
   }
 
@@ -1322,18 +1346,23 @@ bool run_any_evaluators() {
 
     switch(type){
       case(TO_NOTIFY_NONE): {
+        value* uid_ref=(value*)to_notify[n].uid;
         to_notify[n].type=TO_NOTIFY_FREE;
         run_evaluators(o, 0, 0, false); // REVISIT: same as TO_NOTIFY_DATA
+        value_free(uid_ref);
         break;
       }
       case(TO_NOTIFY_DATA): {
+        value* uid_ref=(value*)to_notify[n].uid;
         void* data = to_notify[n].details.data;
         to_notify[n].type=TO_NOTIFY_FREE;
         run_evaluators(o, data, 0, false); // REVISIT: same as TO_NOTIFY_NONE
+        value_free(uid_ref);
         break;
       }
       case(TO_NOTIFY_ALERTED): {
-        value* alerted = to_notify[n].details.alerted;
+        value* uid_ref=(value*)to_notify[n].uid;
+        value* alerted = (value*)to_notify[n].details.alerted;
         to_notify[n].type=TO_NOTIFY_FREE;
         if(object_is_local(o)){
           run_evaluators(o, 0, alerted, false);
@@ -1341,12 +1370,16 @@ bool run_any_evaluators() {
         else{ // REVISIT: remote if !o
           onp_send_object(value_string(alerted), o? value_string(list_get_n(o->devices, 1)): "all");
         }
+        value_free(alerted);
+        value_free(uid_ref);
         break;
       }
       case(TO_NOTIFY_TIMEOUT): {
+        value* uid_ref=(value*)to_notify[n].uid;
         to_notify[n].type=TO_NOTIFY_FREE;
         start_timer_for_soonest_timeout_if_in_future();
         run_evaluators(o, 0, 0, true);
+        value_free(uid_ref);
         break;
       }
     }
