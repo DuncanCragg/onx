@@ -27,10 +27,10 @@ void run_evaluate_edit_rule_tests() {
 
   onn_set_evaluators("eval_onr_rule", evaluate_onr_rule, 0);
 
-  object* target=object_new(0, "eval_onr_rule", "fruit tracker", 6);
+  object* target=object_new(0, "eval_onr_rule", "fruit tracker");
   char* targetuid=object_property(target, "UID");
 
-  object* edit=object_new(0, 0, "fruit tracker rule", 8);
+  object* edit=object_new(0, 0, "fruit tracker rule");
   object_property_add(edit, "Notifying", targetuid);
   object_property_set(edit, "uid-match", targetuid);
 
@@ -267,11 +267,11 @@ void run_evaluate_edit_rule_tests() {
 
   // ----- expected state, # and *, all-or-none, coordinates and escapes -----
 
-  object* target2 = object_new(0, "eval_onr_rule", "fruit tracker", 6);
+  object* target2 = object_new(0, "eval_onr_rule", "fruit tracker");
   char target2uid[128];
   snprintf(target2uid, 128, "%s", object_property(target2, "UID"));
 
-  object* edit2 = object_new(0, 0, "fruit tracker rule", 8);
+  object* edit2 = object_new(0, 0, "fruit tracker rule");
   object_property_add(edit2, "Notifying", target2uid);
   object_property_set(edit2, "uid-match", target2uid);
 
@@ -427,11 +427,11 @@ void run_evaluate_edit_rule_tests() {
 
   /* edit-target is no longer a delivery alias: only uid-match identifies
      the recipient of a notifying rule. */
-  object* legacy_target = object_new(0, "eval_onr_rule", "fruit tracker", 8);
+  object* legacy_target = object_new(0, "eval_onr_rule", "fruit tracker");
   char legacy_target_uid[128];
   snprintf(legacy_target_uid, sizeof(legacy_target_uid), "%s",
            object_property(legacy_target, "UID"));
-  object* legacy_edit = object_new(0, 0, "fruit tracker rule", 8);
+  object* legacy_edit = object_new(0, 0, "fruit tracker rule");
   object_property_add(legacy_edit, "Notifying", legacy_target_uid);
   object_property_set(legacy_edit, "edit-target", legacy_target_uid);
   send_edit(legacy_edit, "fruits", "=> legacy");
@@ -442,11 +442,11 @@ void run_evaluate_edit_rule_tests() {
 
   // ----- a failed LHS can be retried by a later onr-ping -----
 
-  object* target3 = object_new(0, "eval_onr_rule", "fruit tracker", 8);
+  object* target3 = object_new(0, "eval_onr_rule", "fruit tracker");
   char target3uid[128];
   snprintf(target3uid, sizeof(target3uid), "%s", object_property(target3, "UID"));
 
-  object* edit3 = object_new(0, 0, "fruit tracker rule", 8);
+  object* edit3 = object_new(0, 0, "fruit tracker rule");
   object_property_add(edit3, "Notifying", target3uid);
   object_property_set(edit3, "uid-match", target3uid);
 
@@ -465,12 +465,12 @@ void run_evaluate_edit_rule_tests() {
 
   // ----- target-type edit rules and mandatory optimistic locking -----
 
-  object* bcs_target = object_new(0, "eval_onr_rule", "amazing bcs", 8);
+  object* bcs_target = object_new(0, "eval_onr_rule", "amazing bcs");
   char bcs_uid[MAX_UID_LEN];
   snprintf(bcs_uid, sizeof(bcs_uid), "%s", object_property(bcs_target, "UID"));
   object_property_set(bcs_target, "brightness", "128");
 
-  object* bcs_rule = object_new(0, 0, "bcs edit rule", 8);
+  object* bcs_rule = object_new(0, 0, "bcs edit rule");
   object_property_set(bcs_rule, "uid-match", bcs_uid);
   char bcs_ver[32];
   snprintf(bcs_ver, sizeof(bcs_ver), "%s", object_property(bcs_target, "Ver"));
@@ -488,12 +488,12 @@ void run_evaluate_edit_rule_tests() {
   tests_assert_equal(object_property(bcs_target, "brightness"), "128",
                      "stale ver-match prevents a second application");
 
-  object* unguarded_target = object_new(0, "eval_onr_rule", "bcs", 8);
+  object* unguarded_target = object_new(0, "eval_onr_rule", "bcs");
   char unguarded_uid[MAX_UID_LEN];
   snprintf(unguarded_uid, sizeof(unguarded_uid), "%s",
            object_property(unguarded_target, "UID"));
   object_property_set(unguarded_target, "brightness", "128");
-  object* unguarded_rule = object_new(0, 0, "bcs edit rule", 8);
+  object* unguarded_rule = object_new(0, 0, "bcs edit rule");
   object_property_set(unguarded_rule, "uid-match", unguarded_uid);
   object_property_set(unguarded_rule, "brightness", "128 => 220");
   object_property_add(unguarded_rule, "Notifying", unguarded_uid);
@@ -513,12 +513,12 @@ void run_evaluate_onr_rule_tests() {
 
   log_write("------basic token rewrite test-----\n");
 
-  object* rule=object_new(0,0,"onr test rule",8);
+  object* rule=object_new(0,0,"onr test rule");
   char* ruleuid=object_property(rule, "UID");
 
   object_property_set(rule,"x","20 => 30");
 
-  object* target=object_new(0,"eval_onr_rule","onr test",8);
+  object* target=object_new(0,"eval_onr_rule","onr test");
   char* targetuid=object_property(target,"UID");
 
   object_property_set(target, "Rules", ruleuid);
@@ -548,14 +548,14 @@ void run_evaluate_onr_rule_tests() {
 
   log_write("------Cyrus sequence rewrite and RHS ordering test-----\n");
 
-  object* rule=object_new(0,0,"onr test rule",8);
+  object* rule=object_new(0,0,"onr test rule");
   char* ruleuid=object_property(rule, "UID");
   object_property_set(rule,"text","b => d");
   object_property_set(rule,"x","20 => 30");
   object_property_set(rule,"y","=> @x");
   object_property_set(rule,"onr-ping","1");
 
-  object* target=object_new(0,"eval_onr_rule","onr test",8);
+  object* target=object_new(0,"eval_onr_rule","onr test");
   char* targetuid=object_property(target,"UID");
   object_property_set(target,"Rules",ruleuid);
   object_property_set(target,"text","a b c a b c");
@@ -579,10 +579,10 @@ void run_evaluate_onr_rule_tests() {
   tests_assert(!object_property(target,"onr-ping"),
                "onr-* rule properties are administrative, not target conditions");
 
-  object* splice_rule=object_new(0,0,"onr test rule",8);
+  object* splice_rule=object_new(0,0,"onr test rule");
   char* splice_rule_uid=object_property(splice_rule,"UID");
   object_property_set(splice_rule,"text","b => left @. right");
-  object* splice_target=object_new(0,"eval_onr_rule","onr test",8);
+  object* splice_target=object_new(0,"eval_onr_rule","onr test");
   char* splice_target_uid=object_property(splice_target,"UID");
   object_property_set(splice_target,"Rules",splice_rule_uid);
   object_property_set(splice_target,"text","a b c a b c");
@@ -618,11 +618,11 @@ void run_evaluate_onr_rule_tests() {
                          "an empty @. RHS does not delete the property");
 
   /* A later RHS may refer to a value created by an earlier RHS. */
-  object* ordered_rule=object_new(0,0,"onr test rule",8);
+  object* ordered_rule=object_new(0,0,"onr test rule");
   char* ordered_rule_uid=object_property(ordered_rule,"UID");
   object_property_set(ordered_rule,"x","=> created");
   object_property_set(ordered_rule,"y","=> @x");
-  object* ordered_target=object_new(0,"eval_onr_rule","onr test",8);
+  object* ordered_target=object_new(0,"eval_onr_rule","onr test");
   char* ordered_target_uid=object_property(ordered_target,"UID");
   object_property_set(ordered_target,"Rules",ordered_rule_uid);
   onn_run_evaluators(ordered_target_uid,0);
@@ -636,9 +636,9 @@ void run_evaluate_onr_rule_tests() {
 
   log_write("------uid-match and ver-match on attached rules-----\n");
 
-  object* meta_rule=object_new(0,0,"onr test rule",8);
+  object* meta_rule=object_new(0,0,"onr test rule");
   char* meta_rule_uid=object_property(meta_rule,"UID");
-  object* meta_target=object_new(0,"eval_onr_rule","onr test",8);
+  object* meta_target=object_new(0,"eval_onr_rule","onr test");
   char* meta_target_uid=object_property(meta_target,"UID");
   object_property_set(meta_target,"x","20");
   object_property_set(meta_target,"Rules",meta_rule_uid);
@@ -660,17 +660,17 @@ void run_evaluate_onr_rule_tests() {
 
   log_write("------peer observation test-----\n");
 
-  object* rule=object_new(0,0,"onr test rule",8);
+  object* rule=object_new(0,0,"onr test rule");
   char* ruleuid=object_property(rule,"UID");
 
   object_property_set(rule,"y","=> @peer:x");
 
-  object* peer=object_new(0,0,"peer",8);
+  object* peer=object_new(0,0,"peer");
   char* peeruid=object_property(peer,"UID");
 
   object_property_set(peer,"x","20");
 
-  object* observer=object_new(0,"eval_onr_rule","onr test",8);
+  object* observer=object_new(0,"eval_onr_rule","onr test");
   char* observeruid=object_property(observer,"UID");
 
   object_property_set(observer,"Rules",ruleuid);
@@ -692,14 +692,14 @@ void run_evaluate_onr_rule_tests() {
 
   log_write("------multiple condition test-----\n");
 
-  object* rule=object_new(0,0,"onr test rule",8);
+  object* rule=object_new(0,0,"onr test rule");
   char* ruleuid=object_property(rule,"UID");
 
   /* rewrite condition deliberately first, failing condition second */
   object_property_set(rule,"x","20 => 30");
   object_property_set(rule,"state","ready");
 
-  object* target=object_new(0,"eval_onr_rule","onr test",8);
+  object* target=object_new(0,"eval_onr_rule","onr test");
   char* targetuid=object_property(target,"UID");
 
   object_property_set(target,"Rules",ruleuid);
@@ -724,13 +724,13 @@ void run_evaluate_onr_rule_tests() {
 
   log_write("------all-or-none with two rewrites test-----\n");
 
-  object* rule=object_new(0,0,"onr test rule",8);
+  object* rule=object_new(0,0,"onr test rule");
   char* ruleuid=object_property(rule,"UID");
 
   object_property_set(rule,"x","20 => 30");
   object_property_set(rule,"y","5 => 6");
 
-  object* target=object_new(0,"eval_onr_rule","onr test",8);
+  object* target=object_new(0,"eval_onr_rule","onr test");
   char* targetuid=object_property(target,"UID");
 
   object_property_set(target,"Rules",ruleuid);
@@ -759,14 +759,14 @@ void run_evaluate_onr_rule_tests() {
 
   log_write("------absent (#) and present (*) conditions test-----\n");
 
-  object* rule=object_new(0,0,"onr test rule",8);
+  object* rule=object_new(0,0,"onr test rule");
   char* ruleuid=object_property(rule,"UID");
 
   object_property_set(rule,"x","20 => 30");
   object_property_set(rule,"flag","#");
   object_property_set(rule,"owner","*");
 
-  object* target=object_new(0,"eval_onr_rule","onr test",8);
+  object* target=object_new(0,"eval_onr_rule","onr test");
   char* targetuid=object_property(target,"UID");
 
   object_property_set(target,"Rules",ruleuid);
@@ -799,13 +799,13 @@ void run_evaluate_onr_rule_tests() {
 
   log_write("------# and * on the left of a rewrite test-----\n");
 
-  object* rule=object_new(0,0,"onr test rule",8);
+  object* rule=object_new(0,0,"onr test rule");
   char* ruleuid=object_property(rule,"UID");
 
   object_property_set(rule,"mode","# => auto");
   object_property_set(rule,"tmp","* => #");
 
-  object* target=object_new(0,"eval_onr_rule","onr test",8);
+  object* target=object_new(0,"eval_onr_rule","onr test");
   char* targetuid=object_property(target,"UID");
 
   object_property_set(target,"Rules",ruleuid);
