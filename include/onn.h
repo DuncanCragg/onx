@@ -3,6 +3,7 @@
 
 #include <stdbool.h>
 #include <stdint.h>
+#include <stddef.h>
 
 #include <lib/items.h> // only for list
 
@@ -24,6 +25,16 @@
 
 /** The actual Object. */
 typedef struct object object;
+
+/** Result of an atomic ONN object transaction. */
+typedef enum {
+  OBJECT_TRANSACTION_FAILED,
+  OBJECT_TRANSACTION_UNCHANGED,
+  OBJECT_TRANSACTION_CHANGED
+} object_transaction_result;
+
+/** Mutate the supplied working copy; return false to discard the transaction. */
+typedef bool (*object_transaction_mutator)(object* shadow, void* context);
 
 /** this is the sig for your Object evaluator callback. */
 typedef bool (*onn_evaluator)(struct object* n, void* data);
@@ -63,6 +74,23 @@ void object_set_persist(object* n, char* persist);
 
 /** read persist prop */
 char* object_get_persist(object* n);
+
+/** Apply a sequence of property edits atomically to a shadow copy.
+    The callback must return false to abort. A successful callback commits only
+    when the property state changed; local Ver increments once at most. */
+object_transaction_result object_transaction(object* n,
+                                              object_transaction_mutator mutate,
+                                              void* context);
+
+/** Copy a scalar or value sequence to a direct destination property. */
+bool object_property_copy(object* n, char* source_path, char* destination_path);
+
+/** Set a direct property from an array of atomic values. Zero values deletes it. */
+bool object_property_set_values(object* n, char* path,
+                                const char* const values[], size_t count);
+
+/** Compare two scalar/list value sequences in order. */
+bool object_property_sequences_equal(object* n, char* path1, char* path2);
 
 /** set property value; empty value deletes at path. only use inside an evaluator for 'n' */
 bool  object_property_set(object* n, char* path, char* val);
