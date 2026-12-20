@@ -6,7 +6,7 @@
 
 #include <onn.h>
 
-#define PARA_MERGE_MAX MAX_LIST_SIZE
+#define PARA_MERGE_MAX 256 /* bounded paragraph sequence; not container capacity */
 
 typedef struct {
   const char* words[PARA_MERGE_MAX];
