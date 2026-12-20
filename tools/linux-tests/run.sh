@@ -18,10 +18,13 @@ cc "${CFLAGS[@]}" \
   "$ROOT/src/lib/database.c" \
   "$ROOT/src/lib/tests.c" \
   "$ROOT/src/onn/onn.c" \
+  "$ROOT/src/onp/logic-evaluators.c" \
   "$ROOT/src/onr/rules.c" \
   "$ROOT/src/ont/para-evaluators.c" \
   "$ROOT/src/ont/para-merge.c" \
   "$ROOT/src/ont/user-2d-edit.c" \
+  "$ROOT/src/ont/user-2d-para-edit.c" \
+  "$ROOT/src/ont/responses.c" \
   "$ROOT/src/tests/test-rules.c" \
   "$ROOT/src/tests/test-para-editor.c" \
   "$(dirname "$0")/support/host-platform.c" \
