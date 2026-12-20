@@ -196,6 +196,7 @@ void run_para_editor_tests(void) {
                      "intent records the desired paragraph text");
   tests_assert_equal(object_property(intent, "notify-ping"), "1",
                      "paragraph intent uses its own notification ping");
+  int32_t target_object_version = object_property_int32(para, "Ver");
   para_text_view* view = para_text_view_of("viewing");
   tests_assert_equal_num(view->n, 4,
                          "pending paragraph view uses desired text");
@@ -206,6 +207,9 @@ void run_para_editor_tests(void) {
   onn_loop();
   tests_assert_equal(object_property_values(para, "text"), "cat sat mat rug",
                      "paragraph target applies the semantic intent");
+  tests_assert_equal_num(object_property_int32(para, "Ver"),
+                         target_object_version + 2,
+                         "paragraph text and semantic wrap-up each commit once");
   tests_assert_equal(object_property(para, "ver-edit"), "2",
                      "paragraph increments ver-edit once after applying intent");
   tests_assert_equal(object_property_values(intent, "base-text"), "cat sat mat",
@@ -265,7 +269,11 @@ void run_para_editor_tests(void) {
   object* rebase_intent = onn_get_from_cache(object_property(responses, rebase_key));
   object_property_set(rebase, "text", "the wild fat cat sat on me");
   object_property_set(rebase, "ver-edit", "2");
+  int32_t rebase_intent_version = object_property_int32(rebase_intent, "Ver");
   view = para_text_view_of("viewing");
+  tests_assert_equal_num(object_property_int32(rebase_intent, "Ver"),
+                         rebase_intent_version + 2,
+                         "intent rebase and notification ping are separate single commits");
   tests_assert(view->pending,
                "an unsatisfied local intent remains pending after reconciliation");
   tests_assert_equal(object_property_values(rebase_intent, "base-text"),
@@ -290,7 +298,11 @@ void run_para_editor_tests(void) {
   object* satisfied_intent = onn_get_from_cache(object_property(responses, satisfied_key));
   object_property_set(satisfied, "text", "the wild fat cat sat on me");
   object_property_set(satisfied, "ver-edit", "2");
+  int32_t satisfied_intent_version = object_property_int32(satisfied_intent, "Ver");
   view = para_text_view_of("viewing");
+  tests_assert_equal_num(object_property_int32(satisfied_intent, "Ver"),
+                         satisfied_intent_version + 1,
+                         "satisfied intent retirement is one atomic update");
   tests_assert(!view->pending,
                "visible paragraph state retires an already-satisfied local intent");
   tests_assert_equal(object_property_values(satisfied_intent, "base-text"),
@@ -334,7 +346,10 @@ void run_para_editor_tests(void) {
   object* first = new_para_intent(conflict_uid, "the cat sat", "the dog sat");
   onn_loop();
   object* second = new_para_intent(conflict_uid, "the cat sat", "the fox sat");
+  int32_t conflict_object_version = object_property_int32(conflict, "Ver");
   onn_loop();
+  tests_assert_equal_num(object_property_int32(conflict, "Ver"), conflict_object_version,
+                         "conflicting intent does not commit target state");
   tests_assert_equal(object_property_values(conflict, "text"), "the dog sat",
                      "overlapping paragraph intent does not overwrite the first edit");
   tests_assert_equal(object_property_values(second, "base-text"), "the cat sat",
@@ -354,7 +369,10 @@ void run_para_editor_tests(void) {
   object_property_set(prefix, "ver-edit", "7");
   object* prefix_intent = new_para_intent(prefix_uid,
     "the fat cat sat on me", "the fat cat sat on my rug");
+  int32_t prefix_object_version = object_property_int32(prefix, "Ver");
   onn_loop();
+  tests_assert_equal_num(object_property_int32(prefix, "Ver"), prefix_object_version,
+                         "already-satisfied intent does not commit target state");
   tests_assert_equal(object_property_values(prefix, "text"),
                      "the fat cat sat on my rug ooo",
                      "prefix-satisfied intent preserves the target's later append");
@@ -368,6 +386,22 @@ void run_para_editor_tests(void) {
                      "already-satisfied paragraph state does not increment its version");
   tests_assert(!object_property(prefix, "edit-done"),
                "already-satisfied intent does not leave an edit marker");
+
+  /* Empty text is represented as an absent property throughout the intent,
+     merge and commit path. */
+  char empty_uid[MAX_UID_LEN];
+  object* empty = new_para("remove me", empty_uid);
+  para_edit_set(empty_uid, "");
+  onn_loop();
+  tests_assert_equal_num(object_property_length(empty, "text"), 0,
+                         "empty desired paragraph removes its text property");
+  tests_assert_equal(object_property(empty, "ver-edit"), "2",
+                     "empty paragraph edit advances the semantic version");
+  para_edit_append(empty_uid, "restored");
+  onn_loop();
+  tests_assert_equal(object_property_values(empty, "text"), "restored",
+                     "paragraph editing can append after an empty sequence");
+
   /* Generic edits use target-type edit rules with mandatory ONN metadata
      compare-and-set guards. */
   char bcs_uid[MAX_UID_LEN];
