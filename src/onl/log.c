@@ -146,6 +146,8 @@ void log_user_key_cb() {
   log_write("log_user_key_cb()\n");
 }
 
+static void flash_loop(void);
+
 bool log_loop() {
 
   if(in_interrupt_context()){
@@ -172,15 +174,8 @@ bool log_loop() {
 
   if(!log_arch_loop()) return false;
 
-  /* Timer ISR only sets this flag. LED state changes and rescheduling happen
-     here in the normal core-0 logging loop. */
-  if(__atomic_exchange_n(&flash_tick_pending, 0u, __ATOMIC_ACQ_REL)){
-    flash_on=!flash_on;
-    flash_nm++;
-    set_flash_state();
-    if(flash_nm == 2 * FLASHES_NUM) flash_nm=0;
-    else time_once(flash_time_cb, 0, FLASHES_TMS);
-  }
+  /* Timer ISR only sets this flag; process it outside interrupt context. */
+  flash_loop();
 
   if(char_recvd){
     log_write(">%c<----------\n", char_recvd);
@@ -321,6 +316,15 @@ static void set_flash_state(){
 
 static void flash_time_cb(void*) {
   __atomic_store_n(&flash_tick_pending, 1u, __ATOMIC_RELEASE);
+}
+
+static void flash_loop(void) {
+  if(!__atomic_exchange_n(&flash_tick_pending, 0u, __ATOMIC_ACQ_REL)) return;
+  flash_on=!flash_on;
+  flash_nm++;
+  set_flash_state();
+  if(flash_nm == 2 * FLASHES_NUM) flash_nm=0;
+  else time_once(flash_time_cb, 0, FLASHES_TMS);
 }
 
 void log_flash_current_file_line(char* file, uint32_t line, uint8_t r, uint8_t g, uint8_t b){
