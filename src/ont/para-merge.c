@@ -168,7 +168,9 @@ static bool ranges_overlap(const diff_hunk* a, const diff_hunk* b) {
 
 bool para_sequence_append(para_sequence* to, const para_sequence* from,
                           uint16_t start, uint16_t count) {
-  if(!to || !from || (uint32_t)start + count > from->n ||
+  if(!to || !from || to->n > PARA_MERGE_MAX ||
+     from->n > PARA_MERGE_MAX ||
+     (uint32_t)start + count > from->n ||
      (uint32_t)to->n + count > PARA_MERGE_MAX) return false;
   for(uint16_t i = 0; i < count; i++) to->words[to->n++] = from->words[start + i];
   return true;
