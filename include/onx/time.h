@@ -33,8 +33,10 @@ void     time_es_set(uint64_t es); // set current epoch seconds
 uint64_t time_es();                // Unix epoch seconds
 
 /* Timer callback context is platform-specific. ESP32 ISR-dispatch callbacks
- * run in interrupt context and must be ISR-safe. Platforms that defer
- * callbacks dispatch them from main-loop context via time_loop(). */
+ * run in interrupt context: no allocation/free, logging, blocking, or
+ * non-ISR-safe peripheral/application calls. Add IRAM_ATTR when required by
+ * the SDK configuration. Platforms that defer callbacks dispatch them from
+ * main-loop context via time_loop(). */
 typedef void (*time_up_cb)(void* arg);
 
 uint16_t time_tick(time_up_cb cb, void* arg, uint32_t every_ms);
