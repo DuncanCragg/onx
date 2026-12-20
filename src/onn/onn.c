@@ -1863,6 +1863,9 @@ void onn_init() {
 
 bool onn_loop() {
 
+  time_loop();
+  gpio_loop();
+
   bool lka=false, pka=false, oka=false, eka=false;
 
 #if defined(DO_LOG_ONN_LOOP)
