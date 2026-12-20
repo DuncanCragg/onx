@@ -13,11 +13,18 @@ typedef struct {
   uint16_t n;
 } para_sequence;
 
+/* Read an ONN property sequence without serialising it through text. */
+bool para_sequence_from_property(para_sequence* sequence, object* o, char* path);
+
 typedef enum {
   PARA_MERGE_OK,
   PARA_MERGE_CONFLICT,
   PARA_MERGE_LIMIT
 } para_merge_result;
+
+/* Append a bounded slice of one sequence to another. */
+bool para_sequence_append(para_sequence* to, const para_sequence* from,
+                          uint16_t start, uint16_t count);
 
 /* Merge a user's intended sequence onto the paragraph's current sequence. */
 para_merge_result para_sequence_merge3(const para_sequence* base,
