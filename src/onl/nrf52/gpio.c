@@ -4,8 +4,10 @@
 #include <nrf.h>
 #include <nrf_gpio.h>
 #include <nrfx_saadc.h>
+#include <sync-and-mem.h>
 #include <onx/log.h>
 #include <onx/gpio.h>
+#include "irq-callbacks.h"
 
 static volatile bool initialised=false;
 
@@ -143,9 +145,9 @@ void GPIOTE_IRQHandler()
 #endif
 
     switch(gpio_interrupts[i].edge){
-      case(GPIO_RISING):             { if(quick_change ||  state) gpio_interrupts[i].cb(pin, GPIO_RISING);                      break; }
-      case(GPIO_FALLING):            { if(quick_change || !state) gpio_interrupts[i].cb(pin, GPIO_FALLING);                     break; }
-      case(GPIO_RISING_AND_FALLING): {                            gpio_interrupts[i].cb(pin, state? GPIO_RISING: GPIO_FALLING); break; }
+      case(GPIO_RISING):             { if(quick_change ||  state) irq_callbacks_enqueue_gpio(gpio_interrupts[i].cb, pin, GPIO_RISING);                      break; }
+      case(GPIO_FALLING):            { if(quick_change || !state) irq_callbacks_enqueue_gpio(gpio_interrupts[i].cb, pin, GPIO_FALLING);                     break; }
+      case(GPIO_RISING_AND_FALLING): {                            irq_callbacks_enqueue_gpio(gpio_interrupts[i].cb, pin, state? GPIO_RISING: GPIO_FALLING); break; }
     }
   }
 }
@@ -261,4 +263,7 @@ void gpio_wake()
   sleeping=false;
   NRF_SAADC->ENABLE=(SAADC_ENABLE_ENABLE_Enabled << SAADC_ENABLE_ENABLE_Pos);
 }
+
+
+
 

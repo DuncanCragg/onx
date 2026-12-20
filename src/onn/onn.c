@@ -7,6 +7,13 @@
 #include <ctype.h>
 #include <sys/stat.h>
 
+#if defined(ESP_PLATFORM)
+#include <esp_attr.h>
+#define ONN_TIMER_IRAM_ATTR IRAM_ATTR
+#else
+#define ONN_TIMER_IRAM_ATTR
+#endif
+
 #include <sync-and-mem.h>
 
 #include <onx/mem.h>
@@ -14,6 +21,8 @@
 #include <onx/log.h>
 #include <onx/random.h>
 #include <onx/time.h>
+#include <onx/gpio.h>
+#include <onx/irq-callbacks.h>
 #include <lib/items.h>
 
 #include <lib/database.h>
@@ -1376,7 +1385,7 @@ typedef struct notification {
 static volatile notification to_notify[MAX_TO_NOTIFY];
 static volatile int highest_to_notify=0;
 
-void just_wake_up(void*){}
+void ONN_TIMER_IRAM_ATTR just_wake_up(void*){}
 
 void start_timer_for_soonest_timeout_if_in_future() {
   uint64_t soonest=0;
@@ -1862,6 +1871,13 @@ void onn_init() {
 #define NO_LOG_ONN_LOOP // DO_LOG_ONN_LOOP
 
 bool onn_loop() {
+
+  if(in_interrupt_context()){
+    log_write("onn_loop called in interrupt context\n");
+    return true;
+  }
+
+  irq_callbacks_loop();
 
   bool lka=false, pka=false, oka=false, eka=false;
 

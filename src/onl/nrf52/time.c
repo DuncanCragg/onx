@@ -4,6 +4,7 @@
 #include <nrfx_timer.h>
 
 #include <sync-and-mem.h>
+#include "irq-callbacks.h"
 
 #include <onx/time.h>
 #include <onx/log.h>
@@ -105,7 +106,7 @@ static void time_timer_handler( nrf_timer_event_t event_type, void* p_context) {
         slots[i].cb  = 0;
         slots[i].arg = 0;
     }
-    if (cb) cb(arg);
+    irq_callbacks_enqueue_timer(cb, arg);
   }
 
   time_program_next();
@@ -228,7 +229,7 @@ uint64_t time_us(){
 void time_delay_ms(uint32_t ms) {
   if(!ms) return;
   if(in_interrupt_context()) {
-    log_flash(1,0,0);
+    log_write("time_delay_ms called in interrupt context\n");
     return;
   }
   nrf_delay_ms(ms);
@@ -238,7 +239,7 @@ void time_delay_us(uint32_t us) {
   if(!us) return;
   if(in_interrupt_context()){
     if(us<=10) nrf_delay_us(us);
-    else log_flash(1,0,0);
+    else log_write("long time_delay_us called in interrupt context\n");
     return;
   }
   nrf_delay_us(us);
@@ -326,5 +327,8 @@ bool time_stop(uint16_t id) {
 
   return cancelled;
 }
+
+
+
 
 

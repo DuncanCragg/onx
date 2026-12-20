@@ -4,6 +4,7 @@
 #include <unistd.h>
 
 #include <esp_timer.h>
+#include <esp_attr.h>
 #include <esp_rom_sys.h>
 #include <esp_log.h>
 #include <esp_sleep.h>
@@ -14,19 +15,23 @@
 
 #include <onx/time.h>
 #include <onx/log.h>
+#include <onx/irq-callbacks.h>
 
 // ----------------------------------------------------
 
 static volatile bool initialised=false;
 
-static volatile uint64_t epoch_seconds=1675959628;
+static CRITICAL_SECTION epoch_cs = { .lock = ATOMIC_FLAG_INIT };
+static uint64_t epoch_seconds=1675959628;
 
-static void every_second(void*) {
+static void IRAM_ATTR every_second(void*) {
+  CRITICAL_SECTION_ENTER(epoch_cs);
   epoch_seconds++;
+  CRITICAL_SECTION_EXIT(epoch_cs);
 }
 
 void time_init_set(uint64_t es) {
-  if(es) epoch_seconds=es;
+  if(es) time_es_set(es);
   time_init();
 }
 
@@ -45,11 +50,16 @@ void time_init() {
 
 uint64_t time_es() {
   if(!initialised) return 0;
-  return epoch_seconds;
+  CRITICAL_SECTION_ENTER(epoch_cs);
+  uint64_t es=epoch_seconds;
+  CRITICAL_SECTION_EXIT(epoch_cs);
+  return es;
 }
 
 void time_es_set(uint64_t es) {
+  CRITICAL_SECTION_ENTER(epoch_cs);
   epoch_seconds=es;
+  CRITICAL_SECTION_EXIT(epoch_cs);
 }
 
 uint32_t time_s() {
@@ -76,7 +86,7 @@ uint64_t time_us(){
 void time_delay_ms(uint32_t ms) {
   if(!ms) return;
   if(in_interrupt_context()){
-    log_flash(1,0,0);
+    log_write("time_delay_ms called in interrupt context\n");
 ;   return;
   }
   esp_rom_delay_us(ms * 1000);
@@ -86,7 +96,7 @@ void time_delay_us(uint32_t us) {
   if(!us) return;
   if(in_interrupt_context()){
     if(us<=10) esp_rom_delay_us(us);
-    else log_flash(1,0,0);
+    else log_write("long time_delay_us called in interrupt context\n");
 ;   return;
   }
   esp_rom_delay_us(us);
@@ -97,6 +107,7 @@ void time_delay_us(uint32_t us) {
 uint16_t time_tick(time_up_cb cb, void* arg, uint32_t every_ms){
 
   if(!initialised) return 0;
+  if(in_interrupt_context()) { log_write("time_tick called in interrupt context\n"); return 0; }
 
   if(!cb || !every_ms) return 0;
 
@@ -116,6 +127,7 @@ uint16_t time_tick(time_up_cb cb, void* arg, uint32_t every_ms){
 uint16_t time_once(time_up_cb cb, void* arg, uint32_t after_ms){
 
   if(!initialised) return 0;
+  if(in_interrupt_context()) { log_write("time_once called in interrupt context\n"); return 0; }
 
   if(!cb || !after_ms) return 0;
 
@@ -141,3 +153,7 @@ bool time_stop(uint16_t id) {
 
 
 
+
+/* ESP_TIMER_ISR dispatches timer callbacks directly in interrupt context.
+   This platform currently has no deferred hardware callbacks. */
+void irq_callbacks_loop(void) {}

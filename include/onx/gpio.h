@@ -15,6 +15,7 @@
 #define GPIO_FALLING            2
 #define GPIO_RISING_AND_FALLING 3
 
+/* Edge callbacks are deferred out of interrupt context by supported platforms. */
 typedef void (*gpio_pin_cb)(uint8_t, uint8_t); // (pin, edge) (edge: GPIO_RISING, GPIO_FALLING)
 
 void    gpio_init();

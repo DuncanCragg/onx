@@ -31,6 +31,16 @@ void *_sbrk(int incr){
 
 bool mem_fillin_up=false;
 
+static uint32_t irq_mem_violations_count=0;
+
+static void note_irq_mem_violation(void) {
+  __atomic_fetch_add(&irq_mem_violations_count, 1u, __ATOMIC_RELAXED);
+}
+
+uint32_t mem_irq_violations(void) {
+  return __atomic_load_n(&irq_mem_violations_count, __ATOMIC_RELAXED);
+}
+
 static void* bot_alloc=0;
 static void* top_alloc=0;
 
@@ -47,7 +57,6 @@ static uint32_t memgrind_tot=0;
 #endif
 
 static void memgrind_alloc(void* pntr, char* func, uint16_t line, uint16_t size){
-  if(in_interrupt_context()) log_write("mem_alloc INT CTXT!!\n");
   if(!bot_alloc) bot_alloc=pntr;
   if(pntr > top_alloc){
     top_alloc=pntr;
@@ -74,7 +83,6 @@ static void memgrind_alloc(void* pntr, char* func, uint16_t line, uint16_t size)
 }
 
 static void memgrind_free(void* pntr){
-  if(in_interrupt_context()) log_write("mem_free INT CTXT!!\n");
 #ifdef DO_GRIND_THE_MEM
   for(uint16_t i=0; i<memgrind_top; i++){
     if(memgrind_pntr[i]==pntr){
@@ -190,6 +198,7 @@ void* mem_alloc_conf(size_t size, mem_region_t region, size_t align, uint32_t fl
 
 void* mem_alloc_fl(char* func, int line, size_t n) {
   if(!n) return 0;
+  if(in_interrupt_context()) { note_irq_mem_violation(); return 0; }
   void* p=calloc(1,n);
   if(LOG_MEM) log_write("mem_alloc   %p %lu %s:%d\n", p, n, func, line);
   memgrind_alloc(p, func, line, n);
@@ -198,6 +207,7 @@ void* mem_alloc_fl(char* func, int line, size_t n) {
 
 void mem_free_fl(char* func, int line, void* p) {
   if(!p) return;
+  if(in_interrupt_context()) { note_irq_mem_violation(); return; }
   if(LOG_MEM) log_write("mem_free    %p %lu %s:%d\n", p, (size_t)0, func, line);
   free(p);
   memgrind_free(p);
@@ -205,6 +215,7 @@ void mem_free_fl(char* func, int line, void* p) {
 
 char* mem_strdup_fl(char* func, int line, const char* s) {
   if(!s) return 0;
+  if(in_interrupt_context()) { note_irq_mem_violation(); return 0; }
   size_t n=strlen(s)+1;
   void* p=malloc(n);
   if(p) memcpy(p,s,n);
@@ -215,6 +226,7 @@ char* mem_strdup_fl(char* func, int line, const char* s) {
 
 void mem_freestr_fl(char* func, int line, char* p) {
   if(!p) return;
+  if(in_interrupt_context()) { note_irq_mem_violation(); return; }
   if(LOG_MEM) log_write("mem_freestr %p %lu [%.20s] %s:%d\n", p, strlen(p)+1, p, func, line);
   free(p);
   memgrind_free(p);

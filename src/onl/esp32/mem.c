@@ -20,6 +20,7 @@
 #include <onx/log.h>
 
 #include <onx/mem.h>
+#include "sync-and-mem.h"
 
 #ifndef LOG_MEM
 #define LOG_MEM 0
@@ -88,6 +89,16 @@ void mem_init(){
   log_write("heap_caps_add_region(%p, %p): %s\n", start_ram, end_ram, esp_err_to_name(r));
 }
 
+static uint32_t irq_mem_violations_count=0;
+
+static void note_irq_mem_violation(void) {
+    __atomic_fetch_add(&irq_mem_violations_count, 1u, __ATOMIC_RELAXED);
+}
+
+uint32_t mem_irq_violations(void) {
+    return __atomic_load_n(&irq_mem_violations_count, __ATOMIC_RELAXED);
+}
+
 static inline uint32_t region_cap(mem_region_t region)
 {
     return (region == MEM_PSRAM) ? MALLOC_CAP_SPIRAM : MALLOC_CAP_INTERNAL;
@@ -118,6 +129,7 @@ size_t mem_padded_size(mem_region_t region, size_t n)
 
 void *mem_alloc_conf(size_t size, mem_region_t region, size_t align, uint32_t flags)
 {
+    if (size && in_interrupt_context()) { note_irq_mem_violation(); return NULL; }
     if (size == 0 || (unsigned)region > MEM_PSRAM) return NULL;
     if (align && (align & (align - 1))) return NULL;   /* power of 2 only */
 
@@ -159,6 +171,7 @@ void* mem_alloc_fl(char* func, int line, size_t n) {
 
 void mem_free_fl(char* func, int line, void* p) {
   if(!p) return;
+  if(in_interrupt_context()) { note_irq_mem_violation(); return; }
   if(LOG_MEM) log_write("mem_free    %p %u %s:%d\n", p, (size_t)0, func, line);
 #if MEM_DEBUG
   if(p) assert(esp_ptr_internal(p) || esp_ptr_external_ram(p));
@@ -177,6 +190,7 @@ char* mem_strdup_fl(char* func, int line, const char* s) {
 
 void mem_freestr_fl(char* func, int line, char* p) {
   if(!p) return;
+  if(in_interrupt_context()) { note_irq_mem_violation(); return; }
   if(LOG_MEM) log_write("mem_freestr %p %u [%.20s] %s:%d\n", p, strlen(p)+1, p, func, line);
 #if MEM_DEBUG
   if(p) assert(esp_ptr_internal(p) || esp_ptr_external_ram(p));

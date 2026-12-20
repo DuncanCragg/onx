@@ -3,6 +3,13 @@
 #include <string.h>
 #include <stdarg.h>
 
+#if defined(ESP_PLATFORM)
+#include <esp_attr.h>
+#define LOG_TIMER_IRAM_ATTR IRAM_ATTR
+#else
+#define LOG_TIMER_IRAM_ATTR
+#endif
+
 #include <sync-and-mem.h>
 
 #include <lib/lib.h>
@@ -30,6 +37,12 @@ static volatile list* saved_messages = 0;
 
 static volatile bool initialised=false;
 
+/* Formatting or buffering a log message in an ISR is not safe. Count such
+   attempts here and report them later from log_loop(). */
+static uint32_t irq_log_calls=0;
+static uint32_t irq_log_calls_reported=0;
+static uint32_t irq_mem_violations_reported=0;
+
 static CRITICAL_SECTION cs;
 
 static log_usb_cb the_log_usb_cb=0;
@@ -42,6 +55,7 @@ static volatile char char_recvd=0;
 
 void log_char_recvd(uint8_t ch) {
   char_recvd=ch;
+  if(in_interrupt_context()) return;
   if(the_log_usb_cb){
     the_log_usb_cb(char_recvd);
     char_recvd=0;
@@ -139,9 +153,34 @@ void log_user_key_cb() {
   log_write("log_user_key_cb()\n");
 }
 
+static void flash_loop(void);
+
 bool log_loop() {
 
+  if(in_interrupt_context()){
+    __atomic_fetch_add(&irq_log_calls, 1u, __ATOMIC_RELAXED);
+    return true;
+  }
   if(!initialised) return true;
+
+  uint32_t irq_logs=__atomic_load_n(&irq_log_calls, __ATOMIC_RELAXED);
+  if(irq_logs!=irq_log_calls_reported){
+    uint32_t dropped=irq_logs-irq_log_calls_reported;
+    irq_log_calls_reported=irq_logs;
+    log_write("log: suppressed %lu interrupt-context log call(s) (total %lu)\n",
+              (unsigned long)dropped, (unsigned long)irq_logs);
+  }
+
+  uint32_t irq_mem=mem_irq_violations();
+  if(irq_mem!=irq_mem_violations_reported){
+    uint32_t violations=irq_mem-irq_mem_violations_reported;
+    irq_mem_violations_reported=irq_mem;
+    log_write("memory: rejected %lu interrupt-context heap operation(s) (total %lu)\n",
+              (unsigned long)violations, (unsigned long)irq_mem);
+  }
+
+  /* Timer ISR only sets this flag; process it outside interrupt context. */
+  flash_loop();
 
   if(!log_arch_loop()) return false;
 
@@ -177,19 +216,22 @@ static int16_t log_write_mode_main(uint8_t mode, char* file, uint32_t line, cons
 
 int16_t log_write_mode(uint8_t mode, char* file, uint32_t line, const char* fmt, ...){
 
-  // log_write_mode(): in this function WE ONLY USE STD LIB FUNCTIONS
-  // so g'tee not re-entering via accidental log_write
-  // plus all of this could be in interrupt context, so needs to be light
+  /* Never format or buffer arbitrary messages in interrupt context.
+     printf implementations may use allocator state internally. */
+  if(in_interrupt_context()){
+    __atomic_fetch_add(&irq_log_calls, 1u, __ATOMIC_RELAXED);
+    return 0;
+  }
 
   int16_t r=0;
 
   va_list args;
-  va_start(args, fmt); // REVISIT: technically va_end() should precede each early return
+  va_start(args, fmt);
 
   bool fl=(mode==1 || mode==3);
 #ifdef NARROW_LOGGING
   bool nw=(mode==2 || mode==3);
-  if(!nw) return 0; // narrow down logging to only modes 2/3 REVISIT: have log levels
+  if(!nw) { va_end(args); return 0; } // narrow down logging to only modes 2/3 REVISIT: have log levels
 #endif
 
   char* save_reason=get_reason_to_save_logs();
@@ -269,6 +311,7 @@ static volatile uint8_t flash_nm=0;
 static volatile uint8_t flash_r=0;
 static volatile uint8_t flash_g=0;
 static volatile uint8_t flash_b=0;
+static uint32_t flash_tick_pending=0;
 
 static void set_flash_state(){
   uint8_t n=user_io_led_number();
@@ -278,18 +321,24 @@ static void set_flash_state(){
 #define FLASHES_NUM 3
 #define FLASHES_TMS 100
 
-static void flash_time_cb(void*) {
+static void LOG_TIMER_IRAM_ATTR flash_time_cb(void*) {
+  __atomic_store_n(&flash_tick_pending, 1u, __ATOMIC_RELEASE);
+}
+
+static void flash_loop(void) {
+  if(!__atomic_exchange_n(&flash_tick_pending, 0u, __ATOMIC_ACQ_REL)) return;
   flash_on=!flash_on;
   flash_nm++;
   set_flash_state();
-  if(flash_nm == 2 * FLASHES_NUM){
-    flash_nm=0;
-    return;
-  }
-  time_once(flash_time_cb, 0, FLASHES_TMS);
+  if(flash_nm == 2 * FLASHES_NUM) flash_nm=0;
+  else time_once(flash_time_cb, 0, FLASHES_TMS);
 }
 
 void log_flash_current_file_line(char* file, uint32_t line, uint8_t r, uint8_t g, uint8_t b){
+  if(in_interrupt_context()){
+    __atomic_fetch_add(&irq_log_calls, 1u, __ATOMIC_RELAXED);
+    return;
+  }
 #ifdef ONLY_FLASH_111
   if(r+g+b != 3) return;
 #endif

@@ -2,6 +2,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <stdatomic.h>
 
 #include <sync-and-mem.h>
 
@@ -74,20 +75,20 @@ void run_tests() {
 
 // -----------------------------------------------------
 
-static volatile char* tick_cb_arg = 0;
-static volatile char* once_cb_arg = 0;
+static _Atomic(const char*) tick_cb_arg = 0;
+static _Atomic(const char*) once_cb_arg = 0;
 
-static volatile _Atomic uint32_t num_tick=0;
-static volatile _Atomic uint32_t num_once=0;
+static _Atomic uint32_t num_tick=0;
+static _Atomic uint32_t num_once=0;
 
 static void IRAM_ATTR tick_cb(void* arg){
-  tick_cb_arg = (char*)arg;
-  atomic_fetch_add_explicit(&num_tick, 1, memory_order_relaxed);
+  atomic_store_explicit(&tick_cb_arg, (const char*)arg, memory_order_relaxed);
+  atomic_fetch_add_explicit(&num_tick, 1u, memory_order_release);
 }
 
 static void IRAM_ATTR once_cb(void* arg){
-  once_cb_arg = (char*)arg;
-  atomic_fetch_add_explicit(&num_once, 1, memory_order_relaxed);
+  atomic_store_explicit(&once_cb_arg, (const char*)arg, memory_order_relaxed);
+  atomic_fetch_add_explicit(&num_once, 1u, memory_order_release);
 }
 
 // -----------------------------------------------------
@@ -124,13 +125,18 @@ void startup_core0_loop(){
   static uint32_t num_tick_seen = 0;
   static uint32_t num_once_seen = 0;
 
-  if(num_tick != num_tick_seen && num_tick < 8){
-    log_write("tick_cb #%ld \"%s\"\n", num_tick, tick_cb_arg);
-    num_tick_seen = num_tick;
+  uint32_t ticks=atomic_load_explicit(&num_tick, memory_order_acquire);
+  if(ticks != num_tick_seen){
+    const char* arg=atomic_load_explicit(&tick_cb_arg, memory_order_relaxed);
+    if(ticks <= 8) log_write("tick_cb #%lu \"%s\"\n", (unsigned long)ticks, arg? arg: "");
+    num_tick_seen = ticks;
   }
-  if(num_once != num_once_seen){
-    log_write("once_cb #%ld \"%s\"\n", num_once, once_cb_arg);
-    num_once_seen = num_once;
+
+  uint32_t onces=atomic_load_explicit(&num_once, memory_order_acquire);
+  if(onces != num_once_seen){
+    const char* arg=atomic_load_explicit(&once_cb_arg, memory_order_relaxed);
+    log_write("once_cb #%lu \"%s\"\n", (unsigned long)onces, arg? arg: "");
+    num_once_seen = onces;
   }
 
   static uint32_t disconn=0; if(!log_connected()) disconn++;

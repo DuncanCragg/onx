@@ -22,6 +22,9 @@ void    mem_strncpy(char* dst, const char* src, size_t count);
 
 extern bool mem_fillin_up;
 
+/* Number of allocation/free attempts rejected in interrupt context. */
+uint32_t mem_irq_violations(void);
+
 uint32_t mem_used();
 void     mem_show_allocated(bool clear);
 void     mem_report_every(uint64_t ms);

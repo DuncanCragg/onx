@@ -3,6 +3,13 @@
 #include <stdio.h>
 #include <string.h>
 
+#if defined(ESP_PLATFORM)
+#include <esp_attr.h>
+#define ONP_TIMER_IRAM_ATTR IRAM_ATTR
+#else
+#define ONP_TIMER_IRAM_ATTR
+#endif
+
 #include <onx/mem.h>
 #include <onx/time.h>
 #include <onx/log.h>
@@ -38,8 +45,20 @@ static properties*    ipv6_pending_obs = 0;
 static properties*    ipv6_pending_obj = 0;
 
 static properties*    device_to_chansub = 0;
-static volatile list* connected_channels = 0;
+static list*           connected_channels = 0;
 static volatile int   num_waiting_on_connect=0;
+
+/* Timer callbacks only increment these counters. The actual list mutation is
+   performed by handle_connected() in core 0's normal ONP loop. */
+static uint32_t connected_serial_due = 0;
+static uint32_t connected_radio_due  = 0;
+static uint32_t connected_ipv6_due   = 0;
+static uint8_t  connect_serial_token;
+static uint8_t  connect_radio_token;
+static uint8_t  connect_ipv6_token;
+static char     connected_serial_channel[] = "serial";
+static char     connected_radio_channel[]  = "radio";
+static char     connected_ipv6_channel[]   = "ipv6";
 
 // A policy limit on known peers, independent of dynamic list capacity.
 #define MAX_PEERS 32
@@ -193,7 +212,24 @@ bool handle_all_recv(){
   return ka;
 }
 
+static void collect_connected_channel_events(uint32_t* due, char* channel){
+  uint32_t count = __atomic_exchange_n(due, 0u, __ATOMIC_ACQ_REL);
+  while(count){
+    if(!list_add(connected_channels, channel)){
+      __atomic_fetch_add(due, count, __ATOMIC_RELEASE);
+      return;
+    }
+    count--;
+  }
+}
+
 bool handle_connected(){
+
+  /* This runs from onp_loop() on core 0, not from the timer ISR. */
+  collect_connected_channel_events(&connected_serial_due, connected_serial_channel);
+  collect_connected_channel_events(&connected_radio_due,  connected_radio_channel);
+  collect_connected_channel_events(&connected_ipv6_due,   connected_ipv6_channel);
+
   if(!list_size(connected_channels)) return num_waiting_on_connect > 0;
   object_to_text(onn_device_object, send_buff,SEND_BUFF_SIZE, OBJECT_TO_TEXT_NETWORK);
   for(int n=1; n<=list_size(connected_channels); n++){
@@ -201,7 +237,6 @@ bool handle_connected(){
     log_write("connected: %s %d\n", channel, num_waiting_on_connect);
     send(channel);
     num_waiting_on_connect--;
-    mem_freestr(channel);
   }
   list_clear(connected_channels, false);
   return num_waiting_on_connect > 0;
@@ -288,7 +323,15 @@ bool onp_loop() {
 #define CONNECT_DELAY_MS 1000
 
 void on_connect(char* channel) {
-  time_once(connect_time_cb, mem_strdup(channel), CONNECT_DELAY_MS);
+  void* token = 0;
+  if(!strcmp(channel, "serial")) token = &connect_serial_token;
+  if(!strcmp(channel, "radio"))  token = &connect_radio_token;
+  if(!strcmp(channel, "ipv6"))   token = &connect_ipv6_token;
+  if(!token){
+    log_write("ONP unknown connection channel: %s\n", channel);
+    return;
+  }
+  time_once(connect_time_cb, token, CONNECT_DELAY_MS);
   num_waiting_on_connect++;
   log_write("%s%son_connect(%s) %d\n",
              onn_test_uid_prefix? onn_test_uid_prefix: "",
@@ -297,8 +340,15 @@ void on_connect(char* channel) {
              num_waiting_on_connect);
 }
 
-void connect_time_cb(void* channel) {
-  list_add(connected_channels, channel);
+static void ONP_TIMER_IRAM_ATTR connect_time_cb(void* token) {
+  if(token == &connect_serial_token)
+    __atomic_fetch_add(&connected_serial_due, 1u, __ATOMIC_RELAXED);
+  else
+  if(token == &connect_radio_token)
+    __atomic_fetch_add(&connected_radio_due, 1u, __ATOMIC_RELAXED);
+  else
+  if(token == &connect_ipv6_token)
+    __atomic_fetch_add(&connected_ipv6_due, 1u, __ATOMIC_RELAXED);
 }
 
 static bool recv_observe(uint16_t len, char* chansub){

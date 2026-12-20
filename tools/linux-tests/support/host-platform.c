@@ -10,6 +10,7 @@
 #include <onx/log.h>
 #include <onx/random.h>
 #include <onx/time.h>
+#include <onx/irq-callbacks.h>
 #include <lib/database.h>
 #include <lib/items.h>
 #include <onn.h>
@@ -22,6 +23,7 @@ char* mem_strdup_fl(char* func, int line, const char* s) { (void)func; (void)lin
 void mem_freestr_fl(char* func, int line, char* s) { (void)func; (void)line; free(s); }
 void mem_strncpy(char* dst, const char* src, size_t n) { if(n) { strncpy(dst, src, n); dst[n-1] = 0; } }
 void mem_init(void) {}
+uint32_t mem_irq_violations(void) { return 0; }
 uint32_t mem_used(void) { return 0; }
 void mem_show_allocated(bool clear) { (void)clear; }
 void mem_report_every(uint64_t ms) { (void)ms; }
@@ -82,6 +84,7 @@ uint64_t time_es(void) { return 1700000000 + host_ms/1000; }
 uint16_t time_tick(time_up_cb cb, void* a, uint32_t every) {(void)cb;(void)a;(void)every; return 1;}
 uint16_t time_once(time_up_cb cb, void* a, uint32_t after) {(void)cb;(void)a;(void)after; return 1;}
 bool time_stop(uint16_t id) {(void)id; return true;}
+void irq_callbacks_loop(void) {}
 
 /* In-memory flash used by ONN's real persistence layer. */
 #define HOST_SECTOR_SIZE 2048
