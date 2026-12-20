@@ -25,9 +25,9 @@ bool evaluate_setup(object* n1, void* d) {
 
 void test_object_set_up() {
 
-  object* nr=object_new(0, 0, "random uid", 4);
+  object* nr=object_new(0, 0, "random uid");
   char* random_uid_1 = object_property(nr, "UID");
-  nr=object_new(0, 0, "random uid", 4);
+  nr=object_new(0, 0, "random uid");
   char* random_uid_2 = object_property(nr, "UID");
 
   tests_assert(      strlen(random_uid_1)==23,                "UID generation returns long string");
@@ -46,7 +46,7 @@ void test_object_set_up() {
   tests_assert(     !object_property_is(      nr, "is:2:",  "uid"),   "cannot end in :" );
 
   onn_set_evaluators("eval_default", evaluate_setup, 0);
-  object* n1=object_new("uid-1", "eval_default", "setup", 4);
+  object* n1=object_new("uid-1", "eval_default", "setup");
   // UID: uid-1  is: setup
   tests_assert(      n1,                                     "object_new created an object");
   tests_assert(      onn_get_from_cache("uid-1")==n1,        "onn_get_from_cache can find uid-1");
@@ -274,7 +274,7 @@ void test_object_set_up() {
   tests_assert(     !object_property_key(     n1, ":", 0),          "key of 0th item is 0");
   tests_assert(     !object_property_val(     n1, ":", 0),          "val of 0th item is 0");
 
-  object* nv=object_new("uid-6", "eval_default", "varargs", 4);
+  object* nv=object_new("uid-6", "eval_default", "varargs");
   tests_assert(      object_property_set(     nv, "v", "x"),                  "can set val");
   tests_assert(      object_property_add(     nv, "v", "y"),                  "can add val");
   tests_assert(      object_property_set_list(nv, "v", "a", "b", 0),          "can set two vals using varargs");
@@ -431,8 +431,8 @@ void test_local_state() {
   onn_set_evaluators("eval_local_state_n3", evaluate_local_state_n3, 0);
   // UID: uid-2  is: local-state
   // UID: uid-3  is: local-state
-  object* n2=object_new("uid-2", "eval_local_state_n2", "local-state", 5);
-  object* n3=object_new("uid-3", "eval_local_state_n3", "local-state", 5);
+  object* n2=object_new("uid-2", "eval_local_state_n2", "local-state");
+  object* n3=object_new("uid-3", "eval_local_state_n3", "local-state");
   tests_assert(      onn_get_from_cache("uid-2")==n2,   "onn_get_from_cache can find uid-2");
   tests_assert_equal_num(object_property_int32(  n2, "Ver"), 1,     "version 1");
   tests_assert(      onn_get_from_cache("uid-3")==n3,   "onn_get_from_cache can find uid-3");
@@ -698,7 +698,7 @@ void test_from_text() {
   object_set_evaluator(n2, "eval_remote_notify_n2");
 
   char* text=" UID:   uid-4 Ver: 321  Eval:  eval_remote_notify_n4 Notify: uid-1   uid-2   is: remote  state ab: m\\: :c:d\\:  n n3: uid-3 x:y:  a :z:q\\:  b  last: one\n";
-  object* n4=object_new_from(text, 6);
+  object* n4=object_new_from(text);
   tests_assert(!!n4, "input text was parsed into an object 1");
   if(!n4) return;
 
@@ -731,7 +731,7 @@ void test_from_text() {
                     object_property_set(   n3, "is", "local state");
 
   text="UID: uid-nx Ver: 543 Cache: keep-active Devices: uid-x Notify: uid-1 uid-2 is: remote state n3: uid-3";
-  object* nx=object_new_from(text, 4);  // note object_new_from isn't meant for parsing remote object text!
+  object* nx=object_new_from(text);  // note object_new_from isn't meant for parsing remote object text!
 
   tests_assert(!!nx, "input text was parsed into an object 2");
   if(!nx) return;
@@ -745,17 +745,17 @@ void test_from_text() {
   tests_assert_equal(object_to_text(nx,textbuff,TEXTBUFFLEN,OBJECT_TO_TEXT_PERSIST), text, "gives same text back from reconstruction 2");
 
   text="is: remote state n3: uid-3";
-  object* nb=object_new_from(text, 4);
+  object* nb=object_new_from(text);
   char* nbuid=object_property(nb, "UID");
   char fulltext[256]; snprintf(fulltext, 256, "UID: %s Ver: 1 %s", nbuid, text);
   tests_assert_equal(object_to_text(nb,textbuff,TEXTBUFFLEN,OBJECT_TO_TEXT_PERSIST), fulltext, "gives same text back from reconstruction 3");
 
   text="is: messed up  : --";
-  object* nm=object_new_from(text, 4);
+  object* nm=object_new_from(text);
   tests_assert(!nm, "does not parse messed up text");
 
   text="UID: uid-1--2-3 Ver: 2 is: messed up name: mangoUID: uid-1-2-3 Ver: 2 is: messed up name: mango";
-  nm=object_new_from(text, 4);
+  nm=object_new_from(text);
   tests_assert(!nm, "does not parse messed up text");
 }
 
@@ -823,11 +823,11 @@ void test_persistence() {
   onn_set_evaluators("eval_persistence_n4", evaluate_persistence_n4_after, 0);
 
   // not currently testing anything here REVISIT
-//object* nn=object_new("uid-n", "eval_default", "volatile", 4);
+//object* nn=object_new("uid-n", "eval_default", "volatile");
 //object_set_persist(nn, "none");
 
   onn_set_evaluators("eval_persistence_timer", evaluate_persistence_timer, 0);
-  object* nt=object_new("uid-t", "eval_persistence_timer", "timer persist", 4);
+  object* nt=object_new("uid-t", "eval_persistence_timer", "timer persist");
   object_set_cache(nt, "keep-active");
 
   start_persist_timer=(uint32_t)time_ms();
