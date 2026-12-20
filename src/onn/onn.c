@@ -253,7 +253,7 @@ object* object_from_text(char* obj_text, bool need_uid_ver){
     owned=true;
   }
   if(!owned){
-    value_free(uid); value_free(version); value_free(evaluator); value_free(cache); value_free(persist);
+    value_free(uid); value_free(version); value_free(evaluator); value_free(cache); value_free(persist); value_free(timer);
   }
   mem_freestr(devices);
   mem_freestr(notifies);
