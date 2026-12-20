@@ -1864,6 +1864,11 @@ void onn_init() {
 
 bool onn_loop() {
 
+  if(in_interrupt_context()){
+    log_write("onn_loop called in interrupt context\\n");
+    return true;
+  }
+
   time_loop();
   gpio_loop();
 
