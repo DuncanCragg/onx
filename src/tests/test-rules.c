@@ -827,7 +827,6 @@ void run_evaluate_onr_rule_tests() {
   tests_assert_equal(object_property(target,"mode"),"manual",
                      "# => auto leaves a present property alone");
 
-  }
   } /* ---------------- */ {
 
   log_write("------atomic RHS transaction test-----\\n");
