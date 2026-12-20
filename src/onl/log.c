@@ -179,10 +179,10 @@ bool log_loop() {
               (unsigned long)violations, (unsigned long)irq_mem);
   }
 
-  if(!log_arch_loop()) return false;
-
   /* Timer ISR only sets this flag; process it outside interrupt context. */
   flash_loop();
+
+  if(!log_arch_loop()) return false;
 
   if(char_recvd){
     log_write(">%c<----------\n", char_recvd);
