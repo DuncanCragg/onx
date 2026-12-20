@@ -200,9 +200,9 @@ properties* properties_copy(properties* op){
       properties_free(copy,true);
       return 0;
     }
-    item* value=item_copy((item*)properties_get(op,key));
-    if(!value || !properties_set(copy,key,value)){
-      item_free(value);
+    item* copied_item=item_copy((item*)properties_get(op,key));
+    if(!copied_item || !properties_set(copy,key,copied_item)){
+      item_free(copied_item);
       properties_free(copy,true);
       return 0;
     }
