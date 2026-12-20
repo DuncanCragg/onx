@@ -854,6 +854,141 @@ bool object_property_setwise_insert(object* n, char* path, char* val){
 
 // ------------------------------------------------------
 
+
+/* These helpers operate on one direct property key. They preserve values as
+   interned items and never serialise a sequence to text and parse it again. */
+static bool direct_property_key(char* path, char* key, size_t capacity){
+  if(!path || !*path || find_unescaped_colon(path)) return false;
+  size_t length=strlen(path);
+  if(length>=capacity) return false;
+  memcpy(key,path,length+1);
+  remove_char_in_place(key,'\\');
+  return *key!=0;
+}
+
+static size_t property_sequence_length(item* i){
+  if(item_is_type(i,ITEM_VALUE)) return 1;
+  if(item_is_type(i,ITEM_LIST)) return list_size((list*)i);
+  return (size_t)-1;
+}
+
+static item* property_sequence_item(item* i, size_t index){
+  if(item_is_type(i,ITEM_VALUE)) return index==1? i: 0;
+  if(item_is_type(i,ITEM_LIST)) return (item*)list_get_n((list*)i,index);
+  return 0;
+}
+
+static bool item_sequence_matches_values(item* previous,
+                                          const char* const values[],
+                                          size_t count){
+  if(!previous) return count==0;
+  size_t length=property_sequence_length(previous);
+  if(length==(size_t)-1 || length!=count) return false;
+  for(size_t i=1; i<=count; i++){
+    item* current=property_sequence_item(previous,i);
+    if(!item_is_type(current,ITEM_VALUE) ||
+       strcmp(value_string((value*)current),values[i-1])) return false;
+  }
+  return true;
+}
+
+static bool replace_property_item(object* n, char* key, item* replacement){
+  item* previous=(item*)properties_get(n->properties,key);
+  if(previous && item_equal(previous,replacement)){
+    item_free(replacement);
+    return true;
+  }
+  if(!properties_set(n->properties,key,replacement)){
+    item_free(replacement);
+    return false;
+  }
+  item_free(previous);
+  save_and_notify(n);
+  return true;
+}
+
+/* Copy the source value or value sequence to a direct destination property.
+   The copied item owns its own references and independent list storage. */
+bool object_property_copy(object* n, char* source_path, char* destination_path){
+  char key[MAX_PATH_LEN];
+  if(!n || !source_path || !direct_property_key(destination_path,key,sizeof(key)))
+    return false;
+  item* source=property_item(n,source_path,n,false);
+  if(!item_is_type(source,ITEM_VALUE) && !item_is_type(source,ITEM_LIST))
+    return false;
+  item* replacement=item_copy(source);
+  if(!replacement) return false;
+  return replace_property_item(n,key,replacement);
+}
+
+/* Set a direct property from an array of atomic tokens. Zero values deletes
+   the property; one value is stored as a scalar; multiple values as a list.
+   An identical sequence succeeds without changing insertion order or Ver. */
+bool object_property_set_values(object* n, char* path,
+                                const char* const values[], size_t count){
+  char key[MAX_PATH_LEN];
+  if(!n || !direct_property_key(path,key,sizeof(key)) || (count && !values))
+    return false;
+
+  for(size_t i=0; i<count; i++){
+    if(!values[i] || !*values[i]) return false;
+    for(const char* p=values[i]; *p; p++)
+      if(isspace((unsigned char)*p)) return false;
+  }
+
+  item* previous=(item*)properties_get(n->properties,key);
+  if(item_sequence_matches_values(previous,values,count)) return true;
+
+  if(!count){
+    if(!previous) return true;
+    item_free(properties_del(n->properties,key));
+    save_and_notify(n);
+    return true;
+  }
+
+  item* replacement=0;
+  if(count==1){
+    replacement=(item*)value_new((char*)values[0]);
+  }
+  else{
+    list* sequence=list_new();
+    if(!sequence) return false;
+    for(size_t i=0; i<count; i++){
+      value* v=value_new((char*)values[i]);
+      if(!v || !list_add(sequence,v)){
+        value_free(v);
+        list_free(sequence,true);
+        return false;
+      }
+    }
+    replacement=(item*)sequence;
+  }
+  if(!replacement) return false;
+  return replace_property_item(n,key,replacement);
+}
+
+/* Compare value sequences by position. A scalar and a one-item sequence
+   compare equal; two absent properties also compare equal. */
+bool object_property_sequences_equal(object* n, char* path1, char* path2){
+  if(!n || !path1 || !path2) return false;
+  item* left=property_item(n,path1,n,false);
+  item* right=property_item(n,path2,n,false);
+  if(!left || !right) return left==right;
+
+  size_t left_size=property_sequence_length(left);
+  size_t right_size=property_sequence_length(right);
+  if(left_size==(size_t)-1 || right_size==(size_t)-1 ||
+     left_size!=right_size) return false;
+
+  for(size_t i=1; i<=left_size; i++){
+    item* a=property_sequence_item(left,i);
+    item* b=property_sequence_item(right,i);
+    if(!item_is_type(a,ITEM_VALUE) || !item_is_type(b,ITEM_VALUE) ||
+       !value_equal((value*)a,(value*)b)) return false;
+  }
+  return true;
+}
+
 bool object_property_edit(object* n, char* path, char* val, uint8_t mode) {
   if(!n){
     log_write("null object passed to object_property_edit(%s %s %d)\n", path, val, mode);
