@@ -4,6 +4,7 @@
 #include <nrf.h>
 #include <nrf_gpio.h>
 #include <nrfx_saadc.h>
+#include <sync-and-mem.h>
 #include <onx/log.h>
 #include <onx/gpio.h>
 
@@ -79,6 +80,37 @@ typedef struct gpio_interrupt {
 static uint8_t                 top_gpio_interrupt=0;
 static volatile gpio_interrupt gpio_interrupts[MAX_GPIO_INTERRUPTS];
 
+/* ISR-produced, main-loop-consumed callback queue. */
+#define GPIO_CALLBACK_QUEUE_SIZE 32u
+
+typedef struct {
+  gpio_pin_cb cb;
+  uint8_t pin;
+  uint8_t edge;
+} gpio_callback_event_t;
+
+static gpio_callback_event_t callback_queue[GPIO_CALLBACK_QUEUE_SIZE];
+static volatile uint8_t callback_head=0;
+static volatile uint8_t callback_tail=0;
+static volatile uint32_t callback_overflows=0;
+static uint32_t callback_overflows_reported=0;
+
+static void gpio_queue_callback(gpio_pin_cb cb, uint8_t pin, uint8_t edge) {
+  if(!cb) return;
+
+  uint8_t next=(uint8_t)((callback_head+1u) % GPIO_CALLBACK_QUEUE_SIZE);
+  if(next==callback_tail){
+    if(callback_overflows!=UINT32_MAX) callback_overflows++;
+    return;
+  }
+
+  callback_queue[callback_head].cb=cb;
+  callback_queue[callback_head].pin=pin;
+  callback_queue[callback_head].edge=edge;
+  __DMB();
+  callback_head=next;
+}
+
 void set_sense(int pin, int hi_lo_dis)
 {
   if(pin<32){
@@ -143,9 +175,9 @@ void GPIOTE_IRQHandler()
 #endif
 
     switch(gpio_interrupts[i].edge){
-      case(GPIO_RISING):             { if(quick_change ||  state) gpio_interrupts[i].cb(pin, GPIO_RISING);                      break; }
-      case(GPIO_FALLING):            { if(quick_change || !state) gpio_interrupts[i].cb(pin, GPIO_FALLING);                     break; }
-      case(GPIO_RISING_AND_FALLING): {                            gpio_interrupts[i].cb(pin, state? GPIO_RISING: GPIO_FALLING); break; }
+      case(GPIO_RISING):             { if(quick_change ||  state) gpio_queue_callback((gpio_pin_cb)gpio_interrupts[i].cb, pin, GPIO_RISING);                      break; }
+      case(GPIO_FALLING):            { if(quick_change || !state) gpio_queue_callback((gpio_pin_cb)gpio_interrupts[i].cb, pin, GPIO_FALLING);                     break; }
+      case(GPIO_RISING_AND_FALLING): {                            gpio_queue_callback((gpio_pin_cb)gpio_interrupts[i].cb, pin, state? GPIO_RISING: GPIO_FALLING); break; }
     }
   }
 }
@@ -262,3 +294,25 @@ void gpio_wake()
   NRF_SAADC->ENABLE=(SAADC_ENABLE_ENABLE_Enabled << SAADC_ENABLE_ENABLE_Pos);
 }
 
+
+
+/* Run after the hardware ISR has recorded events. Application callbacks may
+   perform I/O, allocate memory, or enter ONN; none of that belongs in an ISR. */
+void gpio_loop(void) {
+  uint8_t stop=callback_head;
+  while(callback_tail!=stop){
+    uint8_t tail=callback_tail;
+    gpio_callback_event_t event=callback_queue[tail];
+    __DMB();
+    callback_tail=(uint8_t)((tail+1u) % GPIO_CALLBACK_QUEUE_SIZE);
+    if(event.cb) event.cb(event.pin, event.edge);
+  }
+
+  uint32_t overflows=callback_overflows;
+  if(overflows!=callback_overflows_reported){
+    uint32_t dropped=overflows-callback_overflows_reported;
+    callback_overflows_reported=overflows;
+    log_write("gpio: dropped %lu deferred callback(s) (total %lu)\\n",
+              (unsigned long)dropped, (unsigned long)overflows);
+  }
+}
