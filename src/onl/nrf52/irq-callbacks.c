@@ -5,6 +5,7 @@
 #include "irq-callbacks.h"
 
 #include <onx/log.h>
+#include <onx/irq-callbacks.h>
 
 #define IRQ_CALLBACK_QUEUE_SIZE 64u
 #define IRQ_CALLBACK_QUEUE_MASK (IRQ_CALLBACK_QUEUE_SIZE - 1u)
