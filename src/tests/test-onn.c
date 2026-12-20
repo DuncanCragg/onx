@@ -167,13 +167,15 @@ void test_object_set_up() {
   tests_assert(      object_property_set(     n1, "2", "ok"),   "can set 2 more properties");
   tests_assert(      object_property_length(  n1, "2")==1,      "property '1' is a value");
   // UID: uid-1  is: setup  state: good mostly  1: a c  2: ok
-  tests_assert(     !object_property_set(     n1, "3", "not ok"),  "can't set 3 more properties");
-  tests_assert(     !object_property_set(     n1, "4", "not ok"),  "can't set 4 more properties");
-  // UID: uid-1  is: setup  state: good mostly  1: a c  2: ok
-  tests_assert(     !object_property(         n1, "4"),       "empty property returns null");
-  tests_assert(      object_property_is(      n1, "4", ""),   "empty property is empty");
-  tests_assert(      object_property_contains(n1, "4", ""),   "empty property is empty");
-  tests_assert(     !object_property_length(  n1, "4"),       "empty property is not a value");
+  tests_assert(      object_property_set(    n1, "3", "not ok"), "can set a third additional property");
+  tests_assert(      object_property_set(    n1, "4", "not ok"), "can set a fourth additional property");
+  tests_assert_equal(object_property(        n1, "3"), "not ok", "third additional property is stored");
+  tests_assert_equal(object_property(        n1, "4"), "not ok", "fourth additional property is stored");
+  // UID: uid-1  is: setup  state: good mostly  1: a c  2: ok  3: not ok  4: not ok
+  tests_assert(     !object_property(         n1, "5"),       "missing property returns null");
+  tests_assert(      object_property_is(      n1, "5", ""),   "missing property is empty");
+  tests_assert(      object_property_contains(n1, "5", ""),   "missing property is empty");
+  tests_assert(     !object_property_length(  n1, "5"),       "missing property is not a value");
   // UID: uid-1  is: setup  state: good mostly  1: a c    2: ok
   tests_assert(      object_property_append(  n1, "1", "e"), "add another using append macro");
   tests_assert_equal(object_property(         n1, "1:1"), "a",  "1st is a");
@@ -258,7 +260,7 @@ void test_object_set_up() {
   tests_assert(      object_property_is(      n1, "2:1", "ok"),  "list items are correct");
   tests_assert(      object_property_is(      n1, "2:2", "m8"),  "list items are correct");
   // UID: uid-1  is: setup  state: good mostly  1: a c  2: ok m8
-  tests_assert(      object_property_size(    n1, ":")==4,       "there are four properties");
+  tests_assert(      object_property_size(    n1, ":")==6,       "there are six properties after dynamic growth");
   // UID: uid-1  is: setup  state: good mostly  1: a c  2: ok m8
   tests_assert_equal(object_property_key(     n1, ":", 1), "is",    "key of 1st item is 'is'");
   tests_assert_equal(object_property_val(     n1, ":", 1), "setup", "val of 1st item is 'setup'");
@@ -268,9 +270,10 @@ void test_object_set_up() {
   tests_assert(     !object_property_val(     n1, ":", 3),          "val of 3rd item is not just a value");
   tests_assert_equal(object_property_key(     n1, ":", 4), "2",     "key of 4th item is '2'");
   tests_assert(     !object_property_val(     n1, ":", 4),          "val of 4th item is not just a value");
-
-  tests_assert(     !object_property_key(     n1, ":", 5),          "key of 5th item is 0");
-  tests_assert(     !object_property_val(     n1, ":", 5),          "val of 5th item is 0");
+  tests_assert_equal(object_property_key(     n1, ":", 5), "3",     "key of 5th item is '3'");
+  tests_assert_equal(object_property_key(     n1, ":", 6), "4",     "key of 6th item is '4'");
+  tests_assert(     !object_property_key(     n1, ":", 7),          "key of 7th item is 0");
+  tests_assert(     !object_property_val(     n1, ":", 7),          "val of 7th item is 0");
   tests_assert(     !object_property_key(     n1, ":", 0),          "key of 0th item is 0");
   tests_assert(     !object_property_val(     n1, ":", 0),          "val of 0th item is 0");
 
@@ -610,7 +613,7 @@ void test_to_text() {
   object* n3=onn_get_from_cache("uid-3");
   object* n4=onn_get_from_cache("uid-4");
 
-  char* n1text="UID: uid-1 Ver: 43 Eval: eval_remote_notify_n1 Notify: uid-3 is: setup state: good mostly 1: a c 2: ok m8";
+  char* n1text="UID: uid-1 Ver: 45 Eval: eval_remote_notify_n1 Notify: uid-3 is: setup state: good mostly 1: a c 2: ok m8 3: not ok 4: not ok";
   char* n2text="UID: uid-2 Ver: 7 Eval: eval_remote_notify_n2 Notify: uid-3 is: local-state state: better\\: n1: uid-1";
   char* n3text="UID: uid-3 Ver: 10 Eval: eval_local_notify_n3 Notify: uid-3 uid-2 uid-4 is: local state n2: uid-2 self: uid-3 n*: uid-1 uid-2 uid-3 uid-4 uid-5 state: changed";
   char* n4text="UID: uid-4 Ver: 322 Eval: eval_remote_notify_n4 Notify: uid-1 uid-2 is: remote state ab: m\\: :c:d\\: n n3: uid-3 x:y: a :z:q\\: b last: one state: good";
