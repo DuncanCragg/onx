@@ -8,8 +8,8 @@
 
 void test_items() {
 
-  properties* op=properties_new(3);
-  list*       li=list_new(3);
+  properties* op=properties_new();
+  list*       li=list_new();
   value*      va=value_new("banana");
   tests_assert(item_is_type(op, ITEM_PROPERTIES), "properties has the right type");
   tests_assert(item_is_type(li, ITEM_LIST),       "list has the right type");
@@ -22,7 +22,7 @@ void test_properties() {
 
   char buf[64];
 
-  properties* op=properties_new(3);
+  properties* op=properties_new();
 
                     properties_set(op,"x",value_new("y"));
                     properties_set(op,"3",value_new("4"));
@@ -40,8 +40,10 @@ void test_properties() {
                     properties_set(op,"*",value_new("+"));
 
   tests_assert(      properties_size(op)==3,       "size should now be 3");
-  tests_assert(     !properties_set(op,"M",value_new("N")),   "shouldn't be able to add a fourth item");
-  tests_assert(      properties_size(op)==3,       "size should still be 3");
+  tests_assert(      properties_set(op,"M",value_new("N")),   "properties grow beyond their initial size");
+  tests_assert_equal_num((int)properties_size(op),4, "four properties are stored");
+  item_free((item*)properties_del(op,"M"));
+  tests_assert_equal_num((int)properties_size(op),3, "property deletion restores the original size");
 
   tests_assert_equal(             properties_key_n(op,1), "x",           "1st key is 'x'");
   tests_assert_equal(item_to_text(properties_get_n(op,1), buf, 64), "y", "1st val is 'y'");
@@ -61,7 +63,7 @@ void test_properties() {
   tests_assert(((item*)properties_get(op,"x"))->type==ITEM_VALUE,         "x is a value");
   tests_assert_equal(item_to_text(properties_get(op,"x"), buf, 64), "i",  "x now returns i");
 
-                    list* li=list_new(3);
+                    list* li=list_new();
                     list_add(li,value_new("l"));
                     list_add(li,value_new("m"));
   tests_assert(      properties_set(op,"3",li),                            "can set 3");
@@ -79,7 +81,7 @@ void test_properties() {
 
   tests_assert(      properties_set(op,"x", value_new("i")),      "can set x");
                     list_free(li, false);
-                    li=list_new(3);
+                    li=list_new();
                     list_add(li,value_new("l"));
                     list_add(li,value_new("m"));
   tests_assert(      properties_set(op,"3",li),                   "can set 3");
@@ -93,9 +95,9 @@ void test_properties() {
 }
 
 void test_properties_copy_equal() {
-  properties* original=properties_new(4);
-  list* colours=list_new(3);
-  properties* meta=properties_new(2);
+  properties* original=properties_new();
+  list* colours=list_new();
+  properties* meta=properties_new();
 
   list_add(colours,value_new("red"));
   list_add(colours,value_new("blue"));
@@ -113,7 +115,7 @@ void test_properties_copy_equal() {
   tests_assert(                 properties_get(original,"meta")!=properties_get(copy,"meta"),
                                                                     "nested property map has independent storage");
 
-  properties* reordered=properties_new(4);
+  properties* reordered=properties_new();
   properties_set(reordered,"meta",item_copy((item*)properties_get(original,"meta")));
   properties_set(reordered,"colours",item_copy((item*)properties_get(original,"colours")));
   properties_set(reordered,"name",item_copy((item*)properties_get(original,"name")));
@@ -143,6 +145,31 @@ void test_properties_copy_equal() {
   properties_free(copy,true);
 }
 
+
+void test_properties_growth() {
+  properties* op = properties_new();
+  bool ok = op != 0;
+  char key[24];
+  for(size_t i = 0; ok && i < 150; i++) {
+    snprintf(key, sizeof(key), "key-%lu", (unsigned long)i);
+    value* v = value_new_fmt("value-%lu", (unsigned long)i);
+    ok = v && properties_set(op, key, v);
+    if(!ok) value_free(v);
+  }
+  tests_assert(ok, "properties grow through repeated insertions");
+  tests_assert_equal_num((int)properties_size(op),150, "dynamic map holds 150 properties");
+  tests_assert_equal(properties_key_n(op,1), "key-0", "insertion order starts with first key");
+  tests_assert_equal(properties_key_n(op,150), "key-149", "insertion order includes final key");
+  tests_assert_equal(value_string((value*)properties_get(op,"key-73")),
+                     "value-73", "hash lookup works after rehashes");
+  item_free((item*)properties_del(op,"key-73"));
+  tests_assert(!properties_get(op,"key-73"), "deleted key is no longer found");
+  tests_assert_equal(properties_key_n(op,74), "key-74",
+                     "ordered index remains correct after deletion");
+  tests_assert_equal_num((int)properties_size(op),149, "map size follows deletion");
+  properties_free(op,true);
+}
+
 void run_properties_tests() {
 
   log_write("------properties tests-----\n");
@@ -150,5 +177,6 @@ void run_properties_tests() {
   test_items();
   test_properties();
   test_properties_copy_equal();
+  test_properties_growth();
 }
 
