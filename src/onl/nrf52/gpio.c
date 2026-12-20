@@ -175,7 +175,7 @@ void GPIOTE_IRQHandler()
 #endif
 
     switch(gpio_interrupts[i].edge){
-      case(GPIO_RISING):             { if(quick_change ||  state) gpio_queue_callback((gpio_pin_cb)gpio_interrupts[i].cb, pin, GPIO_RISING);                      break; }
+      case(GPIO_RISING):             { if(quick_change ||  state) gpio_queue_callback(gpio_interrupts[i].cb, pin, GPIO_RISING);                      break; }
       case(GPIO_FALLING):            { if(quick_change || !state) gpio_queue_callback((gpio_pin_cb)gpio_interrupts[i].cb, pin, GPIO_FALLING);                     break; }
       case(GPIO_RISING_AND_FALLING): {                            gpio_queue_callback((gpio_pin_cb)gpio_interrupts[i].cb, pin, state? GPIO_RISING: GPIO_FALLING); break; }
     }
@@ -299,6 +299,8 @@ void gpio_wake()
 /* Run after the hardware ISR has recorded events. Application callbacks may
    perform I/O, allocate memory, or enter ONN; none of that belongs in an ISR. */
 void gpio_loop(void) {
+  if(in_interrupt_context()) { log_write("gpio_loop called in interrupt context\\n"); return; }
+
   uint8_t stop=callback_head;
   while(callback_tail!=stop){
     uint8_t tail=callback_tail;
