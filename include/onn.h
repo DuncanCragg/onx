@@ -75,9 +75,12 @@ void object_set_persist(object* n, char* persist);
 /** read persist prop */
 char* object_get_persist(object* n);
 
-/** Apply a sequence of property edits atomically to a shadow copy.
-    The callback must return false to abort. A successful callback commits only
-    when the property state changed; local Ver increments once at most. */
+/** Apply ordinary property edits atomically to a private shadow copy.
+    The callback must mutate only the supplied shadow and return false to abort.
+    Metadata and side-effecting fields (UID, Ver, Devices, Notify, Timer,
+    Notifying, Eval, Cache and Persist) are not editable in the callback.
+    A successful no-op does not commit; a changed local object increments Ver
+    once and is persisted/notified once. Nested transactions are not supported. */
 object_transaction_result object_transaction(object* n,
                                               object_transaction_mutator mutate,
                                               void* context);
