@@ -823,9 +823,12 @@ bool object_property_insert(object* n, char* path, char* val) {
 }
 
 bool object_property_setwise_insert(object* n, char* path, char* val){
+  if(!n || !path || !val || !*val) return false;
+  if(!strcmp(path, "Notifying")){
+    return object_property_edit(n, path, val, LIST_EDIT_MODE_APPEND);
+  }
   if(object_property_contains(n, path, val)) return false;
-  object_property_insert(n, path, val);
-  return true;
+  return object_property_insert(n, path, val);
 }
 
 // ------------------------------------------------------
@@ -835,7 +838,7 @@ bool object_property_edit(object* n, char* path, char* val, uint8_t mode) {
     log_write("null object passed to object_property_edit(%s %s %d)\n", path, val, mode);
     return false;
   }
-  if(!n->running_evals && list_size(n->notifies)){
+  if(!n->running_evals && list_size(n->notifies) && strcmp(path, "Notifying")){
     NOT_IN_EVAL(n, "Editing", "E!");
   }
   if(mode!=LIST_EDIT_MODE_DELETE && (!val || !*val)) return false;
@@ -850,10 +853,9 @@ bool object_property_edit(object* n, char* path, char* val, uint8_t mode) {
     if(!(mode==LIST_EDIT_MODE_APPEND || mode==LIST_EDIT_MODE_DELETE)) return false;
     if(!is_uid(val)) return false;
     if(mode == LIST_EDIT_MODE_APPEND){
-      if(add_notify(n, val)){
-        value* uid = value_new(val);
-        set_to_notify(uid, 0, n->uid, 0);
-      }
+      if(!add_notify(n, val)) return false;
+      value* uid = value_new(val);
+      set_to_notify(uid, 0, n->uid, 0);
     }
     else
     if(mode == LIST_EDIT_MODE_DELETE){
@@ -1324,6 +1326,7 @@ void onn_show_notify(){
 }
 
 bool add_notify(object* o, char* notifyuid){
+  if(list_vals_has(o->notifies, notifyuid)) return true;
   if(list_vals_set_add(o->notifies, notifyuid)){
     persistence_save(o, true);
     return true;

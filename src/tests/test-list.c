@@ -17,6 +17,8 @@ void test_list() {
                                  list_add(  li, value_new("3"));
 
   tests_assert(                   list_size( li)==2,              "size should be 2");
+  tests_assert(                   list_vals_set_add(li, "y"),  "set-add accepts an existing value");
+  tests_assert(                   list_size( li)==2,              "set-add does not duplicate an existing value");
   tests_assert(                  !list_get_n(li,-1),              "-1th item is null");
   tests_assert(                  !list_get_n(li,0),               "0th item is null");
   tests_assert_equal(item_to_text(list_get_n(li,1),buf,32), "y", "1st item is y");
@@ -41,6 +43,8 @@ void test_list() {
   tests_assert(                   list_size( li)==4,               "size should be 4");
 
   tests_assert(                  !list_add(  li,value_new("X")),   "shouldn't be able to add a fifth item");
+  tests_assert(                   list_vals_set_add(li, "N"),   "set-add accepts an existing value at capacity");
+  tests_assert(                  !list_vals_set_add(li, "X"),   "set-add reports failure for a new value at capacity");
   tests_assert(                   list_size( li)==4,               "size should still be 4");
 
   list* lj=list_new(4);

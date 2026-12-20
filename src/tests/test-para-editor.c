@@ -137,6 +137,14 @@ static object* new_para_intent(char* target_uid, const char* base,
   return intent;
 }
 
+/* Notifying is ONN metadata; inspect its serialised Notify header in tests. */
+static bool has_notify(object* o, char* target_uid) {
+  char text[MAX_OBJ_TEXT_LEN], marker[MAX_UID_LEN + 16];
+  object_to_text(o, text, sizeof(text), OBJECT_TO_TEXT_PERSIST);
+  snprintf(marker, sizeof(marker), "Notify: %s", target_uid);
+  return strstr(text, marker) != 0;
+}
+
 void run_para_editor_tests(void) {
   log_write("------paragraph edit intent tests-----\n");
   run_para_merge_unit_tests();
@@ -149,6 +157,16 @@ void run_para_editor_tests(void) {
   useruid = object_property(user, "UID");
   responses = object_new(0, 0, "user responses", 64);
 
+  object* setwise_test = object_new(0, 0, "setwise test", 8);
+  tests_assert(object_property_set(setwise_test, "Tags", "one"),
+               "set-wise test object starts with one list value");
+  tests_assert(object_property_setwise_insert(setwise_test, "Tags", "two"),
+               "set-wise insertion reports a successful new value");
+  tests_assert(object_property_setwise_insert(setwise_test, "Tags", "two"),
+               "set-wise insertion reports a successful new value");
+  tests_assert_equal_num(object_property_length(setwise_test, "Tags"), 2,
+                         "ordinary set-wise insertion does not duplicate values");
+
   char para_uid[MAX_UID_LEN];
   object* para = new_para("cat sat mat", para_uid);
   object_property_set(user, "viewing", para_uid);
@@ -160,6 +178,8 @@ void run_para_editor_tests(void) {
   snprintf(intent_key, sizeof(intent_key), "para-edit-intent-%s", para_uid);
   object* intent = onn_get_from_cache(object_property(responses, intent_key));
   tests_assert(intent != 0, "paragraph edit creates a semantic intent object");
+  tests_assert(has_notify(intent, para_uid),
+               "submitted paragraph intent subscribes its target");
   tests_assert(object_property_contains(intent, "is", "para") &&
                object_property_contains(intent, "is", "edit") &&
                object_property_contains(intent, "is", "intent"),
@@ -174,8 +194,8 @@ void run_para_editor_tests(void) {
                      "intent records the original paragraph text");
   tests_assert_equal(object_property_values(intent, "text"), "cat sat mat rug",
                      "intent records the desired paragraph text");
-  tests_assert_equal(object_property(intent, "onr-ping"), "1",
-                     "paragraph intent pings its target on submission");
+  tests_assert_equal(object_property(intent, "notify-ping"), "1",
+                     "paragraph intent uses its own notification ping");
   para_text_view* view = para_text_view_of("viewing");
   tests_assert_equal_num(view->n, 4,
                          "pending paragraph view uses desired text");
@@ -203,11 +223,10 @@ void run_para_editor_tests(void) {
                      "originating UI records the visible semantic version");
 
   /* Deliver the same intent again. The updated base makes this a no-op. */
-  object_property_remove(intent, "Notifying", para_uid);
   object_property_add(intent, "Notifying", para_uid);
   onn_loop();
   tests_assert_equal(object_property(para, "ver-edit"), "2",
-                     "duplicate intent delivery does not increment ver-edit");
+                     "redelivering a completed intent does not increment ver-edit");
 
   /* The same mutable intent can carry a subsequent edit from its accepted base. */
   para_edit_append(para_uid, "dog");
@@ -363,6 +382,10 @@ void run_para_editor_tests(void) {
                      "generic edit rule matches target UID metadata");
   tests_assert_equal(object_property(bcs_rule, "ver-match"), bcs_ver,
                      "generic edit rule matches target Ver metadata");
+  tests_assert_equal(object_property(bcs_rule, "onr-ping"), "1",
+                     "generic edit rule retains its ONR ping field");
+  tests_assert(has_notify(bcs_rule, bcs_uid),
+               "generic edit rule subscribes its target");
   onn_loop();
   tests_assert_equal(object_property(bcs, "colour"), "111",
                      "generic BCS edit rule applies with matching version");
@@ -373,6 +396,10 @@ void run_para_editor_tests(void) {
   onn_loop();
   tests_assert_equal(object_property(bcs, "colour"), "55",
                      "a new simple edit uses the latest target version");
+  tests_assert_equal(object_property(bcs_rule, "onr-ping"), "2",
+                     "a reused edit rule advances its ONR ping");
+  tests_assert(has_notify(bcs_rule, bcs_uid),
+               "a reused edit rule has its target subscription");
 
   /* A bcs edit rule matches the bcs type token even when another is-token
      precedes it on the target ("amazing bcs"). */

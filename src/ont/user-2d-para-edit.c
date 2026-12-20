@@ -320,25 +320,23 @@ static void para_retry_record(char* target_uid, const char* target_version) {
 }
 
 static void para_request_begin_update(object* request, char* target_uid) {
-  if(object_property_contains(request, "Notifying", target_uid))
-    object_property_remove(request, "Notifying", target_uid);
+  object_property_remove(request, "Notifying", target_uid);
 }
 
 static void para_request_restore_pending_notify(object* request,
                                                 char* target_uid) {
-  if(!para_sequence_equal_properties(request, "base-text", "text") &&
-     !object_property_contains(request, "Notifying", target_uid))
-    object_property_add(request, "Notifying", target_uid);
+  if(!para_sequence_equal_properties(request, "base-text", "text"))
+    object_property_setwise_insert(request, "Notifying", target_uid);
 }
 
 static bool para_request_send(object* request, char* target_uid,
                               const char* target_version) {
-  uint32_t ping = (uint32_t)object_property_int32(request, "onr-ping") + 1;
+  uint32_t ping = (uint32_t)object_property_int32(request, "notify-ping") + 1;
   if(!ping) ping = 1;
-  if(!object_property_set_fmt(request, "onr-ping", "%lu", (unsigned long)ping))
+  if(!object_property_set_fmt(request, "notify-ping", "%lu", (unsigned long)ping))
     return false;
-  if(!object_property_add(request, "Notifying", target_uid) &&
-     !object_property_contains(request, "Notifying", target_uid)) return false;
+  if(!object_property_setwise_insert(request, "Notifying", target_uid))
+    return false;
   para_retry_record(target_uid, target_version);
   return true;
 }

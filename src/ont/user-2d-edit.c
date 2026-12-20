@@ -83,8 +83,6 @@ static void submit_generic_edit(char* target_uid, object* target,
                                  EDIT_RULE_MAX_PROPS, true);
   if(!request) return;
 
-  if(object_property_contains(request, "Notifying", target_uid))
-    object_property_remove(request, "Notifying", target_uid);
 
   if(!object_property_set(request, "is", type) &&
      (!object_property_contains(request, "is", target_type) ||
@@ -106,9 +104,8 @@ static void submit_generic_edit(char* target_uid, object* target,
 
   uint32_t ping = (uint32_t)object_property_int32(request, "onr-ping") + 1;
   if(!ping) ping = 1;
-  object_property_set_fmt(request, "onr-ping", "%lu", (unsigned long)ping);
-  if(!object_property_add(request, "Notifying", target_uid) &&
-     !object_property_contains(request, "Notifying", target_uid)) return;
+  if(!object_property_set_fmt(request, "onr-ping", "%lu", (unsigned long)ping)) return;
+  if(!object_property_setwise_insert(request, "Notifying", target_uid)) return;
 }
 
 static void submit_edit_rule(char* target_uid, char* target_type,
