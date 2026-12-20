@@ -39,6 +39,11 @@ static void word_ev(bool down, int16_t dx, int16_t dy, uint16_t pending, uint16_
   scrolled = false;
 }
 
+static uint32_t para_edit_key(char* target_uid) {
+  object* intent = target_uid? para_edit_intent_for(target_uid): 0;
+  return intent? (uint32_t)object_property_int32(intent, "Ver"): 0;
+}
+
 static uint32_t layout_key(int16_t wd){
   text_editor* e = &page.editor;
   uint32_t key = object_property_int32(user, "viewing:Ver");

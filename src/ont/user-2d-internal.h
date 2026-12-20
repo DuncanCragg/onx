@@ -196,7 +196,7 @@ void     para_edit_append(     char* target_uid,                 char* val);
 void     para_edit_insert(     char* target_uid, uint16_t index, char* val);
 void     para_edit_delete_at(  char* target_uid, uint16_t index);
 void     para_edit_delete_this(char* target_uid, uint16_t index, char* val);
-uint32_t para_edit_key(        char* target_uid);
+object*  para_edit_intent_for( char* target_uid);
 
 typedef struct {
   uint16_t n;

@@ -425,7 +425,7 @@ void para_edit_delete_this(char* target_uid, uint16_t index, char* val) {
   submit_para_edit(target_uid, PARA_DELETE_EXPECTING_TEXT, index, 0, val);
 }
 
-static object* paragraph_request(char* target_uid) {
+object* para_edit_intent_for(char* target_uid) {
   return get_or_make_response_for(target_uid,
                                  "para-edit-intent-",
                                  "para edit intent",
@@ -433,16 +433,11 @@ static object* paragraph_request(char* target_uid) {
                                   false);
 }
 
-uint32_t para_edit_key(char* target_uid) {
-  object* request = target_uid? paragraph_request(target_uid): 0;
-  return request? (uint32_t)object_property_int32(request, "Ver"): 0;
-}
-
 static para_text_view the_para_view;
 
 para_text_view* para_text_view_of(char* path) {
   char* target_uid = object_property(user, path);
-  object* request = target_uid? paragraph_request(target_uid): 0;
+  object* request = target_uid? para_edit_intent_for(target_uid): 0;
   object* target = target_uid? onn_get_from_cache(target_uid): 0;
   if(request && target) para_reconcile_intent(target_uid, target, request, true);
   bool pending = request &&
@@ -459,7 +454,7 @@ char* para_text_view_word(para_text_view* view, char* path, uint16_t index) {
   if(!view || !index || index > view->n) return 0;
   if(view->pending) {
     char* target_uid = object_property(user, path);
-    object* request = target_uid? paragraph_request(target_uid): 0;
+    object* request = target_uid? para_edit_intent_for(target_uid): 0;
     return request? object_property_get_n(request, "text", index): 0;
   }
   return object_pathpair_get_n(user, path, "text", index);
