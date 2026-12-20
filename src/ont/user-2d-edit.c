@@ -4,7 +4,6 @@
 
 #include "user-2d-internal.h"
 
-#define EDIT_RULE_MAX_PROPS 8
 #define EDIT_KEYPATH_LEN 48
 #define EDIT_RULE_LEN 256
 
