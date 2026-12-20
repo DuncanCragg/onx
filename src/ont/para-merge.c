@@ -3,6 +3,19 @@
 
 #include "para-merge.h"
 
+bool para_sequence_from_property(para_sequence* sequence, object* o,
+                                 char* path) {
+  if(!sequence || !o || !path) return false;
+  sequence->n = object_property_length(o, path);
+  if(sequence->n > PARA_MERGE_MAX) return false;
+  for(uint16_t i = 0; i < sequence->n; i++) {
+    char* word = object_property_get_n(o, path, i + 1);
+    if(!word) { sequence->n = 0; return false; }
+    sequence->words[i] = word;
+  }
+  return true;
+}
+
 #define DIFF_MAX_HUNKS (PARA_MERGE_MAX + 1)
 
 typedef struct {
