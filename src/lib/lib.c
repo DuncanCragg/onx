@@ -11,6 +11,14 @@
 #include <onx/mem.h>
 #include <lib/lib.h>
 
+bool vsnprintf_ok(char* out, size_t size, const char* fmt, ...) {
+  va_list ap;
+  va_start(ap, fmt);
+  int n = vsnprintf(out, size, fmt, ap);
+  va_end(ap);
+  return n >= 0 && (size_t)n < size;
+}
+
 char* find_unescaped_colon(char* p){
   char* c;
   char* t=p;

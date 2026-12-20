@@ -13,14 +13,6 @@ typedef struct {
   uint16_t n;
 } ui_words;
 
-static bool edit_format(char* out, size_t size, const char* fmt, ...) {
-  va_list ap;
-  va_start(ap, fmt);
-  int n = vsnprintf(out, size, fmt, ap);
-  va_end(ap);
-  return n >= 0 && (size_t)n < size;
-}
-
 static bool para_words_to_property(object* o, char* key, const ui_words* words) {
   char text[MAX_OBJ_TEXT_LEN];
   size_t used = 0;
@@ -54,7 +46,7 @@ typedef enum {
 
 static bool para_words_from_text(ui_words* words, const char* text,
                                  char* storage, size_t storage_size) {
-  if(!edit_format(storage, storage_size, "%s", text? text: "")) return false;
+  if(!vsnprintf_ok(storage, storage_size, "%s", text? text: "")) return false;
   words->n = 0;
   char* save = 0;
   for(char* token = strtok_r(storage, " ", &save); token;

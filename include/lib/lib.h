@@ -23,6 +23,8 @@
       __typeof__ (b) _b = (b); \
       _a > _b ? _a : _b; })
 
+bool vsnprintf_ok(char* out, size_t size, const char* fmt, ...);
+
 char* find_unescaped_colon(char* p);
 
 char* replace_char_in_place(char* s, char* replace, char with);
