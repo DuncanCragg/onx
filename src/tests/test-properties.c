@@ -92,8 +92,6 @@ void test_properties() {
   properties_free(op, true);
 }
 
-void run_properties_tests() {
-
 void test_properties_copy_equal() {
   properties* original=properties_new(4);
   list* colours=list_new(3);
@@ -145,6 +143,7 @@ void test_properties_copy_equal() {
   properties_free(copy,true);
 }
 
+void run_properties_tests() {
 
   log_write("------properties tests-----\n");
 
