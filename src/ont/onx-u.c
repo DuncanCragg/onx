@@ -150,26 +150,26 @@ void init_onx(){
   object* uid_0=onn_get_from_cache("uid-0");
   if(!uid_0){
 
-    user      =object_new(0, "eval_user",      "user", 8);
-    responses =object_new(0, "eval_default",   "user responses", 64);
-    battery   =object_new(0, "eval_battery",   "battery", 4);
-    touch     =object_new(0, "eval_touch",     "touch", 6);
-    motion    =object_new(0, "eval_motion",    "motion", 8);
-    button    =object_new(0, "eval_button",    "button", 4);
-    backlight =object_new(0, "eval_backlight", "light editable", 12);
-    bcs       =object_new(0, "eval_editable",  "bcs editable", 5);
-    oclock    =object_new(0, "eval_clock",     "clock event", 12);
-    watchface =object_new(0, "eval_editable",  "watchface editable", 9);
-    home      =object_new(0, "eval_editable",  "list editable", 4);
-    allobjects=object_new(0, "eval_editable",  "list editable", 4);
-    inventory =object_new(0, "eval_editable",  "list editable", 4);
-    watch     =object_new(0, "eval_default",   "watch", 8);
-    para1     =object_new(0, "eval_para",      "para editable", 6);
-    para2     =object_new(0, "eval_para",      "para editable", 6);
+    user      =object_new(0, "eval_user",      "user");
+    responses =object_new(0, "eval_default",   "user responses");
+    battery   =object_new(0, "eval_battery",   "battery");
+    touch     =object_new(0, "eval_touch",     "touch");
+    motion    =object_new(0, "eval_motion",    "motion");
+    button    =object_new(0, "eval_button",    "button");
+    backlight =object_new(0, "eval_backlight", "light editable");
+    bcs       =object_new(0, "eval_editable",  "bcs editable");
+    oclock    =object_new(0, "eval_clock",     "clock event");
+    watchface =object_new(0, "eval_editable",  "watchface editable");
+    home      =object_new(0, "eval_editable",  "list editable");
+    allobjects=object_new(0, "eval_editable",  "list editable");
+    inventory =object_new(0, "eval_editable",  "list editable");
+    watch     =object_new(0, "eval_default",   "watch");
+    para1     =object_new(0, "eval_para",      "para editable");
+    para2     =object_new(0, "eval_para",      "para editable");
     object_property_set(para1, "ver-edit", "1");
     object_property_set(para2, "ver-edit", "1");
-    notes     =object_new(0, "eval_default",   "para list editable", 4);
-    about     =object_new(0, "eval_about",     "about", 4);
+    notes     =object_new(0, "eval_default",   "para list editable");
+    about     =object_new(0, "eval_about",     "about");
 
     deviceuid    =object_property(onn_device_object, "UID");
     useruid      =object_property(user, "UID");
@@ -269,7 +269,7 @@ void init_onx(){
     object_property_add(onn_device_object, "io",   backlightuid);
     object_property_add(onn_device_object, "io",   clockuid);
 
-    uid_0=object_new("uid-0", 0, "config", 16);
+    uid_0=object_new("uid-0", 0, "config");
 
     object_property_set(uid_0, "user",      useruid);
     object_property_set(uid_0, "responses", responsesuid);
