@@ -257,7 +257,7 @@ uint64_t time_us(){
 void time_delay_ms(uint32_t ms) {
   if(!ms) return;
   if(in_interrupt_context()) {
-    log_flash(1,0,0);
+    log_write("time_delay_ms called in interrupt context\\n");
     return;
   }
   nrf_delay_ms(ms);
@@ -267,7 +267,7 @@ void time_delay_us(uint32_t us) {
   if(!us) return;
   if(in_interrupt_context()){
     if(us<=10) nrf_delay_us(us);
-    else log_flash(1,0,0);
+    else log_write("long time_delay_us called in interrupt context\\n");
     return;
   }
   nrf_delay_us(us);
