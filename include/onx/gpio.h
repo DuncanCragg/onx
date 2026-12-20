@@ -15,7 +15,7 @@
 #define GPIO_FALLING            2
 #define GPIO_RISING_AND_FALLING 3
 
-/* Edge callbacks are dispatched by gpio_loop() in main-loop context. */
+/* Edge callbacks are deferred out of interrupt context by supported platforms. */
 typedef void (*gpio_pin_cb)(uint8_t, uint8_t); // (pin, edge) (edge: GPIO_RISING, GPIO_FALLING)
 
 void    gpio_init();
@@ -29,7 +29,6 @@ void    gpio_toggle(    uint8_t pin);
 int     gpio_touch_read(uint8_t pin);
 void    gpio_enable_interrupts();
 void    gpio_disable_interrupts();
-void    gpio_loop();
 void    gpio_show_power_status();
 bool    gpio_usb_powered();
 void    gpio_sleep();
