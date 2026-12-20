@@ -75,6 +75,7 @@ typedef struct object {
   value*      persist;
   value*      timer;
   bool        running_evals;
+  bool        transaction_shadow;
 } object;
 
 // ---------------------------------
@@ -147,6 +148,8 @@ static object* object_new_with_uid(value* uid, char* evaluator, char* is) {
 
 static object* new_object(value* uid, value* version, char* evaluator, char* is) {
   object* n=(object*)mem_alloc(sizeof(object));
+  if(!n) return 0;
+  n->transaction_shadow=false;
   n->uid=uid;
   n->version=version? version: value_new("1");
   n->properties=properties_new();
@@ -376,6 +379,7 @@ char* get_val(char** sp) {
 }
 
 void object_set_evaluator(object* n, char* evaluator) {
+  if(!n || n->transaction_shadow) return;
   value* replacement=value_new(evaluator);
   if(!replacement) return;
   value* previous=n->evaluator;
@@ -387,6 +391,7 @@ void object_set_evaluator(object* n, char* evaluator) {
 // ------------------------------------------------------
 
 void object_set_cache(object* n, char* cache) {
+  if(!n || n->transaction_shadow) return;
   value* replacement=(!cache || !*cache)? 0: value_new(cache);
   if(cache && *cache && !replacement) return;
   value* previous=n->cache;
@@ -400,6 +405,7 @@ char* object_get_cache(object* n) {
 }
 
 void object_set_persist(object* n, char* persist){
+  if(!n || n->transaction_shadow) return;
   value* replacement=(!persist || !*persist)? 0: value_new(persist);
   if(persist && *persist && !replacement) return;
   value* previous=n->persist;
@@ -505,7 +511,8 @@ item* nested_property_item(object* n, char* path, object* t, bool notify) {
   char p[m]; memcpy(p, path, m);
   char* c=find_unescaped_colon(p);
   *c=0; c++;
-  bool notify2=notify && (!isupper((unsigned char)(*p)) || !strcmp(p,"Rules"));
+  bool notify2=notify && !t->transaction_shadow &&
+               (!isupper((unsigned char)(*p)) || !strcmp(p,"Rules"));
   item* i=property_item(n,p,t,notify2);
   if(!i) return 0;
   if(i->type==ITEM_VALUE){
@@ -516,6 +523,7 @@ item* nested_property_item(object* n, char* path, object* t, bool notify) {
       c+=2; // skip '1:' to next bit
     }
     if(is_uid(uid)){
+      if(t->transaction_shadow && !onn_get_from_cache(uid)) return 0;
       object* o=find_object(uid,value_string(t->uid),notify2);
       return o? property_item(o,c,t,notify2): 0;
     }
@@ -527,6 +535,7 @@ item* nested_property_item(object* n, char* path, object* t, bool notify) {
     item* r=list_get_n((list*)i,in);
     if(!(r && r->type==ITEM_VALUE && *e==':')) return r;
     char* uid=value_string((value*)r);
+    if(t->transaction_shadow && !onn_get_from_cache(uid)) return 0;
     object* o=find_object(uid,value_string(t->uid),notify2);
     return o? property_item(o,e+1,t,notify2): 0;
   }
@@ -854,6 +863,8 @@ bool object_property_edit(object* n, char* path, char* val, uint8_t mode) {
     NOT_IN_EVAL(n, "Editing", "E!");
   }
   if(mode!=LIST_EDIT_MODE_DELETE && (!val || !*val)) return false;
+  if(n->transaction_shadow &&
+     (!strcmp(path, "Timer") || !strcmp(path, "Notifying"))) return false;
   if(!strcmp(path, "Timer")){
     if(!(mode==LIST_EDIT_MODE_SET || mode==LIST_EDIT_MODE_DELETE)) return false;
     bool zero=val && !strcmp(val, "0");
@@ -1434,19 +1445,112 @@ bool rem_notify(object* o, char* notifyuid){
   return false;
 }
 
-void save_and_notify(object* o){
-
-  if(object_is_local(o)){
-    int32_t v = value_int32(o->version);
-    value_free(o->version);
-    o->version = value_new_fmt("%ld", v+1);
-  }
-
+static void persist_and_notify(object* o){
   persistence_save(o, false);
-
   for(int i=1; i<=list_size(o->notifies); i++){
     set_to_notify(list_get_n(o->notifies,i), 0, o->uid, 0);
   }
+}
+
+void save_and_notify(object* o){
+
+  if(!o || o->transaction_shadow) return;
+
+  if(object_is_local(o)){
+    int32_t v = value_int32(o->version);
+    value* replacement=value_new_fmt("%ld", (long)v+1);
+    if(replacement){
+      value* previous=o->version;
+      o->version=replacement;
+      value_free(previous);
+    }
+  }
+
+  persist_and_notify(o);
+}
+
+/* Transaction equality includes property insertion order. The ordinary
+   properties_equal() API deliberately ignores it, but ONN serialisation and
+   indexed property access preserve it. */
+static bool properties_same_order(properties* left, properties* right);
+
+static bool item_same_order(item* left, item* right){
+  if(!left || !right) return left==right;
+  if(((item*)left)->type != ((item*)right)->type) return false;
+  switch(((item*)left)->type){
+    case ITEM_VALUE:
+      return value_equal((value*)left, (value*)right);
+    case ITEM_LIST:
+      return list_vals_equal((list*)left, (list*)right);
+    case ITEM_PROPERTIES:
+      return properties_same_order((properties*)left, (properties*)right);
+  }
+  return false;
+}
+
+static bool properties_same_order(properties* left, properties* right){
+  if(!left || !right) return left==right;
+  size_t size=properties_size(left);
+  if(size!=properties_size(right)) return false;
+  for(size_t i=1; i<=size; i++){
+    char* left_key=properties_key_n(left,i);
+    char* right_key=properties_key_n(right,i);
+    if(!left_key || !right_key || strcmp(left_key,right_key)) return false;
+    if(!item_same_order((item*)properties_get_n(left,i),
+                        (item*)properties_get_n(right,i))) return false;
+  }
+  return true;
+}
+
+object_transaction_result object_transaction(object* n,
+                                               object_transaction_mutator mutate,
+                                               void* context){
+  if(!n || !n->properties || !mutate || n->transaction_shadow)
+    return OBJECT_TRANSACTION_FAILED;
+
+  object shadow=*n;
+  shadow.properties=properties_copy(n->properties);
+  if(!shadow.properties) return OBJECT_TRANSACTION_FAILED;
+  shadow.transaction_shadow=true;
+
+  if(!mutate(&shadow,context)){
+    properties_free(shadow.properties,true);
+    return OBJECT_TRANSACTION_FAILED;
+  }
+
+  if(properties_same_order(n->properties,shadow.properties)){
+    properties_free(shadow.properties,true);
+    return OBJECT_TRANSACTION_UNCHANGED;
+  }
+
+  value* next_version=0;
+  if(object_is_local(n)){
+    int32_t version=value_int32(n->version);
+    if(version==INT32_MAX){
+      log_write("ONN transaction version overflow for %s\\n", value_string(n->uid));
+      properties_free(shadow.properties,true);
+      return OBJECT_TRANSACTION_FAILED;
+    }
+    next_version=value_new_fmt("%ld",(long)version+1);
+    if(!next_version){
+      properties_free(shadow.properties,true);
+      return OBJECT_TRANSACTION_FAILED;
+    }
+  }
+
+  properties* previous=n->properties;
+  n->properties=shadow.properties;
+  shadow.properties=0;
+  properties_free(previous,true);
+
+  if(next_version){
+    value* previous_version=n->version;
+    n->version=next_version;
+    value_free(previous_version);
+  }
+
+  persist_and_notify(n);
+  return OBJECT_TRANSACTION_CHANGED;
 }
 
 void show_notifies(object* o) {
