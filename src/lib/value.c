@@ -46,7 +46,7 @@ static CRITICAL_SECTION cs;
 value* value_new(char* val) {
   if(!val) return 0;
   if(!all_values){
-    all_values=properties_new(MAX_VALUES);
+    all_values=properties_new();
     CRITICAL_SECTION_INIT(cs);
   }
   CRITICAL_SECTION_ENTER(cs);
@@ -63,6 +63,10 @@ value* value_new(char* val) {
     }
     if(ours->refs==0){  log_write("V00!%s\n", ours->val); ours->refs++; }
     CRITICAL_SECTION_RETURN(cs,ours);
+  }
+  if(properties_size(all_values) >= MAX_VALUES){
+    log_write("value table full\\n");
+    CRITICAL_SECTION_RETURN(cs,0);
   }
   ours=(value*)mem_alloc(sizeof(value));
   if(!ours){
