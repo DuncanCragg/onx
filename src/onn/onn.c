@@ -1586,8 +1586,12 @@ bool run_any_evaluators() {
 void onn_show_notify(){
   log_write("onn_show_notify\n");
   for(uint16_t n=0; n< MAX_TO_NOTIFY; n++){
-    char* uid=value_string(to_notify[n].uid);
     uint8_t type=to_notify[n].type;
+    if(type==TO_NOTIFY_FREE){
+      log_write("%s\n", to_notify_string(type));
+      continue;
+    }
+    char* uid=value_string(to_notify[n].uid);
     switch(type){
       case(TO_NOTIFY_NONE): {
         log_write("%s %s\n", uid, to_notify_string(type));
