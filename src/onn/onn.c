@@ -178,8 +178,7 @@ static object* object_from_parts(value* uid,
                                  value* evaluator,
                                  value* cache,
                                  value* persist,
-                                 value* timer,
-                                 ){
+                                 value* timer){
 
   object* n=new_object(uid, version, 0, 0);
 
@@ -768,7 +767,7 @@ void device_init() {
   onn_set_evaluators("eval_device", evaluate_device_logic, 0);
   if(onn_device_object) return;
   value* uid_v = random_device_uid(onn_test_uid_prefix);
-  onn_device_object=object_new_with_uid(uid_v, "eval_device", "device", 8);
+  onn_device_object=object_new_with_uid(uid_v, "eval_device", "device");
   object_set_cache(onn_device_object, "keep-active");
 }
 
