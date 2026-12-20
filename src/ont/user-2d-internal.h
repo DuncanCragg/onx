@@ -170,7 +170,6 @@ void act_back(void);                                                   // as the
 object* get_or_make_response_for(char*       target_uid,
                                  const char* prefix,
                                  const char* type,
-                                 uint8_t     max_props,
                                  bool        create    );
 
 // -------------------- user-2d-edit.c --------------------
