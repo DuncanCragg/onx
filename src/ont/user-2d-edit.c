@@ -58,7 +58,6 @@ static void submit_generic_edit(char* target_uid, object* target,
   object* request = get_or_make_response_for(target_uid,
                                             "edit-rule-",
                                              type,
-                                             EDIT_RULE_MAX_PROPS,
                                              true);
   if(!request) return;
 
