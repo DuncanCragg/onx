@@ -324,35 +324,34 @@ static bool scan_rule_conditions(object* target, char* rulepath) {
   return true;
 }
 
-static void insert_at(object* target, char* list, uint16_t at, char* token) {
+static bool insert_at(object* target, char* list, uint16_t at, char* token) {
   uint16_t len = object_property_length(target, list);
-  if(at <= 1) {
-    object_property_insert(target, list, token);
-  }
-  else if(at > len) {
-    object_property_add(target, list, token);
-  }
-  else {
-    char path[MAX_PATH_LEN];
-    snprintf(path, sizeof(path), "%s:%u", list, at);
-    object_property_insert(target, path, token);
-  }
-}
+  if(at <= 1) return object_property_insert(target, list, token);
+  if(at > len) return object_property_add(target, list, token);
 
-static void delete_at(object* target, char* list, uint16_t at) {
   char path[MAX_PATH_LEN];
-  snprintf(path, sizeof(path), "%s:%u", list, at);
-  object_property_set(target, path, 0);
+  int n = snprintf(path, sizeof(path), "%s:%u", list, at);
+  if(n < 0 || (size_t)n >= sizeof(path)) return false;
+  return object_property_insert(target, path, token);
 }
 
-static void replace_at(object* target, char* list, uint16_t at,
+static bool delete_at(object* target, char* list, uint16_t at) {
+  char path[MAX_PATH_LEN];
+  int n = snprintf(path, sizeof(path), "%s:%u", list, at);
+  if(n < 0 || (size_t)n >= sizeof(path)) return false;
+  return object_property_set(target, path, 0);
+}
+
+static bool replace_at(object* target, char* list, uint16_t at,
                        uint16_t gone, char** replacement, uint16_t nreplacement) {
-  for(uint16_t i = 0; i < gone; i++) delete_at(target, list, at);
+  for(uint16_t i = 0; i < gone; i++)
+    if(!delete_at(target, list, at)) return false;
   for(uint16_t i = nreplacement; i > 0; i--)
-    insert_at(target, list, at, replacement[i - 1]);
+    if(!insert_at(target, list, at, replacement[i - 1])) return false;
+  return true;
 }
 
-static void apply_indexed_rule_key(object* target, object* rule,
+static bool apply_indexed_rule_key(object* target, object* rule,
                                    rule_key* k, resolved_rhs* rhs) {
   uint16_t len = object_property_length(target, k->list);
   uint16_t nexp = lhs_count(k);
@@ -362,31 +361,34 @@ static void apply_indexed_rule_key(object* target, object* rule,
 
   if(deleting) {
     if(!absent && k->index <= len)
-      for(uint16_t i = 0; i < gone; i++) delete_at(target, k->list, k->index);
-    return;
+      for(uint16_t i = 0; i < gone; i++)
+        if(!delete_at(target, k->list, k->index)) return false;
+    return true;
   }
 
   if(!k->atdot) {
     if(!absent && k->index <= len)
-      for(uint16_t i = 0; i < gone; i++) delete_at(target, k->list, k->index);
+      for(uint16_t i = 0; i < gone; i++)
+        if(!delete_at(target, k->list, k->index)) return false;
     for(uint16_t i = rhs->count; i > 0; i--)
-      insert_at(target, k->list, k->index, rhs->values[i - 1]);
-    return;
+      if(!insert_at(target, k->list, k->index, rhs->values[i - 1])) return false;
+    return true;
   }
 
   /* @. keeps the matched value(s), inserting the left side before and the
      right side after. With an empty list it simply inserts all RHS tokens. */
   if(!len) {
     for(uint16_t i = 0; i < rhs->count; i++)
-      object_property_add(target, k->list, rhs->values[i]);
-    return;
+      if(!object_property_add(target, k->list, rhs->values[i])) return false;
+    return true;
   }
   for(uint16_t i = rhs->before; i > 0; i--)
-    insert_at(target, k->list, k->index, rhs->values[i - 1]);
+    if(!insert_at(target, k->list, k->index, rhs->values[i - 1])) return false;
   uint16_t after = k->index + rhs->before +
                    ((nexp && !absent)? nexp: (absent? 0: 1));
   for(uint16_t i = rhs->before; i < rhs->count; i++)
-    insert_at(target, k->list, after++, rhs->values[i]);
+    if(!insert_at(target, k->list, after++, rhs->values[i])) return false;
+  return true;
 }
 
 static uint16_t find_unindexed_matches(object* target, object* rule,
@@ -416,31 +418,31 @@ static uint16_t find_unindexed_matches(object* target, object* rule,
   return found;
 }
 
-static void apply_unindexed_rule_key(object* target, object* rule,
+static bool apply_unindexed_rule_key(object* target, object* rule,
                                      rule_key* k, resolved_rhs* rhs) {
   uint16_t nexp = lhs_count(k);
   bool deleting = rhs_deletes(rule, k, rhs);
 
   if(!nexp) {
     if(!k->atdot) {
-      object_property_set(target, k->list, 0);
+      if(!object_property_set(target, k->list, 0)) return false;
       if(!deleting)
         for(uint16_t i = 0; i < rhs->count; i++)
-          object_property_add(target, k->list, rhs->values[i]);
-      return;
+          if(!object_property_add(target, k->list, rhs->values[i])) return false;
+      return true;
     }
     /* No LHS: @. means insert preceding values before the current list and
        following values after it. */
     for(uint16_t i = rhs->before; i > 0; i--)
-      object_property_insert(target, k->list, rhs->values[i - 1]);
+      if(!object_property_insert(target, k->list, rhs->values[i - 1])) return false;
     for(uint16_t i = rhs->before; i < rhs->count; i++)
-      object_property_add(target, k->list, rhs->values[i]);
-    return;
+      if(!object_property_add(target, k->list, rhs->values[i])) return false;
+    return true;
   }
 
   uint16_t positions[RULE_MAX_MATCHES];
   uint16_t found = find_unindexed_matches(target, rule, k, positions);
-  if(!found) return;
+  if(!found) return true;
 
   bool wildcard = expects_any(rule, k);
   for(uint16_t m = found; m > 0; m--) {
@@ -451,46 +453,65 @@ static void apply_unindexed_rule_key(object* target, object* rule,
       /* A single unindexed '*' addresses the whole property. @. keeps that
          property intact, with the left and right RHS values around it. */
       for(uint16_t i = rhs->before; i > 0; i--)
-        insert_at(target, k->list, 1, rhs->values[i - 1]);
+        if(!insert_at(target, k->list, 1, rhs->values[i - 1])) return false;
       for(uint16_t i = rhs->before; i < rhs->count; i++)
-        object_property_add(target, k->list, rhs->values[i]);
+        if(!object_property_add(target, k->list, rhs->values[i])) return false;
     }
     else if(k->atdot) {
       for(uint16_t i = rhs->before; i > 0; i--)
-        insert_at(target, k->list, at, rhs->values[i - 1]);
+        if(!insert_at(target, k->list, at, rhs->values[i - 1])) return false;
       uint16_t after = at + rhs->before + gone;
       for(uint16_t i = rhs->before; i < rhs->count; i++)
-        insert_at(target, k->list, after++, rhs->values[i]);
+        if(!insert_at(target, k->list, after++, rhs->values[i])) return false;
     }
     else {
-      replace_at(target, k->list, at, gone,
-                 rhs->values, deleting? 0: rhs->count);
+      if(!replace_at(target, k->list, at, gone,
+                     rhs->values, deleting? 0: rhs->count)) return false;
     }
   }
+  return true;
 }
 
 /* Second pass: RHS properties execute in their stored property order. Each
    operation sees the state left by earlier RHS operations in this rule. */
-static void apply_rule_rhs(object* target, char* rulepath) {
+static bool apply_rule_rhs(object* target, char* rulepath) {
   int16_t size = object_property_size(target, rulepath);
+  if(size < 0) return false;
   rule_key k;
 
   for(int16_t i = 1; i <= size; i++) {
     char* key = object_property_key(target, rulepath, i);
     if(!key || starts_with(key, "onr-") || is_reserved_rule_key(key)) continue;
-    if(!parse_rule_key(target, rulepath, (uint16_t)i, &k) || !k.arrow) continue;
+    if(!parse_rule_key(target, rulepath, (uint16_t)i, &k)) return false;
+    if(!k.arrow) continue;
 
     resolved_rhs rhs;
-    if(!resolve_rhs_values(target, target, &k, &rhs)) return;
-    if(k.index) apply_indexed_rule_key(target, target, &k, &rhs);
-    else        apply_unindexed_rule_key(target, target, &k, &rhs);
+    if(!resolve_rhs_values(target, target, &k, &rhs)) return false;
+    bool ok = k.index? apply_indexed_rule_key(target, target, &k, &rhs):
+                       apply_unindexed_rule_key(target, target, &k, &rhs);
     resolved_rhs_free(&rhs);
+    if(!ok) return false;
   }
+  return true;
+}
+
+typedef struct {
+  char* rulepath;
+} rule_rhs_context;
+
+static bool apply_rule_rhs_transaction(object* shadow, void* data) {
+  rule_rhs_context* context = (rule_rhs_context*)data;
+  return context && context->rulepath &&
+         apply_rule_rhs(shadow, context->rulepath);
 }
 
 static void evaluate_rule(object* target, char* rulepath) {
   if(!scan_rule_conditions(target, rulepath)) return;
-  apply_rule_rhs(target, rulepath);
+
+  /* Conditions are checked against live state. The complete RHS then runs on
+     one shadow so a failed later operation discards all earlier RHS edits. */
+  rule_rhs_context context = { .rulepath = rulepath };
+  (void)object_transaction(target, apply_rule_rhs_transaction, &context);
 }
 
 static bool alerted_rule_targets_object(object* o) {
