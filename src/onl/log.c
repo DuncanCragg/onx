@@ -153,7 +153,7 @@ bool log_loop() {
   if(irq_logs!=irq_log_calls_reported){
     uint32_t dropped=irq_logs-irq_log_calls_reported;
     irq_log_calls_reported=irq_logs;
-    log_write("log: suppressed %lu interrupt-context log call(s) (total %lu)\\n",
+    log_write("log: suppressed %lu interrupt-context log call(s) (total %lu)\n",
               (unsigned long)dropped, (unsigned long)irq_logs);
   }
 
@@ -161,7 +161,7 @@ bool log_loop() {
   if(irq_mem!=irq_mem_violations_reported){
     uint32_t violations=irq_mem-irq_mem_violations_reported;
     irq_mem_violations_reported=irq_mem;
-    log_write("memory: rejected %lu interrupt-context heap operation(s) (total %lu)\\n",
+    log_write("memory: rejected %lu interrupt-context heap operation(s) (total %lu)\n",
               (unsigned long)violations, (unsigned long)irq_mem);
   }
 
@@ -219,7 +219,7 @@ int16_t log_write_mode(uint8_t mode, char* file, uint32_t line, const char* fmt,
   bool fl=(mode==1 || mode==3);
 #ifdef NARROW_LOGGING
   bool nw=(mode==2 || mode==3);
-  if(!nw) return 0; // narrow down logging to only modes 2/3 REVISIT: have log levels
+  if(!nw) { va_end(args); return 0; } // narrow down logging to only modes 2/3 REVISIT: have log levels
 #endif
 
   char* save_reason=get_reason_to_save_logs();
