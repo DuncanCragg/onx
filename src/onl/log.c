@@ -147,6 +147,10 @@ void log_user_key_cb() {
 
 bool log_loop() {
 
+  if(in_interrupt_context()){
+    __atomic_fetch_add(&irq_log_calls, 1u, __ATOMIC_RELAXED);
+    return true;
+  }
   if(!initialised) return true;
 
   uint32_t irq_logs=__atomic_load_n(&irq_log_calls, __ATOMIC_RELAXED);
