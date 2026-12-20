@@ -4,7 +4,6 @@
 
 #include "user-2d-internal.h"
 
-#define EDIT_RULE_MAX_PROPS 8
 #define EDIT_KEYPATH_LEN 48
 #define EDIT_RULE_LEN 256
 
@@ -58,7 +57,6 @@ static void submit_generic_edit(char* target_uid, object* target,
   object* request = get_or_make_response_for(target_uid,
                                             "edit-rule-",
                                              type,
-                                             EDIT_RULE_MAX_PROPS,
                                              true);
   if(!request) return;
 

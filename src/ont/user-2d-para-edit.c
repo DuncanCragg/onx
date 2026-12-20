@@ -5,11 +5,10 @@
 #include "user-2d-internal.h"
 #include "para-merge.h"
 
-#define PARA_INTENT_MAX_PROPS 8
 #define EDIT_RULE_LEN 256
 
 typedef struct {
-  char* words[MAX_LIST_SIZE];
+  char* words[PARA_MERGE_MAX];
   uint16_t n;
 } ui_words;
 
@@ -51,7 +50,7 @@ static bool para_words_from_text(ui_words* words, const char* text,
   char* save = 0;
   for(char* token = strtok_r(storage, " ", &save); token;
       token = strtok_r(0, " ", &save)) {
-    if(words->n == MAX_LIST_SIZE) return false;
+    if(words->n == PARA_MERGE_MAX) return false;
     words->words[words->n++] = token;
   }
   return true;
@@ -59,7 +58,7 @@ static bool para_words_from_text(ui_words* words, const char* text,
 
 static bool para_words_append(ui_words* to, const ui_words* from,
                               uint16_t start, uint16_t count) {
-  if((uint32_t)to->n + count > MAX_LIST_SIZE || start + count > from->n)
+  if((uint32_t)to->n + count > PARA_MERGE_MAX || start + count > from->n)
     return false;
   for(uint16_t i = 0; i < count; i++) to->words[to->n++] = from->words[start + i];
   return true;
@@ -67,7 +66,7 @@ static bool para_words_append(ui_words* to, const ui_words* from,
 
 static bool para_words_append_property(ui_words* to, object* from,
                                        uint16_t start, uint16_t count) {
-  if((uint32_t)to->n + count > MAX_LIST_SIZE ||
+  if((uint32_t)to->n + count > PARA_MERGE_MAX ||
      (uint32_t)start + count > object_property_length(from, "text")) return false;
   for(uint16_t i = 0; i < count; i++) {
     char* word = object_property_get_n(from, "text", start + i + 1);
@@ -381,7 +380,6 @@ static void submit_para_edit(char* target_uid,
   object* request = get_or_make_response_for(target_uid,
                                             "para-edit-intent-",
                                             "para edit intent",
-                                             PARA_INTENT_MAX_PROPS,
                                              true);
   if(!request) return;
 
@@ -429,7 +427,6 @@ object* para_edit_intent_for(char* target_uid) {
   return get_or_make_response_for(target_uid,
                                  "para-edit-intent-",
                                  "para edit intent",
-                                  PARA_INTENT_MAX_PROPS,
                                   false);
 }
 

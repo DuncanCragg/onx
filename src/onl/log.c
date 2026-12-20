@@ -54,7 +54,7 @@ void log_init() {
 
   CRITICAL_SECTION_INIT(cs);
 
-  if(!saved_messages) saved_messages = list_new(64);
+  if(!saved_messages) saved_messages = list_new();
 
   if(!log_arch_init()) return;
 
@@ -63,7 +63,7 @@ void log_init() {
   }
 
   if(log_to_g2d){
-    g2d_log_buffer = list_new(32);
+    g2d_log_buffer = list_new();
   }
 
   if(log_to_led){
@@ -202,7 +202,7 @@ int16_t log_write_mode(uint8_t mode, char* file, uint32_t line, const char* fmt,
     r+=     vsnprintf(log_buffer+r, LOG_BUF_SIZE-r, fmt, args);                                            LOGCHK
     within_line=!strchr(log_buffer,'\n');
     char* msg=strdup(log_buffer);
-    if(!saved_messages) saved_messages = list_new(64);
+    if(!saved_messages) saved_messages = list_new();
     CRITICAL_SECTION_ENTER(cs);
     if(!list_add(saved_messages, msg)) free(msg);
     CRITICAL_SECTION_EXIT(cs);

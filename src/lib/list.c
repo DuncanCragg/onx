@@ -1,217 +1,277 @@
-
 #include <stdlib.h>
 #include <string.h>
-#include <lib/items.h>
+#include <ctype.h>
+#include <stdint.h>
+#include <stddef.h>
 
+#include <lib/items.h>
 #include <onx/mem.h>
-#include <lib/lib.h>
 #include <onx/log.h>
 
-// REVISIT: lists for M-class really - consider other data structures and algos
-
+/* A conventional dynamically-grown vector. Growth is geometric, so append is
+   amortised O(1); indexed access is O(1), while insertion/deletion is O(n). */
 typedef struct list {
   item_type type;
-  uint16_t  max_size;
+  size_t    capacity;
+  size_t    size;
   void**    vals;
-  uint16_t  size;
 } list;
 
-list* list_new(uint16_t max_size) {
-  if(!max_size) return 0;
-  list* li=(list*)mem_alloc(sizeof(list));
+#define LIST_INITIAL_CAPACITY 4
+
+static bool list_reserve(list* li, size_t needed) {
+  if(!li) return false;
+  if(needed <= li->capacity) return true;
+  if(needed > SIZE_MAX / sizeof(*li->vals)) return false;
+
+  size_t capacity = li->capacity? li->capacity: LIST_INITIAL_CAPACITY;
+  while(capacity < needed) {
+    if(capacity > SIZE_MAX / 2) {
+      capacity = needed;
+      break;
+    }
+    capacity *= 2;
+  }
+  if(capacity > SIZE_MAX / sizeof(*li->vals)) return false;
+
+  void** vals = mem_alloc(capacity * sizeof(*vals));
+  if(!vals) return false;
+  if(li->size) memcpy(vals, li->vals, li->size * sizeof(*vals));
+  mem_free(li->vals);
+  li->vals = vals;
+  li->capacity = capacity;
+  return true;
+}
+
+list* list_new(void) {
+  list* li = mem_alloc(sizeof(*li));
   if(!li) return 0;
-  li->type=ITEM_LIST;
-  li->max_size=max_size;
-  li->vals=(void**)mem_alloc(max_size*sizeof(void*));
-  if(!li->vals){ mem_free(li); return 0; }
-  li->size=0;
+  li->type = ITEM_LIST;
+  li->capacity = 0;
+  li->size = 0;
+  li->vals = 0;
   return li;
 }
 
-list* list_vals_new_from(char* text, uint16_t max_size) {
-  list* li=list_new(max_size);
-  if(!text || !(*text)) return li;
-  size_t m=strlen(text)+1;
-  char textcopy[m]; memcpy(textcopy, text, m); // REVISIT why copy?
-  char* t=strtok(textcopy, " \n");             // REVISIT cos not reentrant?!
-  while(t) {
-    if(!list_add(li,value_new(t))) break;
-    t=strtok(0, " \n");                        // REVISIT so use strtok_r
-  }
-  return li;
-}
-
-list* list_vals_new_from_fixed(char* text) {
-  return list_vals_new_from(text, num_tokens(text));
-}
-
-list* list_new_from_array(void** items, uint16_t max_size){
-  list* li=list_new(max_size);
-  for(uint16_t i=0; i< max_size; i++){
-    if(!list_add(li, items[i])) break;
-  }
-  return li;
-}
-
-list* list_copy(list* li){
+/* Parse whitespace-separated values without strtok's process-global state.
+   The returned list owns one reference to each interned value. */
+list* list_vals_new_from(char* text) {
+  list* li = list_new();
   if(!li) return 0;
-  list* lj=list_new(li->max_size);
-  for(uint16_t j=0; j<li->size; j++){
-    list_add(lj,li->vals[j]);
+  if(!text || !*text) return li;
+
+  char* copy = mem_strdup(text);
+  if(!copy) {
+    list_free(li, true);
+    return 0;
   }
-  return lj;
+
+  char* p = copy;
+  while(*p) {
+    while(*p && isspace((unsigned char)*p)) p++;
+    if(!*p) break;
+
+    char* token = p;
+    while(*p && !isspace((unsigned char)*p)) p++;
+    if(*p) *p++ = 0;
+
+    value* v = value_new(token);
+    if(!v || !list_add(li, v)) {
+      value_free(v);
+      list_free(li, true);
+      mem_freestr(copy);
+      return 0;
+    }
+  }
+
+  mem_freestr(copy);
+  return li;
+}
+
+/* Copy a caller-owned pointer array. Ownership of its elements is unchanged. */
+list* list_new_from_array(void** items, size_t count) {
+  if(count && !items) return 0;
+  list* li = list_new();
+  if(!li) return 0;
+  if(!list_reserve(li, count)) {
+    list_free(li, false);
+    return 0;
+  }
+  if(count) memcpy(li->vals, items, count * sizeof(*li->vals));
+  li->size = count;
+  return li;
+}
+
+/* Historical list_copy is intentionally shallow: it copies pointer slots only. */
+list* list_copy(list* li) {
+  if(!li) return 0;
+  return list_new_from_array(li->vals, li->size);
 }
 
 /* Deep-copy a value sequence. Values are immutable and interned, so only
    their references need to be retained; the list storage itself is distinct. */
-list* list_vals_copy(list* li){
+list* list_vals_copy(list* li) {
   if(!li) return 0;
-  list* lj=list_new(li->max_size);
-  if(!lj) return 0;
-  for(uint16_t j=0; j<li->size; j++){
-    value* v=(value*)li->vals[j];
-    if(!item_is_type(v,ITEM_VALUE)){
-      list_free(lj,true);
+  list* copy = list_new();
+  if(!copy) return 0;
+  for(size_t i = 0; i < li->size; i++) {
+    value* v = (value*)li->vals[i];
+    if(!item_is_type(v, ITEM_VALUE)) {
+      list_free(copy, true);
       return 0;
     }
-    value* ref=value_ref(v);
-    if(!ref || !list_add(lj,ref)){
+    value* ref = value_ref(v);
+    if(!ref || !list_add(copy, ref)) {
       value_free(ref);
-      list_free(lj,true);
+      list_free(copy, true);
       return 0;
     }
   }
-  return lj;
+  return copy;
 }
 
+/* list_add transfers the supplied pointer to the list. NULL is permitted for
+   the generic pointer-list use of list_new_from(). */
 bool list_add(list* li, void* val) {
-  if(!li) return false;
-  if(li->size==li->max_size) return false;
-  li->vals[li->size]=val;
-  li->size++;
+  if(!li || li->size == SIZE_MAX || !list_reserve(li, li->size + 1)) return false;
+  li->vals[li->size++] = val;
   return true;
 }
 
-/** Append v as value if it's not already there. */
-bool list_vals_set_add(list* li, char* v){
-  if(!li) return false;
-  if(list_vals_has(li,v)) return true;
-  return list_add(li,value_new(v));
+bool list_vals_add(list* li, char* v) {
+  if(!li || !v) return false;
+  value* item = value_new(v);
+  if(!item) return false;
+  if(!list_add(li, item)) {
+    value_free(item);
+    return false;
+  }
+  return true;
 }
 
-bool list_vals_set_add_all(list* li, list* lj){
+/* Append v as a value if it is not already present. */
+bool list_vals_set_add(list* li, char* v) {
+  if(!li || !v) return false;
+  if(list_vals_has(li, v)) return true;
+  return list_vals_add(li, v);
+}
+
+/* Merge value lists by retaining a reference for each newly-added value.
+   The source and destination therefore remain independently ownable. */
+bool list_vals_set_add_all(list* li, list* lj) {
   if(!li) return false;
   if(!lj || !lj->size) return true;
-  for(uint16_t j=0; j<lj->size; j++){
-    value* v=lj->vals[j];
-    if(list_vals_has(li,value_string(v))) continue;
-    if(!list_add(li,v)) return false;
+  for(size_t i = 0; i < lj->size; i++) {
+    value* v = (value*)lj->vals[i];
+    if(!item_is_type(v, ITEM_VALUE)) return false;
+    if(list_vals_has(li, value_string(v))) continue;
+    value* ref = value_ref(v);
+    if(!ref || !list_add(li, ref)) {
+      value_free(ref);
+      return false;
+    }
   }
   return true;
 }
 
-bool list_vals_add(list* li, char* v){
-  if(!li) return false;
-  return list_add(li,value_new(v));
-}
+bool list_ins_n(list* li, size_t index, void* val) {
+  if(!li || index == 0 || index - 1 > li->size ||
+     li->size == SIZE_MAX || !list_reserve(li, li->size + 1)) return false;
 
-bool list_ins_n(list* li, uint16_t index, void* val){
-
-  if(!li) return false;
-  if(index==0 || index-1 > li->size) return false;
-  if(li->size==li->max_size) return false;
-
-  if(index-1 < li->size){
-    for(int16_t j=li->size-1; j>=index-1; j--){
-      li->vals[j+1] = li->vals[j];
-    }
-  }
-  li->vals[index-1]=val;
+  size_t at = index - 1;
+  for(size_t i = li->size; i > at; i--) li->vals[i] = li->vals[i - 1];
+  li->vals[at] = val;
   li->size++;
   return true;
 }
 
-/** Insert v as value at front if it's not already there. */
-bool list_vals_set_ins(list* li, char* v){
-  if(!li) return false;
-  if(list_vals_has(li,v)) return true;
-  return list_ins_n(li,1,value_new(v));
+/* Insert v as a value at the front if it is not already present. */
+bool list_vals_set_ins(list* li, char* v) {
+  if(!li || !v) return false;
+  if(list_vals_has(li, v)) return true;
+  value* item = value_new(v);
+  if(!item) return false;
+  if(!list_ins_n(li, 1, item)) {
+    value_free(item);
+    return false;
+  }
+  return true;
 }
 
-bool list_vals_set_del(list* li, char* v){
-  if(!li) return false;
-  void* i = list_del_n(li, list_vals_has(li, v));
-  item_free(i);
-  return !!i;
+bool list_vals_set_del(list* li, char* v) {
+  if(!li || !v) return false;
+  size_t index = list_vals_has(li, v);
+  if(!index) return false;
+  value_free((value*)list_del_n(li, index));
+  return true;
 }
 
-void* list_items_del(list* li, item* it){
+void* list_items_del(list* li, item* it) {
   return list_del_n(li, list_items_find(li, it));
 }
 
-bool list_set_n(list* li, uint16_t index, void* val) {
-  if(!li) return false;
-  if(index<=0 || index>li->size) return false;
-  li->vals[index-1]=val;
+bool list_set_n(list* li, size_t index, void* val) {
+  if(!li || index == 0 || index > li->size) return false;
+  li->vals[index - 1] = val;
   return true;
 }
 
-void* list_get_n(list* li, uint16_t index) {
-  if(!li) return 0;
-  if(index<=0 || index>li->size) return 0;
-  return li->vals[index-1];
+void* list_get_n(list* li, size_t index) {
+  if(!li || index == 0 || index > li->size) return 0;
+  return li->vals[index - 1];
 }
 
-void* list_del_n(list* li, uint16_t index) {
-
-  if(!li) return 0;
-  if(index==0 || index>li->size) return 0;
-
-  void* v=li->vals[index-1];
-  for(int16_t j=index-1; j < li->size-1; j++){
-    li->vals[j] = li->vals[j+1];
-  }
-  li->size--;
-  return v;
+void* list_del_n(list* li, size_t index) {
+  if(!li || index == 0 || index > li->size) return 0;
+  size_t at = index - 1;
+  void* item = li->vals[at];
+  for(size_t i = at; i + 1 < li->size; i++) li->vals[i] = li->vals[i + 1];
+  li->vals[--li->size] = 0;
+  return item;
 }
 
-uint16_t list_size(list* li) {
-  if(!li) return 0;
-  return li->size;
+size_t list_size(list* li) {
+  return li? li->size: 0;
 }
 
-bool list_vals_equal(list* l1, list* l2){
+bool list_vals_equal(list* l1, list* l2) {
   if(!l1) return !l2;
   if(!l2) return false;
-  if(l1==l2) return true;
+  if(l1 == l2) return true;
   if(l1->size != l2->size) return false;
-  for(uint16_t i=0; i<l1->size; i++){
-    if(!value_equal(l1->vals[i], l2->vals[i])) return false;
+  for(size_t i = 0; i < l1->size; i++) {
+    if(!item_is_type(l1->vals[i], ITEM_VALUE) ||
+       !item_is_type(l2->vals[i], ITEM_VALUE) ||
+       !value_equal((value*)l1->vals[i], (value*)l2->vals[i])) return false;
   }
   return true;
 }
 
-/** Return index if list has v as a value. */
-uint16_t list_vals_has(list* li, char* v){
+/* Return the one-based index if a value list contains v. */
+size_t list_vals_has(list* li, char* v) {
   if(!li || !v) return 0;
-  for(uint16_t j=0; j<li->size; j++){
-    if(value_is(li->vals[j], v)) return j+1;
+  for(size_t i = 0; i < li->size; i++) {
+    if(!item_is_type(li->vals[i], ITEM_VALUE)) return 0;
+    if(value_is((value*)li->vals[i], v)) return i + 1;
   }
   return 0;
 }
 
-uint16_t list_items_find(list* li, item* it) {
+size_t list_items_find(list* li, item* it) {
   if(!li || !it) return 0;
-  for(uint16_t j=0; j<li->size; j++){
-    if(item_equal((item*)li->vals[j], it)) return j+1;
+  for(size_t i = 0; i < li->size; i++) {
+    if(item_equal((item*)li->vals[i], it)) return i + 1;
   }
   return 0;
 }
 
 void list_clear(list* li, bool free_items) {
-  if(!li || !li->size) return;
-  if(free_items) for(uint16_t j=0; j<li->size; j++) item_free((item*)li->vals[j]);
-  li->size=0;
+  if(!li) return;
+  if(free_items) {
+    for(size_t i = 0; i < li->size; i++) item_free((item*)li->vals[i]);
+  }
+  if(li->vals && li->size) memset(li->vals, 0, li->size * sizeof(*li->vals));
+  li->size = 0;
 }
 
 void list_free(list* li, bool free_items) {
@@ -222,23 +282,28 @@ void list_free(list* li, bool free_items) {
 }
 
 char* list_to_text(list* li, char* b, uint16_t s) {
-  if(!li){ *b = 0; return b; }
-  *b=0;
-  if(!li || !li->size) return b;
-  uint16_t ln=0;
-  for(uint16_t j=0; j<li->size; j++){
-    #define LNCHK if(ln>=s){ *b = 0; return b; }
-    ln+=strlen(item_to_text(li->vals[j], b+ln, s-ln));    LNCHK
-    if(j!=li->size-1){ ln+=snprintf(b+ln, s-ln, " ");     LNCHK }
+  if(!b || !s) return b;
+  if(!li) { *b = 0; return b; }
+  *b = 0;
+  if(!li->size) return b;
+
+  size_t ln = 0;
+  for(size_t i = 0; i < li->size; i++) {
+    if(ln >= s) { *b = 0; return b; }
+    size_t n = strlen(item_to_text(li->vals[i], b + ln, (uint16_t)(s - ln)));
+    if(n >= s - ln) { *b = 0; return b; }
+    ln += n;
+    if(i + 1 < li->size) {
+      if(ln + 1 >= s) { *b = 0; return b; }
+      b[ln++] = ' ';
+      b[ln] = 0;
+    }
   }
   return b;
 }
 
-#define MAX_LIST_TEXT_LEN 512
-
 void list_log(list* li) {
   if(!li) return;
-  char buf[MAX_LIST_TEXT_LEN];
-  log_write("[%s]\n", list_to_text(li,buf,MAX_LIST_TEXT_LEN));
+  char buf[512];
+  log_write("[%s]\n", list_to_text(li, buf, sizeof(buf)));
 }
-

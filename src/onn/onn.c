@@ -42,8 +42,8 @@ static bool    add_notify(object* o, char* notifyuid);
 static bool    rem_notify(object* o, char* notifyuid);
 static void    save_and_notify(object* n);
 static void    show_notifies(object* o);
-static object* object_new_with_uid(value* uid, char* evaluator, char* is, uint8_t max_size);
-static object* new_object(value* uid, value* version, char* evaluator, char* is, uint8_t max_size);
+static object* object_new_with_uid(value* uid, char* evaluator, char* is);
+static object* new_object(value* uid, value* version, char* evaluator, char* is);
 static object* new_shell(value* uid);
 static void    run_evaluators(object* o, void* data, value* alerted, bool timedout);
 static bool    run_any_evaluators();
@@ -123,8 +123,8 @@ bool object_is_remote_device(object* o){
 
 // ----------------------------------------------------------
 
-object* object_new_from(char* obj_text, uint8_t max_size) {
-  object* n=object_from_text(obj_text, false, max_size);
+object* object_new_from(char* obj_text) {
+  object* n=object_from_text(obj_text, false);
   if(!n) return 0;
   char* uid=value_string(n->uid);
   if(onn_get_from_cache(uid)){
@@ -136,32 +136,32 @@ object* object_new_from(char* obj_text, uint8_t max_size) {
   return n;
 }
 
-static object* object_new_with_uid(value* uid, char* evaluator, char* is, uint8_t max_size) {
-  object* n=new_object(uid, value_new("1"), evaluator, is, max_size);
+static object* object_new_with_uid(value* uid, char* evaluator, char* is) {
+  object* n=new_object(uid, value_new("1"), evaluator, is);
   if(!n) return 0;
   n->devices  = 0;  // none for new locals: only when off net/remote
-  n->notifies = list_new(OBJECT_MAX_NOTIFIES);
+  n->notifies = list_new();
   if(!add_to_cache_and_persist(n)){ object_free(n); return 0; }
   return n;
 }
 
-static object* new_object(value* uid, value* version, char* evaluator, char* is, uint8_t max_size) {
+static object* new_object(value* uid, value* version, char* evaluator, char* is) {
   object* n=(object*)mem_alloc(sizeof(object));
   n->uid=uid;
   n->version=version? version: value_new("1");
-  n->properties=properties_new(max_size);
+  n->properties=properties_new();
   if(evaluator) n->evaluator=value_new(evaluator);
   if(is) property_edit(n, "is", is, LIST_EDIT_MODE_SET);
   return n;
 }
 
-object* object_new(char* uid, char* evaluator, char* is, uint8_t max_size) {
+object* object_new(char* uid, char* evaluator, char* is) {
   if(onn_get_from_cache(uid)){
     log_write("Attempt to create an object with UID %s that already exists\n", uid);
     return 0;
   }
   value* uid_v = uid? value_new(uid): random_uid(onn_test_uid_prefix);
-  return object_new_with_uid(uid_v, evaluator, is, max_size);
+  return object_new_with_uid(uid_v, evaluator, is);
 }
 
 void log_syntax_fl(char* fi, int li, char* t, char* p){
@@ -178,13 +178,12 @@ static object* object_from_parts(value* uid,
                                  value* evaluator,
                                  value* cache,
                                  value* persist,
-                                 value* timer,
-                                 uint8_t max_size){
+                                 value* timer){
 
-  object* n=new_object(uid, version, 0, 0, max_size);
+  object* n=new_object(uid, version, 0, 0);
 
-  if(devices)   n->devices  = list_vals_new_from(devices,  OBJECT_MAX_DEVICES);
-  ;             n->notifies = list_vals_new_from(notifies, OBJECT_MAX_NOTIFIES);
+  if(devices)   n->devices  = list_vals_new_from(devices);
+  ;             n->notifies = list_vals_new_from(notifies);
   if(evaluator) n->evaluator=evaluator;
   if(cache)     n->cache=cache;
   if(persist)   n->persist=persist;
@@ -193,7 +192,7 @@ static object* object_from_parts(value* uid,
   return n;
 }
 
-object* object_from_text(char* obj_text, bool need_uid_ver, uint8_t max_size){
+object* object_from_text(char* obj_text, bool need_uid_ver){
 
   object* n=0;
   bool    failed=false;
@@ -240,7 +239,7 @@ object* object_from_text(char* obj_text, bool need_uid_ver, uint8_t max_size){
       if(!n){
         if(need_uid_ver && (!uid || !version)) FREE_BREAK_1;
         if(!uid) uid=random_uid(onn_test_uid_prefix);
-        n=object_from_parts(uid, version, devices, notifies, evaluator, cache, persist, timer, max_size);
+        n=object_from_parts(uid, version, devices, notifies, evaluator, cache, persist, timer);
         owned=true;
       }
       if(!n){ log_write("Can't build object: %s\n", uid? value_string(uid): "no uid"); return 0; }
@@ -250,11 +249,11 @@ object* object_from_text(char* obj_text, bool need_uid_ver, uint8_t max_size){
     mem_freestr(val); val=0;
   }
   if(!n && !failed && uid && (version || !need_uid_ver)){
-    n=object_from_parts(uid, version, devices, notifies, evaluator, cache, persist, timer, max_size);
+    n=object_from_parts(uid, version, devices, notifies, evaluator, cache, persist, timer);
     owned=true;
   }
   if(!owned){
-    value_free(uid); value_free(version); value_free(evaluator); value_free(cache); value_free(persist);
+    value_free(uid); value_free(version); value_free(evaluator); value_free(cache); value_free(persist); value_free(timer);
   }
   mem_freestr(devices);
   mem_freestr(notifies);
@@ -306,9 +305,9 @@ object* new_shell(value* uid){
   object* n=(object*)mem_alloc(sizeof(object));
   n->uid=uid;
   n->version=value_new("0");
-  n->devices  = list_vals_new_from("shell", OBJECT_MAX_DEVICES);
-  n->notifies = list_new(OBJECT_MAX_NOTIFIES);
-  n->properties=properties_new(MAX_OBJECT_SIZE);
+  n->devices  = list_vals_new_from("shell");
+  n->notifies = list_new();
+  n->properties=properties_new();
   return n;
 }
 
@@ -377,19 +376,22 @@ char* get_val(char** sp) {
 }
 
 void object_set_evaluator(object* n, char* evaluator) {
-  n->evaluator=value_new(evaluator);
+  value* replacement=value_new(evaluator);
+  if(!replacement) return;
+  value* previous=n->evaluator;
+  n->evaluator=replacement;
+  value_free(previous);
   persistence_save(n, true);
 }
 
 // ------------------------------------------------------
 
 void object_set_cache(object* n, char* cache) {
-  if(!cache || !*cache){
-    n->cache=0;
-  }
-  else{
-    n->cache=value_new(cache);
-  }
+  value* replacement=(!cache || !*cache)? 0: value_new(cache);
+  if(cache && *cache && !replacement) return;
+  value* previous=n->cache;
+  n->cache=replacement;
+  value_free(previous);
   persistence_save(n, true);
 }
 
@@ -398,12 +400,11 @@ char* object_get_cache(object* n) {
 }
 
 void object_set_persist(object* n, char* persist){
-  if(!persist || !*persist){
-    n->persist=0;
-  }
-  else{
-    n->persist=value_new(persist);
-  }
+  value* replacement=(!persist || !*persist)? 0: value_new(persist);
+  if(persist && *persist && !replacement) return;
+  value* previous=n->persist;
+  n->persist=replacement;
+  value_free(previous);
   persistence_save(n, true);
 }
 
@@ -457,7 +458,10 @@ char* object_property_values(object* n, char* path) {
     return v;
   }
   if(i->type==ITEM_LIST){
-    char b[MAX_PROP_VAL_TEXT_LEN]; *b=0;
+    /* This deprecated helper returns borrowed text, not an interned value.
+       The scratch buffer remains valid only until the next call. */
+    static char b[MAX_PROP_VAL_TEXT_LEN];
+    *b=0;
     int ln=0;
     int j; int sz=list_size((list*)i);
     for(j=1; j<=sz; j++){
@@ -473,7 +477,7 @@ char* object_property_values(object* n, char* path) {
         if(ln>=MAX_PROP_VAL_TEXT_LEN) return 0;
       }
     }
-    return strlen(b)? value_string(value_new(b)): 0; // not a single value!
+    return strlen(b)? b: 0; // borrowed scratch text; not a single value
   }
   return 0;
 }
@@ -722,10 +726,16 @@ bool object_property_contains_peek(object* n, char* path, char* expected) {
 // ---------------------------------------------------------------------------------
 
 static bool set_timer(object* n, char* timer) {
-  value_free(n->timer);
-  n->timer=value_new(timer);
-  char* e; uint32_t tm=strtol(timer,&e,10);
+  char* e;
+  uint32_t tm=strtol(timer,&e,10);
   if(*e) return false;
+
+  value* replacement=value_new(timer);
+  if(!replacement) return false;
+  value* previous=n->timer;
+  n->timer=replacement;
+  value_free(previous);
+
   set_to_notify(n->uid, 0, 0, time_ms()+tm);
   return true;
 }
@@ -736,8 +746,10 @@ static void run_timer(object* n){
 }
 
 static bool zero_timer(object* n) {
+  value* replacement=value_new("0");
+  if(!replacement) return false;
   value_free(n->timer);
-  n->timer=value_new("0");
+  n->timer=replacement;
   save_and_notify(n);
   return true;
 }
@@ -755,7 +767,7 @@ void device_init() {
   onn_set_evaluators("eval_device", evaluate_device_logic, 0);
   if(onn_device_object) return;
   value* uid_v = random_device_uid(onn_test_uid_prefix);
-  onn_device_object=object_new_with_uid(uid_v, "eval_device", "device", 8);
+  onn_device_object=object_new_with_uid(uid_v, "eval_device", "device");
   object_set_cache(onn_device_object, "keep-active");
 }
 
@@ -855,13 +867,19 @@ bool object_property_edit(object* n, char* path, char* val, uint8_t mode) {
     if(mode == LIST_EDIT_MODE_APPEND){
       if(!add_notify(n, val)) return false;
       value* uid = value_new(val);
-      set_to_notify(uid, 0, n->uid, 0);
+      if(uid){
+        set_to_notify(uid, 0, n->uid, 0);
+        value_free(uid);
+      }
     }
     else
     if(mode == LIST_EDIT_MODE_DELETE){
       if(rem_notify(n, val)){
         value* uid = value_new(val);
-        clear_to_notify(uid, 0, n->uid, 0);
+        if(uid){
+          clear_to_notify(uid, 0, n->uid, 0);
+          value_free(uid);
+        }
       }
     }
     return true;
@@ -882,90 +900,123 @@ bool object_property_edit(object* n, char* path, char* val, uint8_t mode) {
 bool property_edit(object* n, char* key, char* val, uint8_t mode){
 
   if(mode==LIST_EDIT_MODE_SET){
-    item* i=properties_get(n->properties, key);
+    item* previous=(item*)properties_get(n->properties, key);
     if(!(strchr(val, ' ') || strchr(val, '\n'))){
-      if(i && i->type==ITEM_VALUE && value_is((value*)i, val)) return false;
-      item_free(i);
-      return properties_set(n->properties, key, value_new(val));
+      if(previous && previous->type==ITEM_VALUE &&
+         value_is((value*)previous, val)) return false;
+
+      value* replacement=value_new(val);
+      if(!replacement) return false;
+      if(!properties_set(n->properties, key, replacement)){
+        value_free(replacement);
+        return false;
+      }
+      item_free(previous);
+      return true;
     }
-    list* l=list_vals_new_from(val, MAX_LIST_SIZE);
-    if(i && i->type==ITEM_LIST && list_vals_equal((list*)i, l)){ list_free(l, true); return false; }
-    item_free(i);
-    bool ok=properties_set(n->properties, key, l);
-    if(!ok) list_free(l, true);
-    return ok;
+
+    list* replacement=list_vals_new_from(val);
+    if(!replacement) return false;
+    if(previous && previous->type==ITEM_LIST &&
+       list_vals_equal((list*)previous, replacement)){
+      list_free(replacement, true);
+      return false;
+    }
+    if(!properties_set(n->properties, key, replacement)){
+      list_free(replacement, true);
+      return false;
+    }
+    item_free(previous);
+    return true;
   }
 
   if(mode==LIST_EDIT_MODE_DELETE){
     if(!val || !*val){
-      item* i=properties_del(n->properties, key);
+      item* i=(item*)properties_del(n->properties, key);
       item_free(i);
       return !!i;
     }
-    item* i=properties_get(n->properties, key);
-    bool matched = false;
+    item* i=(item*)properties_get(n->properties, key);
+    if(!i) return false;
     switch(i->type){
       case ITEM_VALUE: {
-        if(value_is((value*)i,val)){
-          properties_del(n->properties, key);
-          item_free(i);
-          matched = true;
-        }
-        break;
+        if(!value_is((value*)i,val)) return false;
+        item_free(properties_del(n->properties, key));
+        return true;
       }
-      case ITEM_LIST: {
-        matched = list_vals_set_del((list*)i,val);
-        break;
-      }
-      case ITEM_PROPERTIES: {
-        matched = false; // REVISIT
-        break;
-      }
+      case ITEM_LIST:
+        return list_vals_set_del((list*)i,val);
+      case ITEM_PROPERTIES:
+        return false; // REVISIT
     }
-    return matched;
+    return false;
   }
 
   if(strchr(val, ' ') || strchr(val, '\n')) return false; // don't do space-sept val yet
 
-  item* i=properties_get(n->properties, key);
-  if(!i){
-    return properties_set(n->properties, key, value_new(val));
+  item* previous=(item*)properties_get(n->properties, key);
+  if(!previous){
+    value* replacement=value_new(val);
+    if(!replacement) return false;
+    if(!properties_set(n->properties, key, replacement)){
+      value_free(replacement);
+      return false;
+    }
+    return true;
   }
-  switch(i->type){
+
+  switch(previous->type){
     case ITEM_VALUE: {
-      list* l=list_new(MAX_LIST_SIZE);
+      list* replacement=list_new();
+      value* added=value_new(val);
+      if(!replacement || !added){
+        list_free(replacement, false);
+        value_free(added);
+        return false;
+      }
+
       bool ok=false;
       switch(mode){
-        case LIST_EDIT_MODE_PREPEND: {
-          ok=      list_add(l,value_new(val));
-          ok=ok && list_add(l,i);
+        case LIST_EDIT_MODE_PREPEND:
+          ok=list_add(replacement, added);
+          if(ok) ok=list_add(replacement, previous);
           break;
-        }
-        case LIST_EDIT_MODE_APPEND: {
-          ok=      list_add(l,i);
-          ok=ok && list_add(l,value_new(val));
+        case LIST_EDIT_MODE_APPEND:
+          ok=list_add(replacement, previous);
+          if(ok) ok=list_add(replacement, added);
           break;
-        }
       }
-      ok=ok && properties_set(n->properties, key, l);
-      if(!ok) list_free(l, true);
-      return ok;
+      if(!ok){
+        list_free(replacement, false);
+        value_free(added);
+        return false;
+      }
+      if(!properties_set(n->properties, key, replacement)){
+        list_free(replacement, false);
+        value_free(added);
+        return false;
+      }
+      /* The old scalar and new value are now both owned by the list. */
+      return true;
     }
     case ITEM_LIST: {
-      list* l=(list*)i;
+      list* l=(list*)previous;
+      value* added=value_new(val);
+      if(!added) return false;
+      bool ok=false;
       switch(mode){
-        case LIST_EDIT_MODE_PREPEND: {
-          return list_ins_n(l,1,value_new(val));
-        }
-        case LIST_EDIT_MODE_APPEND: {
-          return list_add(l,value_new(val));
-        }
+        case LIST_EDIT_MODE_PREPEND:
+          ok=list_ins_n(l,1,added);
+          break;
+        case LIST_EDIT_MODE_APPEND:
+          ok=list_add(l,added);
+          break;
       }
-      return false;
+      if(!ok) value_free(added);
+      return ok;
     }
-    case ITEM_PROPERTIES: {
+    case ITEM_PROPERTIES:
       return false;
-    }
   }
   return false;
 }
@@ -984,64 +1035,76 @@ bool nested_property_edit(object* n, char* path, uint16_t index, char* val, uint
     char* e; index=(uint16_t)strtol(c,&e,10);
   }
   remove_char_in_place(key, '\\');
-  item* i=properties_get(n->properties, key);
+  item* previous=(item*)properties_get(n->properties, key);
   bool ok=false;
-  if(!i){
+
+  if(!previous){
     if(mode==LIST_EDIT_MODE_DELETE) return true;
     if(index==1){
-      ok=properties_set(n->properties, key, value_new(val));
+      value* replacement=value_new(val);
+      if(!replacement) return false;
+      ok=properties_set(n->properties, key, replacement);
+      if(!ok) value_free(replacement);
     }
   }
-  else
-  switch(i->type){
-    case ITEM_VALUE: {
-      if(index && index==1){
-        ok=property_edit(n, key, val, mode);
-      }
+  else switch(previous->type){
+    case ITEM_VALUE:
+      if(index==1) ok=property_edit(n, key, val, mode);
       break;
-    }
+
     case ITEM_LIST: {
-      list* l=(list*)i;
+      list* l=(list*)previous;
       switch(mode){
         case LIST_EDIT_MODE_SET: {
-          item_free(list_get_n(l, index));
-          ok=list_set_n(l, index, value_new(val));
+          value* replacement=value_new(val);
+          if(!replacement) break;
+          item* old=(item*)list_get_n(l, index);
+          if(!old || !list_set_n(l, index, replacement)){
+            value_free(replacement);
+            break;
+          }
+          item_free(old);
+          ok=true;
           break;
         }
-        case LIST_EDIT_MODE_PREPEND: {
-          ok=list_ins_n(l, index, value_new(val));
-          break;
-        }
+        case LIST_EDIT_MODE_PREPEND:
         case LIST_EDIT_MODE_APPEND: {
-          ok=list_ins_n(l, index+1, value_new(val));
+          value* added=value_new(val);
+          if(!added) break;
+          size_t at=(mode==LIST_EDIT_MODE_PREPEND)? index: (size_t)index+1;
+          ok=list_ins_n(l, at, added);
+          if(!ok) value_free(added);
           break;
         }
         case LIST_EDIT_MODE_DELETE: {
+          item* old=(item*)list_get_n(l, index);
           if(val && *val){
-            item* i = list_get_n(l, index);
-            if(i->type == ITEM_VALUE && value_is((value*)i, val)){
-              list_del_n(l, index);
-              item_free(i);
-              ok=true;
-            }
-          }else{
-            item* i = list_del_n(l, index);
-            item_free(i);
-            ok=!!i;
+            if(!old || old->type!=ITEM_VALUE || !value_is((value*)old, val)) break;
           }
-          if(!ok) break;
+          if(!old) break;
+          list_del_n(l, index);
+          item_free(old);
+          ok=true;
           if(list_size(l)==1){
-            properties_set(n->properties, key, list_get_n(l,1));
-            list_free(l, false);
+            item* remaining=(item*)list_get_n(l,1);
+            if(properties_set(n->properties, key, remaining)){
+              /* Transfer the final item out of the list into the property. */
+              list_free(l, false);
+            }
+            else {
+              ok=false;
+            }
           }
           break;
         }
       }
-    }
-    case ITEM_PROPERTIES: {
       break;
     }
+
+    case ITEM_PROPERTIES:
+      break;
   }
+
   if(ok) save_and_notify(n);
   return ok;
 }
@@ -1159,14 +1222,22 @@ void set_to_notify(value* uid, void* data, value* alerted, uint64_t timeout){
     highest_to_notify=h;
     for(n=0; n<MAX_TO_NOTIFY; n++){
       if(to_notify[n].type!=TO_NOTIFY_FREE) continue;
-      ;            to_notify[n].uid=uid;     // Must set type last below ↓ to keep thread safety
-      if(data){    to_notify[n].details.data    = data;    to_notify[n].type=TO_NOTIFY_DATA;    }
+      value* uid_ref=value_ref(uid);
+      value* alerted_ref=alerted? value_ref(alerted): 0;
+      if(!uid_ref || (alerted && !alerted_ref)){
+        value_free(uid_ref);
+        value_free(alerted_ref);
+        log_write("could not retain notification values\\n");
+        break;
+      }
+      ;            to_notify[n].uid=uid_ref; // Publish type last for thread safety.
+      if(data){    to_notify[n].details.data    = data;       to_notify[n].type=TO_NOTIFY_DATA;    }
       else
-      if(alerted){ to_notify[n].details.alerted = alerted; to_notify[n].type=TO_NOTIFY_ALERTED; }
+      if(alerted){ to_notify[n].details.alerted = alerted_ref; to_notify[n].type=TO_NOTIFY_ALERTED; }
       else
-      if(timeout){ to_notify[n].details.timeout = timeout; to_notify[n].type=TO_NOTIFY_TIMEOUT; }
+      if(timeout){ to_notify[n].details.timeout = timeout;    to_notify[n].type=TO_NOTIFY_TIMEOUT; }
       else {
-                   to_notify[n].details.timeout=0;         to_notify[n].type=TO_NOTIFY_NONE;
+                   to_notify[n].details.timeout=0;            to_notify[n].type=TO_NOTIFY_NONE;
       }
       if(n>highest_to_notify) highest_to_notify=n;
       break;
@@ -1199,11 +1270,16 @@ static void remove_to_notify(char* rem_uid){
 
     log_write("removing %s %s\n", uid, to_notify_string(to_notify[n].type));
 
+    value* uid_ref=(value*)to_notify[n].uid;
+    value* alerted_ref=to_notify[n].type==TO_NOTIFY_ALERTED?
+                       (value*)to_notify[n].details.alerted: 0;
     to_notify[n].details.data=0;
     to_notify[n].details.alerted=0;
     to_notify[n].details.timeout=0;
     to_notify[n].uid=0;
     to_notify[n].type = TO_NOTIFY_FREE;
+    value_free(uid_ref);
+    value_free(alerted_ref);
   }
 
   CRITICAL_SECTION_EXIT(cs);
@@ -1230,11 +1306,16 @@ static bool clear_to_notify(value* rem_uid, void* data, value* alerted, uint64_t
 
     if(f){
       found = true;
+      value* uid_ref=(value*)to_notify[n].uid;
+      value* alerted_ref=to_notify[n].type==TO_NOTIFY_ALERTED?
+                         (value*)to_notify[n].details.alerted: 0;
       to_notify[n].details.data=0;
       to_notify[n].details.alerted=0;
       to_notify[n].details.timeout=0;
       to_notify[n].uid=0;
       to_notify[n].type=TO_NOTIFY_FREE;
+      value_free(uid_ref);
+      value_free(alerted_ref);
     }
   }
 
@@ -1264,18 +1345,23 @@ bool run_any_evaluators() {
 
     switch(type){
       case(TO_NOTIFY_NONE): {
+        value* uid_ref=(value*)to_notify[n].uid;
         to_notify[n].type=TO_NOTIFY_FREE;
         run_evaluators(o, 0, 0, false); // REVISIT: same as TO_NOTIFY_DATA
+        value_free(uid_ref);
         break;
       }
       case(TO_NOTIFY_DATA): {
+        value* uid_ref=(value*)to_notify[n].uid;
         void* data = to_notify[n].details.data;
         to_notify[n].type=TO_NOTIFY_FREE;
         run_evaluators(o, data, 0, false); // REVISIT: same as TO_NOTIFY_NONE
+        value_free(uid_ref);
         break;
       }
       case(TO_NOTIFY_ALERTED): {
-        value* alerted = to_notify[n].details.alerted;
+        value* uid_ref=(value*)to_notify[n].uid;
+        value* alerted = (value*)to_notify[n].details.alerted;
         to_notify[n].type=TO_NOTIFY_FREE;
         if(object_is_local(o)){
           run_evaluators(o, 0, alerted, false);
@@ -1283,12 +1369,16 @@ bool run_any_evaluators() {
         else{ // REVISIT: remote if !o
           onp_send_object(value_string(alerted), o? value_string(list_get_n(o->devices, 1)): "all");
         }
+        value_free(alerted);
+        value_free(uid_ref);
         break;
       }
       case(TO_NOTIFY_TIMEOUT): {
+        value* uid_ref=(value*)to_notify[n].uid;
         to_notify[n].type=TO_NOTIFY_FREE;
         start_timer_for_soonest_timeout_if_in_future();
         run_evaluators(o, 0, 0, true);
+        value_free(uid_ref);
         break;
       }
     }
@@ -1522,7 +1612,7 @@ bool onn_loop() {
 static properties* objects_cache=0;
 
 bool add_to_cache(object* n) {
-  if(!objects_cache) objects_cache=properties_new(MAX_OBJECTS);
+  if(!objects_cache) objects_cache=properties_new();
   if(!properties_set(objects_cache, value_string(n->uid), n)){
     log_flash(1,0,0);
     log_write(n->uid? "No more room for objects!! %s\n": "No UID!! %s\n",
@@ -1546,7 +1636,7 @@ object* onn_get_from_cache(char* uid) {
 
   if(!persistence_get(uid, obj_text, MAX_OBJ_TEXT_LEN)) return 0;
 
-  o=object_from_text(obj_text, true, MAX_OBJECT_SIZE);
+  o=object_from_text(obj_text, true);
 
   if(!o || !add_to_cache(o)){
     object_free(o);
@@ -1583,10 +1673,10 @@ static properties* evaluators=0;
 #define MAX_EVALS 7
 
 void onn_set_evaluators(char* name, ...) {
-  if(!evaluators) evaluators = properties_new(32);
+  if(!evaluators) evaluators = properties_new();
   list* evals = (list*)properties_get(evaluators, name);
   if(!evals){
-    evals = list_new(MAX_EVALS);
+    evals = list_new();
     properties_set(evaluators, name, evals);
   }
   else list_clear(evals, false);
@@ -1647,7 +1737,7 @@ static void keep_active_cb(const char* uid, void* ctx){
 
 static void persistence_init(){
 
-  objects_to_save=properties_new(MAX_OBJECTS);
+  objects_to_save=properties_new();
 
   ds = database_storage_new(onn_database_storage_sector_size, onn_database_storage_sector_count);
   if(!ds){ log_write("no database storage!\n"); return; }
@@ -1827,8 +1917,15 @@ void onn_recv_object(object* n) {
     ITEM_SWAP(o,n,version);
     ITEM_SWAP(o,n,properties);
     list_vals_set_del(o->devices, "shell");
-    list_vals_set_add_all(o->devices,  n->devices);  list_free(n->devices,  false); n->devices=0;
-    list_vals_set_add_all(o->notifies, n->notifies); list_free(n->notifies, false); n->notifies=0;
+    /* Merge retains references for values newly added to the destination.
+       The source lists still own their original references and must release
+       them regardless of whether a partial merge encountered allocation failure. */
+    bool devices_merged=list_vals_set_add_all(o->devices, n->devices);
+    list_free(n->devices, true); n->devices=0;
+    bool notifies_merged=list_vals_set_add_all(o->notifies, n->notifies);
+    list_free(n->notifies, true); n->notifies=0;
+    if(!devices_merged || !notifies_merged)
+      log_write("incomplete metadata merge for %s\\n", value_string(o->uid));
     object_free(n);
   }
   if(object_is_remote_device(o)){
