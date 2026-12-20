@@ -1072,7 +1072,7 @@ bool property_edit(object* n, char* key, char* val, uint8_t mode){
     item* previous=(item*)properties_get(n->properties, key);
     if(!(strchr(val, ' ') || strchr(val, '\n'))){
       if(previous && previous->type==ITEM_VALUE &&
-         value_is((value*)previous, val)) return false;
+         value_is((value*)previous, val)) return n->transaction_shadow;
 
       value* replacement=value_new(val);
       if(!replacement) return false;
@@ -1089,7 +1089,7 @@ bool property_edit(object* n, char* key, char* val, uint8_t mode){
     if(previous && previous->type==ITEM_LIST &&
        list_vals_equal((list*)previous, replacement)){
       list_free(replacement, true);
-      return false;
+      return n->transaction_shadow;
     }
     if(!properties_set(n->properties, key, replacement)){
       list_free(replacement, true);
@@ -1103,18 +1103,20 @@ bool property_edit(object* n, char* key, char* val, uint8_t mode){
     if(!val || !*val){
       item* i=(item*)properties_del(n->properties, key);
       item_free(i);
-      return !!i;
+      return !!i || n->transaction_shadow;
     }
     item* i=(item*)properties_get(n->properties, key);
     if(!i) return false;
     switch(i->type){
       case ITEM_VALUE: {
-        if(!value_is((value*)i,val)) return false;
+        if(!value_is((value*)i,val)) return n->transaction_shadow;
         item_free(properties_del(n->properties, key));
         return true;
       }
-      case ITEM_LIST:
-        return list_vals_set_del((list*)i,val);
+      case ITEM_LIST: {
+        bool deleted=list_vals_set_del((list*)i,val);
+        return deleted || (n->transaction_shadow && !list_vals_has((list*)i,val));
+      }
       case ITEM_PROPERTIES:
         return false; // REVISIT
     }
@@ -1248,9 +1250,15 @@ bool nested_property_edit(object* n, char* path, uint16_t index, char* val, uint
         case LIST_EDIT_MODE_DELETE: {
           item* old=(item*)list_get_n(l, index);
           if(val && *val){
-            if(!old || old->type!=ITEM_VALUE || !value_is((value*)old, val)) break;
+            if(!old || old->type!=ITEM_VALUE || !value_is((value*)old, val)){
+              ok=n->transaction_shadow;
+              break;
+            }
           }
-          if(!old) break;
+          if(!old){
+            ok=n->transaction_shadow;
+            break;
+          }
           list_del_n(l, index);
           item_free(old);
           ok=true;
