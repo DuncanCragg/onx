@@ -2,6 +2,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <stdatomic.h>
 
 #include <sync-and-mem.h>
 
@@ -75,18 +76,27 @@ void run_tests() {
 
 // -----------------------------------------------------
 
-static void tick_cb(void* arg){
-  static uint8_t numtix=0;
-  if(numtix<8){
-    numtix++;
-    log_write("tick_cb #%d \"%s\" in_interrupt_context=%d core_id=%d\n",
-               numtix, (char*)arg, in_interrupt_context(), boot_core_id());
-  }
+static _Atomic uint32_t num_tick=0;
+static _Atomic uint32_t num_once=0;
+static _Atomic uintptr_t tick_arg=0;
+static _Atomic uintptr_t once_arg=0;
+static _Atomic uint32_t tick_core=0;
+static _Atomic uint32_t once_core=0;
+static _Atomic uint32_t tick_in_interrupt=0;
+static _Atomic uint32_t once_in_interrupt=0;
+
+static void IRAM_ATTR tick_cb(void* arg){
+  atomic_store_explicit(&tick_arg, (uintptr_t)arg, memory_order_relaxed);
+  atomic_store_explicit(&tick_core, esp_cpu_get_core_id(), memory_order_relaxed);
+  atomic_store_explicit(&tick_in_interrupt, in_interrupt_context()? 1u: 0u, memory_order_relaxed);
+  atomic_fetch_add_explicit(&num_tick, 1u, memory_order_release);
 }
 
-static void once_cb(void* arg){
-  log_write("once_cb \"%s\" in_interrupt_context=%d core_id=%d\n",
-             (char*)arg, in_interrupt_context(), boot_core_id());
+static void IRAM_ATTR once_cb(void* arg){
+  atomic_store_explicit(&once_arg, (uintptr_t)arg, memory_order_relaxed);
+  atomic_store_explicit(&once_core, esp_cpu_get_core_id(), memory_order_relaxed);
+  atomic_store_explicit(&once_in_interrupt, in_interrupt_context()? 1u: 0u, memory_order_relaxed);
+  atomic_fetch_add_explicit(&num_once, 1u, memory_order_release);
 }
 
 // -----------------------------------------------------
@@ -119,6 +129,30 @@ void startup_core0_init(){
 // -----------------------------------------------------
 
 void startup_core0_loop(){
+
+  static uint32_t tick_seen=0;
+  static uint32_t once_seen=0;
+
+  uint32_t ticks=atomic_load_explicit(&num_tick, memory_order_acquire);
+  if(ticks != tick_seen){
+    const char* arg=(const char*)atomic_load_explicit(&tick_arg, memory_order_relaxed);
+    uint32_t core=atomic_load_explicit(&tick_core, memory_order_relaxed);
+    uint32_t irq=atomic_load_explicit(&tick_in_interrupt, memory_order_relaxed);
+    if(ticks <= 8)
+      log_write("tick_cb #%lu \"%s\" in_interrupt_context=%lu core_id=%lu\n",
+                (unsigned long)ticks, arg? arg: "", (unsigned long)irq, (unsigned long)core);
+    tick_seen=ticks;
+  }
+
+  uint32_t onces=atomic_load_explicit(&num_once, memory_order_acquire);
+  if(onces != once_seen){
+    const char* arg=(const char*)atomic_load_explicit(&once_arg, memory_order_relaxed);
+    uint32_t core=atomic_load_explicit(&once_core, memory_order_relaxed);
+    uint32_t irq=atomic_load_explicit(&once_in_interrupt, memory_order_relaxed);
+    log_write("once_cb #%lu \"%s\" in_interrupt_context=%lu core_id=%lu\n",
+              (unsigned long)onces, arg? arg: "", (unsigned long)irq, (unsigned long)core);
+    once_seen=onces;
+  }
 
   static uint32_t disconn=0; if(!log_connected()) disconn++;
 
