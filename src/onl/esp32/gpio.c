@@ -89,5 +89,4 @@ void gpio_wake() {
 
 // ------------------------------------------
 
-/* ESP32 GPIO callbacks are not currently implemented by this platform layer. */
-void gpio_loop(void) {}
+
