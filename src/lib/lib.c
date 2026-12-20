@@ -38,9 +38,13 @@ char* replace_char_in_place(char* s, char* replace, char with){
 }
 
 char* remove_char_in_place(char* s, char remove){
+  if(!s) return 0;
   char* pr=s;
   char* pw=s;
-  while(*pr){ if(*pr==remove) pr++; *pw++ = *pr++; }
+  while(*pr){
+    if(*pr!=remove) *pw++=*pr;
+    pr++;
+  }
   *pw=0;
   return s;
 }
