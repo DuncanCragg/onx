@@ -10,6 +10,7 @@
 #include <onx/log.h>
 #include <onx/random.h>
 #include <onx/time.h>
+#include <onx/irq-callbacks.h>
 #include <lib/database.h>
 #include <lib/items.h>
 #include <onn.h>
