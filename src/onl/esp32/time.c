@@ -104,7 +104,7 @@ uint16_t time_tick(time_up_cb cb, void* arg, uint32_t every_ms){
   const esp_timer_create_args_t periodic_timer_args = {
     .callback = cb,
     .arg = arg,
-    .dispatch_method = ESP_TIMER_TASK,
+    .dispatch_method = ESP_TIMER_ISR,
     .skip_unhandled_events = true,
     .name = "periodic"
   };
@@ -124,7 +124,7 @@ uint16_t time_once(time_up_cb cb, void* arg, uint32_t after_ms){
   const esp_timer_create_args_t oneshot_timer_args = {
     .callback = cb,
     .arg = arg,
-    .dispatch_method = ESP_TIMER_TASK,
+    .dispatch_method = ESP_TIMER_ISR,
     .skip_unhandled_events = true,
     .name = "one-shot"
   };
