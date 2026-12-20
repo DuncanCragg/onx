@@ -3,6 +3,13 @@
 #include <string.h>
 #include <stdarg.h>
 
+#if defined(ESP_PLATFORM)
+#include <esp_attr.h>
+#define LOG_TIMER_IRAM_ATTR IRAM_ATTR
+#else
+#define LOG_TIMER_IRAM_ATTR
+#endif
+
 #include <sync-and-mem.h>
 
 #include <lib/lib.h>
@@ -314,7 +321,7 @@ static void set_flash_state(){
 #define FLASHES_NUM 3
 #define FLASHES_TMS 100
 
-static void flash_time_cb(void*) {
+static void LOG_TIMER_IRAM_ATTR flash_time_cb(void*) {
   __atomic_store_n(&flash_tick_pending, 1u, __ATOMIC_RELEASE);
 }
 
