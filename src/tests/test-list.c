@@ -12,7 +12,7 @@ void test_list() {
 
   char buf[32];
 
-  list* li=list_new(4);
+  list* li=list_new();
                                  list_add(  li, value_new("y"));
                                  list_add(  li, value_new("3"));
 
@@ -49,17 +49,19 @@ void test_list() {
   tests_assert(                   list_add(  li,value_new("N")),   "should be able to add a fourth item");
   tests_assert(                   list_size( li)==4,               "size should be 4");
 
-  tests_assert(                  !list_add(  li,value_new("X")),   "shouldn't be able to add a fifth item");
-  tests_assert(                   list_vals_set_add(li, "N"),   "set-add accepts an existing value at capacity");
-  tests_assert(                  !list_vals_set_add(li, "X"),   "set-add reports failure for a new value at capacity");
-  tests_assert(                   list_size( li)==4,               "size should still be 4");
+  tests_assert(                   list_add(li,value_new("X")),   "list grows beyond its initial capacity");
+  tests_assert_equal_num(         list_size(li),5,                  "list size grows to five");
+  tests_assert(                   list_vals_set_add(li, "N"),   "set-add accepts an existing value");
+  tests_assert(                   list_vals_set_add(li, "X"),   "set-add accepts an existing value");
+  value_free((value*)list_del_n(li,5));
+  tests_assert_equal_num(         list_size(li),4,                  "can delete from the grown list");
 
-  list* lj=list_new(4);
+  list* lj=list_new();
   list_add(lj, value_new("z"));
   tests_assert(                  !list_vals_equal(li, lj),         "lists not equal");
 
   list_free(lj, true);
-  lj = list_vals_new_from("y 5 + N", 5);
+  lj = list_vals_new_from("y 5 + N");
   tests_assert(                   list_vals_equal(li, lj),         "lists equal");
   list_free(lj, true);
 
@@ -68,7 +70,7 @@ void test_list() {
   tests_assert_equal(             list_get_n(lj,1),         "a",      "list_new_from correct 1st el");
   tests_assert(                   list_get_n(lj,2)     ==    0,       "list_new_from correct 2nd el");
   tests_assert_equal(item_to_text(list_get_n(lj,3),buf,32), "banana", "list_new_from correct 3rd el");
-  list_free(lj, true);
+  list_free(lj, false);
 
   tests_assert_equal_num(         list_items_find( li, (item*)value_new("y")), 1, "y is found at location 1");
   tests_assert_equal_num(         list_items_find( li, (item*)value_new("5")), 2, "5 is found at location 2");
@@ -115,42 +117,42 @@ void test_list() {
   tests_assert_equal_num(         list_size( li), 0,               "can clear the list");
 
   list_free(li, false);
-  li=list_vals_new_from(" one\n", 1);
+  li=list_vals_new_from(" one\n");
   tests_assert(         list_size(li)==1,              "size should be 1");
   tests_assert_equal(item_to_text(li, buf, 32), "one", "can parse whitespace separated lists");
 
   list_free(li, false);
-  li=list_vals_new_from(" one\n ", 1);
+  li=list_vals_new_from(" one\n ");
   tests_assert(         list_size(li)==1,              "size should be 1");
   tests_assert_equal(item_to_text(li, buf, 32), "one", "can parse whitespace separated lists");
 
   list_free(li, false);
-  li=list_vals_new_from(" one\n two", 2);
+  li=list_vals_new_from(" one\n two");
   tests_assert(         list_size(li)==2,                  "size should be 2");
   tests_assert_equal(item_to_text(li, buf, 32), "one two", "can parse whitespace separated lists");
 
   list_free(li, false);
-  li=list_vals_new_from(" one\n two  three  \n ", 3);
+  li=list_vals_new_from(" one\n two  three  \n ");
   tests_assert(         list_size(li)==3,                        "size should be 3");
   tests_assert_equal(item_to_text(li, buf, 32), "one two three", "can parse whitespace separated lists");
 
   list_free(li, false);
-  li=list_vals_new_from_fixed(" one\n");
+  li=list_vals_new_from(" one\n");
   tests_assert(         list_size(li)==1,              "size should be 1");
   tests_assert_equal(item_to_text(li, buf, 32), "one", "can parse whitespace separated lists");
 
   list_free(li, false);
-  li=list_vals_new_from_fixed(" one\n ");
+  li=list_vals_new_from(" one\n ");
   tests_assert(         list_size(li)==1,              "size should be 1");
   tests_assert_equal(item_to_text(li, buf, 32), "one", "can parse whitespace separated lists");
 
   list_free(li, false);
-  li=list_vals_new_from_fixed(" one\n two");
+  li=list_vals_new_from(" one\n two");
   tests_assert(         list_size(li)==2,                  "size should be 2");
   tests_assert_equal(item_to_text(li, buf, 32), "one two", "can parse whitespace separated lists");
 
   list_free(li, false);
-  li=list_vals_new_from_fixed(" one\n two  three  \n ");
+  li=list_vals_new_from(" one\n two  three  \n ");
   tests_assert(         list_size(li)==3,                        "size should be 3");
   tests_assert_equal(item_to_text(li, buf, 32), "one two three", "can parse whitespace separated lists");
 
@@ -171,10 +173,34 @@ void test_list() {
   list_free(lj, false);
 }
 
+
+void test_list_growth() {
+  list* li = list_new();
+  bool ok = li != 0;
+  char token[24];
+  for(size_t i = 0; ok && i < 300; i++) {
+    snprintf(token, sizeof(token), "item-%lu", (unsigned long)i);
+    ok = list_vals_add(li, token);
+  }
+  tests_assert(ok, "list grows through repeated appends");
+  tests_assert_equal_num((int)list_size(li), 300, "dynamic list holds 300 values");
+  tests_assert_equal(value_string((value*)list_get_n(li, 257)),
+                     "item-256", "indexed access works after multiple growths");
+  tests_assert(list_ins_n(li, 2, value_new("inserted")),
+               "insert works after growth");
+  tests_assert_equal(value_string((value*)list_get_n(li, 2)),
+                     "inserted", "insert keeps one-based ordering");
+  value_free((value*)list_del_n(li, 2));
+  tests_assert_equal(value_string((value*)list_get_n(li, 2)),
+                     "item-1", "delete restores the original ordering");
+  list_free(li, true);
+}
+
 void run_list_tests() {
 
   log_write("------list tests-----\n");
 
   test_list();
+  test_list_growth();
 }
 
