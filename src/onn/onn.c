@@ -42,8 +42,8 @@ static bool    add_notify(object* o, char* notifyuid);
 static bool    rem_notify(object* o, char* notifyuid);
 static void    save_and_notify(object* n);
 static void    show_notifies(object* o);
-static object* object_new_with_uid(value* uid, char* evaluator, char* is, uint8_t max_size);
-static object* new_object(value* uid, value* version, char* evaluator, char* is, uint8_t max_size);
+static object* object_new_with_uid(value* uid, char* evaluator, char* is);
+static object* new_object(value* uid, value* version, char* evaluator, char* is);
 static object* new_shell(value* uid);
 static void    run_evaluators(object* o, void* data, value* alerted, bool timedout);
 static bool    run_any_evaluators();
@@ -123,8 +123,8 @@ bool object_is_remote_device(object* o){
 
 // ----------------------------------------------------------
 
-object* object_new_from(char* obj_text, uint8_t max_size) {
-  object* n=object_from_text(obj_text, false, max_size);
+object* object_new_from(char* obj_text) {
+  object* n=object_from_text(obj_text, false);
   if(!n) return 0;
   char* uid=value_string(n->uid);
   if(onn_get_from_cache(uid)){
@@ -136,32 +136,32 @@ object* object_new_from(char* obj_text, uint8_t max_size) {
   return n;
 }
 
-static object* object_new_with_uid(value* uid, char* evaluator, char* is, uint8_t max_size) {
-  object* n=new_object(uid, value_new("1"), evaluator, is, max_size);
+static object* object_new_with_uid(value* uid, char* evaluator, char* is) {
+  object* n=new_object(uid, value_new("1"), evaluator, is);
   if(!n) return 0;
   n->devices  = 0;  // none for new locals: only when off net/remote
-  n->notifies = list_new(OBJECT_MAX_NOTIFIES);
+  n->notifies = list_new();
   if(!add_to_cache_and_persist(n)){ object_free(n); return 0; }
   return n;
 }
 
-static object* new_object(value* uid, value* version, char* evaluator, char* is, uint8_t max_size) {
+static object* new_object(value* uid, value* version, char* evaluator, char* is) {
   object* n=(object*)mem_alloc(sizeof(object));
   n->uid=uid;
   n->version=version? version: value_new("1");
-  n->properties=properties_new(max_size);
+  n->properties=properties_new();
   if(evaluator) n->evaluator=value_new(evaluator);
   if(is) property_edit(n, "is", is, LIST_EDIT_MODE_SET);
   return n;
 }
 
-object* object_new(char* uid, char* evaluator, char* is, uint8_t max_size) {
+object* object_new(char* uid, char* evaluator, char* is) {
   if(onn_get_from_cache(uid)){
     log_write("Attempt to create an object with UID %s that already exists\n", uid);
     return 0;
   }
   value* uid_v = uid? value_new(uid): random_uid(onn_test_uid_prefix);
-  return object_new_with_uid(uid_v, evaluator, is, max_size);
+  return object_new_with_uid(uid_v, evaluator, is);
 }
 
 void log_syntax_fl(char* fi, int li, char* t, char* p){
@@ -179,12 +179,12 @@ static object* object_from_parts(value* uid,
                                  value* cache,
                                  value* persist,
                                  value* timer,
-                                 uint8_t max_size){
+                                 ){
 
-  object* n=new_object(uid, version, 0, 0, max_size);
+  object* n=new_object(uid, version, 0, 0);
 
-  if(devices)   n->devices  = list_vals_new_from(devices,  OBJECT_MAX_DEVICES);
-  ;             n->notifies = list_vals_new_from(notifies, OBJECT_MAX_NOTIFIES);
+  if(devices)   n->devices  = list_vals_new_from(devices);
+  ;             n->notifies = list_vals_new_from(notifies);
   if(evaluator) n->evaluator=evaluator;
   if(cache)     n->cache=cache;
   if(persist)   n->persist=persist;
@@ -193,7 +193,7 @@ static object* object_from_parts(value* uid,
   return n;
 }
 
-object* object_from_text(char* obj_text, bool need_uid_ver, uint8_t max_size){
+object* object_from_text(char* obj_text, bool need_uid_ver){
 
   object* n=0;
   bool    failed=false;
@@ -240,7 +240,7 @@ object* object_from_text(char* obj_text, bool need_uid_ver, uint8_t max_size){
       if(!n){
         if(need_uid_ver && (!uid || !version)) FREE_BREAK_1;
         if(!uid) uid=random_uid(onn_test_uid_prefix);
-        n=object_from_parts(uid, version, devices, notifies, evaluator, cache, persist, timer, max_size);
+        n=object_from_parts(uid, version, devices, notifies, evaluator, cache, persist, timer);
         owned=true;
       }
       if(!n){ log_write("Can't build object: %s\n", uid? value_string(uid): "no uid"); return 0; }
@@ -306,9 +306,9 @@ object* new_shell(value* uid){
   object* n=(object*)mem_alloc(sizeof(object));
   n->uid=uid;
   n->version=value_new("0");
-  n->devices  = list_vals_new_from("shell", OBJECT_MAX_DEVICES);
+  n->devices  = list_vals_new_from("shell");
   n->notifies = list_new(OBJECT_MAX_NOTIFIES);
-  n->properties=properties_new(MAX_OBJECT_SIZE);
+  n->properties=properties_new();
   return n;
 }
 
@@ -888,7 +888,7 @@ bool property_edit(object* n, char* key, char* val, uint8_t mode){
       item_free(i);
       return properties_set(n->properties, key, value_new(val));
     }
-    list* l=list_vals_new_from(val, MAX_LIST_SIZE);
+    list* l=list_vals_new_from(val);
     if(i && i->type==ITEM_LIST && list_vals_equal((list*)i, l)){ list_free(l, true); return false; }
     item_free(i);
     bool ok=properties_set(n->properties, key, l);
@@ -933,7 +933,7 @@ bool property_edit(object* n, char* key, char* val, uint8_t mode){
   }
   switch(i->type){
     case ITEM_VALUE: {
-      list* l=list_new(MAX_LIST_SIZE);
+      list* l=list_new();
       bool ok=false;
       switch(mode){
         case LIST_EDIT_MODE_PREPEND: {
@@ -1522,7 +1522,7 @@ bool onn_loop() {
 static properties* objects_cache=0;
 
 bool add_to_cache(object* n) {
-  if(!objects_cache) objects_cache=properties_new(MAX_OBJECTS);
+  if(!objects_cache) objects_cache=properties_new();
   if(!properties_set(objects_cache, value_string(n->uid), n)){
     log_flash(1,0,0);
     log_write(n->uid? "No more room for objects!! %s\n": "No UID!! %s\n",
@@ -1546,7 +1546,7 @@ object* onn_get_from_cache(char* uid) {
 
   if(!persistence_get(uid, obj_text, MAX_OBJ_TEXT_LEN)) return 0;
 
-  o=object_from_text(obj_text, true, MAX_OBJECT_SIZE);
+  o=object_from_text(obj_text, true);
 
   if(!o || !add_to_cache(o)){
     object_free(o);
@@ -1583,10 +1583,10 @@ static properties* evaluators=0;
 #define MAX_EVALS 7
 
 void onn_set_evaluators(char* name, ...) {
-  if(!evaluators) evaluators = properties_new(32);
+  if(!evaluators) evaluators = properties_new();
   list* evals = (list*)properties_get(evaluators, name);
   if(!evals){
-    evals = list_new(MAX_EVALS);
+    evals = list_new();
     properties_set(evaluators, name, evals);
   }
   else list_clear(evals, false);
@@ -1647,7 +1647,7 @@ static void keep_active_cb(const char* uid, void* ctx){
 
 static void persistence_init(){
 
-  objects_to_save=properties_new(MAX_OBJECTS);
+  objects_to_save=properties_new();
 
   ds = database_storage_new(onn_database_storage_sector_size, onn_database_storage_sector_count);
   if(!ds){ log_write("no database storage!\n"); return; }
