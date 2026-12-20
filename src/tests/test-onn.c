@@ -918,8 +918,9 @@ static bool evaluate_transaction_watcher(object* o, void* data){
 
 static bool transaction_abort_after_edit(object* shadow, void* context){
   (void)context;
+  static const char* const invalid_values[]={"valid","not valid"};
   if(!object_property_set(shadow,"rollback-only","temporary")) return false;
-  return false;
+  return object_property_set_values(shadow,"invalid-sequence",invalid_values,2);
 }
 
 static const char* const transaction_sequence[]={"red","green","blue"};
@@ -935,6 +936,7 @@ static bool transaction_change_many(object* shadow, void* context){
 
 static bool transaction_no_change(object* shadow, void* context){
   (void)context;
+  if(!object_property_set(shadow,"alpha","one")) return false;
   return object_property_set_values(shadow,"sequence",
                                     transaction_sequence,3);
 }
