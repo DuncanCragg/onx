@@ -219,6 +219,7 @@ NRF5_SOURCES = \
 ../onl/nrf52/startup.c \
 ../onl/nrf52/mem.c \
 ../onl/nrf52/time.c \
+../onl/nrf52/irq-callbacks.c \
 ../onl/nrf52/random.c \
 ../onl/nrf52/gpio.c \
 ../onl/nrf52/user-io.c \
