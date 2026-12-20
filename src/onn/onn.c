@@ -306,6 +306,7 @@ observe observe_from_text(char* u){
 
 object* new_shell(value* uid){
   object* n=(object*)mem_alloc(sizeof(object));
+  n->transaction_shadow=false;
   n->uid=uid;
   n->version=value_new("0");
   n->devices  = list_vals_new_from("shell");
@@ -863,7 +864,12 @@ static bool direct_property_key(char* path, char* key, size_t capacity){
   if(length>=capacity) return false;
   memcpy(key,path,length+1);
   remove_char_in_place(key,'\\');
-  return *key!=0;
+  if(!*key || !strcmp(key,"UID") || !strcmp(key,"Ver") ||
+     !strcmp(key,"Devices") || !strcmp(key,"Notify") ||
+     !strcmp(key,"Eval") || !strcmp(key,"Cache") ||
+     !strcmp(key,"Persist") || !strcmp(key,"Timer") ||
+     !strcmp(key,"Notifying") || !strcmp(key,"Alerted")) return false;
+  return true;
 }
 
 static size_t property_sequence_length(item* i){
@@ -1662,7 +1668,7 @@ object_transaction_result object_transaction(object* n,
   if(object_is_local(n)){
     int32_t version=value_int32(n->version);
     if(version==INT32_MAX){
-      log_write("ONN transaction version overflow for %s\\n", value_string(n->uid));
+      log_write("ONN transaction version overflow for %s\n", value_string(n->uid));
       properties_free(shadow.properties,true);
       return OBJECT_TRANSACTION_FAILED;
     }
