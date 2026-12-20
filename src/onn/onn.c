@@ -183,11 +183,11 @@ void log_syntax_fl(char* fi, int li, char* t, char* p){
   if(before_len) memcpy(before, t+offset-before_len, before_len);
   if(current_len) memcpy(current, t+offset, current_len);
 
-  size_t after_len=textlen-offset;
-  if(after_len>4) after_len-=4;
-  else after_len=0;
+  size_t after_start=offset+before_len;
+  if(after_start>textlen) after_start=textlen;
+  size_t after_len=textlen-after_start;
   if(after_len>4) after_len=4;
-  if(after_len) memcpy(after, t+offset+4, after_len);
+  if(after_len) memcpy(after, t+after_start, after_len);
 
   log_write("%s:%d %.8s..%s>>%s<<%s\n", fi,li, t, before, current, after);
 }
