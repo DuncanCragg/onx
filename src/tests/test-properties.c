@@ -148,26 +148,37 @@ void test_properties_copy_equal() {
 
 void test_properties_growth() {
   properties* op = properties_new();
-  bool ok = op != 0;
+  value* shared = value_new("shared-growth-test-value");
+  if(!op || !shared) {
+    tests_assert(false, "allocate property growth test fixtures");
+    properties_free(op, true);
+    value_free(shared);
+    return;
+  }
+
+  bool ok = true;
   char key[24];
-  for(size_t i = 0; ok && i < 150; i++) {
+  /* 72 entries cross the former 64-entry limit without exhausting the
+     nRF52840 dongle's 8 KB heap with hundreds of distinct interned values. */
+  for(size_t i = 0; ok && i < 72; i++) {
     snprintf(key, sizeof(key), "key-%lu", (unsigned long)i);
-    value* v = value_new_fmt("value-%lu", (unsigned long)i);
+    value* v = value_ref(shared);
     ok = v && properties_set(op, key, v);
     if(!ok) value_free(v);
   }
   tests_assert(ok, "properties grow through repeated insertions");
-  tests_assert_equal_num((int)properties_size(op),150, "dynamic map holds 150 properties");
+  tests_assert_equal_num((int)properties_size(op),72, "dynamic map holds 72 properties");
   tests_assert_equal(properties_key_n(op,1), "key-0", "insertion order starts with first key");
-  tests_assert_equal(properties_key_n(op,150), "key-149", "insertion order includes final key");
-  tests_assert_equal(value_string((value*)properties_get(op,"key-73")),
-                     "value-73", "hash lookup works after rehashes");
-  item_free((item*)properties_del(op,"key-73"));
-  tests_assert(!properties_get(op,"key-73"), "deleted key is no longer found");
-  tests_assert_equal(properties_key_n(op,74), "key-74",
+  tests_assert_equal(properties_key_n(op,72), "key-71", "insertion order includes final key");
+  tests_assert(properties_get(op,"key-37") == shared,
+               "hash lookup works after rehashes");
+  item_free((item*)properties_del(op,"key-37"));
+  tests_assert(!properties_get(op,"key-37"), "deleted key is no longer found");
+  tests_assert_equal(properties_key_n(op,38), "key-38",
                      "ordered index remains correct after deletion");
-  tests_assert_equal_num((int)properties_size(op),149, "map size follows deletion");
+  tests_assert_equal_num((int)properties_size(op),71, "map size follows deletion");
   properties_free(op,true);
+  value_free(shared);
 }
 
 void run_properties_tests() {
