@@ -199,22 +199,17 @@ static int16_t log_write_mode_main(uint8_t mode, char* file, uint32_t line, cons
 
 int16_t log_write_mode(uint8_t mode, char* file, uint32_t line, const char* fmt, ...){
 
-  // log_write_mode(): in this function WE ONLY USE STD LIB FUNCTIONS
-  // so g'tee not re-entering via accidental log_write
-  // plus all of this could be in interrupt context, so needs to be light
+  /* Never format or buffer arbitrary messages in interrupt context.
+     printf implementations may use allocator state internally. */
+  if(in_interrupt_context()){
+    __atomic_fetch_add(&irq_log_calls, 1u, __ATOMIC_RELAXED);
+    return 0;
+  }
 
   int16_t r=0;
 
   va_list args;
   va_start(args, fmt);
-
-  /* Never format or buffer arbitrary messages in interrupt context. In
-     particular, printf implementations may use allocator state internally. */
-  if(in_interrupt_context()){
-    __atomic_fetch_add(&irq_log_calls, 1u, __ATOMIC_RELAXED);
-    va_end(args);
-    return 0;
-  }
 
   bool fl=(mode==1 || mode==3);
 #ifdef NARROW_LOGGING
