@@ -47,7 +47,16 @@ static void enqueue_callback(const irq_callback_event_t* event) {
     if(callback_overflows != UINT32_MAX) callback_overflows++;
   }
   else{
-    callback_queue[head]=*event;
+    callback_queue[head].type=event->type;
+    if(event->type==IRQ_CALLBACK_TIMER){
+      callback_queue[head].callback.timer.cb=event->callback.timer.cb;
+      callback_queue[head].callback.timer.arg=event->callback.timer.arg;
+    }
+    else{
+      callback_queue[head].callback.gpio.cb=event->callback.gpio.cb;
+      callback_queue[head].callback.gpio.pin=event->callback.gpio.pin;
+      callback_queue[head].callback.gpio.edge=event->callback.gpio.edge;
+    }
     __DMB();
     callback_head=next;
   }
