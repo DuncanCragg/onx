@@ -22,6 +22,7 @@
 #include <onx/random.h>
 #include <onx/time.h>
 #include <onx/gpio.h>
+#include <onx/irq-callbacks.h>
 #include <lib/items.h>
 
 #include <lib/database.h>
@@ -1876,8 +1877,7 @@ bool onn_loop() {
     return true;
   }
 
-  time_loop();
-  gpio_loop();
+  irq_callbacks_loop();
 
   bool lka=false, pka=false, oka=false, eka=false;
 
