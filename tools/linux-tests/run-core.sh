@@ -1,0 +1,29 @@
+#!/usr/bin/env bash
+set -euo pipefail
+ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
+OUT="${TMPDIR:-/tmp}/onx-linux-tests"
+mkdir -p "$OUT"
+CFLAGS=(-std=gnu11 -O0 -g -Wall -Wextra \
+  -Wno-unused-parameter -Wno-unused-function -Wno-sign-compare \
+  -Wno-discarded-qualifiers -Wno-pointer-sign -Wno-misleading-indentation)
+if [[ "${SANITIZE:-0}" == "1" ]]; then
+  CFLAGS+=(-fsanitize=address,undefined -fno-omit-frame-pointer)
+fi
+cc "${CFLAGS[@]}" \
+  -I"$(dirname "$0")/include" -I"$ROOT/include" -I"$ROOT/src/onp" -I"$ROOT/src/ont" -I"$ROOT/src/ont/g2d-disp-lcd" -I"$ROOT/src/ont/magic3/u-watch" -I"$ROOT/src/onl/display-st7789" -I"$ROOT/src/onl/nrf52/magic3" \
+  "$ROOT/src/lib/lib.c" \
+  "$ROOT/src/lib/list.c" \
+  "$ROOT/src/lib/properties.c" \
+  "$ROOT/src/lib/value.c" \
+  "$ROOT/src/lib/database.c" \
+  "$ROOT/src/lib/tests.c" \
+  "$ROOT/src/onn/onn.c" \
+  "$ROOT/src/onp/logic-evaluators.c" \
+  "$ROOT/src/tests/test-list.c" \
+  "$ROOT/src/tests/test-properties.c" \
+  "$ROOT/src/tests/test-value.c" \
+  "$ROOT/src/tests/test-onn.c" \
+  "$(dirname "$0")/support/host-platform.c" \
+  "$(dirname "$0")/support/core-main.c" \
+  -lm -o "$OUT/onx-core-tests"
+exec "$OUT/onx-core-tests"
