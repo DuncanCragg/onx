@@ -667,6 +667,12 @@ void test_from_text() {
   char banana_rem[] = "banana";
   tests_assert_equal(remove_char_in_place(banana_rem, 'a'), "bnn", "can remove all of a given char");
 
+  char all_removed[] = "xxxxx";
+  tests_assert_equal(remove_char_in_place(all_removed, 'x'), "", "can remove every character including the terminator-adjacent one");
+
+  char single_removed[] = "x";
+  tests_assert_equal(remove_char_in_place(single_removed, 'x'), "", "can remove the only character in a string");
+
   char banana_rep[] = "banana";
   tests_assert_equal(replace_char_in_place(banana_rep, "nb", 'm'), "mamama", "can replace all of a given char set");
 
