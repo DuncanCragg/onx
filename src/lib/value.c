@@ -53,15 +53,17 @@ value* value_new(char* val) {
 
   value* ours=(value*)properties_get(all_values, val);
   if(ours){
+    if(ours->refs==UINT16_MAX){
+      log_write("value reference count overflow: %s\\n", ours->val);
+      CRITICAL_SECTION_RETURN(cs,0);
+    }
     ours->refs++;
-    // prob not being freed if getting big: 65536 refs
     if(ours->refs > 32 && strcmp(val,"1")
                        && strncmp(val,"uid-",4)
                        && strcmp(val,"editable") // static candidates
                        && !strchr(val, ' ')){
-      log_write("VREF! #%d %s\n", ours->refs, ours->val);
+      log_write("VREF! #%d %s\\n", ours->refs, ours->val);
     }
-    if(ours->refs==0){  log_write("V00!%s\n", ours->val); ours->refs++; }
     CRITICAL_SECTION_RETURN(cs,ours);
   }
   if(properties_size(all_values) >= MAX_VALUES){
@@ -109,6 +111,10 @@ value* value_new_fmt(char* fmt, ...){
 value* value_ref(value* v) {
   if(!v) return 0;
   CRITICAL_SECTION_ENTER(cs);
+  if(v->refs==UINT16_MAX){
+    log_write("value reference count overflow: %s\\n", v->val);
+    CRITICAL_SECTION_RETURN(cs,0);
+  }
   v->refs++;
   CRITICAL_SECTION_RETURN(cs,v);
 }
@@ -117,6 +123,11 @@ void value_free(value* v) {
 
   if(!v) return;
   CRITICAL_SECTION_ENTER(cs);
+  if(!v->refs){
+    log_write("value reference count underflow: %s\\n", v->val);
+    CRITICAL_SECTION_EXIT(cs);
+    return;
+  }
   v->refs--;
   if(v->refs){
     CRITICAL_SECTION_EXIT(cs);
