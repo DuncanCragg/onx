@@ -169,8 +169,27 @@ object* object_new(char* uid, char* evaluator, char* is) {
 }
 
 void log_syntax_fl(char* fi, int li, char* t, char* p){
-  uint8_t charsback = p-t < 4? p-t: 4;
-  log_write("%s:%d %.8s..%.4s>>%.4s<<%.4s\n", fi,li, t, p-charsback, p, p+charsback);
+  size_t textlen=strlen(t);
+  size_t offset=(size_t)(p-t);
+  if(offset>textlen) offset=textlen;
+
+  char before[5]={0};
+  char current[5]={0};
+  char after[5]={0};
+
+  size_t before_len=offset<4? offset: 4;
+  size_t current_len=textlen-offset;
+  if(current_len>4) current_len=4;
+  if(before_len) memcpy(before, t+offset-before_len, before_len);
+  if(current_len) memcpy(current, t+offset, current_len);
+
+  size_t after_len=textlen-offset;
+  if(after_len>4) after_len-=4;
+  else after_len=0;
+  if(after_len>4) after_len=4;
+  if(after_len) memcpy(after, t+offset+4, after_len);
+
+  log_write("%s:%d %.8s..%s>>%s<<%s\n", fi,li, t, before, current, after);
 }
 
 #define log_syntax(t,p) log_syntax_fl(__FILE__,__LINE__, t,p)
