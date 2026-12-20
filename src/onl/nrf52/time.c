@@ -364,6 +364,8 @@ bool time_stop(uint16_t id) {
  * more timer work cannot keep this dispatch pass running indefinitely.
  */
 void time_loop(void) {
+  if(in_interrupt_context()) { log_write("time_loop called in interrupt context\\n"); return; }
+
   uint8_t stop=callback_head;
   while(callback_tail!=stop){
     uint8_t tail=callback_tail;
