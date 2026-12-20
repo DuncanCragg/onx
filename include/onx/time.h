@@ -32,14 +32,16 @@ void     time_delay_us(uint32_t us);
 void     time_es_set(uint64_t es); // set current epoch seconds
 uint64_t time_es();                // Unix epoch seconds
 
-/* Timer callbacks are dispatched by time_loop() in main-loop context. */
+/* Timer callback context is platform-specific. ESP32 ISR-dispatch callbacks
+ * run in interrupt context and must be ISR-safe. Platforms that defer
+ * callbacks dispatch them from main-loop context via time_loop(). */
 typedef void (*time_up_cb)(void* arg);
 
 uint16_t time_tick(time_up_cb cb, void* arg, uint32_t every_ms);
 uint16_t time_once(time_up_cb cb, void* arg, uint32_t after_ms);
 bool     time_stop(uint16_t id);
 
-/* Dispatch timer callbacks deferred from interrupt context. */
+/* Dispatch timer callbacks deferred from interrupt context, where supported. */
 void     time_loop();
 
 #endif
