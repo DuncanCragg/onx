@@ -10,7 +10,7 @@
 
 #define RULE_KEY_LEN       96
 #define RULE_PATH_LEN      MAX_PATH_LEN
-#define RULE_MAX_MATCHES   MAX_LIST_SIZE
+#define RULE_MAX_MATCHES   256 /* cap one rule scan's positions array */
 
 typedef struct {
   char     list[RULE_KEY_LEN * 2]; /* escaped target property path */
