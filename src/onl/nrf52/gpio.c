@@ -299,7 +299,7 @@ void gpio_wake()
 /* Run after the hardware ISR has recorded events. Application callbacks may
    perform I/O, allocate memory, or enter ONN; none of that belongs in an ISR. */
 void gpio_loop(void) {
-  if(in_interrupt_context()) { log_write("gpio_loop called in interrupt context\\n"); return; }
+  if(in_interrupt_context()) { log_write("gpio_loop called in interrupt context\n"); return; }
 
   uint8_t stop=callback_head;
   while(callback_tail!=stop){
