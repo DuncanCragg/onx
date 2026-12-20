@@ -22,8 +22,8 @@ static bool para_sequence_from_text(para_sequence* sequence, const char* text,
     return false;
   sequence->n = 0;
   char* save = 0;
-  for(char* token = strtok_r(storage, " ", &save); token;
-      token = strtok_r(0, " ", &save)) {
+  for(char* token = strtok_r(storage, " \t\n\r\f\v", &save); token;
+      token = strtok_r(0, " \t\n\r\f\v", &save)) {
     if(sequence->n == PARA_MERGE_MAX) return false;
     sequence->words[sequence->n++] = token;
   }
