@@ -52,10 +52,13 @@ static volatile int   num_waiting_on_connect=0;
    performed by handle_connected() in core 0's normal ONP loop. */
 static uint32_t connected_serial_due = 0;
 static uint32_t connected_radio_due  = 0;
+static uint32_t connected_ipv6_due   = 0;
 static uint8_t  connect_serial_token;
 static uint8_t  connect_radio_token;
+static uint8_t  connect_ipv6_token;
 static char     connected_serial_channel[] = "serial";
 static char     connected_radio_channel[]  = "radio";
+static char     connected_ipv6_channel[]   = "ipv6";
 
 // A policy limit on known peers, independent of dynamic list capacity.
 #define MAX_PEERS 32
@@ -225,6 +228,7 @@ bool handle_connected(){
   /* This runs from onp_loop() on core 0, not from the timer ISR. */
   collect_connected_channel_events(&connected_serial_due, connected_serial_channel);
   collect_connected_channel_events(&connected_radio_due,  connected_radio_channel);
+  collect_connected_channel_events(&connected_ipv6_due,   connected_ipv6_channel);
 
   if(!list_size(connected_channels)) return num_waiting_on_connect > 0;
   object_to_text(onn_device_object, send_buff,SEND_BUFF_SIZE, OBJECT_TO_TEXT_NETWORK);
@@ -322,6 +326,7 @@ void on_connect(char* channel) {
   void* token = 0;
   if(!strcmp(channel, "serial")) token = &connect_serial_token;
   if(!strcmp(channel, "radio"))  token = &connect_radio_token;
+  if(!strcmp(channel, "ipv6"))   token = &connect_ipv6_token;
   if(!token){
     log_write("ONP unknown connection channel: %s\n", channel);
     return;
@@ -335,12 +340,15 @@ void on_connect(char* channel) {
              num_waiting_on_connect);
 }
 
-void ONP_TIMER_IRAM_ATTR connect_time_cb(void* token) {
+static void ONP_TIMER_IRAM_ATTR connect_time_cb(void* token) {
   if(token == &connect_serial_token)
     __atomic_fetch_add(&connected_serial_due, 1u, __ATOMIC_RELAXED);
   else
   if(token == &connect_radio_token)
     __atomic_fetch_add(&connected_radio_due, 1u, __ATOMIC_RELAXED);
+  else
+  if(token == &connect_ipv6_token)
+    __atomic_fetch_add(&connected_ipv6_due, 1u, __ATOMIC_RELAXED);
 }
 
 static bool recv_observe(uint16_t len, char* chansub){
