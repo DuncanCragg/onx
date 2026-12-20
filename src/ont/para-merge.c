@@ -166,10 +166,11 @@ static bool ranges_overlap(const diff_hunk* a, const diff_hunk* b) {
   return a->start < b->end && b->start < a->end;
 }
 
-static bool append_words(para_sequence* out, const para_sequence* from,
-                         uint16_t start, uint16_t count) {
-  if((uint32_t)out->n + count > PARA_MERGE_MAX) return false;
-  for(uint16_t i = 0; i < count; i++) out->words[out->n++] = from->words[start + i];
+bool para_sequence_append(para_sequence* to, const para_sequence* from,
+                          uint16_t start, uint16_t count) {
+  if(!to || !from || (uint32_t)start + count > from->n ||
+     (uint32_t)to->n + count > PARA_MERGE_MAX) return false;
+  for(uint16_t i = 0; i < count; i++) to->words[to->n++] = from->words[start + i];
   return true;
 }
 
@@ -219,8 +220,8 @@ para_merge_result para_sequence_merge3(const para_sequence* base,
     if(take_remote && ri >= nr) take_remote = false;
     if(take_remote) {
       diff_hunk* h = &remote[ri++];
-      if(h->start < cursor || !append_words(merged, base, cursor, h->start - cursor) ||
-         !append_words(merged, current, h->replacement_start, h->replacement_count))
+      if(h->start < cursor || !para_sequence_append(merged, base, cursor, h->start - cursor) ||
+         !para_sequence_append(merged, current, h->replacement_start, h->replacement_count))
         return PARA_MERGE_LIMIT;
       cursor = h->end;
       continue;
@@ -229,12 +230,12 @@ para_merge_result para_sequence_merge3(const para_sequence* base,
     if(li < nl && skip_local[li]) { li++; continue; }
     if(li >= nl) continue;
     diff_hunk* h = &local[li++];
-    if(h->start < cursor || !append_words(merged, base, cursor, h->start - cursor) ||
-       !append_words(merged, desired, h->replacement_start, h->replacement_count))
+    if(h->start < cursor || !para_sequence_append(merged, base, cursor, h->start - cursor) ||
+       !para_sequence_append(merged, desired, h->replacement_start, h->replacement_count))
       return PARA_MERGE_LIMIT;
     cursor = h->end;
   }
-  if(cursor > base->n || !append_words(merged, base, cursor, base->n - cursor))
+  if(cursor > base->n || !para_sequence_append(merged, base, cursor, base->n - cursor))
     return PARA_MERGE_LIMIT;
   return PARA_MERGE_OK;
 }
