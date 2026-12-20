@@ -4,6 +4,7 @@
 #include <unistd.h>
 
 #include <esp_timer.h>
+#include <esp_attr.h>
 #include <esp_rom_sys.h>
 #include <esp_log.h>
 #include <esp_sleep.h>
@@ -22,7 +23,7 @@ static volatile bool initialised=false;
 static CRITICAL_SECTION epoch_cs = { .lock = ATOMIC_FLAG_INIT };
 static uint64_t epoch_seconds=1675959628;
 
-static void every_second(void*) {
+static void IRAM_ATTR every_second(void*) {
   CRITICAL_SECTION_ENTER(epoch_cs);
   epoch_seconds++;
   CRITICAL_SECTION_EXIT(epoch_cs);
