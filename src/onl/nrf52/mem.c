@@ -57,7 +57,6 @@ static uint32_t memgrind_tot=0;
 #endif
 
 static void memgrind_alloc(void* pntr, char* func, uint16_t line, uint16_t size){
-  if(in_interrupt_context()) log_write("mem_alloc INT CTXT!!\n");
   if(!bot_alloc) bot_alloc=pntr;
   if(pntr > top_alloc){
     top_alloc=pntr;
@@ -84,7 +83,6 @@ static void memgrind_alloc(void* pntr, char* func, uint16_t line, uint16_t size)
 }
 
 static void memgrind_free(void* pntr){
-  if(in_interrupt_context()) log_write("mem_free INT CTXT!!\n");
 #ifdef DO_GRIND_THE_MEM
   for(uint16_t i=0; i<memgrind_top; i++){
     if(memgrind_pntr[i]==pntr){
