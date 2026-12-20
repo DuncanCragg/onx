@@ -41,6 +41,9 @@ static properties*    device_to_chansub = 0;
 static volatile list* connected_channels = 0;
 static volatile int   num_waiting_on_connect=0;
 
+// A policy limit on known peers, independent of dynamic list capacity.
+#define MAX_PEERS 32
+
 static void set_chansub_of_device(char* device, char* chansub){
   if(!properties_get(device_to_chansub, device) &&
      properties_size(device_to_chansub) >= MAX_PEERS) return;
@@ -65,7 +68,6 @@ void channel_on_recv(bool connect, char* channel) {
 
 #define MAX_OBS_PENDING 32
 #define MAX_OBJ_PENDING 32
-#define MAX_PEERS 32
 
 static list* channels    = 0;
 static list* serial_ttys = 0;
@@ -74,10 +76,10 @@ static list* radio_bands = 0;
 
 void onp_init() {
 
-  channels    = list_vals_new_from_fixed(onp_channels);
-  serial_ttys = list_vals_new_from_fixed(onp_serial_ttys);
-  ipv6_groups = list_vals_new_from_fixed(onp_ipv6_groups);
-  radio_bands = list_vals_new_from_fixed(onp_radio_bands);
+  channels    = list_vals_new_from(onp_channels);
+  serial_ttys = list_vals_new_from(onp_serial_ttys);
+  ipv6_groups = list_vals_new_from(onp_ipv6_groups);
+  radio_bands = list_vals_new_from(onp_radio_bands);
 
   onp_channel_serial = list_vals_has(channels,"serial");
   onp_channel_ipv6   = list_vals_has(channels,"ipv6");
