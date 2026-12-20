@@ -50,12 +50,22 @@ void log_user_key_cb(void) {}
 bool log_connected(void) { return true; }
 
 static unsigned uid_seq = 1;
-static value* make_uid(const char* prefix) {
-  char b[128]; snprintf(b,sizeof(b),"uid-%s-%u",prefix?prefix:"host",uid_seq++); return value_new(b);
-}
 void random_init(void) {}
-uint8_t random_byte(void) { return (uint8_t)(uid_seq++); }
+uint8_t random_byte(void) { return (uint8_t)(uid_seq++ * 37u + 11u); }
 uint8_t random_ish_byte(void) { return random_byte(); }
+static value* make_uid(const char* prefix) {
+  char b[24];
+  if(prefix && strlen(prefix) >= 4){
+    snprintf(b, sizeof(b), "uid-%.4s-%02x%02x-%02x%02x-%02x%02x",
+      prefix, random_ish_byte(), random_ish_byte(), random_ish_byte(),
+      random_ish_byte(), random_ish_byte(), random_ish_byte());
+  } else {
+    snprintf(b, sizeof(b), "uid-%02x%02x-%02x%02x-%02x%02x-%02x%02x",
+      random_ish_byte(), random_ish_byte(), random_ish_byte(), random_ish_byte(),
+      random_ish_byte(), random_ish_byte(), random_ish_byte(), random_ish_byte());
+  }
+  return value_new(b);
+}
 value* random_uid(char* p) { return make_uid(p); }
 value* random_device_uid(char* p) { return make_uid(p); }
 
@@ -100,4 +110,3 @@ void onp_send_object(char* uid,char* dev) {(void)uid;(void)dev;}
 void boot_feed_watchdog(void) {}
 bool serial_loop(void) { return false; }
 void show_bytes_and_chars(uint32_t a, uint8_t* b, uint16_t n) {(void)a;(void)b;(void)n;}
-bool evaluate_device_logic(object* o, void* d) {(void)o;(void)d;return true;}
