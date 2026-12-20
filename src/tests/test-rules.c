@@ -839,7 +839,7 @@ void run_evaluate_onr_rule_tests() {
   object_property_set(rule,"first","old => changed");
   object_property_set(rule,"second","=> @missing");
 
-  object* target=object_new(0,"eval_onr_rule","onr transaction target");
+  object* target=object_new(0,"eval_onr_rule","onr test");
   char* targetuid=object_property(target,"UID");
   object_property_set(target,"Rules",ruleuid);
   object_property_set(target,"first","old");
@@ -871,6 +871,7 @@ void run_evaluate_onr_rule_tests() {
                          "successful multi-property RHS increments Ver once");
 
 
+  }
 }
 
 
