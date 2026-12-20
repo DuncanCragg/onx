@@ -7,33 +7,6 @@
 
 #define EDIT_RULE_LEN 256
 
-typedef struct {
-  char* words[PARA_MERGE_MAX];
-  uint16_t n;
-} ui_words;
-
-static bool para_words_to_property(object* o, char* key, const ui_words* words) {
-  char text[MAX_OBJ_TEXT_LEN];
-  size_t used = 0;
-  text[0] = 0;
-  for(uint16_t i = 0; i < words->n; i++) {
-    size_t len = strlen(words->words[i]);
-    size_t sep = i? 1: 0;
-    if(used + sep + len + 1 > sizeof(text)) return false;
-    if(sep) text[used++] = ' ';
-    memcpy(text + used, words->words[i], len);
-    used += len;
-    text[used] = 0;
-  }
-  if(object_property_set(o, key, text[0]? text: 0)) return true;
-  if(object_property_length(o, key) != words->n) return false;
-  for(uint16_t i = 0; i < words->n; i++) {
-    char* have = object_property_get_n(o, key, i + 1);
-    if(!have || strcmp(have, words->words[i])) return false;
-  }
-  return true;
-}
-
 typedef enum {
   PARA_SET_TEXT,
   PARA_PREPEND_TEXT,
@@ -43,36 +16,26 @@ typedef enum {
   PARA_DELETE_EXPECTING_TEXT
 } para_text_operation;
 
-static bool para_words_from_text(ui_words* words, const char* text,
-                                 char* storage, size_t storage_size) {
-  if(!vsnprintf_ok(storage, storage_size, "%s", text? text: "")) return false;
-  words->n = 0;
+static bool para_sequence_from_text(para_sequence* sequence, const char* text,
+                                    char* storage, size_t storage_size) {
+  if(!sequence || !vsnprintf_ok(storage, storage_size, "%s", text? text: ""))
+    return false;
+  sequence->n = 0;
   char* save = 0;
   for(char* token = strtok_r(storage, " ", &save); token;
       token = strtok_r(0, " ", &save)) {
-    if(words->n == PARA_MERGE_MAX) return false;
-    words->words[words->n++] = token;
+    if(sequence->n == PARA_MERGE_MAX) return false;
+    sequence->words[sequence->n++] = token;
   }
   return true;
 }
 
-static bool para_words_append(ui_words* to, const ui_words* from,
-                              uint16_t start, uint16_t count) {
-  if((uint32_t)to->n + count > PARA_MERGE_MAX || start + count > from->n)
-    return false;
-  for(uint16_t i = 0; i < count; i++) to->words[to->n++] = from->words[start + i];
-  return true;
-}
-
-static bool para_words_append_property(ui_words* to, object* from,
-                                       uint16_t start, uint16_t count) {
-  if((uint32_t)to->n + count > PARA_MERGE_MAX ||
-     (uint32_t)start + count > object_property_length(from, "text")) return false;
-  for(uint16_t i = 0; i < count; i++) {
-    char* word = object_property_get_n(from, "text", start + i + 1);
-    if(!word) return false;
-    to->words[to->n++] = word;
-  }
+static bool para_sequence_append(para_sequence* to, const para_sequence* from,
+                                 uint16_t start, uint16_t count) {
+  if((uint32_t)start + count > from->n ||
+     (uint32_t)to->n + count > PARA_MERGE_MAX) return false;
+  for(uint16_t i = 0; i < count; i++)
+    to->words[to->n++] = from->words[start + i];
   return true;
 }
 
@@ -81,202 +44,124 @@ static bool para_words_append_property(ui_words* to, object* from,
 static bool para_apply_ui_edit(object* request, para_text_operation operation,
                                uint16_t index, const char* value,
                                const char* expected) {
-  ui_words incoming = {0}, result = {0};
+  para_sequence current = {0}, incoming = {0}, result = {0};
   char incoming_storage[EDIT_RULE_LEN];
-  uint16_t current_n = object_property_length(request, "text");
+  if(!para_sequence_from_property(&current, request, "text")) return false;
 
   if((operation == PARA_SET_TEXT || operation == PARA_PREPEND_TEXT ||
       operation == PARA_APPEND_TEXT || operation == PARA_INSERT_TEXT ||
       operation == PARA_DELETE_EXPECTING_TEXT) &&
-     !para_words_from_text(&incoming,
+     !para_sequence_from_text(&incoming,
        operation == PARA_DELETE_EXPECTING_TEXT? expected: value,
        incoming_storage, sizeof(incoming_storage))) return false;
 
   switch(operation) {
     case PARA_SET_TEXT:
-      if(!para_words_append(&result, &incoming, 0, incoming.n)) return false;
+      if(!para_sequence_append(&result, &incoming, 0, incoming.n)) return false;
       break;
 
     case PARA_PREPEND_TEXT:
-      if(!para_words_append(&result, &incoming, 0, incoming.n) ||
-         !para_words_append_property(&result, request, 0, current_n)) return false;
+      if(!para_sequence_append(&result, &incoming, 0, incoming.n) ||
+         !para_sequence_append(&result, &current, 0, current.n)) return false;
       break;
 
     case PARA_APPEND_TEXT:
-      if(!para_words_append_property(&result, request, 0, current_n) ||
-         !para_words_append(&result, &incoming, 0, incoming.n)) return false;
+      if(!para_sequence_append(&result, &current, 0, current.n) ||
+         !para_sequence_append(&result, &incoming, 0, incoming.n)) return false;
       break;
 
     case PARA_INSERT_TEXT: {
       uint16_t at = index? index - 1: 0;
-      if(at > current_n) at = current_n;
-      if(!para_words_append_property(&result, request, 0, at) ||
-         !para_words_append(&result, &incoming, 0, incoming.n) ||
-         !para_words_append_property(&result, request, at, current_n - at)) return false;
+      if(at > current.n) at = current.n;
+      if(!para_sequence_append(&result, &current, 0, at) ||
+         !para_sequence_append(&result, &incoming, 0, incoming.n) ||
+         !para_sequence_append(&result, &current, at, current.n - at)) return false;
       break;
     }
 
     case PARA_DELETE_TEXT: {
       if(!index) break; /* index zero deletes the whole sequence */
-      if(index > current_n) return false;
+      if(index > current.n) return false;
       uint16_t at = index - 1;
-      if(!para_words_append_property(&result, request, 0, at) ||
-         !para_words_append_property(&result, request, at + 1,
-                                    current_n - at - 1)) return false;
+      if(!para_sequence_append(&result, &current, 0, at) ||
+         !para_sequence_append(&result, &current, at + 1,
+                               current.n - at - 1)) return false;
       break;
     }
 
     case PARA_DELETE_EXPECTING_TEXT: {
-      if(!index || index > current_n || !incoming.n ||
-         index - 1 + incoming.n > current_n) return false;
+      if(!index || index > current.n || !incoming.n ||
+         (uint32_t)index - 1 + incoming.n > current.n) return false;
       uint16_t at = index - 1;
-      for(uint16_t i = 0; i < incoming.n; i++) {
-        char* have = object_property_get_n(request, "text", at + i + 1);
-        if(!have || strcmp(have, incoming.words[i])) return false;
-      }
-      if(!para_words_append_property(&result, request, 0, at) ||
-         !para_words_append_property(&result, request, at + incoming.n,
-                                    current_n - at - incoming.n)) return false;
+      for(uint16_t i = 0; i < incoming.n; i++)
+        if(strcmp(current.words[at + i], incoming.words[i])) return false;
+      if(!para_sequence_append(&result, &current, 0, at) ||
+         !para_sequence_append(&result, &current, at + incoming.n,
+                               current.n - at - incoming.n)) return false;
       break;
     }
   }
 
-  return para_words_to_property(request, "text", &result);
+  return object_property_set_values(request, "text", result.words, result.n);
 }
 
-static bool para_sequence_equal_properties(object* o, const char* a, const char* b) {
-  uint16_t na = object_property_length(o, (char*)a);
-  uint16_t nb = object_property_length(o, (char*)b);
-  if(na != nb) return false;
-  for(uint16_t i = 1; i <= na; i++) {
-    char* av = object_property_get_n(o, (char*)a, i);
-    char* bv = object_property_get_n(o, (char*)b, i);
-    if(!av || !bv || strcmp(av, bv)) return false;
-  }
-  return true;
-}
+typedef struct {
+  const para_sequence* text;
+  const char* version;
+  const char* target_uid;
+} para_reset_context;
 
-static bool para_sequences_equal_between(object* a, const char* a_key,
-                                         object* b, const char* b_key) {
-  uint16_t na = object_property_length(a, (char*)a_key);
-  uint16_t nb = object_property_length(b, (char*)b_key);
-  if(na != nb) return false;
-  for(uint16_t i = 1; i <= na; i++) {
-    char* av = object_property_get_n(a, (char*)a_key, i);
-    char* bv = object_property_get_n(b, (char*)b_key, i);
-    if(!av || !bv || strcmp(av, bv)) return false;
-  }
-  return true;
-}
-
-static bool para_copy_property_sequence(object* from, const char* from_key,
-                                        object* to, const char* to_key) {
-  char text[MAX_OBJ_TEXT_LEN];
-  size_t used = 0;
-  uint16_t n = object_property_length(from, (char*)from_key);
-  text[0] = 0;
-  for(uint16_t i = 1; i <= n; i++) {
-    char* word = object_property_get_n(from, (char*)from_key, i);
-    if(!word) return false;
-    size_t len = strlen(word), sep = i > 1? 1: 0;
-    if(used + sep + len + 1 > sizeof(text)) return false;
-    if(sep) text[used++] = ' ';
-    memcpy(text + used, word, len);
-    used += len;
-    text[used] = 0;
-  }
-  if(object_property_set(to, (char*)to_key, text[0]? text: 0)) return true;
-  return para_sequences_equal_between(from, from_key, to, to_key);
+static bool reset_para_intent(object* shadow, void* context) {
+  const para_reset_context* reset = context;
+  return object_property_set_values(shadow, "base-text",
+                                    reset->text->words, reset->text->n) &&
+         object_property_set_values(shadow, "text",
+                                    reset->text->words, reset->text->n) &&
+         object_property_set(shadow, "base-ver-edit", (char*)reset->version) &&
+         object_property_set(shadow, "target-uid", (char*)reset->target_uid);
 }
 
 static bool para_reset_base(object* request, object* target, char* target_uid) {
-  if(!para_copy_property_sequence(target, "text", request, "base-text")) return false;
-  if(!para_copy_property_sequence(target, "text", request, "text")) return false;
+  para_sequence text = {0};
+  if(!para_sequence_from_property(&text, target, "text")) return false;
   char* version = object_property(target, "ver-edit");
   if(!version) version = "1";
-  if(!object_property_set(request, "base-ver-edit", version)) {
-    char* have = object_property(request, "base-ver-edit");
-    if(!have || strcmp(have, version)) return false;
-  }
-  return object_property_set(request, "target-uid", target_uid) ||
-         (object_property(request, "target-uid") &&
-          !strcmp(object_property(request, "target-uid"), target_uid));
+  para_reset_context reset = { &text, version, target_uid };
+  return object_transaction(request, reset_para_intent, &reset) !=
+         OBJECT_TRANSACTION_FAILED;
 }
-
-static bool property_is_single_value(object* o, const char* key,
-                                     const char* value) {
-  if(object_property_length(o, (char*)key) != 1) return false;
-  char* have = object_property_get_n(o, (char*)key, 1);
-  return have && !strcmp(have, value);
-}
-
-static bool set_or_same(object* o, const char* key, const char* value) {
-  if(object_property_set(o, (char*)key, (char*)value)) return true;
-  return property_is_single_value(o, key, value);
-}
-
 
 #define PARA_INTENT_RETRY_MS 2000
 
 static struct {
   para_sequence base, desired, current, merged;
-  char current_text[MAX_OBJ_TEXT_LEN];
-  char merged_text[MAX_OBJ_TEXT_LEN];
 } para_intent_work;
 
 static char para_retry_target_uid[MAX_UID_LEN];
 static char para_retry_target_version[32];
 static uint32_t para_retry_at_ms;
 
-static bool para_sequence_from_property(para_sequence* seq, object* o,
-                                        const char* key) {
-  seq->n = object_property_length(o, (char*)key);
-  if(seq->n > PARA_MERGE_MAX) return false;
-  for(uint16_t i = 0; i < seq->n; i++) {
-    char* word = object_property_get_n(o, (char*)key, i + 1);
-    if(!word) return false;
-    seq->words[i] = word;
-  }
-  return true;
+typedef struct {
+  const para_sequence* base;
+  const para_sequence* desired;
+  const char* version;
+} para_intent_update;
+
+static bool update_para_intent(object* shadow, void* context) {
+  const para_intent_update* update = context;
+  return object_property_set_values(shadow, "base-text",
+                                    update->base->words, update->base->n) &&
+         object_property_set_values(shadow, "text",
+                                    update->desired->words, update->desired->n) &&
+         object_property_set(shadow, "base-ver-edit", (char*)update->version);
 }
 
-static bool para_sequence_to_text(const para_sequence* seq, char* out,
-                                  size_t out_size) {
-  size_t used = 0;
-  if(!out_size) return false;
-  out[0] = 0;
-  for(uint16_t i = 0; i < seq->n; i++) {
-    const char* word = seq->words[i];
-    size_t len = strlen(word), sep = i? 1: 0;
-    if(used + sep + len + 1 > out_size) return false;
-    if(sep) out[used++] = ' ';
-    memcpy(out + used, word, len);
-    used += len;
-    out[used] = 0;
-  }
-  return true;
-}
-
-static bool para_property_matches_text(object* o, const char* key,
-                                        const char* wanted) {
-  uint16_t n = object_property_length(o, (char*)key);
-  const char* at = wanted? wanted: "";
-  for(uint16_t i = 1; i <= n; i++) {
-    char* have = object_property_get_n(o, (char*)key, i);
-    if(!have || !*at) return false;
-    const char* end = strchr(at, ' ');
-    size_t len = end? (size_t)(end - at): strlen(at);
-    if(strlen(have) != len || strncmp(have, at, len)) return false;
-    at = end? end + 1: at + len;
-  }
-  return !*at;
-}
-
-static bool para_set_property_text(object* o, const char* key,
-                                   const char* text) {
-  if(object_property_set(o, (char*)key, (char*)(text && *text? text: 0)))
-    return true;
-  return para_property_matches_text(o, key, text);
+static bool para_update_intent(object* request, const para_sequence* base,
+                               const para_sequence* desired,
+                               const char* version) {
+  para_intent_update update = { base, desired, version };
+  return object_transaction(request, update_para_intent, &update) !=
+         OBJECT_TRANSACTION_FAILED;
 }
 
 static bool para_retry_due(char* target_uid, const char* target_version) {
@@ -305,7 +190,7 @@ static void para_request_send(object* request, char* target_uid,
 
 static void para_request_finish_update(object* request, char* target_uid,
                                        object* target) {
-  if(para_sequence_equal_properties(request, "base-text", "text")) return;
+  if(object_property_sequences_equal(request, "base-text", "text")) return;
   char* version = object_property(target, "ver-edit");
   if(!version) version = "1";
   para_request_send(request, target_uid, version);
@@ -332,33 +217,16 @@ static bool para_reconcile_intent(char* target_uid, object* target,
   char* version = object_property(target, "ver-edit");
   if(!version) version = "1";
 
-  if(!para_sequence_to_text(current, para_intent_work.current_text,
-                            sizeof(para_intent_work.current_text))) return true;
-
   if(result == PARA_MERGE_OK && para_sequence_equal(merged, current)) {
     /* The visible paragraph evidences the requested change. Retire the
        pending edit but retain the subscription for later edits on this UID. */
-    if(!para_set_property_text(request, "base-text",
-                               para_intent_work.current_text) ||
-       !para_set_property_text(request, "text", para_intent_work.current_text) ||
-       !set_or_same(request, "base-ver-edit", version)) {
-      return true;
-    }
+    if(!para_update_intent(request, current, current, version)) return true;
     return false;
   }
 
   if(result == PARA_MERGE_OK && !para_sequence_equal(base, current)) {
-    /* Preserve the user's edit while moving its base to the newly visible
-       paragraph. Serialize both sequences before changing the old base: the
-       merged words may still point into that base's property storage. */
-    if(!para_sequence_to_text(merged, para_intent_work.merged_text,
-                              sizeof(para_intent_work.merged_text))) return true;
-    if(!para_set_property_text(request, "base-text",
-                               para_intent_work.current_text) ||
-       !para_set_property_text(request, "text", para_intent_work.merged_text) ||
-       !set_or_same(request, "base-ver-edit", version)) {
-      return true;
-    }
+    /* Preserve the user's edit while advancing its base to the visible state. */
+    if(!para_update_intent(request, current, merged, version)) return true;
     if(send) para_request_send(request, target_uid, version);
     return true;
   }
