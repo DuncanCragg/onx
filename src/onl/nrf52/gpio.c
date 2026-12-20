@@ -312,7 +312,7 @@ void gpio_loop(void) {
   if(overflows!=callback_overflows_reported){
     uint32_t dropped=overflows-callback_overflows_reported;
     callback_overflows_reported=overflows;
-    log_write("gpio: dropped %lu deferred callback(s) (total %lu)\\n",
+    log_write("gpio: dropped %lu deferred callback(s) (total %lu)\n",
               (unsigned long)dropped, (unsigned long)overflows);
   }
 }
