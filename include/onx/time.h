@@ -36,14 +36,11 @@ uint64_t time_es();                // Unix epoch seconds
  * run in interrupt context: no allocation/free, logging, blocking, or
  * non-ISR-safe peripheral/application calls. Add IRAM_ATTR when required by
  * the SDK configuration. Platforms that defer callbacks dispatch them from
- * main-loop context via time_loop(). */
+ * normal execution via irq_callbacks_loop(). */
 typedef void (*time_up_cb)(void* arg);
 
 uint16_t time_tick(time_up_cb cb, void* arg, uint32_t every_ms);
 uint16_t time_once(time_up_cb cb, void* arg, uint32_t after_ms);
 bool     time_stop(uint16_t id);
-
-/* Dispatch timer callbacks deferred from interrupt context, where supported. */
-void     time_loop();
 
 #endif
