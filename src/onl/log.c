@@ -320,6 +320,10 @@ static void flash_time_cb(void*) {
 }
 
 void log_flash_current_file_line(char* file, uint32_t line, uint8_t r, uint8_t g, uint8_t b){
+  if(in_interrupt_context()){
+    __atomic_fetch_add(&irq_log_calls, 1u, __ATOMIC_RELAXED);
+    return;
+  }
 #ifdef ONLY_FLASH_111
   if(r+g+b != 3) return;
 #endif
