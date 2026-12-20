@@ -1918,8 +1918,15 @@ void onn_recv_object(object* n) {
     ITEM_SWAP(o,n,version);
     ITEM_SWAP(o,n,properties);
     list_vals_set_del(o->devices, "shell");
-    list_vals_set_add_all(o->devices,  n->devices);  list_free(n->devices,  false); n->devices=0;
-    list_vals_set_add_all(o->notifies, n->notifies); list_free(n->notifies, false); n->notifies=0;
+    /* Merge retains references for values newly added to the destination.
+       The source lists still own their original references and must release
+       them regardless of whether a partial merge encountered allocation failure. */
+    bool devices_merged=list_vals_set_add_all(o->devices, n->devices);
+    list_free(n->devices, true); n->devices=0;
+    bool notifies_merged=list_vals_set_add_all(o->notifies, n->notifies);
+    list_free(n->notifies, true); n->notifies=0;
+    if(!devices_merged || !notifies_merged)
+      log_write("incomplete metadata merge for %s\\n", value_string(o->uid));
     object_free(n);
   }
   if(object_is_remote_device(o)){
