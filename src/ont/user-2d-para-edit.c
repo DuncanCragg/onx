@@ -381,7 +381,6 @@ static void submit_para_edit(char* target_uid,
   object* request = get_or_make_response_for(target_uid,
                                             "para-edit-intent-",
                                             "para edit intent",
-                                             PARA_INTENT_MAX_PROPS,
                                              true);
   if(!request) return;
 
@@ -429,7 +428,6 @@ object* para_edit_intent_for(char* target_uid) {
   return get_or_make_response_for(target_uid,
                                  "para-edit-intent-",
                                  "para edit intent",
-                                  PARA_INTENT_MAX_PROPS,
                                   false);
 }
 
