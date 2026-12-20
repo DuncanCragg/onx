@@ -145,23 +145,6 @@ static bool para_apply_ui_edit(object* request, para_text_operation operation,
   return para_words_to_property(request, "text", &result);
 }
 
-static object* response_for(char* target_uid, const char* prefix,
-                            const char* type, uint8_t max_props, bool create) {
-  char key[MAX_UID_LEN + 32];
-  if(!edit_format(key, sizeof(key), "%s%s", prefix, target_uid)) return 0;
-  char* uid = object_property(responses, key);
-  object* response = uid? onn_get_from_cache(uid): 0;
-  if(!response && create) {
-    response = object_new(0, 0, (char*)type, max_props);
-    if(!response) return 0;
-    if(!object_property_setwise_insert(response, "Notifying", target_uid)) return 0;
-    char response_uid[MAX_UID_LEN];
-    snprintf(response_uid, sizeof(response_uid), "%s", object_property(response, "UID"));
-    if(!object_property_set(responses, key, response_uid)) return 0;
-  }
-  return response;
-}
-
 static bool para_sequence_equal_properties(object* o, const char* a, const char* b) {
   uint16_t na = object_property_length(o, (char*)a);
   uint16_t nb = object_property_length(o, (char*)b);
@@ -395,8 +378,11 @@ static void submit_para_edit(char* target_uid,
 
   object* target = target_uid? onn_get_from_cache(target_uid): 0;
   if(!target) return;
-  object* request = response_for(target_uid, "para-edit-intent-",
-                                 "para edit intent", PARA_INTENT_MAX_PROPS, true);
+  object* request = get_or_make_response_for(target_uid,
+                                            "para-edit-intent-",
+                                            "para edit intent",
+                                             PARA_INTENT_MAX_PROPS,
+                                             true);
   if(!request) return;
 
   para_reconcile_intent(target_uid, target, request, false);
@@ -408,7 +394,6 @@ static void submit_para_edit(char* target_uid,
 
   para_request_finish_update(request, target_uid, target);
 }
-
 
 void para_edit_set(char* target_uid, char* val) {
   if(!target_uid || !val) return;
@@ -441,8 +426,11 @@ void para_edit_delete_this(char* target_uid, uint16_t index, char* val) {
 }
 
 static object* paragraph_request(char* target_uid) {
-  return response_for(target_uid, "para-edit-intent-", "para edit intent",
-                      PARA_INTENT_MAX_PROPS, false);
+  return get_or_make_response_for(target_uid,
+                                 "para-edit-intent-",
+                                 "para edit intent",
+                                  PARA_INTENT_MAX_PROPS,
+                                  false);
 }
 
 uint32_t para_edit_key(char* target_uid) {

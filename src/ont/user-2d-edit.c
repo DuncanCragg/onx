@@ -29,23 +29,6 @@ static bool edit_escape_tokens(const char* in, char* out, size_t size) {
   return true;
 }
 
-static object* response_for(char* target_uid, const char* prefix,
-                            const char* type, uint8_t max_props, bool create) {
-  char key[MAX_UID_LEN + 32];
-  if(!edit_format(key, sizeof(key), "%s%s", prefix, target_uid)) return 0;
-  char* uid = object_property(responses, key);
-  object* response = uid? onn_get_from_cache(uid): 0;
-  if(!response && create) {
-    response = object_new(0, 0, (char*)type, max_props);
-    if(!response) return 0;
-    if(!object_property_setwise_insert(response, "Notifying", target_uid)) return 0;
-    char response_uid[MAX_UID_LEN];
-    snprintf(response_uid, sizeof(response_uid), "%s", object_property(response, "UID"));
-    if(!object_property_set(responses, key, response_uid)) return 0;
-  }
-  return response;
-}
-
 static bool property_is_single_value(object* o, const char* key,
                                      const char* value) {
   if(object_property_length(o, (char*)key) != 1) return false;
@@ -71,8 +54,12 @@ static void submit_generic_edit(char* target_uid, object* target,
                                 char* keypath, char* operation) {
   char type[EDIT_KEYPATH_LEN];
   if(!generic_edit_rule_type(target_type, type, sizeof(type))) return;
-  object* request = response_for(target_uid, "edit-rule-", type,
-                                 EDIT_RULE_MAX_PROPS, true);
+
+  object* request = get_or_make_response_for(target_uid,
+                                            "edit-rule-",
+                                             type,
+                                             EDIT_RULE_MAX_PROPS,
+                                             true);
   if(!request) return;
 
 

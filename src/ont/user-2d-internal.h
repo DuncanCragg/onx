@@ -15,13 +15,14 @@
 #include <time.h>
 
 #include <lib/items.h>
-#include <onx/mem.h>
+#include <lib/colours.h>
 #include <lib/lib.h>
+
+#include <onx/mem.h>
 #include <onx/time.h>
 #include <onx/log.h>
-#include <onx/user-in.h>
 
-#include <lib/colours.h>
+#include <onx/user-in.h>
 
 #include <onn.h>
 
@@ -163,6 +164,14 @@ void act_grab_index(uint16_t index, bool delete_too);                  // ...an 
 void act_drop_control(uint16_t control);                               // swiped right: top inventory item into the viewed object
 void act_drop_index(uint16_t index);                                   // ...into the item
 void act_back(void);                                                   // as the back button: closes a slid-aside page, else goes back
+
+// --------------------------------------------------------
+
+object* get_or_make_response_for(char*       target_uid,
+                                 const char* prefix,
+                                 const char* type,
+                                 uint8_t     max_props,
+                                 bool        create    );
 
 // -------------------- user-2d-edit.c --------------------
 //

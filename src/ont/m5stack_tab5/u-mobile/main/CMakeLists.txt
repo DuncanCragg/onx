@@ -59,6 +59,7 @@ idf_component_register(
     "../../../../ont/user-2d-para-edit.c"
     "../../../../ont/user-2d-widgets.c"
 
+    "../../../../ont/responses.c"
     "../../../../ont/keyboard.c"
     "../../../../ont/logic-evaluators.c"
 

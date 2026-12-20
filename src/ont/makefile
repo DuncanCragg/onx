@@ -342,6 +342,7 @@ MAGIC3_WATCH_SOURCES = \
 ./user-2d-edit.c \
 ./user-2d-para-edit.c \
 ./user-2d-widgets.c \
+./responses.c \
 ./keyboard.c \
 ./logic-evaluators.c \
 ./onx-u.c \
