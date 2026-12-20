@@ -22,6 +22,7 @@ char* mem_strdup_fl(char* func, int line, const char* s) { (void)func; (void)lin
 void mem_freestr_fl(char* func, int line, char* s) { (void)func; (void)line; free(s); }
 void mem_strncpy(char* dst, const char* src, size_t n) { if(n) { strncpy(dst, src, n); dst[n-1] = 0; } }
 void mem_init(void) {}
+uint32_t mem_irq_violations(void) { return 0; }
 uint32_t mem_used(void) { return 0; }
 void mem_show_allocated(bool clear) { (void)clear; }
 void mem_report_every(uint64_t ms) { (void)ms; }
