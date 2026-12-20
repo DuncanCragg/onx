@@ -38,4 +38,7 @@ uint16_t time_tick(time_up_cb cb, void* arg, uint32_t every_ms);
 uint16_t time_once(time_up_cb cb, void* arg, uint32_t after_ms);
 bool     time_stop(uint16_t id);
 
+/* Dispatch timer callbacks deferred from interrupt context. */
+void     time_loop();
+
 #endif
