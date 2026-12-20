@@ -153,5 +153,6 @@ bool time_stop(uint16_t id) {
 
 
 
-/* ESP_TIMER_ISR dispatches callbacks directly in interrupt context. */
-void time_loop(void) {}
+/* ESP_TIMER_ISR dispatches timer callbacks directly in interrupt context.
+   This platform currently has no deferred hardware callbacks. */
+void irq_callbacks_loop(void) {}
