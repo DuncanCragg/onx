@@ -175,25 +175,27 @@ void test_list() {
 
 
 void test_list_growth() {
+  static int items[300];
+  static int inserted;
   list* li = list_new();
   bool ok = li != 0;
-  char token[24];
   for(size_t i = 0; ok && i < 300; i++) {
-    snprintf(token, sizeof(token), "item-%lu", (unsigned long)i);
-    ok = list_vals_add(li, token);
+    items[i] = (int)i;
+    ok = list_add(li, &items[i]);
   }
   tests_assert(ok, "list grows through repeated appends");
-  tests_assert_equal_num((int)list_size(li), 300, "dynamic list holds 300 values");
-  tests_assert_equal(value_string((value*)list_get_n(li, 257)),
-                     "item-256", "indexed access works after multiple growths");
-  tests_assert(list_ins_n(li, 2, value_new("inserted")),
+  tests_assert_equal_num((int)list_size(li), 300, "dynamic list holds 300 pointers");
+  tests_assert(list_get_n(li, 257) == &items[256],
+               "indexed access works after multiple growths");
+  tests_assert(list_ins_n(li, 2, &inserted),
                "insert works after growth");
-  tests_assert_equal(value_string((value*)list_get_n(li, 2)),
-                     "inserted", "insert keeps one-based ordering");
-  value_free((value*)list_del_n(li, 2));
-  tests_assert_equal(value_string((value*)list_get_n(li, 2)),
-                     "item-1", "delete restores the original ordering");
-  list_free(li, true);
+  tests_assert(list_get_n(li, 2) == &inserted,
+               "insert keeps one-based ordering");
+  tests_assert(list_del_n(li, 2) == &inserted,
+               "delete returns the removed pointer");
+  tests_assert(list_get_n(li, 2) == &items[1],
+               "delete restores the original ordering");
+  list_free(li, false);
 }
 
 void run_list_tests() {
