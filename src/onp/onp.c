@@ -42,6 +42,8 @@ static volatile list* connected_channels = 0;
 static volatile int   num_waiting_on_connect=0;
 
 static void set_chansub_of_device(char* device, char* chansub){
+  if(!properties_get(device_to_chansub, device) &&
+     properties_size(device_to_chansub) >= MAX_PEERS) return;
   properties_set_ins(device_to_chansub, device, chansub);
 }
 
@@ -86,19 +88,19 @@ void onp_init() {
                         (list_size(ipv6_groups) >=2);
 
   if(onp_channel_serial){
-    serial_pending_obs = properties_new(MAX_OBS_PENDING);
-    serial_pending_obj = properties_new(MAX_OBJ_PENDING);
+    serial_pending_obs = properties_new();
+    serial_pending_obj = properties_new();
   }
   if(onp_channel_radio){
-    radio_pending_obs = properties_new(MAX_OBS_PENDING);
-    radio_pending_obj = properties_new(MAX_OBJ_PENDING);
+    radio_pending_obs = properties_new();
+    radio_pending_obj = properties_new();
   }
   if(onp_channel_ipv6){
-    ipv6_pending_obs = properties_new(MAX_OBS_PENDING);
-    ipv6_pending_obj = properties_new(MAX_OBJ_PENDING);
+    ipv6_pending_obs = properties_new();
+    ipv6_pending_obj = properties_new();
   }
-  device_to_chansub  = properties_new(MAX_PEERS);
-  connected_channels = list_new(MAX_PEERS);
+  device_to_chansub  = properties_new();
+  connected_channels = list_new();
 
   if(onp_channel_serial) serial_init(0,0,channel_on_recv);
   if(onp_channel_radio)  radio_init(     channel_on_recv);
@@ -316,7 +318,7 @@ static bool recv_observe(uint16_t len, char* chansub){
 
 static bool recv_object(uint16_t len, char* chansub){
 
-  object* n=object_from_text(recv_buff, true, MAX_OBJECT_SIZE); if(!n) return false;
+  object* n=object_from_text(recv_buff, true); if(!n) return false;
 
   char* uid = object_property(n, "UID");     if(!uid){ object_free(n); return false; }
   char* dev = object_property(n, "Devices"); if(!dev){ object_free(n); return false; }
@@ -378,6 +380,7 @@ void set_pending_obs(char* channel, properties* pending_obs, char* uid, char* ch
   list* cslo=properties_get(pending_obs, uid);
 
   if(!cslo){
+    if(properties_size(pending_obs) >= MAX_OBS_PENDING) return;
     int64_t* lo = mem_alloc(sizeof(int64_t));
     cslo = list_new_from(chansub, lo);
     properties_set(pending_obs, uid, cslo);
@@ -410,6 +413,7 @@ void set_pending_obj(char* channel, properties* pending_obj, char* uid, char* ch
   char* cs=properties_get(pending_obj, uid);
 
   if(!cs){
+    if(properties_size(pending_obj) >= MAX_OBJ_PENDING) return;
     properties_set(pending_obj, uid, chansub);
     return;
   }
