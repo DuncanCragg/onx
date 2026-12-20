@@ -1653,6 +1653,7 @@ object_transaction_result object_transaction(object* n,
   shadow.properties=properties_copy(n->properties);
   if(!shadow.properties) return OBJECT_TRANSACTION_FAILED;
   shadow.transaction_shadow=true;
+  shadow.running_evals=true;
 
   if(!mutate(&shadow,context)){
     properties_free(shadow.properties,true);
