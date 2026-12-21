@@ -440,6 +440,42 @@ static void run_test_property_update(char* uid, test_property_update* update){
   onn_loop();
 }
 
+typedef struct {
+  object* target;
+  test_property_update* update;
+} test_property_update_request;
+
+static bool apply_test_property_update_to_target(object* shadow, void* context){
+  (void)shadow;
+  test_property_update_request* request=context;
+  return request && request->target && request->update &&
+         object_transaction(request->target,apply_test_property_update,
+                            request->update)!=OBJECT_TRANSACTION_FAILED;
+}
+
+static bool evaluate_test_property_update_driver(object* shadow, void* context){
+  (void)shadow;
+  return apply_test_property_update_to_target(shadow,context);
+}
+
+static void run_test_property_update_from_evaluator(object* target,
+                                                    test_property_update* update){
+  static object* driver=0;
+  static char driver_uid[MAX_UID_LEN];
+  if(!driver){
+    onn_set_evaluators("eval_test_property_update_driver",
+                       evaluate_test_property_update_driver,0);
+    driver=object_new(0,"eval_test_property_update_driver",
+                      "test property update driver");
+    if(!driver) return;
+    snprintf(driver_uid,sizeof(driver_uid),"%s",object_property(driver,"UID"));
+  }
+
+  test_property_update_request request={target,update};
+  onn_run_evaluators(driver_uid,&request);
+  onn_loop();
+}
+
 uint8_t evaluate_local_state_n2_called=0;
 
 bool evaluate_local_state_n2(object* n2, void* d) {
@@ -718,12 +754,10 @@ void test_local_notify() {
 
   tests_assert_equal(object_property(n2, "state"), "better:",  "can see state update 6");
 
-  onn_set_evaluators("eval_local_notify_n3", apply_test_property_update, 0);
   test_property_update update={TEST_PROPERTY_UPDATE_TAG,2,
     {{TEST_PROPERTY_ADD,"Notifying","uid-2"},
      {TEST_PROPERTY_SET,"state","changed"}}};
-  run_test_property_update("uid-3",&update);
-  onn_set_evaluators("eval_local_notify_n3", evaluate_local_notify_n3, 0);
+  run_test_property_update_from_evaluator(n3,&update);
 }
 
 // ---------------------------------------------------------------------------------
