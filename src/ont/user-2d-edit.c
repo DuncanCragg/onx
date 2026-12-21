@@ -28,24 +28,45 @@ static bool edit_escape_tokens(const char* in, char* out, size_t size) {
   return true;
 }
 
-static bool property_is_single_value(object* o, const char* key,
-                                     const char* value) {
-  if(object_property_length(o, (char*)key) != 1) return false;
-  char* have = object_property_get_n(o, (char*)key, 1);
-  return have && !strcmp(have, value);
-}
-
-static bool set_or_same(object* o, const char* key, const char* value) {
-  if(object_property_set(o, (char*)key, (char*)value)) return true;
-  return property_is_single_value(o, key, value);
-}
-
 static bool generic_edit_rule_type(const char* target_type,
                                    char* out, size_t out_size) {
   /* The caller supplies the target's primary is-token. The ONR matcher treats
      the rule's type tokens as a subset of the target's is tokens. */
   return target_type && *target_type && !strchr(target_type, ' ') &&
          vsnprintf_ok(out, out_size, "%s edit rule", target_type);
+}
+
+typedef struct {
+  char* type;
+  char* target_uid;
+  char* version;
+  char* keypath;
+  char* operation;
+} generic_edit_update;
+
+/* The rule is a helper owned by this UI evaluator. Update its complete request
+   atomically rather than generating a series of live-object writes. */
+static bool update_generic_edit_request(object* shadow, void* context) {
+  const generic_edit_update* update = context;
+  if(!object_property_set(shadow, "is", update->type) &&
+     (!object_property_contains(shadow, "is", update->type) ||
+      !object_property_contains(shadow, "is", "edit") ||
+      !object_property_contains(shadow, "is", "rule"))) return false;
+  if(!object_property_set(shadow, "uid-match", update->target_uid) ||
+     !object_property_set(shadow, "ver-match", update->version)) return false;
+
+  char key[EDIT_KEYPATH_LEN];
+  for(int16_t i = object_property_size(shadow, ":"); i >= 1; i--) {
+    if(!object_property_key_esc(shadow, ":", i, key, sizeof(key))) continue;
+    if(!strcmp(key, "is") || !strcmp(key, "uid-match") ||
+       !strcmp(key, "ver-match") || !strcmp(key, "onr-ping")) continue;
+    if(!object_property_set(shadow, key, 0)) return false;
+  }
+  if(!object_property_set(shadow, update->keypath, update->operation)) return false;
+
+  uint32_t ping = (uint32_t)object_property_int32(shadow, "onr-ping") + 1;
+  if(!ping) ping = 1;
+  return object_property_set_fmt(shadow, "onr-ping", "%lu", (unsigned long)ping);
 }
 
 static void submit_generic_edit(char* target_uid, object* target,
@@ -60,28 +81,10 @@ static void submit_generic_edit(char* target_uid, object* target,
                                              true);
   if(!request) return;
 
-
-  if(!object_property_set(request, "is", type) &&
-     (!object_property_contains(request, "is", target_type) ||
-      !object_property_contains(request, "is", "edit") ||
-      !object_property_contains(request, "is", "rule"))) return;
-  if(!set_or_same(request, "uid-match", target_uid)) return;
   char* version = object_property(target, "Ver");
   if(!version) version = "1";
-  if(!set_or_same(request, "ver-match", version)) return;
-
-  char key[EDIT_KEYPATH_LEN];
-  for(int16_t i = object_property_size(request, ":"); i >= 1; i--) {
-    if(!object_property_key_esc(request, ":", i, key, sizeof(key))) continue;
-    if(!strcmp(key, "is") || !strcmp(key, "uid-match") ||
-       !strcmp(key, "ver-match") || !strcmp(key, "onr-ping")) continue;
-    object_property_set(request, key, 0);
-  }
-  if(!object_property_set(request, keypath, operation)) return;
-
-  uint32_t ping = (uint32_t)object_property_int32(request, "onr-ping") + 1;
-  if(!ping) ping = 1;
-  if(!object_property_set_fmt(request, "onr-ping", "%lu", (unsigned long)ping)) return;
+  generic_edit_update update = { type, target_uid, version, keypath, operation };
+  (void)object_transaction(request, update_generic_edit_request, &update);
 }
 
 static void submit_edit_rule(char* target_uid, char* target_type, char* keypath, char* operation) {
