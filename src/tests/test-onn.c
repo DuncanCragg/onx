@@ -1129,11 +1129,45 @@ void test_transactions(){
   transaction_watcher_calls=0;
 
   int32_t version=object_property_int32(target,"Ver");
+  const char* outside_values[]={"one","two"};
   tests_assert_equal_num(object_property_set(target,"outside-evaluator","no"),
                          OBJECT_EDIT_FAILED,
-                         "observed object rejects a direct property mutation");
-  tests_assert(!object_property(target,"outside-evaluator"),
-               "rejected direct mutation leaves the object unchanged");
+                         "observed object rejects a direct property set");
+  tests_assert_equal_num(object_property_add(target,"outside-list","no"),
+                         OBJECT_EDIT_FAILED,
+                         "observed object rejects a direct append");
+  tests_assert_equal_num(object_property_insert(target,"outside-list","no"),
+                         OBJECT_EDIT_FAILED,
+                         "observed object rejects a direct insert");
+  tests_assert_equal_num(object_property_remove(target,"alpha","one"),
+                         OBJECT_EDIT_FAILED,
+                         "observed object rejects a direct remove");
+  tests_assert_equal_num(object_property_set_n(target,"list",1,"no"),
+                         OBJECT_EDIT_FAILED,
+                         "observed object rejects a direct indexed set");
+  tests_assert_equal_num(object_property_set_fmt(target,"outside-format","%s","no"),
+                         OBJECT_EDIT_FAILED,
+                         "observed object rejects a direct formatted set");
+  tests_assert_equal_num(object_property_set_list(target,"outside-list","one","two",(char*)0),
+                         OBJECT_EDIT_FAILED,
+                         "observed object rejects a direct list replacement");
+  tests_assert_equal_num(object_property_add_list(target,"outside-list","one","two",(char*)0),
+                         OBJECT_EDIT_FAILED,
+                         "observed object rejects a direct list append");
+  tests_assert_equal_num(object_property_copy(target,"alpha","outside-copy"),
+                         OBJECT_EDIT_FAILED,
+                         "observed object rejects a direct property copy");
+  tests_assert_equal_num(object_property_set_values(target,"outside-list",outside_values,2),
+                         OBJECT_EDIT_FAILED,
+                         "observed object rejects a direct array set");
+  tests_assert_equal_num(object_property_setwise_insert(target,"Notifying","uid-transaction-watcher"),
+                         OBJECT_EDIT_FAILED,
+                         "observed object rejects a direct notification side effect");
+  tests_assert(!object_property(target,"outside-evaluator") &&
+               !object_property(target,"outside-format") &&
+               !object_property(target,"outside-copy") &&
+               !object_property(target,"outside-list"),
+               "rejected direct mutations leave the object unchanged");
   tests_assert_equal_num(object_transaction(target,transaction_change_many,0),
                          OBJECT_TRANSACTION_FAILED,
                          "observed object rejects a transaction outside its evaluator");
