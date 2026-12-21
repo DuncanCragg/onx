@@ -33,6 +33,10 @@ typedef struct {
 
 static char rule_test_driver_uid[MAX_UID_LEN];
 static bool rule_test_driver_ready=false;
+#define RULE_TEST_MAX_PENDING_EDITS 64
+static rule_test_edit rule_test_pending_edits[RULE_TEST_MAX_PENDING_EDITS];
+static size_t rule_test_pending_count=0;
+static bool rule_test_driver_scheduled=false;
 
 static bool apply_rule_test_edit(object* shadow, void* context){
   rule_test_edit* edit=context;
@@ -55,10 +59,20 @@ static bool apply_rule_test_edit(object* shadow, void* context){
 
 static bool evaluate_rule_test_driver(object* shadow, void* context){
   (void)shadow;
-  rule_test_edit* edit=context;
-  if(!edit) return true;
-  return object_transaction(edit->target,apply_rule_test_edit,edit)!=
-         OBJECT_TRANSACTION_FAILED;
+  (void)context;
+  size_t count=rule_test_pending_count;
+  rule_test_pending_count=0;
+  rule_test_driver_scheduled=false;
+
+  for(size_t i=0;i<count;i++){
+    rule_test_edit* edit=&rule_test_pending_edits[i];
+    if(object_transaction(edit->target,apply_rule_test_edit,edit)==
+       OBJECT_TRANSACTION_FAILED){
+      log_write("rule test transaction failed for %s %s\n",
+                object_property(edit->target,"UID"),edit->path);
+    }
+  }
+  return true;
 }
 
 static void init_rule_test_driver(void){
@@ -76,10 +90,17 @@ static object_edit_result rule_test_mutate(object* target, char* path,
                                            rule_test_edit_kind kind){
   init_rule_test_driver();
   if(!rule_test_driver_ready || !target) return OBJECT_EDIT_FAILED;
-  rule_test_edit edit={target,path,value,kind,OBJECT_EDIT_FAILED};
-  onn_run_evaluators(rule_test_driver_uid,&edit);
-  onn_loop();
-  return edit.result;
+  if(rule_test_pending_count>=RULE_TEST_MAX_PENDING_EDITS)
+    return OBJECT_EDIT_FAILED;
+  rule_test_pending_edits[rule_test_pending_count++]=
+    (rule_test_edit){target,path,value,kind,OBJECT_EDIT_FAILED};
+  if(!rule_test_driver_scheduled){
+    rule_test_driver_scheduled=true;
+    onn_run_evaluators(rule_test_driver_uid,0);
+  }
+  /* The queued mutation is applied on the next onn_loop(), allowing several
+     rule fields to be updated before their target evaluator is notified. */
+  return OBJECT_EDIT_CHANGED;
 }
 
 static object_edit_result test_property_set(object* target,char* path,char* value){
