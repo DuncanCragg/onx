@@ -43,7 +43,7 @@ typedef object_result object_transaction_result;
 /* Keep the transaction-specific names as aliases for existing callers. */
 #define OBJECT_TRANSACTION_FAILED     OBJECT_RESULT_FAILED
 #define OBJECT_TRANSACTION_UNCHANGED  OBJECT_RESULT_UNCHANGED
-#define OBJECT_TRANSACTION_CHANGED    OBJECT_RESULT_CHANGED;
+#define OBJECT_TRANSACTION_CHANGED    OBJECT_RESULT_CHANGED
 
 /** Mutate the supplied working copy; return false to discard the transaction. */
 typedef bool (*object_transaction_mutator)(object* shadow, void* context);
@@ -100,7 +100,8 @@ object_transaction_result object_transaction(object* n,
 /** Copy a scalar or value sequence to a direct destination property. */
 object_edit_result object_property_copy(object* n, char* source_path, char* destination_path);
 
-/** Set a direct property from an array of atomic values. Zero values deletes it. */
+/** Set a direct property from an array of atomic values. Zero values deletes it.
+    An identical value sequence returns UNCHANGED. */
 object_edit_result object_property_set_values(object* n, char* path,
                                 const char* const values[], size_t count);
 
@@ -112,7 +113,7 @@ bool object_property_sequences_equal(object* n, char* path1, char* path2);
     CHANGED means the property changed. only use inside an evaluator for 'n'. */
 object_edit_result object_property_set(object* n, char* path, char* val);
 
-/** remove/delete this value at the given path, do nothing if not matched or found */
+/** Remove this value. A missing value is a successful UNCHANGED result. */
 object_edit_result object_property_remove(object* n, char* path, char* val);
 
 // REVISIT: object_property_add to ensure in the set
@@ -126,7 +127,7 @@ object_edit_result object_property_add(object* n, char* path, char* val);
 object_edit_result object_property_insert(object* n, char* path, char* val);
 #define object_property_prepend(n, path, val) object_property_insert(n, path, val)
 
-/** ensure property value is in list; succeeds if already present.
+/** Ensure property value is in list; returns UNCHANGED if already present.
     only use inside an evaluator for 'n'. */
 object_edit_result object_property_setwise_insert(object* n, char* path, char* val);
 
