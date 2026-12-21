@@ -950,7 +950,7 @@ static bool transaction_metadata_path(char* path){
 
 static bool object_mutation_allowed(object* n){
   return n && (!list_size(n->notifies) ||
-               (n->transaction.transaction.running_evals && n->transaction.shadow));
+               (n->transaction.running_evals && n->transaction.shadow));
 }
 
 static list* transaction_value_list_copy(list* source){
@@ -2007,7 +2007,7 @@ object_transaction_result object_transaction(object* n,
   if(!n || !n->properties || !mutate) return OBJECT_TRANSACTION_FAILED;
 
   bool nested=n->transaction.shadow;
-  if((nested && !n->transaction.transaction.running_evals) ||
+  if((nested && !n->transaction.running_evals) ||
      (!nested && list_size(n->notifies) && !active_evaluator_depth))
     return OBJECT_TRANSACTION_FAILED;
 
@@ -2406,12 +2406,12 @@ static bool expire_timer_transaction(object* shadow, void* context){
 
 void run_evaluators(object* o, void* data, value* alerted, bool timedout){
   if(!o || !o->evaluator) return;
-  if(o->transaction.transaction.running_evals){
+  if(o->transaction.running_evals){
     IN_EVAL(o);
     return;
   }
 
-  o->transaction.transaction.running_evals=true;
+  o->transaction.running_evals=true;
   o->transaction.observe_reads=true;
   o->alerted=alerted? alerted: 0;
   active_evaluator_depth++;
@@ -2438,7 +2438,7 @@ void run_evaluators(object* o, void* data, value* alerted, bool timedout){
 
   o->alerted=0;
   o->transaction.observe_reads=false;
-  o->transaction.transaction.running_evals=false;
+  o->transaction.running_evals=false;
   active_evaluator_depth--;
 }
 
