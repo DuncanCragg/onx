@@ -1721,6 +1721,28 @@ static bool clear_to_notify(value* rem_uid, void* data, value* alerted, uint64_t
   return found;
 }
 
+/* Report only ONN notifications ready for dispatch. The public onn_loop()
+   return value also includes unrelated keep-awake requests from persistence,
+   ONP and logging, so it cannot be used to detect evaluator-queue quiescence.
+   Deadlines in the future are deliberately not considered pending work. */
+bool onn_has_pending_evaluator_work(void) {
+  uint64_t curtime=time_ms();
+  bool pending=false;
+
+  CRITICAL_SECTION_ENTER(cs);
+  for(uint16_t n=0; n<MAX_TO_NOTIFY; n++){
+    uint8_t type=to_notify[n].type;
+    if(type==TO_NOTIFY_FREE) continue;
+    if(type==TO_NOTIFY_TIMEOUT && to_notify[n].details.timeout>curtime)
+      continue;
+    pending=true;
+    break;
+  }
+  CRITICAL_SECTION_EXIT(cs);
+
+  return pending;
+}
+
 bool run_any_evaluators() {
 //if(highest_to_notify < 0) return false;
 
