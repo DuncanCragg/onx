@@ -48,10 +48,7 @@ typedef struct {
    atomically rather than generating a series of live-object writes. */
 static bool update_generic_edit_request(object* shadow, void* context) {
   const generic_edit_update* update = context;
-  if(!object_property_set(shadow, "is", update->type) &&
-     (!object_property_contains(shadow, "is", update->type) ||
-      !object_property_contains(shadow, "is", "edit") ||
-      !object_property_contains(shadow, "is", "rule"))) return false;
+  if(!object_property_set(shadow, "is", update->type)) return false;
   if(!object_property_set(shadow, "uid-match", update->target_uid) ||
      !object_property_set(shadow, "ver-match", update->version)) return false;
 
