@@ -908,7 +908,7 @@ static bool transaction_metadata_path(char* path){
 }
 
 /* These helpers operate on one direct property key. They preserve values as
-   interned items and never serialise a sequence to text and parse it again. */
+   interned items and never serialise property contents to text and parse them again. */
 static bool direct_property_key(char* path, char* key, size_t capacity){
   if(!path || !*path || find_unescaped_colon(path)) return false;
   size_t length=strlen(path);
@@ -918,27 +918,27 @@ static bool direct_property_key(char* path, char* key, size_t capacity){
   return *key && !is_metadata_key(key);
 }
 
-static size_t property_sequence_length(item* i){
+static size_t property_value_count(item* i){
   if(item_is_type(i,ITEM_VALUE)) return 1;
   if(item_is_type(i,ITEM_LIST)) return list_size((list*)i);
   return (size_t)-1;
 }
 
-static item* property_sequence_item(item* i, size_t index){
+static item* property_value_at(item* i, size_t index){
   if(item_is_type(i,ITEM_VALUE)) return index==1? i: 0;
   if(item_is_type(i,ITEM_LIST)) return (item*)list_get_n((list*)i,index);
   return 0;
 }
 
-static bool item_sequence_matches_values(item* previous,
+static bool property_item_matches_values(item* previous,
                                           const char* const values[],
                                           size_t count){
   if(!count) return !previous;
   if(!previous) return false;
-  size_t length=property_sequence_length(previous);
+  size_t length=property_value_count(previous);
   if(length==(size_t)-1 || length!=count) return false;
   for(size_t i=1; i<=count; i++){
-    item* current=property_sequence_item(previous,i);
+    item* current=property_value_at(previous,i);
     if(!item_is_type(current,ITEM_VALUE) ||
        strcmp(value_string((value*)current),values[i-1])) return false;
   }
@@ -960,7 +960,7 @@ static object_edit_result replace_property_item(object* n, char* key, item* repl
   return OBJECT_EDIT_CHANGED;
 }
 
-/* Copy the source value or value sequence to a direct destination property.
+/* Copy the source property value or list to a direct destination property.
    The copied item owns its own references and independent list storage. */
 object_edit_result object_property_copy(object* n, char* source_path, char* destination_path){
   char key[MAX_PATH_LEN];
@@ -978,15 +978,15 @@ object_edit_result object_property_copy(object* n, char* source_path, char* dest
 }
 
 /* Set a direct property from an array of atomic tokens. Zero values deletes
-   the property; one value is stored as a scalar; multiple values as a list.
-   An identical sequence succeeds without changing insertion order or Ver. */
+   the property; one value is stored as a value; multiple values as a list.
+   Identical property contents succeed without changing insertion order or Ver. */
 object_edit_result object_property_set_values(object* n, char* path,
                                               const char* const values[], size_t count){
   char key[MAX_PATH_LEN];
   if(!n || !direct_property_key(path,key,sizeof(key)) || (count && !values))
     return OBJECT_EDIT_FAILED;
   if(!n->running_evals && list_size(n->notifies)){
-    NOT_IN_EVAL(n, "Editing", "E!", path, count==1? values[0]: "<value sequence>")
+    NOT_IN_EVAL(n, "Editing", "E!", path, count==1? values[0]: "<multiple values>")
   }
 
   for(size_t i=0; i<count; i++){
@@ -996,7 +996,7 @@ object_edit_result object_property_set_values(object* n, char* path,
   }
 
   item* previous=(item*)properties_get(n->properties,key);
-  if(item_sequence_matches_values(previous,values,count))
+  if(property_item_matches_values(previous,values,count))
     return OBJECT_EDIT_UNCHANGED;
 
   if(!count){
@@ -1011,38 +1011,38 @@ object_edit_result object_property_set_values(object* n, char* path,
     replacement=(item*)value_new((char*)values[0]);
   }
   else{
-    list* sequence=list_new();
-    if(!sequence) return OBJECT_EDIT_FAILED;
+    list* values_list=list_new();
+    if(!values_list) return OBJECT_EDIT_FAILED;
     for(size_t i=0; i<count; i++){
       value* v=value_new((char*)values[i]);
-      if(!v || !list_add(sequence,v)){
+      if(!v || !list_add(values_list,v)){
         value_free(v);
-        list_free(sequence,true);
+        list_free(values_list,true);
         return OBJECT_EDIT_FAILED;
       }
     }
-    replacement=(item*)sequence;
+    replacement=(item*)values_list;
   }
   if(!replacement) return OBJECT_EDIT_FAILED;
   return replace_property_item(n,key,replacement);
 }
 
-/* Compare value sequences by position. A scalar and a one-item sequence
-   compare equal; two absent properties also compare equal. */
-bool object_property_sequences_equal(object* n, char* path1, char* path2){
+/* Compare property contents by position. A single value is treated as one item;
+   two absent properties also compare equal. */
+bool object_property_values_equal(object* n, char* path1, char* path2){
   if(!n || !path1 || !path2) return false;
   item* left=property_item(n,path1,n,false);
   item* right=property_item(n,path2,n,false);
   if(!left || !right) return left==right;
 
-  size_t left_size=property_sequence_length(left);
-  size_t right_size=property_sequence_length(right);
+  size_t left_size=property_value_count(left);
+  size_t right_size=property_value_count(right);
   if(left_size==(size_t)-1 || right_size==(size_t)-1 ||
      left_size!=right_size) return false;
 
   for(size_t i=1; i<=left_size; i++){
-    item* a=property_sequence_item(left,i);
-    item* b=property_sequence_item(right,i);
+    item* a=property_value_at(left,i);
+    item* b=property_value_at(right,i);
     if(!item_is_type(a,ITEM_VALUE) || !item_is_type(b,ITEM_VALUE) ||
        !value_equal((value*)a,(value*)b)) return false;
   }
@@ -1210,7 +1210,7 @@ object_edit_result property_edit(object* n, char* key, char* val, uint8_t mode){
         value_free(added);
         return OBJECT_EDIT_FAILED;
       }
-      /* The old scalar and new value are now both owned by the list. */
+      /* The old value and new value are now both owned by the list. */
       return OBJECT_EDIT_CHANGED;
     }
     case ITEM_LIST: {
