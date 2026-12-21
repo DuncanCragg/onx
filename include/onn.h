@@ -128,20 +128,22 @@ object_edit_result object_property_add(object* n, char* path, char* val);
 object_edit_result object_property_insert(object* n, char* path, char* val);
 #define object_property_prepend(n, path, val) object_property_insert(n, path, val)
 
-/** Ensure property value is in list; returns UNCHANGED if already present.
-    only use inside an evaluator for 'n'. */
+/** Ensure property value is in list; an existing ordinary value returns
+    UNCHANGED. Notifying is an action: each insertion re-alerts and returns
+    CHANGED. only use inside an evaluator for 'n'. */
 object_edit_result object_property_setwise_insert(object* n, char* path, char* val);
 
-/** set property values into list. only use inside an evaluator for 'n'. must finish list with 0! */
+/** Replace the values at path; supports direct and indexed paths. An identical
+    sequence returns UNCHANGED. Finish the argument list with 0! */
 object_edit_result object_property_set_list(object* n, char* path, ... /* char* val, ..., 0 */); // REVISIT: do array trick
 
-/** set property values into list from printf format. only use inside an evaluator for 'n'. */
+/** Set property value at path from a printf format string. */
 object_edit_result object_property_set_fmt(object* n, char* path, char* fmt, ... /* <any> val, ... */);
 
 /** set property value at path and index into list. only use inside an evaluator for 'n'. */
 object_edit_result object_property_set_n(object* n, char* path, uint16_t index, char* val);
 
-/** add property values to list, or make a list. only use inside an evaluator for 'n'. must finish list with 0! */
+/** Append property values to a list, or create one. Finish with 0! */
 object_edit_result object_property_add_list(object* n, char* path, ... /* char* val, ..., 0 */); // REVISIT: do array trick
 
 /** ---------------------- */
