@@ -1893,6 +1893,27 @@ static bool transaction_value_lists_equal(list* left, list* right){
   return true;
 }
 
+static bool transaction_notify_realert_effective(list* before, list* after,
+                                                  list* actions){
+  for(size_t i=1; i<=list_size(actions); i++){
+    char* action=value_string((value*)list_get_n(actions,i));
+    if(!action || action[0]!='+' || !action[1]) continue;
+    char* uid=action+1;
+    if(!list_vals_has(before,uid) || !list_vals_has(after,uid)) continue;
+
+    bool seen=false;
+    for(size_t j=1; j<i; j++){
+      char* previous=value_string((value*)list_get_n(actions,j));
+      if(previous && previous[0] && !strcmp(previous+1,uid)){
+        seen=true;
+        break;
+      }
+    }
+    if(!seen) return true;
+  }
+  return false;
+}
+
 static void transaction_shadow_discard(object* shadow){
   properties_free(shadow->properties,true);
   value_free(shadow->timer);
@@ -1985,11 +2006,11 @@ object_transaction_result object_transaction(object* n,
     !transaction_value_lists_equal(n->notifies,shadow.notifies);
   bool timer_changed=
     n->transaction_timer_revision!=shadow.transaction_timer_revision;
-  bool notify_actions_changed=
-    !transaction_value_lists_equal(n->transaction_notify_actions,
-                                   shadow.transaction_notify_actions);
+  bool notify_realert=
+    transaction_notify_realert_effective(n->notifies,shadow.notifies,
+                                         shadow.transaction_notify_actions);
   bool changed=properties_changed || notifies_changed ||
-               timer_changed || notify_actions_changed;
+               timer_changed || notify_realert;
   if(!changed){
     transaction_shadow_discard(&shadow);
     return OBJECT_TRANSACTION_UNCHANGED;
