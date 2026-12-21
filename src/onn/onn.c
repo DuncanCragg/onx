@@ -2050,7 +2050,7 @@ object_transaction_result object_transaction(object* n,
     n->transaction_timer_revision=0;
   }
 
-  if(notifies_changed) persistence_save(n,true);
+  if(notifies_changed && !save_and_notify) persistence_save(n,true);
   commit_transaction_notify_actions(n,shadow.transaction_notify_actions);
 
   if(next_version){
