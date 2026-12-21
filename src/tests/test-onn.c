@@ -1060,10 +1060,44 @@ static bool transaction_reorder_property(object* shadow, void* context){
   return object_property_set(shadow,"alpha","one");
 }
 
+typedef struct {
+  object_transaction_mutator mutate;
+  void* context;
+  object_transaction_result result;
+  object_edit_result notify_result;
+  char* notify_uid;
+} transaction_evaluator_request;
+
+static bool evaluate_transaction_target(object* shadow, void* data){
+  transaction_evaluator_request* request=(transaction_evaluator_request*)data;
+  if(!request) return true;
+  if(request->notify_uid){
+    request->notify_result=
+      object_property_setwise_insert(shadow,"Notifying",request->notify_uid);
+    return request->notify_result!=OBJECT_EDIT_FAILED;
+  }
+  request->result=object_transaction(shadow,request->mutate,request->context);
+  return request->result!=OBJECT_TRANSACTION_FAILED;
+}
+
+static object_transaction_result run_transaction_in_evaluator(
+    object_transaction_mutator mutate, void* context){
+  transaction_evaluator_request request={
+    .mutate=mutate,
+    .context=context,
+    .result=OBJECT_TRANSACTION_FAILED
+  };
+  onn_run_evaluators("uid-transaction-target",&request);
+  onn_loop();
+  return request.result;
+}
+
 void test_transactions(){
 
   onn_set_evaluators("eval_transaction_watcher",evaluate_transaction_watcher,0);
-  object* target=object_new("uid-transaction-target",0,"transaction-target");
+  onn_set_evaluators("eval_transaction_target",evaluate_transaction_target,0);
+  object* target=object_new("uid-transaction-target",
+                            "eval_transaction_target","transaction-target");
   object* watcher=object_new("uid-transaction-watcher",
                              "eval_transaction_watcher","transaction-watcher");
   tests_assert(target && watcher,"can create transaction test objects");
@@ -1079,9 +1113,22 @@ void test_transactions(){
   transaction_watcher_calls=0;
 
   int32_t version=object_property_int32(target,"Ver");
-  tests_assert_equal_num(object_property_setwise_insert(
-                           target,"Notifying","uid-transaction-watcher"),
-                         OBJECT_EDIT_CHANGED,
+  tests_assert_equal_num(object_property_set(target,"outside-evaluator","no"),
+                         OBJECT_EDIT_FAILED,
+                         "observed object rejects a direct property mutation");
+  tests_assert(!object_property(target,"outside-evaluator"),
+               "rejected direct mutation leaves the object unchanged");
+  tests_assert_equal_num(object_transaction(target,transaction_change_many,0),
+                         OBJECT_TRANSACTION_FAILED,
+                         "observed object rejects a transaction outside its evaluator");
+
+  transaction_evaluator_request notify_request={
+    .notify_uid="uid-transaction-watcher",
+    .notify_result=OBJECT_EDIT_FAILED
+  };
+  onn_run_evaluators("uid-transaction-target",&notify_request);
+  onn_loop();
+  tests_assert_equal_num(notify_request.notify_result,OBJECT_EDIT_CHANGED,
                          "repeated Notifying insertion reports its re-alert action");
   tests_assert_equal_num(object_property_int32(target,"Ver"),version,
                          "repeated Notifying insertion leaves Ver unchanged");
@@ -1090,7 +1137,7 @@ void test_transactions(){
                          "repeated Notifying insertion re-alerts subscriber");
   transaction_watcher_calls=0;
   object_transaction_result result=
-    object_transaction(target,transaction_abort_after_edit,0);
+    run_transaction_in_evaluator(transaction_abort_after_edit,0);
   tests_assert_equal_num(result,OBJECT_TRANSACTION_FAILED,
                          "failed transaction reports Failed");
   tests_assert(!object_property(target,"rollback-only"),
@@ -1101,7 +1148,7 @@ void test_transactions(){
   tests_assert_equal_num(transaction_watcher_calls,0,
                          "failed transaction does not notify subscribers");
 
-  result=object_transaction(target,transaction_change_many,0);
+  result=run_transaction_in_evaluator(transaction_change_many,0);
   tests_assert_equal_num(result,OBJECT_TRANSACTION_CHANGED,
                          "multi-edit transaction reports Changed");
   version++;
@@ -1118,7 +1165,7 @@ void test_transactions(){
                          "changed transaction notifies subscriber once");
   transaction_watcher_calls=0;
 
-  result=object_transaction(target,transaction_no_change,0);
+  result=run_transaction_in_evaluator(transaction_no_change,0);
   tests_assert_equal_num(result,OBJECT_TRANSACTION_UNCHANGED,
                          "no-op transaction reports Unchanged");
   tests_assert_equal_num(object_property_int32(target,"Ver"),version,
@@ -1128,7 +1175,7 @@ void test_transactions(){
                          "no-op transaction does not notify subscribers");
 
   mutation_result_checks checks={0};
-  result=object_transaction(target,transaction_check_mutation_results,&checks);
+  result=run_transaction_in_evaluator(transaction_check_mutation_results,&checks);
   tests_assert_equal_num(result,OBJECT_TRANSACTION_CHANGED,
                          "add-list wrapper changes the object while other mutations are no-ops");
   tests_assert_equal_num(checks.set_same,OBJECT_EDIT_UNCHANGED,
@@ -1155,7 +1202,7 @@ void test_transactions(){
                          "changed wrapper transaction notifies subscribers once");
   transaction_watcher_calls=0;
 
-  result=object_transaction(target,transaction_reorder_property,0);
+  result=run_transaction_in_evaluator(transaction_reorder_property,0);
   tests_assert_equal_num(result,OBJECT_TRANSACTION_CHANGED,
                          "insertion-order-only transaction reports Changed");
   version++;
