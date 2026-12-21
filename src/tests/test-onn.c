@@ -962,7 +962,8 @@ void test_transactions(){
   tests_assert(target && watcher,"can create transaction test objects");
   if(!target || !watcher) return;
 
-  tests_assert(object_property_add(target,"Notifying","uid-transaction-watcher"),
+  tests_assert(object_property_setwise_insert(target,"Notifying",
+                                                    "uid-transaction-watcher"),
                "can subscribe transaction watcher");
   onn_loop();
   tests_assert_equal_num(transaction_watcher_calls,1,
@@ -970,6 +971,15 @@ void test_transactions(){
   transaction_watcher_calls=0;
 
   int32_t version=object_property_int32(target,"Ver");
+  tests_assert(object_property_setwise_insert(target,"Notifying",
+                                                "uid-transaction-watcher"),
+               "repeated Notifying insertion succeeds");
+  tests_assert_equal_num(object_property_int32(target,"Ver"),version,
+                         "repeated Notifying insertion leaves Ver unchanged");
+  onn_loop();
+  tests_assert_equal_num(transaction_watcher_calls,1,
+                         "repeated Notifying insertion re-alerts subscriber");
+  transaction_watcher_calls=0;
   object_transaction_result result=
     object_transaction(target,transaction_abort_after_edit,0);
   tests_assert_equal_num(result,OBJECT_TRANSACTION_FAILED,
@@ -1019,6 +1029,25 @@ void test_transactions(){
   onn_loop();
   tests_assert_equal_num(transaction_watcher_calls,1,
                          "second changed transaction notifies subscriber once");
+
+  /* A committed transaction must survive a database reopen, while a
+     discarded shadow edit must remain absent. */
+  onn_persist_flush();
+  onn_un_cache("uid-transaction-target");
+  onn_persist_reload();
+  target=onn_get_from_cache("uid-transaction-target");
+  tests_assert(target!=0,"transaction target reloads from persistence");
+  if(!target) return;
+  tests_assert_equal(object_property(target,"alpha"),"one",
+                     "persisted transaction retains first property");
+  tests_assert_equal(object_property(target,"beta"),"two",
+                     "persisted transaction retains second property");
+  tests_assert_equal(object_property_get_n(target,"sequence",3),"blue",
+                     "persisted transaction retains sequence values");
+  tests_assert(!object_property(target,"rollback-only"),
+               "failed transaction's shadow edit was not persisted");
+  tests_assert_equal_num(object_property_int32(target,"Ver"),version,
+                         "persisted transaction retains committed Ver");
 }
 
 void run_onn_tests() {
