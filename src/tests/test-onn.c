@@ -900,11 +900,9 @@ void test_from_text() {
   tests_assert_equal(object_property(       n4, "n3:is"), "local-state",   "object_new_from traverses n3:is" );
   tests_assert_equal(object_property(       n4, "state"), "good",          "object_new_from creates usable object");
 
-  onn_set_evaluators("eval_local_notify_n3", apply_test_property_update, 0);
   test_property_update n3_update={TEST_PROPERTY_UPDATE_TAG,1,
     {{TEST_PROPERTY_SET,"is","local state"}}};
-  run_test_property_update("uid-3",&n3_update);
-  onn_set_evaluators("eval_local_notify_n3", evaluate_local_notify_n3, 0);
+  run_test_property_update_from_evaluator(n3,&n3_update);
 
   text="UID: uid-nx Ver: 543 Cache: keep-active Devices: uid-x Notify: uid-1 uid-2 is: remote state n3: uid-3";
   object* nx=object_new_from(text);  // note object_new_from isn't meant for parsing remote object text!
