@@ -129,8 +129,16 @@ void test_object_set_up() {
   tests_assert_equal(object_property(         n1, "1:3"), "c",  "3rd value in list is 'c'");
   tests_assert(     !object_property(         n1, "1:4"),       "4th value in list is null");
   // UID: uid-1  is: setup  state: good mostly  1: a b c
-  tests_assert(      object_property_set(     n1, "1:2", "B"),  "can set 2nd value in list");
+  tests_assert_equal_num(object_property_set(n1, "1:2", "B"), OBJECT_EDIT_CHANGED,
+                         "setting a list item reports Changed");
   tests_assert_equal(object_property(         n1, "1:2"), "B",  "2nd value in list is 'B'");
+  list_version = object_property_int32(n1, "Ver");
+  tests_assert_equal_num(object_property_set(n1, "1:2", "B"), OBJECT_EDIT_UNCHANGED,
+                         "setting a list item to its current value reports Unchanged");
+  tests_assert_equal_num(object_property_set_n(n1, "1", 2, "B"), OBJECT_EDIT_UNCHANGED,
+                         "indexed setter reports Unchanged for the current value");
+  tests_assert_equal_num(object_property_int32(n1, "Ver"), list_version,
+                         "unchanged indexed sets do not increment Ver");
   tests_assert(     !object_property_set(     n1, "1:4", "X"),  "can't set 4th value in list");
   // UID: uid-1  is: setup  state: good mostly  1: a B c
   tests_assert(      object_property_set(     n1, "1:2", ""),   "can set 2nd value in list to empty to delete");
@@ -146,7 +154,11 @@ void test_object_set_up() {
   // UID: uid-1  is: setup  state: good mostly  1: a x x
   tests_assert(      object_property_insert(  n1, "1", "y"),    "can insert another");
   // UID: uid-1  is: setup  state: good mostly  1: y a x x
-  tests_assert(     !object_property_remove(  n1, "1:1", "z"),  "can't delete 1st value in list if no match");
+  int32_t list_version = object_property_int32(n1, "Ver");
+  tests_assert_equal_num(object_property_remove(n1, "1:1", "z"), OBJECT_EDIT_UNCHANGED,
+                         "removing a non-matching value succeeds unchanged");
+  tests_assert_equal_num(object_property_int32(n1, "Ver"), list_version,
+                         "an unchanged remove does not increment Ver");
   tests_assert(      object_property_remove(  n1, "1:1", "y"),  "can delete 1st value in list if match");
   // UID: uid-1  is: setup  state: good mostly  1: a x x
   tests_assert(      object_property_remove(  n1, "1", "x"),    "can delete value in list due to match");
@@ -446,10 +458,19 @@ void test_local_state() {
   // UID: uid-2  is: local-state  state: ok
   tests_assert(          object_property_set(    n2, "state", "OK"),    "can add 'state' = OK");
   tests_assert_equal_num(object_property_int32(  n2, "Ver"), 2,         "version 2");
-  tests_assert(         !object_property_set(    n2, "state", "OK"),    "can't re-set 'state' to same val");
-  tests_assert(          object_property_set(    n2, "state", "OK OK"), "can add 'state' = OK OK");
+  int32_t n2_version = object_property_int32(n2, "Ver");
+  tests_assert_equal_num(object_property_set(n2, "state", "OK"), OBJECT_EDIT_UNCHANGED,
+                         "re-setting a scalar to the same value succeeds unchanged");
+  tests_assert_equal_num(object_property_int32(n2, "Ver"), n2_version,
+                         "an unchanged scalar set does not increment Ver");
+  tests_assert_equal_num(object_property_set(n2, "state", "OK OK"), OBJECT_EDIT_CHANGED,
+                         "setting a different value reports Changed");
   tests_assert_equal_num(object_property_int32(  n2, "Ver"), 3,         "version 3");
-  tests_assert(         !object_property_set(    n2, "state", "OK OK"), "can't re-set 'state' to same list");
+  n2_version = object_property_int32(n2, "Ver");
+  tests_assert_equal_num(object_property_set(n2, "state", "OK OK"), OBJECT_EDIT_UNCHANGED,
+                         "re-setting a list to the same sequence succeeds unchanged");
+  tests_assert_equal_num(object_property_int32(n2, "Ver"), n2_version,
+                         "an unchanged list set does not increment Ver");
   tests_assert(          object_property_set(    n2, "state", "ok"),    "can change 'state' to 'ok'");
   tests_assert_equal_num(object_property_int32(  n2, "Ver"), 4,         "version 4");
   tests_assert(          object_property_set(    n2, "n1",    "uid-1"), "can add 'n1'");
@@ -947,6 +968,38 @@ static bool transaction_no_change(object* shadow, void* context){
                                     transaction_sequence,3);
 }
 
+
+typedef struct {
+  object_edit_result set_same;
+  object_edit_result set_values_same;
+  object_edit_result copy_same;
+  object_edit_result set_fmt_same;
+  object_edit_result set_list_same;
+  object_edit_result setwise_same;
+  object_edit_result add_list;
+} mutation_result_checks;
+
+static bool transaction_check_mutation_results(object* shadow, void* context){
+  mutation_result_checks* results=(mutation_result_checks*)context;
+  results->set_same=object_property_set(shadow,"alpha","one");
+  results->set_values_same=object_property_set_values(
+    shadow,"sequence",transaction_sequence,3);
+  results->copy_same=object_property_copy(shadow,"sequence","sequence-copy");
+  results->set_fmt_same=object_property_set_fmt(shadow,"alpha","%s","one");
+  results->set_list_same=object_property_set_list(
+    shadow,"sequence","red","green","blue",(char*)0);
+  results->setwise_same=object_property_setwise_insert(shadow,"beta","two");
+  results->add_list=object_property_add_list(
+    shadow,"list-wrapper","north","south",(char*)0);
+  return results->set_same!=OBJECT_EDIT_FAILED &&
+         results->set_values_same!=OBJECT_EDIT_FAILED &&
+         results->copy_same!=OBJECT_EDIT_FAILED &&
+         results->set_fmt_same!=OBJECT_EDIT_FAILED &&
+         results->set_list_same!=OBJECT_EDIT_FAILED &&
+         results->setwise_same!=OBJECT_EDIT_FAILED &&
+         results->add_list!=OBJECT_EDIT_FAILED;
+}
+
 static bool transaction_reorder_property(object* shadow, void* context){
   (void)context;
   if(!object_property_set(shadow,"alpha",0)) return false;
@@ -1017,6 +1070,34 @@ void test_transactions(){
   onn_loop();
   tests_assert_equal_num(transaction_watcher_calls,0,
                          "no-op transaction does not notify subscribers");
+
+  mutation_result_checks checks={0};
+  result=object_transaction(target,transaction_check_mutation_results,&checks);
+  tests_assert_equal_num(result,OBJECT_TRANSACTION_CHANGED,
+                         "add-list wrapper changes the object while other mutations are no-ops");
+  tests_assert_equal_num(checks.set_same,OBJECT_EDIT_UNCHANGED,
+                         "scalar setter reports Unchanged");
+  tests_assert_equal_num(checks.set_values_same,OBJECT_EDIT_UNCHANGED,
+                         "array setter reports Unchanged");
+  tests_assert_equal_num(checks.copy_same,OBJECT_EDIT_UNCHANGED,
+                         "property copy reports Unchanged");
+  tests_assert_equal_num(checks.set_fmt_same,OBJECT_EDIT_UNCHANGED,
+                         "formatted setter reports Unchanged");
+  tests_assert_equal_num(checks.set_list_same,OBJECT_EDIT_UNCHANGED,
+                         "list setter reports Unchanged");
+  tests_assert_equal_num(checks.setwise_same,OBJECT_EDIT_UNCHANGED,
+                         "set-wise insertion reports Unchanged");
+  tests_assert_equal_num(checks.add_list,OBJECT_EDIT_CHANGED,
+                         "add-list wrapper reports Changed");
+  version++;
+  tests_assert_equal_num(object_property_int32(target,"Ver"),version,
+                         "multi-value append wrapper commits once in transaction");
+  tests_assert_equal(object_property_get_n(target,"list-wrapper",2),"south",
+                     "add-list wrapper appends all requested values");
+  onn_loop();
+  tests_assert_equal_num(transaction_watcher_calls,1,
+                         "changed wrapper transaction notifies subscribers once");
+  transaction_watcher_calls=0;
 
   result=object_transaction(target,transaction_reorder_property,0);
   tests_assert_equal_num(result,OBJECT_TRANSACTION_CHANGED,
