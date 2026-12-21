@@ -44,9 +44,9 @@ static bool    add_to_cache_and_persist(object* n);
 static object* find_object(char* uid, char* nuid, bool notify);
 static item*   property_item(object* n, char* path, object* t, bool notify);
 static item*   nested_property_item(object* n, char* path, object* t, bool notify);
-static bool    object_property_edit(object* n, char* path, char* val, uint8_t mode);
-static bool    nested_property_edit(object* n, char* path, uint16_t index, char* val, uint8_t mode);
-static bool    property_edit(object* n, char* key, char* val, uint8_t mode);
+static object_edit_result object_property_edit(object* n, char* path, char* val, uint8_t mode);
+static object_edit_result nested_property_edit(object* n, char* path, uint16_t index, char* val, uint8_t mode);
+static object_edit_result property_edit(object* n, char* key, char* val, uint8_t mode);
 static bool    transaction_metadata_path(char* path);
 static bool    add_notify(object* o, char* notifyuid);
 static bool    rem_notify(object* o, char* notifyuid);
@@ -843,43 +843,43 @@ void device_init() {
 
 // ----------------------------------------------
 
-bool object_property_set(object* n, char* path, char* val) {
+object_edit_result object_property_set(object* n, char* path, char* val) {
   bool del=(!val || !*val);
   return object_property_edit(n, path, val, del? LIST_EDIT_MODE_DELETE: LIST_EDIT_MODE_SET);
 }
 
-bool object_property_set_n(object* n, char* path, uint16_t index, char* val){
+object_edit_result object_property_set_n(object* n, char* path, uint16_t index, char* val){
+  if(!n || !path || !*path || !index) return OBJECT_EDIT_FAILED;
 
   if(!n->running_evals && list_size(n->notifies)){
     NOT_IN_EVAL(n, "Editing", "E!")
   }
-  if(n->transaction_shadow && transaction_metadata_path(path)) return false;
-  if(!strcmp(path, "Timer")) return false;
-  if(!strcmp(path, "Notifying")) return false;
+  if(n->transaction_shadow && transaction_metadata_path(path)) return OBJECT_EDIT_FAILED;
+  if(!strcmp(path, "Timer") || !strcmp(path, "Notifying")) return OBJECT_EDIT_FAILED;
   bool del=(!val || !*val);
   uint8_t mode=del? LIST_EDIT_MODE_DELETE: LIST_EDIT_MODE_SET;
   return nested_property_edit(n, path, index, val, mode);
 }
 
-bool  object_property_remove(object* n, char* path, char* val){
-  if(!val || !*val) return false;
+object_edit_result object_property_remove(object* n, char* path, char* val){
+  if(!val || !*val) return OBJECT_EDIT_FAILED;
   return object_property_edit(n, path, val, LIST_EDIT_MODE_DELETE);
 }
 
-bool object_property_add(object* n, char* path, char* val) {
+object_edit_result object_property_add(object* n, char* path, char* val) {
   return object_property_edit(n, path, val, LIST_EDIT_MODE_APPEND);
 }
 
-bool object_property_insert(object* n, char* path, char* val) {
+object_edit_result object_property_insert(object* n, char* path, char* val) {
   return object_property_edit(n, path, val, LIST_EDIT_MODE_PREPEND);
 }
 
-bool object_property_setwise_insert(object* n, char* path, char* val){
-  if(!n || !path || !val || !*val) return false;
+object_edit_result object_property_setwise_insert(object* n, char* path, char* val){
+  if(!n || !path || !val || !*val) return OBJECT_EDIT_FAILED;
   if(!strcmp(path, "Notifying")){
     return object_property_edit(n, path, val, LIST_EDIT_MODE_APPEND);
   }
-  if(object_property_contains(n, path, val)) return true;
+  if(object_property_contains(n, path, val)) return OBJECT_EDIT_UNCHANGED;
   return object_property_insert(n, path, val);
 }
 
@@ -945,58 +945,65 @@ static bool item_sequence_matches_values(item* previous,
   return true;
 }
 
-static bool replace_property_item(object* n, char* key, item* replacement){
+static object_edit_result replace_property_item(object* n, char* key, item* replacement){
   item* previous=(item*)properties_get(n->properties,key);
   if(previous && item_equal(previous,replacement)){
     item_free(replacement);
-    return true;
+    return OBJECT_EDIT_UNCHANGED;
   }
   if(!properties_set(n->properties,key,replacement)){
     item_free(replacement);
-    return false;
+    return OBJECT_EDIT_FAILED;
   }
   item_free(previous);
   save_and_notify(n);
-  return true;
+  return OBJECT_EDIT_CHANGED;
 }
 
 /* Copy the source value or value sequence to a direct destination property.
    The copied item owns its own references and independent list storage. */
-bool object_property_copy(object* n, char* source_path, char* destination_path){
+object_edit_result object_property_copy(object* n, char* source_path, char* destination_path){
   char key[MAX_PATH_LEN];
   if(!n || !source_path || !direct_property_key(destination_path,key,sizeof(key)))
-    return false;
+    return OBJECT_EDIT_FAILED;
+  if(!n->running_evals && list_size(n->notifies)){
+    NOT_IN_EVAL(n, "Editing", "E!")
+  }
   item* source=property_item(n,source_path,n,false);
   if(!item_is_type(source,ITEM_VALUE) && !item_is_type(source,ITEM_LIST))
-    return false;
+    return OBJECT_EDIT_FAILED;
   item* replacement=item_copy(source);
-  if(!replacement) return false;
+  if(!replacement) return OBJECT_EDIT_FAILED;
   return replace_property_item(n,key,replacement);
 }
 
 /* Set a direct property from an array of atomic tokens. Zero values deletes
    the property; one value is stored as a scalar; multiple values as a list.
    An identical sequence succeeds without changing insertion order or Ver. */
-bool object_property_set_values(object* n, char* path,
-                                const char* const values[], size_t count){
+object_edit_result object_property_set_values(object* n, char* path,
+                                              const char* const values[], size_t count){
   char key[MAX_PATH_LEN];
   if(!n || !direct_property_key(path,key,sizeof(key)) || (count && !values))
-    return false;
+    return OBJECT_EDIT_FAILED;
+  if(!n->running_evals && list_size(n->notifies)){
+    NOT_IN_EVAL(n, "Editing", "E!")
+  }
 
   for(size_t i=0; i<count; i++){
-    if(!values[i] || !*values[i]) return false;
+    if(!values[i] || !*values[i]) return OBJECT_EDIT_FAILED;
     for(const char* p=values[i]; *p; p++)
-      if(isspace((unsigned char)*p)) return false;
+      if(isspace((unsigned char)*p)) return OBJECT_EDIT_FAILED;
   }
 
   item* previous=(item*)properties_get(n->properties,key);
-  if(item_sequence_matches_values(previous,values,count)) return true;
+  if(item_sequence_matches_values(previous,values,count))
+    return OBJECT_EDIT_UNCHANGED;
 
   if(!count){
-    if(!previous) return true;
+    if(!previous) return OBJECT_EDIT_UNCHANGED;
     item_free(properties_del(n->properties,key));
     save_and_notify(n);
-    return true;
+    return OBJECT_EDIT_CHANGED;
   }
 
   item* replacement=0;
@@ -1005,18 +1012,18 @@ bool object_property_set_values(object* n, char* path,
   }
   else{
     list* sequence=list_new();
-    if(!sequence) return false;
+    if(!sequence) return OBJECT_EDIT_FAILED;
     for(size_t i=0; i<count; i++){
       value* v=value_new((char*)values[i]);
       if(!v || !list_add(sequence,v)){
         value_free(v);
         list_free(sequence,true);
-        return false;
+        return OBJECT_EDIT_FAILED;
       }
     }
     replacement=(item*)sequence;
   }
-  if(!replacement) return false;
+  if(!replacement) return OBJECT_EDIT_FAILED;
   return replace_property_item(n,key,replacement);
 }
 
@@ -1042,45 +1049,53 @@ bool object_property_sequences_equal(object* n, char* path1, char* path2){
   return true;
 }
 
-bool object_property_edit(object* n, char* path, char* val, uint8_t mode) {
+object_edit_result object_property_edit(object* n, char* path, char* val, uint8_t mode) {
   if(!n){
     log_write("null object passed to object_property_edit(%s %s %d)\n", path, val, mode);
-    return false;
+    return OBJECT_EDIT_FAILED;
   }
+  if(!path || !*path) return OBJECT_EDIT_FAILED;
   if(!n->running_evals && list_size(n->notifies) && strcmp(path, "Notifying")){
     NOT_IN_EVAL(n, "Editing", "E!");
   }
-  if(mode!=LIST_EDIT_MODE_DELETE && (!val || !*val)) return false;
-  if(n->transaction_shadow && transaction_metadata_path(path)) return false;
+  if(mode!=LIST_EDIT_MODE_DELETE && (!val || !*val)) return OBJECT_EDIT_FAILED;
+  if(n->transaction_shadow && transaction_metadata_path(path)) return OBJECT_EDIT_FAILED;
   if(!strcmp(path, "Timer")){
-    if(!(mode==LIST_EDIT_MODE_SET || mode==LIST_EDIT_MODE_DELETE)) return false;
+    if(!(mode==LIST_EDIT_MODE_SET || mode==LIST_EDIT_MODE_DELETE)) return OBJECT_EDIT_FAILED;
     bool zero=val && !strcmp(val, "0");
-    if(zero) return zero_timer(n);
-    if(mode==LIST_EDIT_MODE_DELETE) return stop_timer(n);
-    return set_timer(n, val);
+    if(zero) return zero_timer(n)? OBJECT_EDIT_CHANGED: OBJECT_EDIT_FAILED;
+    if(mode==LIST_EDIT_MODE_DELETE)
+      return n->timer? (stop_timer(n)? OBJECT_EDIT_CHANGED: OBJECT_EDIT_FAILED):
+                      OBJECT_EDIT_UNCHANGED;
+    return set_timer(n, val)? OBJECT_EDIT_CHANGED: OBJECT_EDIT_FAILED;
   }
   if(!strcmp(path, "Notifying")){
-    if(!(mode==LIST_EDIT_MODE_APPEND || mode==LIST_EDIT_MODE_DELETE)) return false;
-    if(!is_uid(val)) return false;
-    if(mode == LIST_EDIT_MODE_APPEND){
-      if(!add_notify(n, val)) return false;
-      value* uid = value_new(val);
-      if(uid){
-        set_to_notify(uid, 0, n->uid, 0);
+    if(!(mode==LIST_EDIT_MODE_APPEND || mode==LIST_EDIT_MODE_DELETE))
+      return OBJECT_EDIT_FAILED;
+    if(!is_uid(val)) return OBJECT_EDIT_FAILED;
+
+    value* uid=value_new(val);
+    if(!uid) return OBJECT_EDIT_FAILED;
+    if(mode==LIST_EDIT_MODE_APPEND){
+      if(!add_notify(n, val)){
         value_free(uid);
+        return OBJECT_EDIT_FAILED;
       }
+      set_to_notify(uid, 0, n->uid, 0);
     }
-    else
-    if(mode == LIST_EDIT_MODE_DELETE){
-      if(rem_notify(n, val)){
-        value* uid = value_new(val);
-        if(uid){
-          clear_to_notify(uid, 0, n->uid, 0);
-          value_free(uid);
-        }
+    else {
+      if(!list_vals_has(n->notifies, val)){
+        value_free(uid);
+        return OBJECT_EDIT_UNCHANGED;
       }
+      if(!rem_notify(n, val)){
+        value_free(uid);
+        return OBJECT_EDIT_FAILED;
+      }
+      clear_to_notify(uid, 0, n->uid, 0);
     }
-    return true;
+    value_free(uid);
+    return OBJECT_EDIT_CHANGED;
   }
   if(find_unescaped_colon(path)){
     return nested_property_edit(n, path, 0, val, mode);
@@ -1089,80 +1104,79 @@ bool object_property_edit(object* n, char* path, char* val, uint8_t mode) {
   char key[m]; memcpy(key, path, m);
   remove_char_in_place(key, '\\');
 
-  bool ok=property_edit(n, key, val, mode);
-
-  if(ok) save_and_notify(n);
-  return ok;
+  object_edit_result result=property_edit(n, key, val, mode);
+  if(result==OBJECT_EDIT_CHANGED) save_and_notify(n);
+  return result;
 }
 
-bool property_edit(object* n, char* key, char* val, uint8_t mode){
+object_edit_result property_edit(object* n, char* key, char* val, uint8_t mode){
 
   if(mode==LIST_EDIT_MODE_SET){
     item* previous=(item*)properties_get(n->properties, key);
     if(!(strchr(val, ' ') || strchr(val, '\n'))){
       if(previous && previous->type==ITEM_VALUE &&
-         value_is((value*)previous, val)) return n->transaction_shadow;
+         value_is((value*)previous, val)) return OBJECT_EDIT_UNCHANGED;
 
       value* replacement=value_new(val);
-      if(!replacement) return false;
+      if(!replacement) return OBJECT_EDIT_FAILED;
       if(!properties_set(n->properties, key, replacement)){
         value_free(replacement);
-        return false;
+        return OBJECT_EDIT_FAILED;
       }
       item_free(previous);
-      return true;
+      return OBJECT_EDIT_CHANGED;
     }
 
     list* replacement=list_vals_new_from(val);
-    if(!replacement) return false;
+    if(!replacement) return OBJECT_EDIT_FAILED;
     if(previous && previous->type==ITEM_LIST &&
        list_vals_equal((list*)previous, replacement)){
       list_free(replacement, true);
-      return n->transaction_shadow;
+      return OBJECT_EDIT_UNCHANGED;
     }
     if(!properties_set(n->properties, key, replacement)){
       list_free(replacement, true);
-      return false;
+      return OBJECT_EDIT_FAILED;
     }
     item_free(previous);
-    return true;
+    return OBJECT_EDIT_CHANGED;
   }
 
   if(mode==LIST_EDIT_MODE_DELETE){
     if(!val || !*val){
       item* i=(item*)properties_del(n->properties, key);
       item_free(i);
-      return !!i || n->transaction_shadow;
+      return i? OBJECT_EDIT_CHANGED: OBJECT_EDIT_UNCHANGED;
     }
     item* i=(item*)properties_get(n->properties, key);
-    if(!i) return false;
+    if(!i) return OBJECT_EDIT_UNCHANGED;
     switch(i->type){
       case ITEM_VALUE: {
-        if(!value_is((value*)i,val)) return n->transaction_shadow;
+        if(!value_is((value*)i,val)) return OBJECT_EDIT_UNCHANGED;
         item_free(properties_del(n->properties, key));
-        return true;
+        return OBJECT_EDIT_CHANGED;
       }
       case ITEM_LIST: {
         bool deleted=list_vals_set_del((list*)i,val);
-        return deleted || (n->transaction_shadow && !list_vals_has((list*)i,val));
+        return deleted? OBJECT_EDIT_CHANGED: OBJECT_EDIT_UNCHANGED;
       }
       case ITEM_PROPERTIES:
-        return false; // REVISIT
+        return OBJECT_EDIT_FAILED; // REVISIT
     }
-    return false;
+    return OBJECT_EDIT_FAILED;
   }
 
-  if(strchr(val, ' ') || strchr(val, '\n')) return false; // don't do space-sept val yet
+  if(strchr(val, ' ') || strchr(val, '\n')) return OBJECT_EDIT_FAILED;
 
   item* previous=(item*)properties_get(n->properties, key);
   if(!previous){
     value* replacement=value_new(val);
-    if(!replacement) return false;
+    if(!replacement) return OBJECT_EDIT_FAILED;
     if(!properties_set(n->properties, key, replacement)){
       value_free(replacement);
-      return false;
+      return OBJECT_EDIT_FAILED;
     }
-    return true;
+    return OBJECT_EDIT_CHANGED;
   }
 
   switch(previous->type){
@@ -1172,7 +1186,7 @@ bool property_edit(object* n, char* key, char* val, uint8_t mode){
       if(!replacement || !added){
         list_free(replacement, false);
         value_free(added);
-        return false;
+        return OBJECT_EDIT_FAILED;
       }
 
       bool ok=false;
@@ -1189,20 +1203,20 @@ bool property_edit(object* n, char* key, char* val, uint8_t mode){
       if(!ok){
         list_free(replacement, false);
         value_free(added);
-        return false;
+        return OBJECT_EDIT_FAILED;
       }
       if(!properties_set(n->properties, key, replacement)){
         list_free(replacement, false);
         value_free(added);
-        return false;
+        return OBJECT_EDIT_FAILED;
       }
       /* The old scalar and new value are now both owned by the list. */
-      return true;
+      return OBJECT_EDIT_CHANGED;
     }
     case ITEM_LIST: {
       list* l=(list*)previous;
       value* added=value_new(val);
-      if(!added) return false;
+      if(!added) return OBJECT_EDIT_FAILED;
       bool ok=false;
       switch(mode){
         case LIST_EDIT_MODE_PREPEND:
@@ -1212,59 +1226,74 @@ bool property_edit(object* n, char* key, char* val, uint8_t mode){
           ok=list_add(l,added);
           break;
       }
-      if(!ok) value_free(added);
-      return ok;
+      if(!ok){
+        value_free(added);
+        return OBJECT_EDIT_FAILED;
+      }
+      return OBJECT_EDIT_CHANGED;
     }
     case ITEM_PROPERTIES:
-      return false;
+      return OBJECT_EDIT_FAILED;
   }
-  return false;
+  return OBJECT_EDIT_FAILED;
 }
 
-bool nested_property_edit(object* n, char* path, uint16_t index, char* val, uint8_t mode){
+object_edit_result nested_property_edit(object* n, char* path, uint16_t index, char* val, uint8_t mode){
 
-  if(mode!=LIST_EDIT_MODE_DELETE && (strchr(val, ' ') || strchr(val, '\n'))) return false;
-  // don't do space-sept val yet
+  if(mode!=LIST_EDIT_MODE_DELETE && (strchr(val, ' ') || strchr(val, '\n')))
+    return OBJECT_EDIT_FAILED;
 
   size_t m=strlen(path)+1;
   char key[m]; memcpy(key, path, m);
   char* c=0;
   if(!index){
     c=find_unescaped_colon(key);
+    if(!c) return OBJECT_EDIT_FAILED;
     *c=0; c++;
     char* e; index=(uint16_t)strtol(c,&e,10);
+    if(*e || !index) return OBJECT_EDIT_FAILED;
   }
   remove_char_in_place(key, '\\');
   item* previous=(item*)properties_get(n->properties, key);
-  bool ok=false;
+  object_edit_result result=OBJECT_EDIT_FAILED;
 
   if(!previous){
-    if(mode==LIST_EDIT_MODE_DELETE) return true;
-    if(index==1){
+    if(mode==LIST_EDIT_MODE_DELETE) result=OBJECT_EDIT_UNCHANGED;
+    else if(index==1){
       value* replacement=value_new(val);
-      if(!replacement) return false;
-      ok=properties_set(n->properties, key, replacement);
-      if(!ok) value_free(replacement);
+      if(!replacement) return OBJECT_EDIT_FAILED;
+      if(properties_set(n->properties, key, replacement))
+        result=OBJECT_EDIT_CHANGED;
+      else {
+        value_free(replacement);
+        result=OBJECT_EDIT_FAILED;
+      }
     }
   }
   else switch(previous->type){
     case ITEM_VALUE:
-      if(index==1) ok=property_edit(n, key, val, mode);
+      if(index==1) result=property_edit(n, key, val, mode);
+      else if(mode==LIST_EDIT_MODE_DELETE) result=OBJECT_EDIT_UNCHANGED;
       break;
 
     case ITEM_LIST: {
       list* l=(list*)previous;
       switch(mode){
         case LIST_EDIT_MODE_SET: {
+          item* old=(item*)list_get_n(l, index);
+          if(!old) break;
+          if(value_is((value*)old,val)){
+            result=OBJECT_EDIT_UNCHANGED;
+            break;
+          }
           value* replacement=value_new(val);
           if(!replacement) break;
-          item* old=(item*)list_get_n(l, index);
-          if(!old || !list_set_n(l, index, replacement)){
+          if(!list_set_n(l, index, replacement)){
             value_free(replacement);
             break;
           }
           item_free(old);
-          ok=true;
+          result=OBJECT_EDIT_CHANGED;
           break;
         }
         case LIST_EDIT_MODE_PREPEND:
@@ -1272,25 +1301,21 @@ bool nested_property_edit(object* n, char* path, uint16_t index, char* val, uint
           value* added=value_new(val);
           if(!added) break;
           size_t at=(mode==LIST_EDIT_MODE_PREPEND)? index: (size_t)index+1;
-          ok=list_ins_n(l, at, added);
-          if(!ok) value_free(added);
+          if(list_ins_n(l, at, added))
+            result=OBJECT_EDIT_CHANGED;
+          else value_free(added);
           break;
         }
         case LIST_EDIT_MODE_DELETE: {
           item* old=(item*)list_get_n(l, index);
-          if(val && *val){
-            if(!old || old->type!=ITEM_VALUE || !value_is((value*)old, val)){
-              ok=n->transaction_shadow;
-              break;
-            }
-          }
-          if(!old){
-            ok=n->transaction_shadow;
+          if(!old || (val && *val &&
+             (old->type!=ITEM_VALUE || !value_is((value*)old, val)))){
+            result=OBJECT_EDIT_UNCHANGED;
             break;
           }
-          list_del_n(l, index);
+          if(!list_del_n(l, index)) break;
           item_free(old);
-          ok=true;
+          result=OBJECT_EDIT_CHANGED;
           if(list_size(l)==1){
             item* remaining=(item*)list_get_n(l,1);
             if(properties_set(n->properties, key, remaining)){
@@ -1298,7 +1323,7 @@ bool nested_property_edit(object* n, char* path, uint16_t index, char* val, uint
               list_free(l, false);
             }
             else {
-              ok=false;
+              result=OBJECT_EDIT_FAILED;
             }
           }
           break;
@@ -1311,45 +1336,91 @@ bool nested_property_edit(object* n, char* path, uint16_t index, char* val, uint
       break;
   }
 
-  if(ok) save_and_notify(n);
-  return ok;
+  if(result==OBJECT_EDIT_CHANGED) save_and_notify(n);
+  return result;
 }
 
 // ------------------------------------------------------
 
-bool object_property_set_list(object* n, char* path, ... /* char* val, ..., 0 */){
-  bool ok=true;
-  object_property_set(n, path, 0);
+object_edit_result object_property_set_list(object* n, char* path,
+                                             ... /* char* val, ..., 0 */){
+  if(!n || !path || !*path) return OBJECT_EDIT_FAILED;
+
+  /* Direct properties can be replaced atomically. Preserve the indexed-path
+     behaviour of the original variadic helper. */
+  if(!find_unescaped_colon(path)){
+    va_list args, copy;
+    va_start(args, path);
+    va_copy(copy, args);
+
+    size_t count=0;
+    while(va_arg(copy, char*)){
+      if(count == SIZE_MAX / sizeof(const char*)){
+        va_end(copy);
+        va_end(args);
+        return OBJECT_EDIT_FAILED;
+      }
+      count++;
+    }
+    va_end(copy);
+
+    const char** values=count? mem_alloc(count * sizeof(*values)): 0;
+    if(count && !values){
+      va_end(args);
+      return OBJECT_EDIT_FAILED;
+    }
+    for(size_t i=0; i<count; i++) values[i]=va_arg(args, char*);
+    va_end(args);
+
+    object_edit_result result=object_property_set_values(n, path, values, count);
+    if(values) mem_free((void*)values);
+    return result;
+  }
+
+  object_edit_result result=object_property_set(n, path, 0);
+  if(result==OBJECT_EDIT_FAILED) return result;
+
   char* val;
   va_list valist;
   va_start(valist, path);
-  while(ok && (val = va_arg(valist, char*))){
-    ok=ok && object_property_add(n, path, val);
+  while((val = va_arg(valist, char*))){
+    object_edit_result added=object_property_add(n, path, val);
+    if(added==OBJECT_EDIT_FAILED){
+      result=OBJECT_EDIT_FAILED;
+      break;
+    }
+    if(added==OBJECT_EDIT_CHANGED) result=OBJECT_EDIT_CHANGED;
   }
   va_end(valist);
-  return ok;
+  return result;
 }
 
-bool object_property_add_list(object* n, char* path, ... /* char* val, ..., 0 */){
-  bool ok=true;
+object_edit_result object_property_add_list(object* n, char* path,
+                                             ... /* char* val, ..., 0 */){
+  object_edit_result result=OBJECT_EDIT_UNCHANGED;
   char* val;
   va_list valist;
   va_start(valist, path);
-  while(ok && (val = va_arg(valist, char*))){
-    ok=ok && object_property_add(n, path, val);
+  while((val = va_arg(valist, char*))){
+    object_edit_result added=object_property_add(n, path, val);
+    if(added==OBJECT_EDIT_FAILED){
+      result=OBJECT_EDIT_FAILED;
+      break;
+    }
+    if(added==OBJECT_EDIT_CHANGED) result=OBJECT_EDIT_CHANGED;
   }
   va_end(valist);
-  return ok;
+  return result;
 }
 
-bool object_property_set_fmt(object* n, char* path, char* fmt, ... /* <any> val, ... */){
-
-  char valbuf[1024]; // REVISIT: big to cover no overflow check?
+object_edit_result object_property_set_fmt(object* n, char* path, char* fmt,
+                                           ... /* <any> val, ... */){
+  char valbuf[1024];
   va_list args;
   va_start(args, fmt);
-  vsnprintf(valbuf, 1024, fmt, args);
+  int written=vsnprintf(valbuf, sizeof(valbuf), fmt, args);
   va_end(args);
-
+  if(written<0 || (size_t)written>=sizeof(valbuf)) return OBJECT_EDIT_FAILED;
   return object_property_set(n, path, valbuf);
 }
 
