@@ -131,6 +131,7 @@ static void send_edit(object* edit, char* key, char* rule){
   test_property_set(edit, key, rule);
   rule_test_loop();
   test_property_set(edit, key, 0);
+  rule_test_loop();
 }
 
 void run_evaluate_edit_rule_tests() {
