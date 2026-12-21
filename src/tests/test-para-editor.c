@@ -9,6 +9,93 @@
 #include "user-2d-internal.h"
 #include "para-merge.h"
 
+
+typedef enum {
+  PARA_TEST_APPEND,
+  PARA_TEST_INSERT,
+  PARA_TEST_DELETE_THIS,
+  PARA_TEST_SET,
+  PARA_TEST_EDIT_INT,
+  PARA_TEST_TARGET_UPDATE,
+  PARA_TEST_INTENT_REALERT
+} para_test_action_type;
+
+typedef struct {
+  para_test_action_type type;
+  char* uid;
+  uint16_t index;
+  char* value;
+  char* expected;
+  char* target_type;
+  char* key;
+  int number;
+} para_test_action;
+
+typedef struct {
+  char* text;
+  char* version;
+} para_test_target_update;
+
+static object* para_test_driver=0;
+static char para_test_driver_uid[MAX_UID_LEN];
+
+static bool apply_para_test_target_update(object* shadow, void* context){
+  const para_test_target_update* update=context;
+  return object_property_set(shadow,"text",update->text) &&
+         object_property_set(shadow,"ver-edit",update->version);
+}
+
+static bool repeat_para_intent_notify(object* shadow, void* context){
+  return object_property_setwise_insert(shadow,"Notifying",(char*)context);
+}
+
+/* Simulate UI events from an evaluator. These handlers transact other
+   observed objects, just as the real user evaluator does. */
+static bool evaluate_para_test_driver(object* shadow, void* context){
+  (void)shadow;
+  const para_test_action* action=context;
+  if(!action) return true;
+
+  switch(action->type){
+    case PARA_TEST_APPEND:
+      para_edit_append(action->uid,action->value);
+      break;
+    case PARA_TEST_INSERT:
+      para_edit_insert(action->uid,action->index,action->value);
+      break;
+    case PARA_TEST_DELETE_THIS:
+      para_edit_delete_this(action->uid,action->index,action->expected);
+      break;
+    case PARA_TEST_SET:
+      para_edit_set(action->uid,action->value);
+      break;
+    case PARA_TEST_EDIT_INT:
+      edit_set_int(action->uid,action->target_type,action->key,action->number);
+      break;
+    case PARA_TEST_TARGET_UPDATE: {
+      object* target=onn_get_from_cache(action->uid);
+      para_test_target_update update={action->value,action->expected};
+      tests_assert(object_transaction(target,apply_para_test_target_update,&update)!=
+                   OBJECT_TRANSACTION_FAILED,
+                   "test target update runs inside an evaluator transaction");
+      break;
+    }
+    case PARA_TEST_INTENT_REALERT: {
+      object* intent=onn_get_from_cache(action->uid);
+      tests_assert(object_transaction(intent,repeat_para_intent_notify,action->value)==
+                   OBJECT_TRANSACTION_CHANGED,
+                   "intent re-alert runs inside an evaluator transaction");
+      break;
+    }
+  }
+  return true;
+}
+
+static void run_para_test_action(para_test_action action){
+  onn_run_evaluators(para_test_driver_uid,&action);
+  onn_loop();
+}
+
 static void run_para_merge_unit_tests(void) {
   para_sequence base = { .words = {"a", "b", "a", "b"}, .n = 4 };
   para_sequence desired = { .words = {"a", "b", "a", "x"}, .n = 4 };
@@ -152,6 +239,11 @@ void run_para_editor_tests(void) {
   onn_set_evaluators("eval_para_editor_test", evaluate_para_requests,
                      evaluate_onr_rule, evaluate_para_wrapup, 0);
   onn_set_evaluators("eval_onr_rule", evaluate_onr_rule, 0);
+  onn_set_evaluators("eval_para_test_driver", evaluate_para_test_driver, 0);
+
+  para_test_driver=object_new(0,"eval_para_test_driver","para editor test driver");
+  snprintf(para_test_driver_uid,sizeof(para_test_driver_uid),"%s",
+           object_property(para_test_driver,"UID"));
 
   user = object_new(0, 0, "user");
   useruid = object_property(user, "UID");
@@ -177,7 +269,7 @@ void run_para_editor_tests(void) {
   tests_assert_equal(object_property(para, "ver-edit"), "1",
                      "paragraph starts with ver-edit 1");
 
-  para_edit_append(para_uid, "rug");
+  run_para_test_action((para_test_action){PARA_TEST_APPEND,para_uid,0,"rug"});
   char intent_key[MAX_UID_LEN + 32];
   snprintf(intent_key, sizeof(intent_key), "para-edit-intent-%s", para_uid);
   object* intent = onn_get_from_cache(object_property(responses, intent_key));
@@ -232,8 +324,8 @@ void run_para_editor_tests(void) {
 
   /* Re-adding the existing subscription forces a notification without
      changing Ver. */
-  tests_assert(object_property_setwise_insert(intent, "Notifying", para_uid),
-               "set-wise Notifying insertion re-alerts an existing subscriber");
+  run_para_test_action((para_test_action){PARA_TEST_INTENT_REALERT,
+    object_property(intent,"UID"),0,para_uid});
   onn_loop();
   tests_assert_equal(object_property(para, "ver-edit"), "2",
                      "redelivering a completed intent does not increment ver-edit");
@@ -241,7 +333,7 @@ void run_para_editor_tests(void) {
   /* The same mutable intent can carry a subsequent edit from its accepted base.
      Desired text and its notification ping are separate atomic helper updates. */
   int32_t intent_version = object_property_int32(intent, "Ver");
-  para_edit_append(para_uid, "dog");
+  run_para_test_action((para_test_action){PARA_TEST_APPEND,para_uid,0,"dog"});
   tests_assert_equal_num(object_property_int32(intent, "Ver"), intent_version + 2,
                          "paragraph intent edit and ping each commit once");
   tests_assert_equal(object_property_values(intent, "base-text"), "cat sat mat rug",
@@ -253,11 +345,11 @@ void run_para_editor_tests(void) {
                      "the target applies a later edit on the same intent");
   tests_assert_equal(object_property(para, "ver-edit"), "3",
                      "a later substantial edit advances ver-edit once");
-  para_edit_insert(para_uid, 2, "quick");
+  run_para_test_action((para_test_action){PARA_TEST_INSERT,para_uid,2,"quick"});
   tests_assert_equal(object_property_values(intent, "text"),
                      "cat quick sat mat rug dog",
                      "paragraph insertion updates desired text directly");
-  para_edit_delete_this(para_uid, 2, "quick");
+  run_para_test_action((para_test_action){PARA_TEST_DELETE_THIS,para_uid,2,0,"quick"});
   tests_assert_equal(object_property_values(intent, "text"),
                      "cat sat mat rug dog",
                      "paragraph deletion updates desired text directly");
@@ -271,12 +363,12 @@ void run_para_editor_tests(void) {
   char rebase_uid[MAX_UID_LEN];
   object* rebase = new_para("the fat cat sat on me", rebase_uid);
   object_property_set(user, "viewing", rebase_uid);
-  para_edit_insert(rebase_uid, 2, "wild crazy");
+  run_para_test_action((para_test_action){PARA_TEST_INSERT,rebase_uid,2,"wild crazy"});
   char rebase_key[MAX_UID_LEN + 32];
   snprintf(rebase_key, sizeof(rebase_key), "para-edit-intent-%s", rebase_uid);
   object* rebase_intent = onn_get_from_cache(object_property(responses, rebase_key));
-  object_property_set(rebase, "text", "the wild fat cat sat on me");
-  object_property_set(rebase, "ver-edit", "2");
+  run_para_test_action((para_test_action){PARA_TEST_TARGET_UPDATE,rebase_uid,0,
+    "the wild fat cat sat on me","2"});
   int32_t rebase_intent_version = object_property_int32(rebase_intent, "Ver");
   view = para_text_view_of("viewing");
   tests_assert_equal_num(object_property_int32(rebase_intent, "Ver"),
@@ -300,12 +392,12 @@ void run_para_editor_tests(void) {
   char satisfied_uid[MAX_UID_LEN];
   object* satisfied = new_para("the fat cat sat on me", satisfied_uid);
   object_property_set(user, "viewing", satisfied_uid);
-  para_edit_insert(satisfied_uid, 2, "wild");
+  run_para_test_action((para_test_action){PARA_TEST_INSERT,satisfied_uid,2,"wild"});
   char satisfied_key[MAX_UID_LEN + 32];
   snprintf(satisfied_key, sizeof(satisfied_key), "para-edit-intent-%s", satisfied_uid);
   object* satisfied_intent = onn_get_from_cache(object_property(responses, satisfied_key));
-  object_property_set(satisfied, "text", "the wild fat cat sat on me");
-  object_property_set(satisfied, "ver-edit", "2");
+  run_para_test_action((para_test_action){PARA_TEST_TARGET_UPDATE,satisfied_uid,0,
+    "the wild fat cat sat on me","2"});
   int32_t satisfied_intent_version = object_property_int32(satisfied_intent, "Ver");
   view = para_text_view_of("viewing");
   tests_assert_equal_num(object_property_int32(satisfied_intent, "Ver"),
@@ -322,7 +414,7 @@ void run_para_editor_tests(void) {
   tests_assert(has_notify(satisfied_intent, satisfied_uid),
                "satisfied local intent retains its target subscription");
 
-  para_edit_append(satisfied_uid, "again");
+  run_para_test_action((para_test_action){PARA_TEST_APPEND,satisfied_uid,0,"again"});
   onn_loop();
   tests_assert_equal(object_property_values(satisfied, "text"),
                      "the wild fat cat sat on me again",
@@ -399,13 +491,13 @@ void run_para_editor_tests(void) {
      merge and commit path. */
   char empty_uid[MAX_UID_LEN];
   object* empty = new_para("remove me", empty_uid);
-  para_edit_set(empty_uid, "");
+  run_para_test_action((para_test_action){PARA_TEST_SET,empty_uid,0,""});
   onn_loop();
   tests_assert_equal_num(object_property_length(empty, "text"), 0,
                          "empty desired paragraph removes its text property");
   tests_assert_equal(object_property(empty, "ver-edit"), "2",
                      "empty paragraph edit advances the semantic version");
-  para_edit_append(empty_uid, "restored");
+  run_para_test_action((para_test_action){PARA_TEST_APPEND,empty_uid,0,"restored"});
   onn_loop();
   tests_assert_equal(object_property_values(empty, "text"), "restored",
                      "paragraph editing can append after an empty sequence");
@@ -419,7 +511,7 @@ void run_para_editor_tests(void) {
   char bcs_ver[MAX_UID_LEN];
   snprintf(bcs_ver, sizeof(bcs_ver), "%s", object_property(bcs, "Ver"));
   int32_t responses_version = object_property_int32(responses, "Ver");
-  edit_set_int(bcs_uid, "bcs", "colour", 111);
+  run_para_test_action((para_test_action){PARA_TEST_EDIT_INT,bcs_uid,0,0,0,"bcs","colour",111});
 
   char rule_key[MAX_UID_LEN + 24];
   snprintf(rule_key, sizeof(rule_key), "edit-rule-%s", bcs_uid);
@@ -449,7 +541,7 @@ void run_para_editor_tests(void) {
   /* A later simple edit uses the new target Ver and therefore becomes a new
      compare-and-set request, rather than replaying the old one. */
   int32_t bcs_rule_version = object_property_int32(bcs_rule, "Ver");
-  edit_set_int(bcs_uid, "bcs", "colour", 55);
+  run_para_test_action((para_test_action){PARA_TEST_EDIT_INT,bcs_uid,0,0,0,"bcs","colour",55});
   tests_assert_equal_num(object_property_int32(bcs_rule, "Ver"),
                          bcs_rule_version + 1,
                          "reused edit-rule request commits atomically");
