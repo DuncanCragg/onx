@@ -14,7 +14,19 @@
 // ---------------------------------------------------------------------------------
 
 #define TEXTBUFFLEN 256
+#define TEST_ONN_DRAIN_LIMIT 64
 char textbuff[TEXTBUFFLEN];
+
+/* Drain queued evaluator work to quiescence. A single onn_loop() only scans
+   the notification slots once; callbacks can enqueue work in an earlier slot,
+   which is then deferred until the next call. Future timers do not keep the
+   loop awake, so this stops when immediate work is exhausted. */
+static void drain_onn(void){
+  for(unsigned int i=0;i<TEST_ONN_DRAIN_LIMIT;i++){
+    if(!onn_loop()) return;
+  }
+  tests_assert(false,"ONN event loop did not become idle");
+}
 
 uint8_t evaluate_setup_called=0;
 
@@ -394,8 +406,7 @@ void test_device() {
 
   test_device_update update={"uid-incomingdevice"};
   onn_run_evaluators(driver_uid,&update);
-  onn_loop();
-  onn_loop(); /* The driver transaction queues the device evaluator separately. */
+  drain_onn();
 
   tests_assert_equal(object_property(onn_device_object, "peers"),
                      "uid-incomingdevice",
@@ -437,7 +448,7 @@ static bool apply_test_property_update(object* n, void* data){
 
 static void run_test_property_update(char* uid, test_property_update* update){
   onn_run_evaluators(uid,update);
-  onn_loop();
+  drain_onn();
 }
 
 typedef struct {
@@ -473,7 +484,7 @@ static void run_test_property_update_from_evaluator(object* target,
 
   test_property_update_request request={target,update};
   onn_run_evaluators(driver_uid,&request);
-  onn_loop();
+  drain_onn();
 }
 
 uint8_t evaluate_local_state_n2_called=0;
@@ -982,8 +993,10 @@ void test_persistence() {
 
   object_set_cache(n1, "keep-active");
 
-  onn_set_evaluators("eval_persistence_n1", apply_test_property_update,
-                     evaluate_persistence_n1, 0);
+  /* Keep the two state transitions separate. The notification queue
+     coalesces repeated alerts for the same observer, so updating and then
+     mutating n1 in one evaluator chain cannot test both snapshots. */
+  onn_set_evaluators("eval_persistence_n1", apply_test_property_update, 0);
   onn_set_evaluators("eval_persistence_n4", evaluate_persistence_n4_before, 0);
 
   object_set_evaluator(n1, "eval_persistence_n1");
@@ -995,7 +1008,13 @@ void test_persistence() {
     {{TEST_PROPERTY_SET,"state","good: good"}}};
   run_test_property_update("uid-1",&update);
 
+  /* The first notification has now observed the good: good state. Switch
+     the observer, then run n1's second transition as a distinct request so
+     its alert cannot coalesce with the first. */
   onn_set_evaluators("eval_persistence_n4", evaluate_persistence_n4_after, 0);
+  onn_set_evaluators("eval_persistence_n1", evaluate_persistence_n1, 0);
+  onn_run_evaluators("uid-1",0);
+  drain_onn();
 
   // not currently testing anything here REVISIT
 //object* nn=object_new("uid-n", "eval_default", "volatile");
@@ -1387,11 +1406,11 @@ void run_onn_tests() {
 
   test_device();
 
-  onn_loop();
+  drain_onn();
 
   test_local_state();
 
-  onn_loop();
+  drain_onn();
 
   tests_assert(         !evaluate_setup_called,              "evaluate_setup was not called");
   tests_assert_equal_num(evaluate_local_state_n2_called, 1,
@@ -1400,9 +1419,7 @@ void run_onn_tests() {
 
   test_local_notify();
 
-  onn_loop();
-  onn_loop();
-  onn_loop();
+  drain_onn();
 
   tests_assert_equal_num(pre_evaluate_n2_called, 2,           "pre_evaluate_n2 was called twice");
   tests_assert_equal_num(evaluate_local_notify_n2_called, 2,  "evaluate_local_notify_n2 was called twice");
@@ -1414,11 +1431,7 @@ void run_onn_tests() {
 
   test_remote_object();
 
-  onn_loop();
-  onn_loop();
-  onn_loop();
-  onn_loop();
-  onn_loop();
+  drain_onn();
 
   tests_assert_equal_num(evaluate_remote_notify_n1_called, 1, "evaluate_remote_notify_n1 was called");
   tests_assert_equal_num(evaluate_remote_notify_n2_called, 2, "evaluate_remote_notify_n2 was called twice");
@@ -1432,8 +1445,7 @@ void run_onn_tests() {
   start_persist_timer=(uint32_t)time_ms(); // restart from the reload
   uint32_t e;
 
-  onn_loop();
-  onn_loop();
+  drain_onn();
 
   tests_assert_equal_num(evaluate_persistence_n1_called,        1, "evaluate_persistence_n1 was called");
   tests_assert_equal_num(evaluate_persistence_n4_before_called, 1, "evaluate_persistence_n4_before was called");
@@ -1455,33 +1467,26 @@ void run_onn_tests() {
 
   } /* -------------------------------- */ {
 
-  uint32_t s=(uint32_t)time_ms();
-  uint32_t e;
-
   test_timer();
 
-  e=(uint32_t)time_ms() - s; log_write(">>>> time passed after test_timer %lu\n", e);
+  /* Measure from after the Timer edit has committed, not before test setup. */
+  uint64_t timer_set_at=time_ms();
+  tests_assert_equal_num(evaluate_timer_n4_called, 1,
+                         "timer-setting evaluator ran immediately");
 
-  onn_loop();
-  onn_loop();
+  uint64_t before_deadline=timer_set_at+100;
+  uint64_t now=time_ms();
+  if(now<before_deadline) time_delay_ms((uint32_t)(before_deadline-now));
+  drain_onn();
+  tests_assert_equal_num(evaluate_timer_n4_called, 1,
+                         "timer evaluator has not run after 100ms");
 
-  tests_assert_equal_num(evaluate_timer_n4_called, 1, "evaluate_timer_n4 was not called immediately");
-
-  e=(uint32_t)time_ms() - s; log_write(">>>> time passed after evaluators %lu\n", e);
-
-  time_delay_ms(100-e);
-
-  e=(uint32_t)time_ms() - s; log_write(">>>> time passed after waiting %lu\n", e);
-
-  tests_assert_equal_num(evaluate_timer_n4_called, 1, "evaluate_timer_n4 was not called after 100");
-
-  time_delay_ms(180-e);
-
-  e=(uint32_t)time_ms() - s; log_write(">>>> time passed after waiting %lu\n", e);
-
-  onn_loop();
-
-  tests_assert_equal_num(evaluate_timer_n4_called, 2, "evaluate_timer_n4 was called again, after 180");
+  uint64_t after_deadline=timer_set_at+180;
+  now=time_ms();
+  if(now<after_deadline) time_delay_ms((uint32_t)(after_deadline-now));
+  drain_onn();
+  tests_assert_equal_num(evaluate_timer_n4_called, 2,
+                         "timer evaluator ran after its deadline");
 
   } /* -------------------------------- */
 
