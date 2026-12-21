@@ -59,6 +59,8 @@ void test_object_set_up() {
 
                     object_property_set(           n1, "state", "good");
   tests_assert(      object_property_is(            n1, "state", "good"), "object_property_is says 'state' is 'good'");
+  tests_assert(      object_property_values_equal(n1, "state", "state:1"),
+                     "a single value and its first indexed path compare equal");
   tests_assert(      object_property_contains(      n1, "state", "good"), "object_property_contains says it is 'good'");
   tests_assert(      object_property_length(        n1, "state")==1,      "property 'state' is a single value");
   tests_assert(      object_property_length(        n1, "banana")==0,     "property 'banana' is empty");
