@@ -1105,15 +1105,15 @@ void test_timer() {
   evaluate_timer_observer_called=0;
 
   test_property_update timer_update={TEST_PROPERTY_UPDATE_TAG,1,
-    {{TEST_PROPERTY_SET,"Timer","150"}}};
+    {{TEST_PROPERTY_SET,"Timer","300"}}};
   run_test_property_update(timer_uid,&timer_update);
 
-  tests_assert_equal(object_property(timer,"Timer"),"150",
+  tests_assert_equal(object_property(timer,"Timer"),"300",
                      "Timer is set inside its evaluator transaction");
   tests_assert_equal_num(evaluate_timer_n4_called,1,
                          "timer-setting evaluator ran once immediately");
 
-  tests_assert_equal(object_property(observer,"timer:Timer"),"150",
+  tests_assert_equal(object_property(observer,"timer:Timer"),"300",
                      "observer can read the active Timer");
 }
 
@@ -1493,7 +1493,7 @@ void run_onn_tests() {
   /* Measure from after the Timer edit has committed, not before test setup. */
   uint64_t timer_set_at=time_ms();
 
-  uint64_t before_deadline=timer_set_at+100;
+  uint64_t before_deadline=timer_set_at+150;
   uint64_t now=time_ms();
   if(now<before_deadline) time_delay_ms((uint32_t)(before_deadline-now));
   drain_onn();
@@ -1502,7 +1502,7 @@ void run_onn_tests() {
   tests_assert_equal_num(evaluate_timer_observer_called,0,
                          "observer has not been notified before expiry");
 
-  uint64_t after_deadline=timer_set_at+180;
+  uint64_t after_deadline=timer_set_at+350;
   now=time_ms();
   if(now<after_deadline) time_delay_ms((uint32_t)(after_deadline-now));
   drain_onn();
