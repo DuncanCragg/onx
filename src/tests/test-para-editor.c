@@ -17,7 +17,8 @@ typedef enum {
   PARA_TEST_SET,
   PARA_TEST_EDIT_INT,
   PARA_TEST_TARGET_UPDATE,
-  PARA_TEST_INTENT_REALERT
+  PARA_TEST_INTENT_REALERT,
+  PARA_TEST_PROPERTY_SET
 } para_test_action_type;
 
 typedef struct {
@@ -36,6 +37,11 @@ typedef struct {
   char* version;
 } para_test_target_update;
 
+typedef struct {
+  char* path;
+  char* value;
+} para_test_property_update;
+
 static object* para_test_driver=0;
 static char para_test_driver_uid[MAX_UID_LEN];
 
@@ -47,6 +53,11 @@ static bool apply_para_test_target_update(object* shadow, void* context){
 
 static bool repeat_para_intent_notify(object* shadow, void* context){
   return object_property_setwise_insert(shadow,"Notifying",(char*)context);
+}
+
+static bool apply_para_test_property_update(object* shadow, void* context){
+  const para_test_property_update* update=context;
+  return object_property_set(shadow,update->path,update->value);
 }
 
 /* Simulate UI events from an evaluator. These handlers transact other
@@ -85,6 +96,14 @@ static bool evaluate_para_test_driver(object* shadow, void* context){
       tests_assert(object_transaction(intent,repeat_para_intent_notify,action->value)==
                    OBJECT_TRANSACTION_CHANGED,
                    "intent re-alert runs inside an evaluator transaction");
+      break;
+    }
+    case PARA_TEST_PROPERTY_SET: {
+      object* target=onn_get_from_cache(action->uid);
+      para_test_property_update update={action->key,action->value};
+      tests_assert(object_transaction(target,apply_para_test_property_update,&update)!=
+                   OBJECT_TRANSACTION_FAILED,
+                   "test property edit runs inside an evaluator transaction");
       break;
     }
   }
@@ -602,7 +621,8 @@ void run_para_editor_tests(void) {
                      "stale generic edit rule is rejected by ver-match");
 
   snprintf(amazing_ver, sizeof(amazing_ver), "%s", object_property(amazing_bcs, "Ver"));
-  object_property_set(stale_rule, "ver-match", amazing_ver);
+  run_para_test_action((para_test_action){PARA_TEST_PROPERTY_SET,
+    object_property(stale_rule,"UID"),0,amazing_ver,0,0,"ver-match"});
   onn_run_evaluators(amazing_uid, 0);
   onn_loop();
   tests_assert_equal(object_property(amazing_bcs, "colour"), "55",
