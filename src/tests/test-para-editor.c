@@ -293,7 +293,7 @@ void run_para_editor_tests(void) {
   tests_assert_equal(object_property(para, "ver-edit"), "1",
                      "paragraph starts with ver-edit 1");
 
-  run_para_test_action((para_test_action){PARA_TEST_APPEND,para_uid,0,"rug"});
+  run_para_test_action((para_test_action){.type=PARA_TEST_APPEND,.uid=para_uid,.value="rug"});
   char intent_key[MAX_UID_LEN + 32];
   snprintf(intent_key, sizeof(intent_key), "para-edit-intent-%s", para_uid);
   object* intent = onn_get_from_cache(object_property(responses, intent_key));
@@ -350,8 +350,8 @@ void run_para_editor_tests(void) {
 
   /* Re-adding the existing subscription forces a notification without
      changing Ver. */
-  run_para_test_action((para_test_action){PARA_TEST_INTENT_REALERT,
-    object_property(intent,"UID"),0,para_uid});
+  run_para_test_action((para_test_action){.type=PARA_TEST_INTENT_REALERT,
+    .uid=object_property(intent,"UID"),.value=para_uid});
   onn_loop();
   tests_assert_equal(object_property(para, "ver-edit"), "2",
                      "redelivering a completed intent does not increment ver-edit");
@@ -359,7 +359,7 @@ void run_para_editor_tests(void) {
   /* The same mutable intent can carry a subsequent edit from its accepted base.
      Desired text and its notification ping are separate atomic helper updates. */
   int32_t intent_version = object_property_int32(intent, "Ver");
-  run_para_test_action((para_test_action){PARA_TEST_APPEND,para_uid,0,"dog"});
+  run_para_test_action((para_test_action){.type=PARA_TEST_APPEND,.uid=para_uid,.value="dog"});
   tests_assert_equal_num(object_property_int32(intent, "Ver"), intent_version + 2,
                          "paragraph intent edit and ping each commit once");
   tests_assert_equal(object_property_values(intent, "base-text"), "cat sat mat rug",
@@ -371,11 +371,11 @@ void run_para_editor_tests(void) {
                      "the target applies a later edit on the same intent");
   tests_assert_equal(object_property(para, "ver-edit"), "3",
                      "a later substantial edit advances ver-edit once");
-  run_para_test_action((para_test_action){PARA_TEST_INSERT,para_uid,2,"quick"});
+  run_para_test_action((para_test_action){.type=PARA_TEST_INSERT,.uid=para_uid,.index=2,.value="quick"});
   tests_assert_equal(object_property_values(intent, "text"),
                      "cat quick sat mat rug dog",
                      "paragraph insertion updates desired text directly");
-  run_para_test_action((para_test_action){PARA_TEST_DELETE_THIS,para_uid,2,0,"quick"});
+  run_para_test_action((para_test_action){.type=PARA_TEST_DELETE_THIS,.uid=para_uid,.index=2,.expected="quick"});
   tests_assert_equal(object_property_values(intent, "text"),
                      "cat sat mat rug dog",
                      "paragraph deletion updates desired text directly");
@@ -389,12 +389,12 @@ void run_para_editor_tests(void) {
   char rebase_uid[MAX_UID_LEN];
   object* rebase = new_para("the fat cat sat on me", rebase_uid);
   object_property_set(user, "viewing", rebase_uid);
-  run_para_test_action((para_test_action){PARA_TEST_INSERT,rebase_uid,2,"wild crazy"});
+  run_para_test_action((para_test_action){.type=PARA_TEST_INSERT,.uid=rebase_uid,.index=2,.value="wild crazy"});
   char rebase_key[MAX_UID_LEN + 32];
   snprintf(rebase_key, sizeof(rebase_key), "para-edit-intent-%s", rebase_uid);
   object* rebase_intent = onn_get_from_cache(object_property(responses, rebase_key));
-  run_para_test_action((para_test_action){PARA_TEST_TARGET_UPDATE,rebase_uid,0,
-    "the wild fat cat sat on me","2"});
+  run_para_test_action((para_test_action){.type=PARA_TEST_TARGET_UPDATE,.uid=rebase_uid,
+    .value="the wild fat cat sat on me",.expected="2"});
   int32_t rebase_intent_version = object_property_int32(rebase_intent, "Ver");
   run_para_test_action((para_test_action){.type=PARA_TEST_VIEW_RECONCILE});
   view = para_test_view_result;
@@ -419,12 +419,12 @@ void run_para_editor_tests(void) {
   char satisfied_uid[MAX_UID_LEN];
   object* satisfied = new_para("the fat cat sat on me", satisfied_uid);
   object_property_set(user, "viewing", satisfied_uid);
-  run_para_test_action((para_test_action){PARA_TEST_INSERT,satisfied_uid,2,"wild"});
+  run_para_test_action((para_test_action){.type=PARA_TEST_INSERT,.uid=satisfied_uid,.index=2,.value="wild"});
   char satisfied_key[MAX_UID_LEN + 32];
   snprintf(satisfied_key, sizeof(satisfied_key), "para-edit-intent-%s", satisfied_uid);
   object* satisfied_intent = onn_get_from_cache(object_property(responses, satisfied_key));
-  run_para_test_action((para_test_action){PARA_TEST_TARGET_UPDATE,satisfied_uid,0,
-    "the wild fat cat sat on me","2"});
+  run_para_test_action((para_test_action){.type=PARA_TEST_TARGET_UPDATE,.uid=satisfied_uid,
+    .value="the wild fat cat sat on me",.expected="2"});
   int32_t satisfied_intent_version = object_property_int32(satisfied_intent, "Ver");
   run_para_test_action((para_test_action){.type=PARA_TEST_VIEW_RECONCILE});
   view = para_test_view_result;
@@ -442,7 +442,7 @@ void run_para_editor_tests(void) {
   tests_assert(has_notify(satisfied_intent, satisfied_uid),
                "satisfied local intent retains its target subscription");
 
-  run_para_test_action((para_test_action){PARA_TEST_APPEND,satisfied_uid,0,"again"});
+  run_para_test_action((para_test_action){.type=PARA_TEST_APPEND,.uid=satisfied_uid,.value="again"});
   onn_loop();
   tests_assert_equal(object_property_values(satisfied, "text"),
                      "the wild fat cat sat on me again",
@@ -519,13 +519,13 @@ void run_para_editor_tests(void) {
      merge and commit path. */
   char empty_uid[MAX_UID_LEN];
   object* empty = new_para("remove me", empty_uid);
-  run_para_test_action((para_test_action){PARA_TEST_SET,empty_uid,0,""});
+  run_para_test_action((para_test_action){.type=PARA_TEST_SET,.uid=empty_uid,.value=""});
   onn_loop();
   tests_assert_equal_num(object_property_length(empty, "text"), 0,
                          "empty desired paragraph removes its text property");
   tests_assert_equal(object_property(empty, "ver-edit"), "2",
                      "empty paragraph edit advances the semantic version");
-  run_para_test_action((para_test_action){PARA_TEST_APPEND,empty_uid,0,"restored"});
+  run_para_test_action((para_test_action){.type=PARA_TEST_APPEND,.uid=empty_uid,.value="restored"});
   onn_loop();
   tests_assert_equal(object_property_values(empty, "text"), "restored",
                      "paragraph editing can append after an empty sequence");
@@ -539,7 +539,8 @@ void run_para_editor_tests(void) {
   char bcs_ver[MAX_UID_LEN];
   snprintf(bcs_ver, sizeof(bcs_ver), "%s", object_property(bcs, "Ver"));
   int32_t responses_version = object_property_int32(responses, "Ver");
-  run_para_test_action((para_test_action){PARA_TEST_EDIT_INT,bcs_uid,0,0,0,"bcs","colour",111});
+  run_para_test_action((para_test_action){.type=PARA_TEST_EDIT_INT,.uid=bcs_uid,
+    .target_type="bcs",.key="colour",.number=111});
 
   char rule_key[MAX_UID_LEN + 24];
   snprintf(rule_key, sizeof(rule_key), "edit-rule-%s", bcs_uid);
@@ -569,7 +570,8 @@ void run_para_editor_tests(void) {
   /* A later simple edit uses the new target Ver and therefore becomes a new
      compare-and-set request, rather than replaying the old one. */
   int32_t bcs_rule_version = object_property_int32(bcs_rule, "Ver");
-  run_para_test_action((para_test_action){PARA_TEST_EDIT_INT,bcs_uid,0,0,0,"bcs","colour",55});
+  run_para_test_action((para_test_action){.type=PARA_TEST_EDIT_INT,.uid=bcs_uid,
+    .target_type="bcs",.key="colour",.number=55});
   tests_assert_equal_num(object_property_int32(bcs_rule, "Ver"),
                          bcs_rule_version + 1,
                          "reused edit-rule request commits atomically");
@@ -630,8 +632,8 @@ void run_para_editor_tests(void) {
                      "stale generic edit rule is rejected by ver-match");
 
   snprintf(amazing_ver, sizeof(amazing_ver), "%s", object_property(amazing_bcs, "Ver"));
-  run_para_test_action((para_test_action){PARA_TEST_PROPERTY_SET,
-    object_property(stale_rule,"UID"),0,amazing_ver,0,0,"ver-match"});
+  run_para_test_action((para_test_action){.type=PARA_TEST_PROPERTY_SET,
+    .uid=object_property(stale_rule,"UID"),.value=amazing_ver,.key="ver-match"});
   onn_run_evaluators(amazing_uid, 0);
   onn_loop();
   tests_assert_equal(object_property(amazing_bcs, "colour"), "55",
