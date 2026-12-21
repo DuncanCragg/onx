@@ -87,6 +87,44 @@ void object_set_persist(object* n, char* persist);
 /** read persist prop */
 char* object_get_persist(object* n);
 
+/** Set a property value; an empty value deletes at path. FAILED means invalid or
+    unsuccessful, UNCHANGED means the requested state already holds, and
+    CHANGED means the mutation or requested side effect was performed.
+    Only use inside an evaluator for 'n'. */
+object_edit_result object_property_set(object* n, char* path, char* val);
+
+/** Remove this value. A missing value is a successful UNCHANGED result. */
+object_edit_result object_property_remove(object* n, char* path, char* val);
+
+/** Append a value to a property. Only use inside an evaluator for 'n'. */
+object_edit_result object_property_add(object* n, char* path, char* val);
+#define object_property_append(n, path, val) object_property_add(n, path, val)
+
+/** Insert a value at the start of a property. Only use inside an evaluator for 'n'. */
+object_edit_result object_property_insert(object* n, char* path, char* val);
+#define object_property_prepend(n, path, val) object_property_insert(n, path, val)
+
+/** Ensure a value is present. An existing ordinary value returns UNCHANGED.
+    Notifying is an action: each insertion re-alerts and returns CHANGED.
+    Only use inside an evaluator for 'n'. */
+object_edit_result object_property_setwise_insert(object* n, char* path, char* val);
+
+/** Set a value at an index in a property. Only use inside an evaluator for 'n'. */
+object_edit_result object_property_set_n(object* n, char* path, uint16_t index, char* val);
+
+/** Set a property value using a printf format string. Only use inside an
+    evaluator for 'n'. */
+object_edit_result object_property_set_fmt(object* n, char* path, char* fmt, ... /* <any> val, ... */);
+
+/** Replace the values at path; supports direct and indexed paths. Identical
+    contents return UNCHANGED. Only use inside an evaluator for 'n'. Finish
+    the argument list with 0! */
+object_edit_result object_property_set_list(object* n, char* path, ... /* char* val, ..., 0 */); // REVISIT: do array trick
+
+/** Append property values to a list, or create one. Only use inside an
+    evaluator for 'n'. Finish with 0! */
+object_edit_result object_property_add_list(object* n, char* path, ... /* char* val, ..., 0 */); // REVISIT: do array trick
+
 /** Apply ordinary property edits atomically to a private shadow copy.
     The callback must mutate only the supplied shadow and return false to abort.
     Metadata and side-effecting fields (UID, Ver, Devices, Notify, Timer,
@@ -97,59 +135,17 @@ object_transaction_result object_transaction(object* n,
                                               object_transaction_mutator mutate,
                                               void* context);
 
-/** Copy a scalar or value sequence to a direct destination property. */
+/* ------------------- transactional property setting ----------------------------- */
+/* ALL THESE CAN ONLY BE USED INSIDE AN EVALUATOR AND IN A TRANSACTIONAL CONTEXT,
+   except during object initialisation, before the object has any observers. */
+/** Copy a property value or list to a direct destination property. */
 object_edit_result object_property_copy(object* n, char* source_path, char* destination_path);
 
-/** Set a direct property from an array of atomic values. Zero values deletes it.
-    An identical value sequence returns UNCHANGED. */
+/** Set a direct property from an array of values: zero deletes the property,
+    one value is stored as a value, and multiple values are stored as a list. */
 object_edit_result object_property_set_values(object* n, char* path,
                                 const char* const values[], size_t count);
-
-/** Compare two scalar/list value sequences in order. */
-bool object_property_sequences_equal(object* n, char* path1, char* path2);
-
-/** Set a property value; empty value deletes at path. FAILED means invalid or
-    unsuccessful, UNCHANGED means the requested state already holds, and
-    CHANGED means the mutation or requested side effect was performed.
-    only use inside an evaluator for 'n'. */
-object_edit_result object_property_set(object* n, char* path, char* val);
-
-/** Remove this value. A missing value is a successful UNCHANGED result. */
-object_edit_result object_property_remove(object* n, char* path, char* val);
-
-// REVISIT: object_property_add to ensure in the set
-// object_property_append to add to end of list
-
-/** append property value onto end of any list. only use inside an evaluator for 'n' */
-object_edit_result object_property_add(object* n, char* path, char* val);
-#define object_property_append(n, path, val) object_property_add(n, path, val)
-
-/** insert property value into any list or prepend. only use inside an evaluator for 'n' */
-object_edit_result object_property_insert(object* n, char* path, char* val);
-#define object_property_prepend(n, path, val) object_property_insert(n, path, val)
-
-/** Ensure property value is in list; an existing ordinary value returns
-    UNCHANGED. Notifying is an action: each insertion re-alerts and returns
-    CHANGED. only use inside an evaluator for 'n'. */
-object_edit_result object_property_setwise_insert(object* n, char* path, char* val);
-
-/** Replace the values at path; supports direct and indexed paths. An identical
-    sequence returns UNCHANGED. Only use inside an evaluator for 'n'. Finish
-    the argument list with 0! */
-object_edit_result object_property_set_list(object* n, char* path, ... /* char* val, ..., 0 */); // REVISIT: do array trick
-
-/** Set property value at path from a printf format string. Only use inside
-    an evaluator for 'n'. */
-object_edit_result object_property_set_fmt(object* n, char* path, char* fmt, ... /* <any> val, ... */);
-
-/** set property value at path and index into list. only use inside an evaluator for 'n'. */
-object_edit_result object_property_set_n(object* n, char* path, uint16_t index, char* val);
-
-/** Append property values to a list, or create one. Only use inside an
-    evaluator for 'n'. Finish with 0! */
-object_edit_result object_property_add_list(object* n, char* path, ... /* char* val, ..., 0 */); // REVISIT: do array trick
-
-/** ---------------------- */
+/* -------------------------------------------------------------------------------- */
 
 /** return single property value or nothing if it's a list. */
 char* object_property(object* n, char* path);
@@ -177,6 +173,9 @@ bool  object_pathpair_contains(object* n, char* path1, char* path2, char* expect
 
 /** return whether property at path is a single value or a list and supplied string found; don't observe any sub-objects on the path. */
 bool  object_property_contains_peek(object* n, char* path, char* expected);
+/** Compare the ordered contents of two properties. A single value is treated
+    as one item; two absent properties compare equal only when both are absent. */
+bool object_property_values_equal(object* n, char* path1, char* path2);
 
 /** return 32-bit signed integer parsed from string; returns 0 for all failure cases. */
 int32_t object_property_int32(object* n, char* path);
