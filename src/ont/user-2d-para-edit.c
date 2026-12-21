@@ -185,7 +185,7 @@ static void para_request_send(object* request, char* target_uid,
 
 static void para_request_finish_update(object* request, char* target_uid,
                                        object* target) {
-  if(object_property_sequences_equal(request, "base-text", "text")) return;
+  if(object_property_values_equal(request, "base-text", "text")) return;
   char* version = object_property(target, "ver-edit");
   if(!version) version = "1";
   para_request_send(request, target_uid, version);
@@ -249,7 +249,7 @@ static void submit_para_edit(char* target_uid,
   para_reconcile_intent(target_uid, target, request, false);
 
   bool fresh = !object_property(request, "base-ver-edit") ||
-               object_property_sequences_equal(request, "base-text", "text");
+               object_property_values_equal(request, "base-text", "text");
   if(fresh && !para_reset_base(request, target, target_uid)) return;
   if(!para_apply_ui_edit(request, operation, index, value, expected)) return;
 
@@ -301,7 +301,7 @@ para_text_view* para_text_view_of(char* path) {
   object* target = target_uid? onn_get_from_cache(target_uid): 0;
   if(request && target) para_reconcile_intent(target_uid, target, request, true);
   bool pending = request &&
-                 !object_property_sequences_equal(request, "base-text", "text");
+                 !object_property_values_equal(request, "base-text", "text");
   uint16_t n = pending? object_property_length(request, "text"):
                         object_pathpair_length(user, path, "text");
   if(n > PARA_VIEW_MAX) n = PARA_VIEW_MAX;
