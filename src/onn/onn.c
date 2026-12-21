@@ -2332,10 +2332,9 @@ typedef struct {
 
 static bool run_evaluator_chain_transaction(object* shadow, void* context){
   evaluator_transaction_context* run=(evaluator_transaction_context*)context;
-  if(run->timedout){
+  if(run->timedout &&
+     object_property_set(shadow,"Timer","0")!=OBJECT_EDIT_FAILED)
     shadow->transaction_timer_expired=true;
-    (void)object_property_set(shadow,"Timer","0");
-  }
   for(int i=1; i<=list_size(run->evals); i++){
     onn_evaluator eval=(onn_evaluator)list_get_n(run->evals,i);
     if(!eval(shadow,run->data)) break;
