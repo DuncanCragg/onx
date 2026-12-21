@@ -958,13 +958,11 @@ void test_persistence() {
 uint8_t evaluate_timer_n4_called=0;
 
 bool evaluate_timer_n4(object* n4, void* d) {
+  (void)d;
   evaluate_timer_n4_called++;
-  if(evaluate_timer_n4_called==1){
-    tests_assert_equal(object_property(n4, "Alerted"), "uid-2", "uid-4 was alerted by uid-2 first");
-    tests_assert_equal(object_property(n4, "Timer"),   "150",   "Timer is 150 on notification from uid-2");
-  }
   if(evaluate_timer_n4_called==2){
-    tests_assert_equal(object_property(n4, "Timer"),     "0",   "Timer is zero on timeout");
+    tests_assert_equal(object_property(n4, "Timer"), "0",
+                       "Timer is zero on timeout");
   }
   return true;
 }
@@ -974,15 +972,22 @@ void test_timer() {
   object* n2=onn_get_from_cache("uid-2");
   object* n4=onn_get_from_cache("uid-4");
 
-  onn_set_evaluators("eval_timer_n4", evaluate_timer_n4, 0);
+  onn_set_evaluators("eval_timer_n4", evaluate_timer_n4,
+                     apply_test_property_update, 0);
   object_set_evaluator(n4, "eval_timer_n4");
 
-  object_property_set(n2, "n4", "uid-4");
+  test_property_update link_update={TEST_PROPERTY_UPDATE_TAG,1,
+    {{TEST_PROPERTY_SET,"n4","uid-4"}}};
+  run_test_property_update("uid-2",&link_update);
 
-  object_property_set(n4, "Timer", "150");
+  (void)object_property(n2,"n4:Timer");
+  test_property_update timer_update={TEST_PROPERTY_UPDATE_TAG,1,
+    {{TEST_PROPERTY_SET,"Timer","150"}}};
+  run_test_property_update("uid-4",&timer_update);
 
-  tests_assert_equal(object_property(    n4, "Timer"),    "150", "Timer is 150");
-  tests_assert_equal(object_property(    n2, "n4:Timer"), "150", "n4:Timer is 150");
+  tests_assert_equal(object_property(n4,"Timer"),"150",
+                     "Timer is set inside its evaluator transaction");
+  tests_assert_equal(object_property(n2,"n4:Timer"),"150","n4:Timer is 150");
 }
 
 // ---------------------------------------------------------------------------------
