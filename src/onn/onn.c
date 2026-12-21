@@ -1904,7 +1904,7 @@ static bool transaction_notify_realert_effective(list* before, list* after,
     bool seen=false;
     for(size_t j=1; j<i; j++){
       char* previous=value_string((value*)list_get_n(actions,j));
-      if(previous && previous[0] && !strcmp(previous+1,uid)){
+      if(previous && previous[0]=='+' && !strcmp(previous+1,uid)){
         seen=true;
         break;
       }
