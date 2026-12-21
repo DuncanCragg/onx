@@ -30,6 +30,17 @@ static bool para_sequence_from_text(para_sequence* sequence, const char* text,
   return true;
 }
 
+typedef struct {
+  const para_sequence* sequence;
+} para_text_update;
+
+static bool set_para_text_sequence(object* shadow, void* context) {
+  const para_text_update* update = context;
+  return object_property_set_values(shadow, "text",
+                                    update->sequence->words,
+                                    update->sequence->n);
+}
+
 /* Paragraph editing changes the desired sequence directly. No ONR keypaths or
    rule expressions are constructed for semantic paragraph requests. */
 static bool para_apply_ui_edit(object* request, para_text_operation operation,
@@ -93,7 +104,9 @@ static bool para_apply_ui_edit(object* request, para_text_operation operation,
     }
   }
 
-  return object_property_set_values(request, "text", result.words, result.n);
+  para_text_update update = { &result };
+  return object_transaction(request, set_para_text_sequence, &update) !=
+         OBJECT_TRANSACTION_FAILED;
 }
 
 typedef struct {
@@ -156,12 +169,17 @@ static void para_retry_record(char* target_uid, const char* target_version) {
   para_retry_at_ms = (uint32_t)time_ms();
 }
 
+static bool increment_para_notify_ping(object* shadow, void* context) {
+  (void)context;
+  uint32_t ping = (uint32_t)object_property_int32(shadow, "notify-ping") + 1;
+  if(!ping) ping = 1;
+  return object_property_set_fmt(shadow, "notify-ping", "%lu", (unsigned long)ping);
+}
+
 static void para_request_send(object* request, char* target_uid,
                               const char* target_version) {
-  uint32_t ping = (uint32_t)object_property_int32(request, "notify-ping") + 1;
-  if(!ping) ping = 1;
-  if(!object_property_set_fmt(request, "notify-ping", "%lu", (unsigned long)ping))
-    return;
+  if(object_transaction(request, increment_para_notify_ping, 0) ==
+     OBJECT_TRANSACTION_FAILED) return;
   para_retry_record(target_uid, target_version);
 }
 
