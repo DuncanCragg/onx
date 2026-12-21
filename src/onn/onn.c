@@ -1344,31 +1344,54 @@ object_edit_result nested_property_edit(object* n, char* path, uint16_t index, c
 
 object_edit_result object_property_set_list(object* n, char* path,
                                              ... /* char* val, ..., 0 */){
-  va_list args, copy;
-  va_start(args, path);
-  va_copy(copy, args);
+  if(!n || !path || !*path) return OBJECT_EDIT_FAILED;
 
-  size_t count=0;
-  while(va_arg(copy, char*)){
-    if(count == SIZE_MAX / sizeof(const char*)){
-      va_end(copy);
+  /* Direct properties can be replaced atomically. Preserve the indexed-path
+     behaviour of the original variadic helper. */
+  if(!find_unescaped_colon(path)){
+    va_list args, copy;
+    va_start(args, path);
+    va_copy(copy, args);
+
+    size_t count=0;
+    while(va_arg(copy, char*)){
+      if(count == SIZE_MAX / sizeof(const char*)){
+        va_end(copy);
+        va_end(args);
+        return OBJECT_EDIT_FAILED;
+      }
+      count++;
+    }
+    va_end(copy);
+
+    const char** values=count? mem_alloc(count * sizeof(*values)): 0;
+    if(count && !values){
       va_end(args);
       return OBJECT_EDIT_FAILED;
     }
-    count++;
-  }
-  va_end(copy);
-
-  const char** values=count? mem_alloc(count * sizeof(*values)): 0;
-  if(count && !values){
+    for(size_t i=0; i<count; i++) values[i]=va_arg(args, char*);
     va_end(args);
-    return OBJECT_EDIT_FAILED;
-  }
-  for(size_t i=0; i<count; i++) values[i]=va_arg(args, char*);
-  va_end(args);
 
-  object_edit_result result=object_property_set_values(n, path, values, count);
-  if(values) mem_free((void*)values);
+    object_edit_result result=object_property_set_values(n, path, values, count);
+    if(values) mem_free((void*)values);
+    return result;
+  }
+
+  object_edit_result result=object_property_set(n, path, 0);
+  if(result==OBJECT_EDIT_FAILED) return result;
+
+  char* val;
+  va_list valist;
+  va_start(valist, path);
+  while((val = va_arg(valist, char*))){
+    object_edit_result added=object_property_add(n, path, val);
+    if(added==OBJECT_EDIT_FAILED){
+      result=OBJECT_EDIT_FAILED;
+      break;
+    }
+    if(added==OBJECT_EDIT_CHANGED) result=OBJECT_EDIT_CHANGED;
+  }
+  va_end(valist);
   return result;
 }
 
