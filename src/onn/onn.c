@@ -580,6 +580,10 @@ item* nested_property_item(object* n, char* path, object* t, bool notify) {
     if(is_uid(uid)){
       if(t->transaction_shadow && !onn_get_from_cache(uid)) return 0;
       object* o=find_object(uid,value_string(t->uid),notify2);
+      /* A self-link during evaluation must read the working copy, not the
+         cached published object. Keep find_object() above for its observer
+         side effects, but resolve the path against the transaction shadow. */
+      if(o && t && t->transaction_shadow && value_is(t->uid,uid)) o=t;
       return o? property_item(o,c,t,notify2): 0;
     }
     return 0;
@@ -592,6 +596,7 @@ item* nested_property_item(object* n, char* path, object* t, bool notify) {
     char* uid=value_string((value*)r);
     if(t->transaction_shadow && is_uid(uid) && !onn_get_from_cache(uid)) return 0;
     object* o=find_object(uid,value_string(t->uid),notify2);
+    if(o && t && t->transaction_shadow && value_is(t->uid,uid)) o=t;
     return o? property_item(o,e+1,t,notify2): 0;
   }
   return 0;
