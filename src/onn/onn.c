@@ -966,6 +966,9 @@ object_edit_result object_property_copy(object* n, char* source_path, char* dest
   char key[MAX_PATH_LEN];
   if(!n || !source_path || !direct_property_key(destination_path,key,sizeof(key)))
     return OBJECT_EDIT_FAILED;
+  if(!n->running_evals && list_size(n->notifies)){
+    NOT_IN_EVAL(n, "Editing", "E!")
+  }
   item* source=property_item(n,source_path,n,false);
   if(!item_is_type(source,ITEM_VALUE) && !item_is_type(source,ITEM_LIST))
     return OBJECT_EDIT_FAILED;
@@ -982,6 +985,9 @@ object_edit_result object_property_set_values(object* n, char* path,
   char key[MAX_PATH_LEN];
   if(!n || !direct_property_key(path,key,sizeof(key)) || (count && !values))
     return OBJECT_EDIT_FAILED;
+  if(!n->running_evals && list_size(n->notifies)){
+    NOT_IN_EVAL(n, "Editing", "E!")
+  }
 
   for(size_t i=0; i<count; i++){
     if(!values[i] || !*values[i]) return OBJECT_EDIT_FAILED;
@@ -1267,6 +1273,7 @@ object_edit_result nested_property_edit(object* n, char* path, uint16_t index, c
   else switch(previous->type){
     case ITEM_VALUE:
       if(index==1) result=property_edit(n, key, val, mode);
+      else if(mode==LIST_EDIT_MODE_DELETE) result=OBJECT_EDIT_UNCHANGED;
       break;
 
     case ITEM_LIST: {
