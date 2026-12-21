@@ -328,10 +328,10 @@ void test_object_set_up() {
   tests_assert(      object_property_is(      nv, "v", "d"),             "non-list items are correct");
   tests_assert(     !object_property_set_n(   nv, "v", 2, "c"),          "can't set 2nd el in non-list");
   tests_assert_equal_num(object_property_set_n(nv, "v", 2, 0), OBJECT_EDIT_UNCHANGED,
-                         "deleting a missing index in a scalar succeeds unchanged");
+                         "deleting a missing index in a single value succeeds unchanged");
   tests_assert(     !object_property_set(     nv, "v:2", "c"),           "can't set 2nd el in non-list");
   tests_assert_equal_num(object_property_set(nv, "v:2", 0), OBJECT_EDIT_UNCHANGED,
-                         "deleting a missing nested index in a scalar succeeds unchanged");
+                         "deleting a missing nested index in a single value succeeds unchanged");
   tests_assert(     !object_property_get_n(   nv, "v", 2),               "can't get 2nd el in non-list");
   tests_assert(     !object_property(         nv, "v:2"),                "can't get 2nd el in non-list");
   // { UID: uid-6 Eval: eval_default is: varargs v: d w: E f x: 10 20 }
@@ -462,15 +462,15 @@ void test_local_state() {
   tests_assert_equal_num(object_property_int32(  n2, "Ver"), 2,         "version 2");
   int32_t n2_version = object_property_int32(n2, "Ver");
   tests_assert_equal_num(object_property_set(n2, "state", "OK"), OBJECT_EDIT_UNCHANGED,
-                         "re-setting a scalar to the same value succeeds unchanged");
+                         "re-setting a single value to the same value succeeds unchanged");
   tests_assert_equal_num(object_property_int32(n2, "Ver"), n2_version,
-                         "an unchanged scalar set does not increment Ver");
+                         "an unchanged single value set does not increment Ver");
   tests_assert_equal_num(object_property_set(n2, "state", "OK OK"), OBJECT_EDIT_CHANGED,
                          "setting a different value reports Changed");
   tests_assert_equal_num(object_property_int32(  n2, "Ver"), 3,         "version 3");
   n2_version = object_property_int32(n2, "Ver");
   tests_assert_equal_num(object_property_set(n2, "state", "OK OK"), OBJECT_EDIT_UNCHANGED,
-                         "re-setting a list to the same sequence succeeds unchanged");
+                         "re-setting a list to the same contents succeeds unchanged");
   tests_assert_equal_num(object_property_int32(n2, "Ver"), n2_version,
                          "an unchanged list set does not increment Ver");
   tests_assert(          object_property_set(    n2, "state", "ok"),    "can change 'state' to 'ok'");
@@ -949,25 +949,25 @@ static bool transaction_abort_after_edit(object* shadow, void* context){
   (void)context;
   static const char* const invalid_values[]={"valid","not valid"};
   if(!object_property_set(shadow,"rollback-only","temporary")) return false;
-  return object_property_set_values(shadow,"invalid-sequence",invalid_values,2);
+  return object_property_set_values(shadow,"invalid-list",invalid_values,2);
 }
 
-static const char* const transaction_sequence[]={"red","green","blue"};
+static const char* const transaction_values[]={"red","green","blue"};
 
 static bool transaction_change_many(object* shadow, void* context){
   (void)context;
   if(!object_property_set(shadow,"alpha","one")) return false;
   if(!object_property_set(shadow,"beta","two")) return false;
-  if(!object_property_set_values(shadow,"sequence",
-                                 transaction_sequence,3)) return false;
-  return object_property_copy(shadow,"sequence","sequence-copy");
+  if(!object_property_set_values(shadow,"list",
+                                 transaction_values,3)) return false;
+  return object_property_copy(shadow,"list","list-copy");
 }
 
 static bool transaction_no_change(object* shadow, void* context){
   (void)context;
   if(!object_property_set(shadow,"alpha","one")) return false;
-  return object_property_set_values(shadow,"sequence",
-                                    transaction_sequence,3);
+  return object_property_set_values(shadow,"list",
+                                    transaction_values,3);
 }
 
 
@@ -985,11 +985,11 @@ static bool transaction_check_mutation_results(object* shadow, void* context){
   mutation_result_checks* results=(mutation_result_checks*)context;
   results->set_same=object_property_set(shadow,"alpha","one");
   results->set_values_same=object_property_set_values(
-    shadow,"sequence",transaction_sequence,3);
-  results->copy_same=object_property_copy(shadow,"sequence","sequence-copy");
+    shadow,"list",transaction_values,3);
+  results->copy_same=object_property_copy(shadow,"list","list-copy");
   results->set_fmt_same=object_property_set_fmt(shadow,"alpha","%s","one");
   results->set_list_same=object_property_set_list(
-    shadow,"sequence","red","green","blue",(char*)0);
+    shadow,"list","red","green","blue",(char*)0);
   results->setwise_same=object_property_setwise_insert(shadow,"beta","two");
   results->add_list=object_property_add_list(
     shadow,"list-wrapper","north","south",(char*)0);
@@ -1055,12 +1055,12 @@ void test_transactions(){
   version++;
   tests_assert_equal_num(object_property_int32(target,"Ver"),version,
                          "multi-edit transaction increments Ver exactly once");
-  tests_assert_equal(object_property_get_n(target,"sequence",1),"red",
-                     "array property setter stores first value");
-  tests_assert_equal(object_property_get_n(target,"sequence",3),"blue",
-                     "array property setter stores final value");
-  tests_assert(object_property_sequences_equal(target,"sequence","sequence-copy"),
-               "copied property sequence compares equal");
+  tests_assert_equal(object_property_get_n(target,"list",1),"red",
+                     "list setter stores its first value");
+  tests_assert_equal(object_property_get_n(target,"list",3),"blue",
+                     "list setter stores its final value");
+  tests_assert(object_property_values_equal(target,"list","list-copy"),
+               "copied property contents compare equal");
   onn_loop();
   tests_assert_equal_num(transaction_watcher_calls,1,
                          "changed transaction notifies subscriber once");
@@ -1080,7 +1080,7 @@ void test_transactions(){
   tests_assert_equal_num(result,OBJECT_TRANSACTION_CHANGED,
                          "add-list wrapper changes the object while other mutations are no-ops");
   tests_assert_equal_num(checks.set_same,OBJECT_EDIT_UNCHANGED,
-                         "scalar setter reports Unchanged");
+                         "single value setter reports Unchanged");
   tests_assert_equal_num(checks.set_values_same,OBJECT_EDIT_UNCHANGED,
                          "array setter reports Unchanged");
   tests_assert_equal_num(checks.copy_same,OBJECT_EDIT_UNCHANGED,
@@ -1129,8 +1129,8 @@ void test_transactions(){
                      "persisted transaction retains first property");
   tests_assert_equal(object_property(target,"beta"),"two",
                      "persisted transaction retains second property");
-  tests_assert_equal(object_property_get_n(target,"sequence",3),"blue",
-                     "persisted transaction retains sequence values");
+  tests_assert_equal(object_property_get_n(target,"list",3),"blue",
+                     "persisted transaction retains list contents");
   tests_assert(!object_property(target,"rollback-only"),
                "failed transaction's shadow edit was not persisted");
   tests_assert_equal_num(object_property_int32(target,"Ver"),version,
