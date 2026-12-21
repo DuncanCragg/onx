@@ -173,8 +173,10 @@ bool  object_pathpair_contains(object* n, char* path1, char* path2, char* expect
 
 /** return whether property at path is a single value or a list and supplied string found; don't observe any sub-objects on the path. */
 bool  object_property_contains_peek(object* n, char* path, char* expected);
-/** Compare the ordered contents of two properties. A single value is treated
-    as one item; two absent properties compare equal only when both are absent. */
+
+/** Compare the ordered values exposed by two property paths. An unindexed
+    single value and its :1 path refer to the same value; two absent properties
+    also compare equal. */
 bool object_property_values_equal(object* n, char* path1, char* path2);
 
 /** return 32-bit signed integer parsed from string; returns 0 for all failure cases. */
@@ -189,10 +191,12 @@ uint16_t object_property_length(object* n, char* path);
 /** return how many items there are at a path; two-part path list */
 uint16_t object_pathpair_length(object* n, char* path1, char* path2);
 
-/** return property value at path and index into list. */
+/** return property value at path and index into list; index 1 also addresses a
+    single value. */
 char* object_property_get_n(object* n, char* path, uint16_t index);
 
-/** return property value at path and index into list; two-part path list */
+/** return property value at path and index into list; index 1 also addresses a
+    single value; two-part path list */
 char* object_pathpair_get_n(object* n, char* path1, char* path2, uint16_t index);
 
 /** return how many properties there are at a path, or -1 if it's not a properties there. */
