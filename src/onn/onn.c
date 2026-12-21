@@ -977,8 +977,8 @@ object_edit_result object_property_copy(object* n, char* source_path, char* dest
   return replace_property_item(n,key,replacement);
 }
 
-/* Set a direct property from an array of atomic tokens. Zero values deletes
-   the property; one value is stored as a value; multiple values as a list.
+/* Set a direct property from an array of values. Zero values deletes the
+   property; one value is stored as a value; multiple values as a list.
    Identical property contents succeed without changing insertion order or Ver. */
 object_edit_result object_property_set_values(object* n, char* path,
                                               const char* const values[], size_t count){
