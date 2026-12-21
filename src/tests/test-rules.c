@@ -36,19 +36,18 @@ static bool rule_test_driver_ready=false;
 
 static bool apply_rule_test_edit(object* shadow, void* context){
   rule_test_edit* edit=context;
-  (void)shadow;
   switch(edit->kind){
     case RULE_TEST_SET:
-      edit->result=object_property_set(edit->target,edit->path,edit->value);
+      edit->result=object_property_set(shadow,edit->path,edit->value);
       break;
     case RULE_TEST_ADD:
-      edit->result=object_property_add(edit->target,edit->path,edit->value);
+      edit->result=object_property_add(shadow,edit->path,edit->value);
       break;
     case RULE_TEST_REMOVE:
-      edit->result=object_property_remove(edit->target,edit->path,edit->value);
+      edit->result=object_property_remove(shadow,edit->path,edit->value);
       break;
     case RULE_TEST_INSERT:
-      edit->result=object_property_insert(edit->target,edit->path,edit->value);
+      edit->result=object_property_insert(shadow,edit->path,edit->value);
       break;
   }
   return edit->result!=OBJECT_EDIT_FAILED;
