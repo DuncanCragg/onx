@@ -1076,6 +1076,13 @@ static bool transaction_reorder_property(object* shadow, void* context){
   return object_property_set(shadow,"alpha","one");
 }
 
+static bool transaction_add_remove_notify(object* shadow, void* context){
+  const char* uid=context;
+  if(object_property_add(shadow,"Notifying",(char*)uid)==OBJECT_EDIT_FAILED)
+    return false;
+  return object_property_remove(shadow,"Notifying",(char*)uid)!=OBJECT_EDIT_FAILED;
+}
+
 typedef struct {
   object_transaction_mutator mutate;
   void* context;
@@ -1187,7 +1194,15 @@ void test_transactions(){
                          "repeated Notifying insertion re-alerts subscriber");
   transaction_watcher_calls=0;
   object_transaction_result result=
-    run_transaction_in_evaluator(transaction_abort_after_edit,0);
+    run_transaction_in_evaluator(transaction_add_remove_notify,
+                                 "uid-transaction-temporary");
+  tests_assert_equal_num(result,OBJECT_TRANSACTION_UNCHANGED,
+                         "cancelled subscription edit is a transaction no-op");
+  onn_loop();
+  tests_assert_equal_num(transaction_watcher_calls,0,
+                         "cancelled subscription edit does not re-alert observers");
+
+  result=run_transaction_in_evaluator(transaction_abort_after_edit,0);
   tests_assert_equal_num(result,OBJECT_TRANSACTION_FAILED,
                          "failed transaction reports Failed");
   tests_assert(!object_property(target,"rollback-only"),
