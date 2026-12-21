@@ -1027,8 +1027,8 @@ object_edit_result object_property_set_values(object* n, char* path,
   return replace_property_item(n,key,replacement);
 }
 
-/* Compare property contents by position. A single value is treated as one item;
-   two absent properties also compare equal. */
+/* Compare property contents by position. An unindexed value and its :1 path
+   resolve to the same value; two absent properties also compare equal. */
 bool object_property_values_equal(object* n, char* path1, char* path2){
   if(!n || !path1 || !path2) return false;
   item* left=property_item(n,path1,n,false);
