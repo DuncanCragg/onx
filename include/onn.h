@@ -100,7 +100,8 @@ object_edit_result object_property_remove(object* n, char* path, char* val);
 object_edit_result object_property_add(object* n, char* path, char* val);
 #define object_property_append(n, path, val) object_property_add(n, path, val)
 
-/** Insert a value at the start of a property. Only use inside an evaluator for 'n'. */
+/** Insert a value into a property; an unindexed path prepends it. Only use
+    inside an evaluator for 'n'. */
 object_edit_result object_property_insert(object* n, char* path, char* val);
 #define object_property_prepend(n, path, val) object_property_insert(n, path, val)
 
@@ -121,8 +122,8 @@ object_edit_result object_property_set_fmt(object* n, char* path, char* fmt, ...
     the argument list with 0! */
 object_edit_result object_property_set_list(object* n, char* path, ... /* char* val, ..., 0 */); // REVISIT: do array trick
 
-/** Append property values to a list, or create one. Only use inside an
-    evaluator for 'n'. Finish with 0! */
+/** Append one or more values to a property; if absent, the first creates it.
+    Only use inside an evaluator for 'n'. Finish with 0! */
 object_edit_result object_property_add_list(object* n, char* path, ... /* char* val, ..., 0 */); // REVISIT: do array trick
 
 /** Apply ordinary property edits atomically to a private shadow copy.
