@@ -119,11 +119,17 @@ static object_edit_result test_property_insert(object* target,char* path,char* v
   return rule_test_mutate(target,path,value,RULE_TEST_INSERT);
 }
 
+static void rule_test_loop(void){
+  bool driver_was_scheduled=rule_test_driver_scheduled;
+  onn_loop();
+  if(driver_was_scheduled) onn_loop();
+}
+
 // ---------------------------------------------------------------------------------
 
 static void send_edit(object* edit, char* key, char* rule){
   test_property_set(edit, key, rule);
-  onn_loop();
+  rule_test_loop();
   test_property_set(edit, key, 0);
 }
 
@@ -143,7 +149,7 @@ void run_evaluate_edit_rule_tests() {
   // ----- set and append --------------
 
   test_property_set(edit, "fruits", "=> mango orange fig");
-  onn_loop();
+  rule_test_loop();
   tests_assert_equal(object_property(target, "fruits:1"), "mango",
                      "evaluate_onr_rule set fruits to 'mango orange fig'");
   tests_assert_equal(object_property(target, "fruits:2"), "orange",
@@ -152,19 +158,19 @@ void run_evaluate_edit_rule_tests() {
                      "evaluate_onr_rule set fruits to 'mango orange fig'");
 
   test_property_set(edit, "fruits", "=> mango");
-  onn_loop();
+  rule_test_loop();
   tests_assert_equal(object_property(target, "fruits"), "mango",
                      "evaluate_onr_rule set fruits to 'mango'");
 
   test_property_set(edit, "fruits", "=> @. orange");
-  onn_loop();
+  rule_test_loop();
   tests_assert_equal(object_property(target, "fruits:1"), "mango",
                      "evaluate_onr_rule set fruits to 'mango orange'");
   tests_assert_equal(object_property(target, "fruits:2"), "orange",
                      "evaluate_onr_rule set fruits to 'mango orange'");
 
   test_property_set(edit, "fruits", "=> @. fig banana tangerine");
-  onn_loop();
+  rule_test_loop();
   tests_assert_equal(object_property(target, "fruits:1"), "mango",
                      "evaluate_onr_rule set fruits to 'mango orange fig banana tangerine'");
   tests_assert_equal(object_property(target, "fruits:2"), "orange",
@@ -181,7 +187,7 @@ void run_evaluate_edit_rule_tests() {
   // ----- delete from list -------
 
   test_property_set(edit, "fruits\\:3", "=>");
-  onn_loop();
+  rule_test_loop();
   tests_assert_equal(object_property(target, "fruits:1"), "mango",
                      "evaluate_onr_rule deletes middle item: 'fig'");
   tests_assert_equal(object_property(target, "fruits:2"), "orange",
@@ -193,7 +199,7 @@ void run_evaluate_edit_rule_tests() {
   test_property_set(edit, "fruits\\:3", 0);
 
   test_property_set(edit, "fruits\\:1", "=>");
-  onn_loop();
+  rule_test_loop();
   tests_assert_equal(object_property(target, "fruits:1"), "orange",
                      "evaluate_onr_rule deletes first item 'mango'");
   tests_assert_equal(object_property(target, "fruits:2"), "banana",
@@ -203,7 +209,7 @@ void run_evaluate_edit_rule_tests() {
   test_property_set(edit, "fruits\\:1", 0);
 
   test_property_set(edit, "fruits\\:3", "=>");
-  onn_loop();
+  rule_test_loop();
   tests_assert_equal(object_property(target, "fruits:1"), "orange",
                      "evaluate_onr_rule deletes last item 'tangerine'");
   tests_assert_equal(object_property(target, "fruits:2"), "banana",
@@ -213,7 +219,7 @@ void run_evaluate_edit_rule_tests() {
   test_property_set(edit, "fruits\\:3", 0);
 
   test_property_set(edit, "fruits", "=>");
-  onn_loop();
+  rule_test_loop();
   tests_assert(         !object_property(       target, "fruits"),
                      "evaluate_onr_rule deletes all fruit");
   tests_assert_equal_num(object_property_length(target, "fruits"), 0,
@@ -223,9 +229,9 @@ void run_evaluate_edit_rule_tests() {
   // ----- set in list -------
 
   test_property_set(edit, "fruits", "=> mango @. banana");
-  onn_loop();
+  rule_test_loop();
   test_property_set(edit, "fruits", "=> fig orange @. papaya apple");
-  onn_loop();
+  rule_test_loop();
   tests_assert_equal(object_property(target, "fruits:1"), "fig",
                      "evaluate_onr_rule sets fruits:1 to fig");
   tests_assert_equal(object_property(target, "fruits:2"), "orange",
@@ -243,7 +249,7 @@ void run_evaluate_edit_rule_tests() {
 
   test_property_set(edit, "fruits\\:1", "=> potato");
   test_property_set(edit, "fruits\\:3", "=>");
-  onn_loop();
+  rule_test_loop();
   tests_assert_equal(object_property(target, "fruits:1"), "potato",
                      "evaluate_onr_rule sets fruits:1 to potato");
   tests_assert_equal(object_property(target, "fruits:2"), "orange",
@@ -260,14 +266,14 @@ void run_evaluate_edit_rule_tests() {
   // ----- prepend in list -------
 
   test_property_set(edit, "fruits", "=> tangerine @.");
-  onn_loop();
+  rule_test_loop();
   tests_assert_equal(object_property(target, "fruits:1"), "tangerine",
                      "evaluate_onr_rule set fruits to 'tangerine potato ...'");
   tests_assert_equal(object_property(target, "fruits:2"), "potato",
                      "evaluate_onr_rule set fruits to 'tangerine potato ...'");
 
   test_property_set(edit, "fruits", "=> grapes @.");
-  onn_loop();
+  rule_test_loop();
   tests_assert_equal(object_property(target, "fruits:1"), "grapes",
                      "evaluate_onr_rule set fruits to 'grapes tangerine potato orange banana papaya apple'");
   tests_assert_equal(object_property(target, "fruits:2"), "tangerine",
@@ -290,7 +296,7 @@ void run_evaluate_edit_rule_tests() {
   // ----- insert in list -------
 
   test_property_set(edit, "fruits\\:3", "=> carrot swedes");
-  onn_loop();
+  rule_test_loop();
   tests_assert_equal(object_property(target, "fruits:1"), "grapes",
                      "evaluate_onr_rule leaves value");
   tests_assert_equal(object_property(target, "fruits:2"), "tangerine",
@@ -308,7 +314,7 @@ void run_evaluate_edit_rule_tests() {
   test_property_set(edit, "fruits\\:3", 0);
 
   test_property_set(edit, "fruits\\:1", "=> sprouts broccoli cabbage");
-  onn_loop();
+  rule_test_loop();
   tests_assert_equal(object_property(target, "fruits:1"), "sprouts",
                      "evaluate_onr_rule replaces grapes with veg");
   tests_assert_equal(object_property(target, "fruits:2"), "broccoli",
@@ -322,7 +328,7 @@ void run_evaluate_edit_rule_tests() {
   test_property_set(edit, "fruits\\:1", 0);
 
   test_property_set(edit, "fruits\\:11", "=> peas courgette");
-  onn_loop();
+  rule_test_loop();
   tests_assert_equal(object_property(target, "fruits:10"), "apple",
                      "evaluate_onr_rule can append multi to size+1");
   tests_assert_equal(object_property(target, "fruits:11"), "peas",
@@ -334,7 +340,7 @@ void run_evaluate_edit_rule_tests() {
   test_property_set(edit, "fruits\\:11", 0);
 
   test_property_set(edit, "fruits\\:12", "=> turnip beans");
-  onn_loop();
+  rule_test_loop();
   tests_assert_equal(object_property(target, "fruits:11"), "peas",
                      "evaluate_onr_rule can append multi on last/size");
   tests_assert_equal(object_property(target, "fruits:12"), "turnip",
@@ -346,13 +352,13 @@ void run_evaluate_edit_rule_tests() {
   test_property_set(edit, "fruits\\:12", 0);
 
   test_property_set(edit, "fruits\\:15", "=> gravy");
-  onn_loop();
+  rule_test_loop();
   tests_assert_equal_num(object_property_length(target, "fruits"), 13,
                      "evaluate_onr_rule can't append on size+2");
   test_property_set(edit, "fruits\\:15", 0);
 
   test_property_set(edit, "fruits\\:12", "=> cranberry gravy @. mustard tartare");
-  onn_loop();
+  rule_test_loop();
   tests_assert_equal(object_property(target, "fruits:11"), "peas",
                      "evaluate_onr_rule indexed prepend and append");
   tests_assert_equal(object_property(target, "fruits:12"), "cranberry",
@@ -425,11 +431,11 @@ void run_evaluate_edit_rule_tests() {
   send_edit(edit2, "fruits", "=> a b c");
   test_property_set(edit2, "fruits\\:1", "a => x");
   test_property_set(edit2, "fruits\\:3", "zzz => y");
-  onn_loop();
+  rule_test_loop();
   tests_assert_equal(object_property(target2, "fruits:1"), "a",
                      "all-or-none: nothing applied while one key doesn't hold");
   test_property_set(edit2, "fruits\\:3", "c => y");
-  onn_loop();
+  rule_test_loop();
   tests_assert_equal(object_property(target2, "fruits:1"), "x",
                      "all-or-none: both applied once both hold");
   tests_assert_equal(object_property(target2, "fruits:2"), "b",
@@ -442,7 +448,7 @@ void run_evaluate_edit_rule_tests() {
   send_edit(edit2, "fruits", "=> p q r s");
   test_property_set(edit2, "fruits\\:2", "=>");
   test_property_set(edit2, "fruits\\:4", "=> t @.");
-  onn_loop();
+  rule_test_loop();
   tests_assert_equal(object_property(target2, "fruits:2"), "r",
                      "first RHS deletes q");
   tests_assert_equal(object_property(target2, "fruits:3"), "s",
@@ -458,7 +464,7 @@ void run_evaluate_edit_rule_tests() {
 
   test_property_set(edit2, "fruits\\:3", "=> x @.");
   test_property_set(edit2, "fruits\\:1", "=> y @.");
-  onn_loop();
+  rule_test_loop();
 
   tests_assert_equal(object_property(target2, "fruits:1"), "y", "independent edits: insertion at 1");
   tests_assert_equal(object_property(target2, "fruits:2"), "a", "independent edits: preserves a");
@@ -473,7 +479,7 @@ void run_evaluate_edit_rule_tests() {
 
   // ---------
 
-  onn_loop();
+  rule_test_loop();
 
   send_edit(edit2, "fruits", "=> \\=> \\# \\\\x \\*");
   tests_assert_equal(object_property(target2, "fruits:1"), "=>",
@@ -489,7 +495,7 @@ void run_evaluate_edit_rule_tests() {
                      "an escaped expected token matches literally");
 
   test_property_set(edit2, "fruits", "=> one two");
-  onn_loop();
+  rule_test_loop();
   tests_assert_equal(object_property(target2, "fruits:1"), "one",
                      "unindexed RHS replaces the complete property");
 
@@ -499,34 +505,34 @@ void run_evaluate_edit_rule_tests() {
   snprintf(target2ver, sizeof(target2ver), "%s", object_property(target2, "Ver"));
   test_property_set(edit2, "ver-match", target2ver);
   test_property_set(edit2, "fruits", "=> @. three");
-  onn_loop();
+  rule_test_loop();
   tests_assert_equal_num(object_property_length(target2, "fruits"), 3,
                          "unindexed @. appends to the current list");
   test_property_set(edit2, "onr-ping", "1");
-  onn_loop();
+  rule_test_loop();
   tests_assert_equal_num(object_property_length(target2, "fruits"), 3,
                          "stale ver-match prevents replay without a ledger");
   test_property_set(edit2, "fruits", 0);
   test_property_set(edit2, "ver-match", 0);
 
   test_property_set(edit2, "fruits\\:1", "zzz => yyy");
-  onn_loop();
+  rule_test_loop();
   tests_assert_equal(object_property(target2, "fruits:1"), "one",
                      "a non-matching LHS changes nothing");
   test_property_set(target2, "fruits:1", "zzz");
   test_property_set(edit2, "onr-ping", "2");
-  onn_loop();
+  rule_test_loop();
   tests_assert_equal(object_property(target2, "fruits:1"), "yyy",
                      "a later notification retries a rule whose LHS now matches");
   test_property_set(edit2, "fruits\\:1", 0);
 
   test_property_set(edit2, "uid-match", "uid-not-this-target");
   test_property_set(edit2, "fruits", "=> inert");
-  onn_loop();
+  rule_test_loop();
   tests_assert_equal(object_property(target2, "fruits:1"), "yyy",
                      "a mismatched uid-match prevents application");
   test_property_set(edit2, "uid-match", target2uid);
-  onn_loop();
+  rule_test_loop();
   tests_assert_equal(object_property(target2, "fruits"), "inert",
                      "restoring uid-match makes the rule applicable");
   test_property_set(edit2, "fruits", 0);
@@ -544,7 +550,7 @@ void run_evaluate_edit_rule_tests() {
   tests_assert(!object_property(legacy_target, "fruits"),
                "edit-target alone does not identify a notifying rule recipient");
 
-  onn_loop(); time_delay_ms(150);
+  rule_test_loop(); time_delay_ms(150);
 
   // ----- a failed LHS can be retried by a later onr-ping -----
 
@@ -558,16 +564,16 @@ void run_evaluate_edit_rule_tests() {
 
   send_edit(edit3, "fruits", "=> grapes pear");
   test_property_set(edit3, "fruits\\:1", "kiwi => lime");
-  onn_loop();
+  rule_test_loop();
   tests_assert_equal(object_property(target3, "fruits:1"), "grapes",
                      "a failed LHS leaves the target unchanged");
   test_property_set(target3, "fruits:1", "kiwi");
   test_property_set(edit3, "onr-ping", "1");
-  onn_loop();
+  rule_test_loop();
   tests_assert_equal(object_property(target3, "fruits:1"), "lime",
                      "a later ping applies the now-matching rule");
 
-  onn_loop(); time_delay_ms(150);
+  rule_test_loop(); time_delay_ms(150);
 
   // ----- target-type edit rules and mandatory optimistic locking -----
 
@@ -583,14 +589,14 @@ void run_evaluate_edit_rule_tests() {
   test_property_set(bcs_rule, "ver-match", bcs_ver);
   test_property_set(bcs_rule, "brightness", "128 => 220");
   test_property_add(bcs_rule, "Notifying", bcs_uid);
-  onn_loop();
+  rule_test_loop();
   tests_assert_equal(object_property(bcs_target, "brightness"), "220",
                      "bcs edit rule matches a target with additional is-tags");
 
   test_property_remove(bcs_rule, "Notifying", bcs_uid);
   test_property_set(bcs_target, "brightness", "128");
   test_property_add(bcs_rule, "Notifying", bcs_uid);
-  onn_loop();
+  rule_test_loop();
   tests_assert_equal(object_property(bcs_target, "brightness"), "128",
                      "stale ver-match prevents a second application");
 
@@ -603,7 +609,7 @@ void run_evaluate_edit_rule_tests() {
   test_property_set(unguarded_rule, "uid-match", unguarded_uid);
   test_property_set(unguarded_rule, "brightness", "128 => 220");
   test_property_add(unguarded_rule, "Notifying", unguarded_uid);
-  onn_loop();
+  rule_test_loop();
   tests_assert_equal(object_property(unguarded_target, "brightness"), "128",
                      "edit rule without ver-match is not applied");
 
@@ -631,21 +637,21 @@ void run_evaluate_onr_rule_tests() {
   test_property_set(target, "x", "20");
 
   onn_run_evaluators(targetuid, 0);
-  onn_loop();
+  rule_test_loop();
 
   tests_assert_equal(object_property(target,"x"),"30",
                     "20 rewrites to 30");
 
   test_property_set(rule,"x","99 => 40");
 
-  onn_loop();
+  rule_test_loop();
 
   tests_assert_equal(object_property(target,"x"),"30",
                     "not 20 (99) doesn't rewrite to 40");
 
   test_property_set(rule,"x","30 => 40");
 
-  onn_loop();
+  rule_test_loop();
 
   tests_assert_equal(object_property(target,"x"),"40",
                     "that 30 now rewrites to 40");
@@ -668,7 +674,7 @@ void run_evaluate_onr_rule_tests() {
   test_property_set(target,"x","20");
 
   onn_run_evaluators(targetuid,0);
-  onn_loop();
+  rule_test_loop();
 
   tests_assert_equal(object_property(target,"text:1"),"a",
                      "sequence rewrite preserves first prefix");
@@ -693,7 +699,7 @@ void run_evaluate_onr_rule_tests() {
   test_property_set(splice_target,"Rules",splice_rule_uid);
   test_property_set(splice_target,"text","a b c a b c");
   onn_run_evaluators(splice_target_uid,0);
-  onn_loop();
+  rule_test_loop();
   tests_assert_equal(object_property(splice_target,"text:2"),"left",
                      "@. inserts before a sequence match");
   tests_assert_equal(object_property(splice_target,"text:3"),"b",
@@ -707,7 +713,7 @@ void run_evaluate_onr_rule_tests() {
 
   test_property_set(splice_rule,"text","* => before @. after");
   test_property_set(splice_target,"text","one two three");
-  onn_loop();
+  rule_test_loop();
   tests_assert_equal(object_property(splice_target,"text:1"),"before",
                      "wildcard @. inserts before the whole property");
   tests_assert_equal(object_property(splice_target,"text:2"),"one",
@@ -717,7 +723,7 @@ void run_evaluate_onr_rule_tests() {
 
   test_property_set(splice_rule,"text","two => @.");
   test_property_set(splice_target,"text","one two three");
-  onn_loop();
+  rule_test_loop();
   tests_assert_equal(object_property(splice_target,"text:2"),"two",
                      "an empty @. RHS preserves its match");
   tests_assert_equal_num(object_property_length(splice_target,"text"),3,
@@ -732,7 +738,7 @@ void run_evaluate_onr_rule_tests() {
   char* ordered_target_uid=object_property(ordered_target,"UID");
   test_property_set(ordered_target,"Rules",ordered_rule_uid);
   onn_run_evaluators(ordered_target_uid,0);
-  onn_loop();
+  rule_test_loop();
   tests_assert_equal(object_property(ordered_target,"x"),"created",
                      "an earlier RHS creates a value");
   tests_assert_equal(object_property(ordered_target,"y"),"created",
@@ -754,11 +760,11 @@ void run_evaluate_onr_rule_tests() {
   test_property_set(meta_rule,"ver-match",meta_target_ver);
   test_property_set(meta_rule,"x","20 => 30");
   onn_run_evaluators(meta_target_uid,0);
-  onn_loop();
+  rule_test_loop();
   tests_assert_equal(object_property(meta_target,"x"),"30",
                      "attached rule matches UID and Ver metadata");
   test_property_set(meta_rule,"x","30 => 40");
-  onn_loop();
+  rule_test_loop();
   tests_assert_equal(object_property(meta_target,"x"),"30",
                      "attached rule cannot replay after Ver changes");
 
@@ -783,13 +789,13 @@ void run_evaluate_onr_rule_tests() {
   test_property_set(observer,"peer", peeruid);
 
   onn_run_evaluators(observeruid,0);
-  onn_loop();
+  rule_test_loop();
 
   tests_assert_equal(object_property(observer,"y"),"20",
                      "observer reads peer x=20 and sets own y to 20");
 
   test_property_set(peer,"x","30");
-  onn_loop();
+  rule_test_loop();
 
   tests_assert_equal(object_property(observer,"y"),"30",
                      "observer reacts to peer x changing to 30");
@@ -813,7 +819,7 @@ void run_evaluate_onr_rule_tests() {
   test_property_set(target,"state","blocked");
 
   onn_run_evaluators(targetuid,0);
-  onn_loop();
+  rule_test_loop();
 
   tests_assert_equal(object_property(target,"x"),"20",
                      "x not rewritten while state condition fails");
@@ -821,7 +827,7 @@ void run_evaluate_onr_rule_tests() {
   test_property_set(target,"state","ready");
 
   onn_run_evaluators(targetuid,0);
-  onn_loop();
+  rule_test_loop();
 
   tests_assert_equal(object_property(target,"x"),"30",
                      "x rewritten once all conditions match");
@@ -844,7 +850,7 @@ void run_evaluate_onr_rule_tests() {
   test_property_set(target,"y","7");
 
   onn_run_evaluators(targetuid,0);
-  onn_loop();
+  rule_test_loop();
 
   tests_assert_equal(object_property(target,"x"),"20",
                      "x not rewritten when y's rewrite condition fails");
@@ -854,7 +860,7 @@ void run_evaluate_onr_rule_tests() {
   test_property_set(target,"y","5");
 
   onn_run_evaluators(targetuid,0);
-  onn_loop();
+  rule_test_loop();
 
   tests_assert_equal(object_property(target,"x"),"30",
                      "both rewrites commit: x");
@@ -880,7 +886,7 @@ void run_evaluate_onr_rule_tests() {
   test_property_set(target,"flag","on");
 
   onn_run_evaluators(targetuid,0);
-  onn_loop();
+  rule_test_loop();
 
   tests_assert_equal(object_property(target,"x"),"20",
                      "flag present and owner absent: no rewrite");
@@ -888,7 +894,7 @@ void run_evaluate_onr_rule_tests() {
   test_property_set(target,"flag",0);
 
   onn_run_evaluators(targetuid,0);
-  onn_loop();
+  rule_test_loop();
 
   tests_assert_equal(object_property(target,"x"),"20",
                      "flag now absent but owner still absent: no rewrite");
@@ -896,7 +902,7 @@ void run_evaluate_onr_rule_tests() {
   test_property_set(target,"owner","bob");
 
   onn_run_evaluators(targetuid,0);
-  onn_loop();
+  rule_test_loop();
 
   tests_assert_equal(object_property(target,"x"),"30",
                      "flag absent and owner present: rewrite");
@@ -918,7 +924,7 @@ void run_evaluate_onr_rule_tests() {
   test_property_set(target,"tmp","junk");
 
   onn_run_evaluators(targetuid,0);
-  onn_loop();
+  rule_test_loop();
 
   tests_assert_equal(object_property(target,"mode"),"auto",
                      "# => auto sets an absent property");
@@ -928,7 +934,7 @@ void run_evaluate_onr_rule_tests() {
   test_property_set(target,"mode","manual");
 
   onn_run_evaluators(targetuid,0);
-  onn_loop();
+  rule_test_loop();
 
   tests_assert_equal(object_property(target,"mode"),"manual",
                      "# => auto leaves a present property alone");
@@ -952,7 +958,7 @@ void run_evaluate_onr_rule_tests() {
 
   int32_t before_abort=object_property_int32(target,"Ver");
   onn_run_evaluators(targetuid,0);
-  onn_loop();
+  rule_test_loop();
 
   tests_assert_equal(object_property(target,"first"),"old",
                      "failed later RHS operation rolls back earlier RHS edit");
@@ -967,7 +973,7 @@ void run_evaluate_onr_rule_tests() {
   int32_t before_commit=object_property_int32(target,"Ver");
 
   onn_run_evaluators(targetuid,0);
-  onn_loop();
+  rule_test_loop();
 
   tests_assert_equal(object_property(target,"first"),"changed",
                      "successful multi-property RHS commits its first edit");
