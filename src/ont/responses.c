@@ -1,6 +1,16 @@
 
 #include "user-2d-internal.h"
 
+typedef struct {
+  char* key;
+  char* uid;
+} response_mapping;
+
+static bool set_response_mapping(object* shadow, void* context) {
+  const response_mapping* mapping = context;
+  return object_property_set(shadow, mapping->key, mapping->uid);
+}
+
 object* get_or_make_response_for(char*       target_uid,
                                  const char* prefix,
                                  const char* type,
@@ -18,7 +28,9 @@ object* get_or_make_response_for(char*       target_uid,
     if(!object_property_setwise_insert(response, "Notifying", target_uid)) return 0;
     char response_uid[MAX_UID_LEN];
     snprintf(response_uid, sizeof(response_uid), "%s", object_property(response, "UID"));
-    if(!object_property_set(responses, key, response_uid)) return 0;
+    response_mapping mapping = { key, response_uid };
+    if(object_transaction(responses, set_response_mapping, &mapping) ==
+       OBJECT_TRANSACTION_FAILED) return 0;
   }
   return response;
 }
