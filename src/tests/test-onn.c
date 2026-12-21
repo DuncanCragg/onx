@@ -19,13 +19,15 @@ char textbuff[TEXTBUFFLEN];
 
 /* Drain queued evaluator work to quiescence. A single onn_loop() only scans
    the notification slots once; callbacks can enqueue work in an earlier slot,
-   which is then deferred until the next call. Future timers do not keep the
-   loop awake, so this stops when immediate work is exhausted. */
+   which is then deferred until the next call. onn_loop() also reports platform
+   keep-awake activity, so use the ONN queue query rather than its return value
+   to decide when evaluator work is drained. Future timers are excluded. */
 static void drain_onn(void){
   for(unsigned int i=0;i<TEST_ONN_DRAIN_LIMIT;i++){
-    if(!onn_loop()) return;
+    onn_loop();
+    if(!onn_has_pending_evaluator_work()) return;
   }
-  tests_assert(false,"ONN event loop did not become idle");
+  tests_assert(false,"ONN evaluator queue did not become idle");
 }
 
 uint8_t evaluate_setup_called=0;
