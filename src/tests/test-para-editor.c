@@ -238,8 +238,12 @@ void run_para_editor_tests(void) {
   tests_assert_equal(object_property(para, "ver-edit"), "2",
                      "redelivering a completed intent does not increment ver-edit");
 
-  /* The same mutable intent can carry a subsequent edit from its accepted base. */
+  /* The same mutable intent can carry a subsequent edit from its accepted base.
+     Desired text and its notification ping are separate atomic helper updates. */
+  int32_t intent_version = object_property_int32(intent, "Ver");
   para_edit_append(para_uid, "dog");
+  tests_assert_equal_num(object_property_int32(intent, "Ver"), intent_version + 2,
+                         "paragraph intent edit and ping each commit once");
   tests_assert_equal(object_property_values(intent, "base-text"), "cat sat mat rug",
                      "a later edit starts from the last accepted paragraph state");
   tests_assert_equal(object_property_values(intent, "text"), "cat sat mat rug dog",
@@ -414,12 +418,18 @@ void run_para_editor_tests(void) {
   object_property_set(bcs, "colour", "128");
   char bcs_ver[MAX_UID_LEN];
   snprintf(bcs_ver, sizeof(bcs_ver), "%s", object_property(bcs, "Ver"));
+  int32_t responses_version = object_property_int32(responses, "Ver");
   edit_set_int(bcs_uid, "bcs", "colour", 111);
 
   char rule_key[MAX_UID_LEN + 24];
   snprintf(rule_key, sizeof(rule_key), "edit-rule-%s", bcs_uid);
   object* bcs_rule = onn_get_from_cache(object_property(responses, rule_key));
   tests_assert(bcs_rule != 0, "generic edit creates a rule response");
+  tests_assert_equal_num(object_property_int32(responses, "Ver"),
+                         responses_version + 1,
+                         "response index creation commits once");
+  tests_assert_equal_num(object_property_int32(bcs_rule, "Ver"), 2,
+                         "multi-field edit-rule request commits once");
   tests_assert(object_property_contains(bcs_rule, "is", "bcs") &&
                object_property_contains(bcs_rule, "is", "edit") &&
                object_property_contains(bcs_rule, "is", "rule"),
@@ -438,7 +448,11 @@ void run_para_editor_tests(void) {
 
   /* A later simple edit uses the new target Ver and therefore becomes a new
      compare-and-set request, rather than replaying the old one. */
+  int32_t bcs_rule_version = object_property_int32(bcs_rule, "Ver");
   edit_set_int(bcs_uid, "bcs", "colour", 55);
+  tests_assert_equal_num(object_property_int32(bcs_rule, "Ver"),
+                         bcs_rule_version + 1,
+                         "reused edit-rule request commits atomically");
   onn_loop();
   tests_assert_equal(object_property(bcs, "colour"), "55",
                      "a new simple edit uses the latest target version");
