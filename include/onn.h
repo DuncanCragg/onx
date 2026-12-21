@@ -272,6 +272,10 @@ void onn_init();
     which is passed to each evaluator in the chain. */
 void onn_run_evaluators(char* uid, void* data);
 
+/** True when an ONN notification is ready for dispatch. Future timers and
+    unrelated platform keep-awake activity are excluded. */
+bool onn_has_pending_evaluator_work(void);
+
 /** set the evaluator mapping from name to evaluator function chain. must finish list with 0! */
 void onn_set_evaluators(char* name, ... /* onn_evaluator evaluator, ..., 0 */); // REVISIT: do array trick
 
