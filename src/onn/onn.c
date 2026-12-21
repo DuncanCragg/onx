@@ -2018,7 +2018,8 @@ object_transaction_result object_transaction(object* n,
                                          n->transaction_notify_actions,
                                          shadow.transaction_notify_actions);
   bool changed=properties_changed || notifies_changed ||
-               timer_changed || notify_realert;
+               timer_changed || notify_realert ||
+               shadow.transaction_timer_expired;
   if(!changed){
     transaction_shadow_discard(&shadow);
     return OBJECT_TRANSACTION_UNCHANGED;
@@ -2354,20 +2355,22 @@ void onn_run_evaluators(char* uid, void* data){
 }
 
 typedef struct {
-  list* evals;
+  onn_evaluator evaluator;
   void* data;
-  bool timedout;
+  bool continue_chain;
 } evaluator_transaction_context;
 
-static bool run_evaluator_chain_transaction(object* shadow, void* context){
+static bool run_evaluator_transaction(object* shadow, void* context){
   evaluator_transaction_context* run=(evaluator_transaction_context*)context;
-  if(run->timedout &&
-     object_property_set(shadow,"Timer","0")!=OBJECT_EDIT_FAILED)
-    shadow->transaction_timer_expired=true;
-  for(int i=1; i<=list_size(run->evals); i++){
-    onn_evaluator eval=(onn_evaluator)list_get_n(run->evals,i);
-    if(!eval(shadow,run->data)) break;
-  }
+  run->continue_chain=run->evaluator(shadow,run->data);
+  return true;
+}
+
+static bool expire_timer_transaction(object* shadow, void* context){
+  (void)context;
+  if(object_property_set(shadow,"Timer","0")==OBJECT_EDIT_FAILED)
+    return false;
+  shadow->transaction_timer_expired=true;
   return true;
 }
 
@@ -2383,15 +2386,25 @@ void run_evaluators(object* o, void* data, value* alerted, bool timedout){
   o->alerted=alerted? alerted: 0;
   active_evaluator_depth++;
 
-  evaluator_transaction_context run={
-    .evals=(list*)properties_get(evaluators,value_string(o->evaluator)),
-    .data=data,
-    .timedout=timedout
-  };
-  object_transaction_result result=
-    object_transaction(o,run_evaluator_chain_transaction,&run);
-  if(result==OBJECT_TRANSACTION_FAILED)
-    log_write("ONN evaluator transaction failed for %s\n",value_string(o->uid));
+  if(timedout &&
+     object_transaction(o,expire_timer_transaction,0)==OBJECT_TRANSACTION_FAILED)
+    log_write("ONN timer expiry transaction failed for %s\n",value_string(o->uid));
+
+  list* evals=(list*)properties_get(evaluators,value_string(o->evaluator));
+  for(int i=1; i<=list_size(evals); i++){
+    evaluator_transaction_context run={
+      .evaluator=(onn_evaluator)list_get_n(evals,i),
+      .data=data,
+      .continue_chain=true
+    };
+    object_transaction_result result=
+      object_transaction(o,run_evaluator_transaction,&run);
+    if(result==OBJECT_TRANSACTION_FAILED){
+      log_write("ONN evaluator transaction failed for %s\n",value_string(o->uid));
+      break;
+    }
+    if(!run.continue_chain) break;
+  }
 
   o->alerted=0;
   o->transaction_observe_reads=false;
