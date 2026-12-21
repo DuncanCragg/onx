@@ -1269,7 +1269,8 @@ void run_onn_tests() {
   onn_loop();
 
   tests_assert(         !evaluate_setup_called,              "evaluate_setup was not called");
-  tests_assert(         !evaluate_local_state_n2_called,     "evaluate_local_state_n2 was not called");
+  tests_assert_equal_num(evaluate_local_state_n2_called, 1,
+                         "evaluate_local_state_n2 handled an explicit evaluator request");
   tests_assert_equal_num(evaluate_local_state_n3_called, 1,  "evaluate_local_state_n3 was called");
 
   test_local_notify();
