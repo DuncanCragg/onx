@@ -97,6 +97,7 @@ typedef struct object {
   bool        transaction_observe_reads;
   uint8_t     transaction_timer_action;
   uint32_t    transaction_timer_revision;
+  bool        transaction_timer_expired;
   list*       transaction_notify_actions;
 } object;
 
@@ -175,6 +176,7 @@ static object* new_object(value* uid, value* version, char* evaluator, char* is)
   n->transaction_observe_reads=false;
   n->transaction_timer_action=TRANSACTION_TIMER_NONE;
   n->transaction_timer_revision=0;
+  n->transaction_timer_expired=false;
   n->transaction_notify_actions=0;
   n->uid=uid;
   n->version=version? version: value_new("1");
@@ -355,6 +357,7 @@ object* new_shell(value* uid){
   n->transaction_observe_reads=false;
   n->transaction_timer_action=TRANSACTION_TIMER_NONE;
   n->transaction_timer_revision=0;
+  n->transaction_timer_expired=false;
   n->transaction_notify_actions=0;
   n->uid=uid;
   n->version=value_new("0");
@@ -2007,6 +2010,7 @@ object_transaction_result object_transaction(object* n,
     shadow.transaction_notify_actions=0;
     n->transaction_timer_action=shadow.transaction_timer_action;
     n->transaction_timer_revision=shadow.transaction_timer_revision;
+    n->transaction_timer_expired=shadow.transaction_timer_expired;
     transaction_shadow_discard(&shadow);
     return OBJECT_TRANSACTION_CHANGED;
   }
@@ -2015,7 +2019,8 @@ object_transaction_result object_transaction(object* n,
   bool timer_needs_save=timer_changed &&
     (timer_action==TRANSACTION_TIMER_ZERO ||
      timer_action==TRANSACTION_TIMER_STOP);
-  bool save_and_notify=properties_changed || timer_needs_save;
+  bool save_and_notify=properties_changed || timer_needs_save ||
+                       shadow.transaction_timer_expired;
 
   value* next_version=0;
   if(save_and_notify && object_is_local(n)){
@@ -2327,8 +2332,10 @@ typedef struct {
 
 static bool run_evaluator_chain_transaction(object* shadow, void* context){
   evaluator_transaction_context* run=(evaluator_transaction_context*)context;
-  if(run->timedout)
+  if(run->timedout){
+    shadow->transaction_timer_expired=true;
     (void)object_property_set(shadow,"Timer","0");
+  }
   for(int i=1; i<=list_size(run->evals); i++){
     onn_evaluator eval=(onn_evaluator)list_get_n(run->evals,i);
     if(!eval(shadow,run->data)) break;
