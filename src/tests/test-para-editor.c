@@ -162,10 +162,14 @@ void run_para_editor_tests(void) {
                "set-wise test object starts with one list value");
   tests_assert(object_property_setwise_insert(setwise_test, "Tags", "two"),
                "set-wise insertion reports a successful new value");
+  int32_t setwise_version=object_property_int32(setwise_test, "Ver");
   tests_assert(object_property_setwise_insert(setwise_test, "Tags", "two"),
-               "set-wise insertion reports a successful new value");
+               "duplicate set-wise insertion still reports success");
   tests_assert_equal_num(object_property_length(setwise_test, "Tags"), 2,
                          "ordinary set-wise insertion does not duplicate values");
+  tests_assert_equal_num(object_property_int32(setwise_test, "Ver"),
+                         setwise_version,
+                         "duplicate set-wise insertion leaves Ver unchanged");
 
   char para_uid[MAX_UID_LEN];
   object* para = new_para("cat sat mat", para_uid);
