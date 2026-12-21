@@ -395,6 +395,7 @@ void test_device() {
   test_device_update update={"uid-incomingdevice"};
   onn_run_evaluators(driver_uid,&update);
   onn_loop();
+  onn_loop(); /* The driver transaction queues the device evaluator separately. */
 
   tests_assert_equal(object_property(onn_device_object, "peers"),
                      "uid-incomingdevice",
