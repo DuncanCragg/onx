@@ -111,7 +111,7 @@ object_edit_result object_property_insert(object* n, char* path, char* val);
 #define object_property_prepend(n, path, val) object_property_insert(n, path, val)
 
 /** Ensure a value is present. An existing ordinary value returns UNCHANGED.
-    Notifying is an action: each insertion re-alerts and returns CHANGED. */
+    Inserting an existing Notifying UID requests a re-alert and returns CHANGED. */
 object_edit_result object_property_setwise_insert(object* n, char* path, char* val);
 
 /** Set a value at an index in a property. */
@@ -140,9 +140,10 @@ object_edit_result object_property_set_values(object* n, char* path,
 /** Apply ordinary property edits atomically to a private shadow copy.
     The callback must mutate only the supplied shadow and return false to abort.
     UID, Ver, Devices, Notify, Eval, Cache, Persist and Alerted are not editable.
-    Timer and Notifying edits are staged and applied when the transaction commits.
-    A successful no-op does not commit; a changed local object increments Ver
-    once and is persisted/notified once. Nested transactions are savepoints. */
+    Timer and Notifying edits are staged and applied when the transaction commits;
+    subscription actions are coalesced at commit. A successful no-op does not
+    commit; ordinary property changes increment Ver once and are persisted/notified
+    once. Nested transactions are savepoints. */
 object_transaction_result object_transaction(object* n,
                                               object_transaction_mutator mutate,
                                               void* context);
