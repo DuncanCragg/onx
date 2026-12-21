@@ -327,9 +327,11 @@ void test_object_set_up() {
   tests_assert(      object_property_is(      nv, "v:1", "d"),           "list items are correct");
   tests_assert(      object_property_is(      nv, "v", "d"),             "non-list items are correct");
   tests_assert(     !object_property_set_n(   nv, "v", 2, "c"),          "can't set 2nd el in non-list");
-  tests_assert(     !object_property_set_n(   nv, "v", 2, 0),            "can't del 2nd el in non-list");
+  tests_assert_equal_num(object_property_set_n(nv, "v", 2, 0), OBJECT_EDIT_UNCHANGED,
+                         "deleting a missing index in a scalar succeeds unchanged");
   tests_assert(     !object_property_set(     nv, "v:2", "c"),           "can't set 2nd el in non-list");
-  tests_assert(     !object_property_set(     nv, "v:2", 0),             "can't del 2nd el in non-list");
+  tests_assert_equal_num(object_property_set(nv, "v:2", 0), OBJECT_EDIT_UNCHANGED,
+                         "deleting a missing nested index in a scalar succeeds unchanged");
   tests_assert(     !object_property_get_n(   nv, "v", 2),               "can't get 2nd el in non-list");
   tests_assert(     !object_property(         nv, "v:2"),                "can't get 2nd el in non-list");
   // { UID: uid-6 Eval: eval_default is: varargs v: d w: E f x: 10 20 }
@@ -1015,18 +1017,20 @@ void test_transactions(){
   tests_assert(target && watcher,"can create transaction test objects");
   if(!target || !watcher) return;
 
-  tests_assert(object_property_setwise_insert(target,"Notifying",
-                                                    "uid-transaction-watcher"),
-               "can subscribe transaction watcher");
+  tests_assert_equal_num(object_property_setwise_insert(
+                           target,"Notifying","uid-transaction-watcher"),
+                         OBJECT_EDIT_CHANGED,
+                         "subscription insertion reports its notification action");
   onn_loop();
   tests_assert_equal_num(transaction_watcher_calls,1,
                          "initial transaction watcher notification delivered");
   transaction_watcher_calls=0;
 
   int32_t version=object_property_int32(target,"Ver");
-  tests_assert(object_property_setwise_insert(target,"Notifying",
-                                                "uid-transaction-watcher"),
-               "repeated Notifying insertion succeeds");
+  tests_assert_equal_num(object_property_setwise_insert(
+                           target,"Notifying","uid-transaction-watcher"),
+                         OBJECT_EDIT_CHANGED,
+                         "repeated Notifying insertion reports its re-alert action");
   tests_assert_equal_num(object_property_int32(target,"Ver"),version,
                          "repeated Notifying insertion leaves Ver unchanged");
   onn_loop();
