@@ -1901,11 +1901,28 @@ static void commit_transaction_notify_actions(object* n, list* actions){
   for(size_t i=1; i<=list_size(actions); i++){
     char* action=value_string((value*)list_get_n(actions,i));
     if(!action || !action[0] || !action[1]) continue;
-    value* uid=value_new(action+1);
-    if(!uid) continue;
-    if(action[0]=='+') set_to_notify(uid,0,n->uid,0);
-    else if(action[0]=='-') clear_to_notify(uid,0,n->uid,0);
-    value_free(uid);
+
+    char* uid=action+1;
+    bool seen=false, added=false, removed=false;
+    for(size_t j=1; j<=list_size(actions); j++){
+      char* previous=value_string((value*)list_get_n(actions,j));
+      if(!previous || !previous[0] || strcmp(previous+1,uid)) continue;
+      if(j<i) seen=true;
+      if(previous[0]=='+') added=true;
+      if(previous[0]=='-') removed=true;
+    }
+    if(seen) continue;
+
+    if(list_vals_has(n->notifies,uid)){
+      if(added) set_to_notify(value_new(uid),0,n->uid,0);
+    }
+    else if(removed){
+      value* notify_uid=value_new(uid);
+      if(notify_uid){
+        clear_to_notify(notify_uid,0,n->uid,0);
+        value_free(notify_uid);
+      }
+    }
   }
 }
 
