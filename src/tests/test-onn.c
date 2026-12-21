@@ -813,10 +813,20 @@ void test_from_text() {
   char* totext="UID: uid-4 Ver: 321 Eval: eval_remote_notify_n4 Notify: uid-1 uid-2 is: remote state ab: m\\: :c:d\\: n n3: uid-3 x:y: a :z:q\\: b last: one";
   tests_assert_equal(object_to_text(        n4,textbuff,TEXTBUFFLEN,OBJECT_TO_TEXT_PERSIST), totext, "gives same text back from reconstruction 1");
 
-                    object_property_set(   n4, "state", "good");
+  onn_set_evaluators("eval_remote_notify_n4", apply_test_property_update, 0);
+  test_property_update n4_update={TEST_PROPERTY_UPDATE_TAG,1,
+    {{TEST_PROPERTY_SET,"state","good"}}};
+  run_test_property_update("uid-4",&n4_update);
+  onn_set_evaluators("eval_remote_notify_n4", evaluate_remote_notify_n4, 0);
+
   tests_assert_equal(object_property(       n4, "n3:is"), "local-state",   "object_new_from traverses n3:is" );
   tests_assert_equal(object_property(       n4, "state"), "good",          "object_new_from creates usable object");
-                    object_property_set(   n3, "is", "local state");
+
+  onn_set_evaluators("eval_local_notify_n3", apply_test_property_update, 0);
+  test_property_update n3_update={TEST_PROPERTY_UPDATE_TAG,1,
+    {{TEST_PROPERTY_SET,"is","local state"}}};
+  run_test_property_update("uid-3",&n3_update);
+  onn_set_evaluators("eval_local_notify_n3", evaluate_local_notify_n3, 0);
 
   text="UID: uid-nx Ver: 543 Cache: keep-active Devices: uid-x Notify: uid-1 uid-2 is: remote state n3: uid-3";
   object* nx=object_new_from(text);  // note object_new_from isn't meant for parsing remote object text!
@@ -896,7 +906,8 @@ void test_persistence() {
 
   object_set_cache(n1, "keep-active");
 
-  onn_set_evaluators("eval_persistence_n1", evaluate_persistence_n1, 0);
+  onn_set_evaluators("eval_persistence_n1", apply_test_property_update,
+                     evaluate_persistence_n1, 0);
   onn_set_evaluators("eval_persistence_n4", evaluate_persistence_n4_before, 0);
 
   object_set_evaluator(n1, "eval_persistence_n1");
@@ -904,9 +915,9 @@ void test_persistence() {
 
   tests_assert_equal(object_property(n4, "n3:n2:n1:state:1"), "good",   "n4 can look through objects in the cache");
   tests_assert_equal(object_property(n4, "n3:n2:n1:state:2"), "mostly", "n4 can look through objects in the cache");
-  tests_assert(object_property_set(  n1, "state", "good: good"),        "can change n1 to good: good (awaiting n3/n4 to be notified)");
-
-  onn_loop();
+  test_property_update update={TEST_PROPERTY_UPDATE_TAG,1,
+    {{TEST_PROPERTY_SET,"state","good: good"}}};
+  run_test_property_update("uid-1",&update);
 
   onn_set_evaluators("eval_persistence_n4", evaluate_persistence_n4_after, 0);
 
