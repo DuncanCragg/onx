@@ -728,7 +728,8 @@ void test_remote_object() {
   object* n2=onn_get_from_cache("uid-2");
   test_property_update update={TEST_PROPERTY_UPDATE_TAG,1,
     {{TEST_PROPERTY_SET,"n5","uid-5"}}};
-  run_test_property_update("uid-2",&update);
+  /* This is fixture setup, not a request to run uid-2's evaluator. */
+  run_test_property_update_from_evaluator(n2,&update);
 
   object* n3=onn_get_from_cache("uid-3");
 
@@ -1062,38 +1063,59 @@ void test_persistence() {
 }
 
 uint8_t evaluate_timer_n4_called=0;
+uint8_t evaluate_timer_observer_called=0;
 
-bool evaluate_timer_n4(object* n4, void* d) {
+bool evaluate_timer_n4(object* timer, void* d) {
   (void)d;
   evaluate_timer_n4_called++;
   if(evaluate_timer_n4_called==2){
-    tests_assert_equal(object_property(n4, "Timer"), "0",
+    tests_assert_equal(object_property(timer, "Timer"), "0",
                        "Timer is zero on timeout");
   }
   return true;
 }
 
+bool evaluate_timer_observer(object* observer, void* d) {
+  (void)d;
+  evaluate_timer_observer_called++;
+  tests_assert_equal(object_property(observer,"timer:Timer"),"0",
+                     "observer sees committed Timer zero on timeout");
+  return true;
+}
+
 void test_timer() {
 
-  object* n2=onn_get_from_cache("uid-2");
-  object* n4=onn_get_from_cache("uid-4");
-
+  /* Use isolated objects: uid-4 already has unrelated pending alert traffic. */
   onn_set_evaluators("eval_timer_n4", evaluate_timer_n4,
                      apply_test_property_update, 0);
-  object_set_evaluator(n4, "eval_timer_n4");
+  onn_set_evaluators("eval_timer_observer", evaluate_timer_observer, 0);
 
-  test_property_update link_update={TEST_PROPERTY_UPDATE_TAG,1,
-    {{TEST_PROPERTY_SET,"n4","uid-4"}}};
-  run_test_property_update("uid-2",&link_update);
+  object* timer=object_new(0,"eval_timer_n4","timer test");
+  object* observer=object_new(0,"eval_timer_observer","timer observer");
+  tests_assert(timer && observer,"timer test objects created");
+  if(!timer || !observer) return;
 
-  (void)object_property(n2,"n4:Timer");
+  char* timer_uid=object_property(timer,"UID");
+  tests_assert(object_property_set(observer,"timer",timer_uid),
+               "timer observer links to timer object");
+  (void)object_property(observer,"timer:Timer");
+  tests_assert_equal_num(object_property_length(timer,"Notify"),0,
+                         "Timer metadata is not stored as an ordinary property");
+
+  evaluate_timer_n4_called=0;
+  evaluate_timer_observer_called=0;
+
   test_property_update timer_update={TEST_PROPERTY_UPDATE_TAG,1,
     {{TEST_PROPERTY_SET,"Timer","150"}}};
-  run_test_property_update("uid-4",&timer_update);
+  run_test_property_update(timer_uid,&timer_update);
 
-  tests_assert_equal(object_property(n4,"Timer"),"150",
+  tests_assert_equal(object_property(timer,"Timer"),"150",
                      "Timer is set inside its evaluator transaction");
-  tests_assert_equal(object_property(n2,"n4:Timer"),"150","n4:Timer is 150");
+  tests_assert_equal_num(evaluate_timer_n4_called,1,
+                         "timer-setting evaluator ran once immediately");
+
+  tests_assert_equal(object_property(observer,"timer:Timer"),"150",
+                     "observer can read the active Timer");
 }
 
 // ---------------------------------------------------------------------------------
@@ -1471,22 +1493,24 @@ void run_onn_tests() {
 
   /* Measure from after the Timer edit has committed, not before test setup. */
   uint64_t timer_set_at=time_ms();
-  tests_assert_equal_num(evaluate_timer_n4_called, 1,
-                         "timer-setting evaluator ran immediately");
 
   uint64_t before_deadline=timer_set_at+100;
   uint64_t now=time_ms();
   if(now<before_deadline) time_delay_ms((uint32_t)(before_deadline-now));
   drain_onn();
   tests_assert_equal_num(evaluate_timer_n4_called, 1,
-                         "timer evaluator has not run after 100ms");
+                         "timer evaluator has not run before its deadline");
+  tests_assert_equal_num(evaluate_timer_observer_called,0,
+                         "observer has not been notified before expiry");
 
   uint64_t after_deadline=timer_set_at+180;
   now=time_ms();
   if(now<after_deadline) time_delay_ms((uint32_t)(after_deadline-now));
   drain_onn();
   tests_assert_equal_num(evaluate_timer_n4_called, 2,
-                         "timer evaluator ran after its deadline");
+                         "timer evaluator ran on expiry");
+  tests_assert_equal_num(evaluate_timer_observer_called,1,
+                         "observer notified once after Timer was committed to zero");
 
   } /* -------------------------------- */
 
