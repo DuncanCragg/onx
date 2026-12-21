@@ -54,6 +54,8 @@ static object_edit_result nested_property_edit(object* n, char* path, uint16_t i
 static object_edit_result property_edit(object* n, char* key, char* val, uint8_t mode);
 static bool    transaction_metadata_path(char* path);
 static bool    object_mutation_allowed(object* n);
+
+static uint16_t active_evaluator_depth=0;
 static bool    add_notify(object* o, char* notifyuid);
 static bool    rem_notify(object* o, char* notifyuid);
 static void    save_and_notify(object* n);
@@ -1922,7 +1924,7 @@ object_transaction_result object_transaction(object* n,
 
   bool nested=n->transaction_shadow;
   if((nested && !n->running_evals) ||
-     (!nested && list_size(n->notifies) && !n->running_evals))
+     (!nested && list_size(n->notifies) && !active_evaluator_depth))
     return OBJECT_TRANSACTION_FAILED;
 
   object shadow=*n;
@@ -2322,6 +2324,7 @@ void run_evaluators(object* o, void* data, value* alerted, bool timedout){
   o->running_evals=true;
   o->transaction_observe_reads=true;
   o->alerted=alerted? alerted: 0;
+  active_evaluator_depth++;
 
   evaluator_transaction_context run={
     .evals=(list*)properties_get(evaluators,value_string(o->evaluator)),
@@ -2336,6 +2339,7 @@ void run_evaluators(object* o, void* data, value* alerted, bool timedout){
   o->alerted=0;
   o->transaction_observe_reads=false;
   o->running_evals=false;
+  active_evaluator_depth--;
 }
 
 // -----------------------------------------------------------------------
