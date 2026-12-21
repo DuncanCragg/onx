@@ -26,12 +26,24 @@
 /** The actual Object. */
 typedef struct object object;
 
-/** Result of an atomic ONN object transaction. */
+/** Result of an ONN object mutation. An already-satisfied request succeeds. */
 typedef enum {
-  OBJECT_TRANSACTION_FAILED,
-  OBJECT_TRANSACTION_UNCHANGED,
-  OBJECT_TRANSACTION_CHANGED
-} object_transaction_result;
+  OBJECT_RESULT_FAILED,
+  OBJECT_RESULT_UNCHANGED,
+  OBJECT_RESULT_CHANGED
+} object_result;
+
+typedef object_result object_edit_result;
+typedef object_result object_transaction_result;
+
+#define OBJECT_EDIT_FAILED     OBJECT_RESULT_FAILED
+#define OBJECT_EDIT_UNCHANGED  OBJECT_RESULT_UNCHANGED
+#define OBJECT_EDIT_CHANGED    OBJECT_RESULT_CHANGED
+
+/* Keep the transaction-specific names as aliases for existing callers. */
+#define OBJECT_TRANSACTION_FAILED     OBJECT_RESULT_FAILED
+#define OBJECT_TRANSACTION_UNCHANGED  OBJECT_RESULT_UNCHANGED
+#define OBJECT_TRANSACTION_CHANGED    OBJECT_RESULT_CHANGED;
 
 /** Mutate the supplied working copy; return false to discard the transaction. */
 typedef bool (*object_transaction_mutator)(object* shadow, void* context);
@@ -86,47 +98,49 @@ object_transaction_result object_transaction(object* n,
                                               void* context);
 
 /** Copy a scalar or value sequence to a direct destination property. */
-bool object_property_copy(object* n, char* source_path, char* destination_path);
+object_edit_result object_property_copy(object* n, char* source_path, char* destination_path);
 
 /** Set a direct property from an array of atomic values. Zero values deletes it. */
-bool object_property_set_values(object* n, char* path,
+object_edit_result object_property_set_values(object* n, char* path,
                                 const char* const values[], size_t count);
 
 /** Compare two scalar/list value sequences in order. */
 bool object_property_sequences_equal(object* n, char* path1, char* path2);
 
-/** set property value; empty value deletes at path. only use inside an evaluator for 'n' */
-bool  object_property_set(object* n, char* path, char* val);
+/** Set a property value; empty value deletes at path. FAILED means invalid or
+    unsuccessful, UNCHANGED means the requested state already holds, and
+    CHANGED means the property changed. only use inside an evaluator for 'n'. */
+object_edit_result object_property_set(object* n, char* path, char* val);
 
 /** remove/delete this value at the given path, do nothing if not matched or found */
-bool  object_property_remove(object* n, char* path, char* val);
+object_edit_result object_property_remove(object* n, char* path, char* val);
 
 // REVISIT: object_property_add to ensure in the set
 // object_property_append to add to end of list
 
 /** append property value onto end of any list. only use inside an evaluator for 'n' */
-bool  object_property_add(object* n, char* path, char* val);
+object_edit_result object_property_add(object* n, char* path, char* val);
 #define object_property_append(n, path, val) object_property_add(n, path, val)
 
 /** insert property value into any list or prepend. only use inside an evaluator for 'n' */
-bool  object_property_insert(object* n, char* path, char* val);
+object_edit_result object_property_insert(object* n, char* path, char* val);
 #define object_property_prepend(n, path, val) object_property_insert(n, path, val)
 
 /** ensure property value is in list; succeeds if already present.
     only use inside an evaluator for 'n'. */
-bool object_property_setwise_insert(object* n, char* path, char* val);
+object_edit_result object_property_setwise_insert(object* n, char* path, char* val);
 
 /** set property values into list. only use inside an evaluator for 'n'. must finish list with 0! */
-bool  object_property_set_list(object* n, char* path, ... /* char* val, ..., 0 */); // REVISIT: do array trick
+object_edit_result object_property_set_list(object* n, char* path, ... /* char* val, ..., 0 */); // REVISIT: do array trick
 
 /** set property values into list from printf format. only use inside an evaluator for 'n'. */
-bool  object_property_set_fmt(object* n, char* path, char* fmt, ... /* <any> val, ... */);
+object_edit_result object_property_set_fmt(object* n, char* path, char* fmt, ... /* <any> val, ... */);
 
 /** set property value at path and index into list. only use inside an evaluator for 'n'. */
-bool object_property_set_n(object* n, char* path, uint16_t index, char* val);
+object_edit_result object_property_set_n(object* n, char* path, uint16_t index, char* val);
 
 /** add property values to list, or make a list. only use inside an evaluator for 'n'. must finish list with 0! */
-bool  object_property_add_list(object* n, char* path, ... /* char* val, ..., 0 */); // REVISIT: do array trick
+object_edit_result object_property_add_list(object* n, char* path, ... /* char* val, ..., 0 */); // REVISIT: do array trick
 
 /** ---------------------- */
 
