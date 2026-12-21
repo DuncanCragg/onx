@@ -90,8 +90,9 @@ char* object_get_persist(object* n);
 /* ------------------- property mutation -------------------------------------- */
 /* While Notify is empty, properties may be mutated directly, including
    during initialisation. Once observed, mutations must be made from within an
-   evaluator and through a transaction. ONN runs each evaluator chain in a
-   transaction; an evaluator may also transact other observed objects. */
+   evaluator and through a transaction. ONN runs each observed object's
+   evaluator chain in a transaction; an evaluator may also transact other
+   observed objects. */
 
 /** Set a property value; an empty value deletes at path. FAILED means invalid or
     unsuccessful, UNCHANGED means the requested state already holds, and
