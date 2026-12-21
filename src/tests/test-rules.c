@@ -582,6 +582,7 @@ void run_evaluate_edit_rule_tests() {
   char bcs_uid[MAX_UID_LEN];
   snprintf(bcs_uid, sizeof(bcs_uid), "%s", object_property(bcs_target, "UID"));
   test_property_set(bcs_target, "brightness", "128");
+  rule_test_loop();
 
   object* bcs_rule = object_new(0, 0, "bcs edit rule");
   test_property_set(bcs_rule, "uid-match", bcs_uid);
@@ -755,6 +756,7 @@ void run_evaluate_onr_rule_tests() {
   char* meta_target_uid=object_property(meta_target,"UID");
   test_property_set(meta_target,"x","20");
   test_property_set(meta_target,"Rules",meta_rule_uid);
+  rule_test_loop();
   char meta_target_ver[32];
   snprintf(meta_target_ver,sizeof(meta_target_ver),"%s",object_property(meta_target,"Ver"));
   test_property_set(meta_rule,"uid-match",meta_target_uid);
@@ -956,6 +958,7 @@ void run_evaluate_onr_rule_tests() {
   char* targetuid=object_property(target,"UID");
   test_property_set(target,"Rules",ruleuid);
   test_property_set(target,"first","old");
+  rule_test_loop();
 
   int32_t before_abort=object_property_int32(target,"Ver");
   onn_run_evaluators(targetuid,0);
@@ -971,6 +974,7 @@ void run_evaluate_onr_rule_tests() {
   /* Supply the missing reference and retry. Both RHS edits should now commit
      as one transaction and therefore increment Ver exactly once. */
   test_property_set(target,"missing","resolved");
+  rule_test_loop();
   int32_t before_commit=object_property_int32(target,"Ver");
 
   onn_run_evaluators(targetuid,0);
