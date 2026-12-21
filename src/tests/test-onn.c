@@ -341,6 +341,42 @@ void test_object_set_up() {
 
 // ---------------------------------------------------------------------------------
 
+typedef struct {
+  object* target;
+  char* path;
+  char* value;
+} test_device_property_update;
+
+typedef struct {
+  char* incoming_uid;
+} test_device_update;
+
+static bool apply_test_device_property_update(object* shadow, void* context){
+  test_device_property_update* update=(test_device_property_update*)context;
+  return update &&
+         object_property_set(shadow,update->path,update->value)!=OBJECT_EDIT_FAILED;
+}
+
+static bool evaluate_test_device_driver(object* shadow, void* context){
+  (void)shadow;
+  test_device_update* update=(test_device_update*)context;
+  if(!update || !update->incoming_uid) return false;
+
+  test_device_property_update incoming={onn_device_object,"incoming",
+                                         update->incoming_uid};
+  if(object_transaction(incoming.target,apply_test_device_property_update,
+                        &incoming)==OBJECT_TRANSACTION_FAILED) return false;
+
+  /* This read creates the incoming object's subscription to the local device. */
+  (void)object_property(onn_device_object,"incoming:UID");
+  object* incomingdevice=onn_get_from_cache(update->incoming_uid);
+  if(!incomingdevice) return false;
+
+  test_device_property_update device={incomingdevice,"is","device"};
+  return object_transaction(device.target,apply_test_device_property_update,
+                            &device)!=OBJECT_TRANSACTION_FAILED;
+}
+
 void test_device() {
 
   log_write("------device behaviour tests-----\n");
@@ -349,14 +385,20 @@ void test_device() {
   tests_assert(!!nd,                                             "device object is set");
   tests_assert(object_property_contains(nd, "is", "device"),     "it's a device");
 
-  object_property_set(onn_device_object, "incoming", "uid-incomingdevice");
-  object_property(onn_device_object, "incoming:UID");
-  object* incomingdevice=onn_get_from_cache("uid-incomingdevice");
-  object_property_set(incomingdevice, "is", "device");
+  onn_set_evaluators("eval_test_device_driver",evaluate_test_device_driver,0);
+  object* driver=object_new(0,"eval_test_device_driver","device test driver");
+  tests_assert(!!driver,"device test driver is created");
+  if(!driver) return;
+  char driver_uid[MAX_UID_LEN];
+  snprintf(driver_uid,sizeof(driver_uid),"%s",object_property(driver,"UID"));
 
+  test_device_update update={"uid-incomingdevice"};
+  onn_run_evaluators(driver_uid,&update);
   onn_loop();
 
-  tests_assert_equal(object_property(onn_device_object, "peers"), "uid-incomingdevice", "device evaluator adds incoming device to peers");
+  tests_assert_equal(object_property(onn_device_object, "peers"),
+                     "uid-incomingdevice",
+                     "device evaluator adds incoming device to peers");
 }
 
 
@@ -778,7 +820,7 @@ void test_from_text() {
 
   object* n1=onn_get_from_cache("uid-1");
   object* n2=onn_get_from_cache("uid-2");
-  object* n3=onn_get_from_cache("uid-3");
+  onn_get_from_cache("uid-3");
   onn_set_evaluators("eval_remote_notify_n1", evaluate_remote_notify_n1, 0);
   onn_set_evaluators("eval_remote_notify_n2", evaluate_remote_notify_n2, 0);
   onn_set_evaluators("eval_remote_notify_n4", evaluate_remote_notify_n4, 0);
