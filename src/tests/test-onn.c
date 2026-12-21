@@ -132,7 +132,7 @@ void test_object_set_up() {
   tests_assert_equal_num(object_property_set(n1, "1:2", "B"), OBJECT_EDIT_CHANGED,
                          "setting a list item reports Changed");
   tests_assert_equal(object_property(         n1, "1:2"), "B",  "2nd value in list is 'B'");
-  list_version = object_property_int32(n1, "Ver");
+  int32_t list_version = object_property_int32(n1, "Ver");
   tests_assert_equal_num(object_property_set(n1, "1:2", "B"), OBJECT_EDIT_UNCHANGED,
                          "setting a list item to its current value reports Unchanged");
   tests_assert_equal_num(object_property_set_n(n1, "1", 2, "B"), OBJECT_EDIT_UNCHANGED,
@@ -154,7 +154,7 @@ void test_object_set_up() {
   // UID: uid-1  is: setup  state: good mostly  1: a x x
   tests_assert(      object_property_insert(  n1, "1", "y"),    "can insert another");
   // UID: uid-1  is: setup  state: good mostly  1: y a x x
-  int32_t list_version = object_property_int32(n1, "Ver");
+  list_version = object_property_int32(n1, "Ver");
   tests_assert_equal_num(object_property_remove(n1, "1:1", "z"), OBJECT_EDIT_UNCHANGED,
                          "removing a non-matching value succeeds unchanged");
   tests_assert_equal_num(object_property_int32(n1, "Ver"), list_version,
