@@ -2321,23 +2321,33 @@ void run_evaluators(object* o, void* data, value* alerted, bool timedout){
     return;
   }
 
+  list* evals=(list*)properties_get(evaluators,value_string(o->evaluator));
   o->running_evals=true;
-  o->transaction_observe_reads=true;
   o->alerted=alerted? alerted: 0;
   active_evaluator_depth++;
 
-  evaluator_transaction_context run={
-    .evals=(list*)properties_get(evaluators,value_string(o->evaluator)),
-    .data=data,
-    .timedout=timedout
-  };
-  object_transaction_result result=
-    object_transaction(o,run_evaluator_chain_transaction,&run);
-  if(result==OBJECT_TRANSACTION_FAILED)
-    log_write("ONN evaluator transaction failed for %s\n",value_string(o->uid));
+  if(list_size(o->notifies)){
+    o->transaction_observe_reads=true;
+    evaluator_transaction_context run={
+      .evals=evals,
+      .data=data,
+      .timedout=timedout
+    };
+    object_transaction_result result=
+      object_transaction(o,run_evaluator_chain_transaction,&run);
+    if(result==OBJECT_TRANSACTION_FAILED)
+      log_write("ONN evaluator transaction failed for %s\n",value_string(o->uid));
+    o->transaction_observe_reads=false;
+  }
+  else{
+    if(timedout) zero_timer(o);
+    for(int i=1; i<=list_size(evals); i++){
+      onn_evaluator eval=(onn_evaluator)list_get_n(evals,i);
+      if(!eval(o,data)) break;
+    }
+  }
 
   o->alerted=0;
-  o->transaction_observe_reads=false;
   o->running_evals=false;
   active_evaluator_depth--;
 }
