@@ -362,9 +362,46 @@ void test_device() {
 
 // ---------------------------------------------------------------------------------
 
+#define TEST_PROPERTY_UPDATE_TAG 0xa7
+#define TEST_PROPERTY_SET 1
+#define TEST_PROPERTY_ADD 2
+
+typedef struct {
+  uint8_t mode;
+  char* path;
+  char* value;
+} test_property_action;
+
+typedef struct {
+  uint8_t tag;
+  uint8_t count;
+  test_property_action actions[2];
+} test_property_update;
+
+static bool apply_test_property_update(object* n, void* data){
+  if(!data || ((uint8_t*)data)[0]!=TEST_PROPERTY_UPDATE_TAG) return true;
+  test_property_update* update=(test_property_update*)data;
+  if(update->count>2) return false;
+  for(uint8_t i=0;i<update->count;i++){
+    test_property_action* action=&update->actions[i];
+    object_edit_result result=action->mode==TEST_PROPERTY_ADD?
+      object_property_add(n,action->path,action->value):
+      object_property_set(n,action->path,action->value);
+    if(result==OBJECT_EDIT_FAILED) return false;
+  }
+  return true;
+}
+
+static void run_test_property_update(char* uid, test_property_update* update){
+  onn_run_evaluators(uid,update);
+  onn_loop();
+}
+
 uint8_t evaluate_local_state_n2_called=0;
 
 bool evaluate_local_state_n2(object* n2, void* d) {
+  (void)n2;
+  (void)d;
   evaluate_local_state_n2_called++;
   return true;
 }
@@ -450,7 +487,8 @@ bool evaluate_local_state_n3(object* n3, void* d) {
 
 void test_local_state() {
 
-  onn_set_evaluators("eval_local_state_n2", evaluate_local_state_n2, 0);
+  onn_set_evaluators("eval_local_state_n2", evaluate_local_state_n2,
+                     apply_test_property_update, 0);
   onn_set_evaluators("eval_local_state_n3", evaluate_local_state_n3, 0);
   // UID: uid-2  is: local-state
   // UID: uid-3  is: local-state
@@ -499,7 +537,11 @@ void test_local_state() {
   tests_assert_equal(object_property_get_n(  n3, "n*", 5), "uid-5", "n*:5 is uid-5");
   // UID: uid-2  is: local-state  state: good
   tests_assert_equal(object_property(        n3, "n2:state"), "ok", "can see through n2 to uid-2's state");
-  tests_assert(      object_property_set(    n2, "state", "good"),  "can set 'state' to trigger evaluate_local_state_n3");
+  test_property_update update={TEST_PROPERTY_UPDATE_TAG,1,
+    {{TEST_PROPERTY_SET,"state","good"}}};
+  run_test_property_update("uid-2",&update);
+  tests_assert_equal(object_property(n2,"state"),"good",
+                     "observed object changes through its evaluator transaction");
 }
 
 // ---------------------------------------------------------------------------------
@@ -594,7 +636,9 @@ bool evaluate_local_notify_n3(object* n3, void* d) {
 void test_remote_object() {
 
   object* n2=onn_get_from_cache("uid-2");
-  object_property_set(n2, "n5", "uid-5");
+  test_property_update update={TEST_PROPERTY_UPDATE_TAG,1,
+    {{TEST_PROPERTY_SET,"n5","uid-5"}}};
+  run_test_property_update("uid-2",&update);
 
   object* n3=onn_get_from_cache("uid-3");
 
@@ -618,7 +662,9 @@ void test_local_notify() {
   tests_assert_equal(object_property(n3, "n2"      ), "uid-2",   "uid-3 links to uid-2");
   tests_assert_equal(object_property(n3, "n2:state"), "good",    "can still see through link");
 
-  onn_set_evaluators("eval_local_notify_n2", pre_evaluate_n2, evaluate_local_notify_n2, post_evaluate_n2, 0);
+  onn_set_evaluators("eval_local_notify_n2", pre_evaluate_n2,
+                     evaluate_local_notify_n2, post_evaluate_n2,
+                     apply_test_property_update, 0);
   onn_set_evaluators("eval_local_notify_n3", evaluate_local_notify_n3, 0);
   object_set_evaluator(n2, "eval_local_notify_n2");
   object_set_evaluator(n3, "eval_local_notify_n3");
@@ -629,8 +675,12 @@ void test_local_notify() {
 
   tests_assert_equal(object_property(n2, "state"), "better:",  "can see state update 6");
 
-  object_property_add(n3, "Notifying", "uid-2");
-  object_property_set(n3, "state", "changed");
+  onn_set_evaluators("eval_local_notify_n3", apply_test_property_update, 0);
+  test_property_update update={TEST_PROPERTY_UPDATE_TAG,2,
+    {{TEST_PROPERTY_ADD,"Notifying","uid-2"},
+     {TEST_PROPERTY_SET,"state","changed"}}};
+  run_test_property_update("uid-3",&update);
+  onn_set_evaluators("eval_local_notify_n3", evaluate_local_notify_n3, 0);
 }
 
 // ---------------------------------------------------------------------------------
