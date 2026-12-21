@@ -26,7 +26,7 @@
 /** The actual Object. */
 typedef struct object object;
 
-/** Result of an ONN object mutation. An already-satisfied request succeeds. */
+/** Result of an ONN mutation. FAILED is zero; either successful result is non-zero. */
 typedef enum {
   OBJECT_RESULT_FAILED,
   OBJECT_RESULT_UNCHANGED,
@@ -110,7 +110,8 @@ bool object_property_sequences_equal(object* n, char* path1, char* path2);
 
 /** Set a property value; empty value deletes at path. FAILED means invalid or
     unsuccessful, UNCHANGED means the requested state already holds, and
-    CHANGED means the property changed. only use inside an evaluator for 'n'. */
+    CHANGED means the mutation or requested side effect was performed.
+    only use inside an evaluator for 'n'. */
 object_edit_result object_property_set(object* n, char* path, char* val);
 
 /** Remove this value. A missing value is a successful UNCHANGED result. */
