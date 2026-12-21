@@ -134,16 +134,19 @@ object_edit_result object_property_insert(object* n, char* path, char* val);
 object_edit_result object_property_setwise_insert(object* n, char* path, char* val);
 
 /** Replace the values at path; supports direct and indexed paths. An identical
-    sequence returns UNCHANGED. Finish the argument list with 0! */
+    sequence returns UNCHANGED. Only use inside an evaluator for 'n'. Finish
+    the argument list with 0! */
 object_edit_result object_property_set_list(object* n, char* path, ... /* char* val, ..., 0 */); // REVISIT: do array trick
 
-/** Set property value at path from a printf format string. */
+/** Set property value at path from a printf format string. Only use inside
+    an evaluator for 'n'. */
 object_edit_result object_property_set_fmt(object* n, char* path, char* fmt, ... /* <any> val, ... */);
 
 /** set property value at path and index into list. only use inside an evaluator for 'n'. */
 object_edit_result object_property_set_n(object* n, char* path, uint16_t index, char* val);
 
-/** Append property values to a list, or create one. Finish with 0! */
+/** Append property values to a list, or create one. Only use inside an
+    evaluator for 'n'. Finish with 0! */
 object_edit_result object_property_add_list(object* n, char* path, ... /* char* val, ..., 0 */); // REVISIT: do array trick
 
 /** ---------------------- */
