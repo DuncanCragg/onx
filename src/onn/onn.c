@@ -1914,7 +1914,13 @@ static void commit_transaction_notify_actions(object* n, list* actions){
     if(seen) continue;
 
     if(list_vals_has(n->notifies,uid)){
-      if(added) set_to_notify(value_new(uid),0,n->uid,0);
+      if(added){
+        value* notify_uid=value_new(uid);
+        if(notify_uid){
+          set_to_notify(notify_uid,0,n->uid,0);
+          value_free(notify_uid);
+        }
+      }
     }
     else if(removed){
       value* notify_uid=value_new(uid);
