@@ -19,6 +19,7 @@ typedef enum {
   PARA_TEST_TARGET_UPDATE,
   PARA_TEST_INTENT_REALERT,
   PARA_TEST_PROPERTY_SET,
+  PARA_TEST_APPEND_AND_VIEW,
   PARA_TEST_VIEW_RECONCILE
 } para_test_action_type;
 
@@ -72,6 +73,12 @@ static bool evaluate_para_test_driver(object* shadow, void* context){
   switch(action->type){
     case PARA_TEST_APPEND:
       para_edit_append(action->uid,action->value);
+      break;
+    case PARA_TEST_APPEND_AND_VIEW:
+      para_edit_append(action->uid,action->value);
+      /* Capture the optimistic view before the queued target notification is
+         dispatched by the next ONN loop. */
+      para_test_view_result=para_text_view_of("viewing");
       break;
     case PARA_TEST_INSERT:
       para_edit_insert(action->uid,action->index,action->value);
@@ -293,7 +300,7 @@ void run_para_editor_tests(void) {
   tests_assert_equal(object_property(para, "ver-edit"), "1",
                      "paragraph starts with ver-edit 1");
 
-  run_para_test_action((para_test_action){.type=PARA_TEST_APPEND,.uid=para_uid,.value="rug"});
+  run_para_test_action((para_test_action){.type=PARA_TEST_APPEND_AND_VIEW,.uid=para_uid,.value="rug"});
   char intent_key[MAX_UID_LEN + 32];
   snprintf(intent_key, sizeof(intent_key), "para-edit-intent-%s", para_uid);
   object* intent = onn_get_from_cache(object_property(responses, intent_key));
@@ -317,7 +324,6 @@ void run_para_editor_tests(void) {
   tests_assert_equal(object_property(intent, "notify-ping"), "1",
                      "paragraph intent uses its own notification ping");
   int32_t target_object_version = object_property_int32(para, "Ver");
-  run_para_test_action((para_test_action){.type=PARA_TEST_VIEW_RECONCILE});
   para_text_view* view = para_test_view_result;
   tests_assert_equal_num(view->n, 4,
                          "pending paragraph view uses desired text");
