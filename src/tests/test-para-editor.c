@@ -18,7 +18,8 @@ typedef enum {
   PARA_TEST_EDIT_INT,
   PARA_TEST_TARGET_UPDATE,
   PARA_TEST_INTENT_REALERT,
-  PARA_TEST_PROPERTY_SET
+  PARA_TEST_PROPERTY_SET,
+  PARA_TEST_VIEW_RECONCILE
 } para_test_action_type;
 
 typedef struct {
@@ -44,6 +45,7 @@ typedef struct {
 
 static object* para_test_driver=0;
 static char para_test_driver_uid[MAX_UID_LEN];
+static para_text_view* para_test_view_result=0;
 
 static bool apply_para_test_target_update(object* shadow, void* context){
   const para_test_target_update* update=context;
@@ -106,6 +108,9 @@ static bool evaluate_para_test_driver(object* shadow, void* context){
                    "test property edit runs inside an evaluator transaction");
       break;
     }
+    case PARA_TEST_VIEW_RECONCILE:
+      para_test_view_result=para_text_view_of("viewing");
+      break;
   }
   return true;
 }
@@ -312,7 +317,8 @@ void run_para_editor_tests(void) {
   tests_assert_equal(object_property(intent, "notify-ping"), "1",
                      "paragraph intent uses its own notification ping");
   int32_t target_object_version = object_property_int32(para, "Ver");
-  para_text_view* view = para_text_view_of("viewing");
+  run_para_test_action((para_test_action){.type=PARA_TEST_VIEW_RECONCILE});
+  para_text_view* view = para_test_view_result;
   tests_assert_equal_num(view->n, 4,
                          "pending paragraph view uses desired text");
   tests_assert(view->pending, "pending paragraph view is marked as pending");
@@ -331,7 +337,8 @@ void run_para_editor_tests(void) {
                      "target does not write back into the origin-owned intent");
   tests_assert(!object_property(para, "edit-done"),
                "wrap-up removes the transient edit marker");
-  view = para_text_view_of("viewing");
+  run_para_test_action((para_test_action){.type=PARA_TEST_VIEW_RECONCILE});
+  view = para_test_view_result;
   tests_assert(!view->pending,
                "originating UI reconciles its intent from the changed paragraph");
   tests_assert_equal(object_property_values(intent, "base-text"), "cat sat mat rug",
@@ -389,7 +396,8 @@ void run_para_editor_tests(void) {
   run_para_test_action((para_test_action){PARA_TEST_TARGET_UPDATE,rebase_uid,0,
     "the wild fat cat sat on me","2"});
   int32_t rebase_intent_version = object_property_int32(rebase_intent, "Ver");
-  view = para_text_view_of("viewing");
+  run_para_test_action((para_test_action){.type=PARA_TEST_VIEW_RECONCILE});
+  view = para_test_view_result;
   tests_assert_equal_num(object_property_int32(rebase_intent, "Ver"),
                          rebase_intent_version + 2,
                          "intent rebase and notification ping are separate single commits");
@@ -418,7 +426,8 @@ void run_para_editor_tests(void) {
   run_para_test_action((para_test_action){PARA_TEST_TARGET_UPDATE,satisfied_uid,0,
     "the wild fat cat sat on me","2"});
   int32_t satisfied_intent_version = object_property_int32(satisfied_intent, "Ver");
-  view = para_text_view_of("viewing");
+  run_para_test_action((para_test_action){.type=PARA_TEST_VIEW_RECONCILE});
+  view = para_test_view_result;
   tests_assert_equal_num(object_property_int32(satisfied_intent, "Ver"),
                          satisfied_intent_version + 1,
                          "satisfied intent retirement is one atomic update");
