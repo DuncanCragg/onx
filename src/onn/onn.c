@@ -812,7 +812,7 @@ void device_init() {
 
 // ----------------------------------------------
 
-#define NOT_IN_EVAL(o,action,act) \
+#define NOT_IN_EVAL(o,action,act,p,v) \
   if(!log_to_g2d){ \
     log_write("--------------------------\n" \
               action " property in an object but not running in an evaluator!\n" \
@@ -820,12 +820,12 @@ void device_init() {
               "--------------------------\n", \
               value_string(o->uid), \
               object_property(o, "is:1")? object_property(o, "is:1"): "<none set>", \
-              path, val? val: "<no val>"); \
+              (p), (v)? (v): "<no val>"); \
   }
 /*
   else { \
     char* uid=value_string(o->uid)+4+15; \
-    log_write(act " %s|%s|%s", object_property(o, "is:1"), path, val, uid); \
+    log_write(act " %s|%s|%s", object_property(o, "is:1"), (p), (v), uid); \
   }
 */
 
@@ -852,7 +852,7 @@ object_edit_result object_property_set_n(object* n, char* path, uint16_t index, 
   if(!n || !path || !*path || !index) return OBJECT_EDIT_FAILED;
 
   if(!n->running_evals && list_size(n->notifies)){
-    NOT_IN_EVAL(n, "Editing", "E!")
+    NOT_IN_EVAL(n, "Editing", "E!", path, val)
   }
   if(n->transaction_shadow && transaction_metadata_path(path)) return OBJECT_EDIT_FAILED;
   if(!strcmp(path, "Timer") || !strcmp(path, "Notifying")) return OBJECT_EDIT_FAILED;
@@ -967,7 +967,7 @@ object_edit_result object_property_copy(object* n, char* source_path, char* dest
   if(!n || !source_path || !direct_property_key(destination_path,key,sizeof(key)))
     return OBJECT_EDIT_FAILED;
   if(!n->running_evals && list_size(n->notifies)){
-    NOT_IN_EVAL(n, "Editing", "E!")
+    NOT_IN_EVAL(n, "Editing", "E!", destination_path, source_path)
   }
   item* source=property_item(n,source_path,n,false);
   if(!item_is_type(source,ITEM_VALUE) && !item_is_type(source,ITEM_LIST))
@@ -986,7 +986,7 @@ object_edit_result object_property_set_values(object* n, char* path,
   if(!n || !direct_property_key(path,key,sizeof(key)) || (count && !values))
     return OBJECT_EDIT_FAILED;
   if(!n->running_evals && list_size(n->notifies)){
-    NOT_IN_EVAL(n, "Editing", "E!")
+    NOT_IN_EVAL(n, "Editing", "E!", path, count==1? values[0]: "<value sequence>")
   }
 
   for(size_t i=0; i<count; i++){
@@ -1056,7 +1056,7 @@ object_edit_result object_property_edit(object* n, char* path, char* val, uint8_
   }
   if(!path || !*path) return OBJECT_EDIT_FAILED;
   if(!n->running_evals && list_size(n->notifies) && strcmp(path, "Notifying")){
-    NOT_IN_EVAL(n, "Editing", "E!");
+    NOT_IN_EVAL(n, "Editing", "E!", path, val);
   }
   if(mode!=LIST_EDIT_MODE_DELETE && (!val || !*val)) return OBJECT_EDIT_FAILED;
   if(n->transaction_shadow && transaction_metadata_path(path)) return OBJECT_EDIT_FAILED;
