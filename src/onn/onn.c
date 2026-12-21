@@ -2362,6 +2362,7 @@ void run_evaluators(object* o, void* data, value* alerted, bool timedout){
   o->transaction_observe_reads=false;
   o->running_evals=false;
   active_evaluator_depth--;
+}
 
 // -----------------------------------------------------------------------
 
