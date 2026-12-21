@@ -855,7 +855,7 @@ void test_from_text() {
 
   object* n1=onn_get_from_cache("uid-1");
   object* n2=onn_get_from_cache("uid-2");
-  onn_get_from_cache("uid-3");
+  object* n3=onn_get_from_cache("uid-3");
   onn_set_evaluators("eval_remote_notify_n1", evaluate_remote_notify_n1, 0);
   onn_set_evaluators("eval_remote_notify_n2", evaluate_remote_notify_n2,
                      apply_test_property_update, 0);
