@@ -1936,8 +1936,15 @@ object_transaction_result object_transaction(object* n,
     transaction_shadow_discard(&shadow);
     return OBJECT_TRANSACTION_FAILED;
   }
+  if(n->timer && !shadow.timer){
+    transaction_shadow_discard(&shadow);
+    return OBJECT_TRANSACTION_FAILED;
+  }
   shadow.transaction_shadow=true;
   shadow.running_evals=true;
+  /* Evaluator transactions retain read-side observations. Explicit nested
+     transactions keep their original side-effect-free read behaviour. */
+  shadow.transaction_observe_reads=nested? false: n->transaction_observe_reads;
 
   if(!mutate(&shadow,context)){
     transaction_shadow_discard(&shadow);
