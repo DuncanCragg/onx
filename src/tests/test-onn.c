@@ -1098,9 +1098,8 @@ void test_timer() {
   char* timer_uid=object_property(timer,"UID");
   tests_assert(object_property_set(observer,"timer",timer_uid),
                "timer observer links to timer object");
-  (void)object_property(observer,"timer:Timer");
-  tests_assert_equal_num(object_property_length(timer,"Notify"),0,
-                         "Timer metadata is not stored as an ordinary property");
+  tests_assert(!object_property(observer,"timer:Timer"),
+               "observer subscribes before Timer is set");
 
   evaluate_timer_n4_called=0;
   evaluate_timer_observer_called=0;
