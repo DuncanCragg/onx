@@ -48,7 +48,7 @@ static bool is_reserved_rule_key(const char* key) {
 static bool rule_is_applicable(object* target, char* rulepath) {
 
   char ispath[MAX_PATH_LEN];
-  if(!vsnprintf_ok(ispath,sizeof(ispath),"%sis",rulepath)) return false;
+  if(!snprintf_ok(ispath,sizeof(ispath),"%sis",rulepath)) return false;
 
   if(!object_property_contains(target, ispath, "rule")) return false;
 
@@ -259,7 +259,7 @@ static bool property_condition_matches(object* target, object* rule,
 static bool metadata_condition_matches(object* target, char* rulepath,
                                        const char* key) {
   char rule_value_path[MAX_PATH_LEN];
-  if(!vsnprintf_ok(rule_value_path,sizeof(rule_value_path),"%s%s",rulepath,key)) return false;
+  if(!snprintf_ok(rule_value_path,sizeof(rule_value_path),"%s%s",rulepath,key)) return false;
   if(object_property_length(target, rule_value_path) != 1) return false;
   char* wanted = object_property_get_n(target, rule_value_path, 1);
   if(!wanted) return false;
