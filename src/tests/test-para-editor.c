@@ -180,7 +180,7 @@ static bool evaluate_para_test_driver(object* shadow, void* context){
       if(!object_property_setwise_insert(local,"Notifying",action->uid)) break;
       char key[MAX_UID_LEN+32];
       char local_uid[MAX_UID_LEN];
-      if(!vsnprintf_ok(key,sizeof(key),"para-edit-intent-%s",action->uid)) break;
+      if(!snprintf_ok(key,sizeof(key),"para-edit-intent-%s",action->uid)) break;
       snprintf(local_uid,sizeof(local_uid),"%s",object_property(local,"UID"));
       para_test_response_mapping mapping={key,local_uid};
       if(object_transaction(responses,set_para_test_response_mapping,&mapping)==
