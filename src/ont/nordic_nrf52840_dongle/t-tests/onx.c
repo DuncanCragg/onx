@@ -18,6 +18,7 @@
 #include <lib/colours.h>
 #include <onx/random.h>
 #include <onx/time.h>
+#include <onx/irq-callbacks.h>
 #include <onx/log.h>
 
 #include <onn.h>
