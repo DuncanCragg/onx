@@ -2651,8 +2651,8 @@ void onn_recv_object(object* n) {
        the sender can then retransmit the same object and we can retry cleanly. */
     list* merged_devices=o->devices? list_vals_copy(o->devices): list_new();
     list* merged_notifies=o->notifies? list_vals_copy(o->notifies): list_new();
+    if(merged_devices) (void)list_vals_set_del(merged_devices,"shell");
     if(!merged_devices || !merged_notifies ||
-       !list_vals_set_del(merged_devices,"shell") ||
        !list_vals_set_add_all(merged_devices,n->devices) ||
        !list_vals_set_add_all(merged_notifies,n->notifies)){
       list_free(merged_devices,true);
