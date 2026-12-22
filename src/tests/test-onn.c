@@ -771,6 +771,7 @@ void test_remote_object() {
       tests_assert(strstr(merged_text,
                           "Notify: uid-observer-a uid-observer-b uid-observer-c")!=0,
                    "merges remote Notify metadata without losing existing subscribers");
+      drain_onn(); /* discard the deliberately inert observer notifications */
     }
   }
 }
