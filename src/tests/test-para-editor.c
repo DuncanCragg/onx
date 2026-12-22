@@ -22,6 +22,7 @@ typedef enum {
   PARA_TEST_APPEND_AND_VIEW,
   PARA_TEST_VIEW_RECONCILE,
   PARA_TEST_RETRY_THROTTLE,
+  PARA_TEST_REBASE_SETUP,
   PARA_TEST_SETUP_CONFLICT
 } para_test_action_type;
 
@@ -49,6 +50,7 @@ typedef struct {
 static object* para_test_driver=0;
 static char para_test_driver_uid[MAX_UID_LEN];
 static para_text_view* para_test_view_result=0;
+static int32_t para_test_rebase_intent_version=0;
 
 static object* new_para_intent(char* target_uid, const char* base,
                                const char* desired);
@@ -150,6 +152,19 @@ static bool evaluate_para_test_driver(object* shadow, void* context){
       para_text_view_maintain("viewing");
       para_test_view_result=para_text_view_of("viewing");
       break;
+    case PARA_TEST_REBASE_SETUP: {
+      para_edit_insert(action->uid,action->index,action->value);
+      object* target=onn_get_from_cache(action->uid);
+      para_test_target_update update={"the wild fat cat sat on me","2"};
+      tests_assert(object_transaction(target,apply_para_test_target_update,&update)!=
+                   OBJECT_TRANSACTION_FAILED,
+                   "test target update runs inside an evaluator transaction");
+      object* intent=para_edit_intent_for(action->uid);
+      para_test_rebase_intent_version=object_property_int32(intent,"Ver");
+      para_text_view_maintain("viewing");
+      para_test_view_result=para_text_view_of("viewing");
+      break;
+    }
     case PARA_TEST_RETRY_THROTTLE: {
       para_edit_append(action->uid,"x");
       para_edit_append(action->value,"y");
@@ -195,6 +210,17 @@ static bool evaluate_para_test_driver(object* shadow, void* context){
 static void run_para_test_action(para_test_action action){
   onn_run_evaluators(para_test_driver_uid,&action);
   onn_loop();
+}
+
+/* A single onn_loop() scans the notification slots only once. Evaluators can
+   enqueue work into an earlier slot, so tests that require delivery to
+   quiescence must explicitly drain the queue. */
+static void drain_para_test_onn(void){
+  for(unsigned int i=0;i<64;i++){
+    onn_loop();
+    if(!onn_has_pending_evaluator_work()) return;
+  }
+  tests_assert(false,"paragraph test ONN queue did not become idle");
 }
 
 static void run_para_fingerprint_and_receipt_tests(void) {
@@ -551,14 +577,12 @@ void run_para_editor_tests(void) {
   char rebase_uid[MAX_UID_LEN];
   object* rebase = new_para("the fat cat sat on me", rebase_uid);
   object_property_set(user, "viewing", rebase_uid);
-  run_para_test_action((para_test_action){.type=PARA_TEST_INSERT,.uid=rebase_uid,.index=2,.value="wild crazy"});
+  run_para_test_action((para_test_action){.type=PARA_TEST_REBASE_SETUP,
+    .uid=rebase_uid,.index=2,.value="wild crazy"});
   char rebase_key[MAX_UID_LEN + 32];
   snprintf(rebase_key, sizeof(rebase_key), "para-edit-intent-%s", rebase_uid);
   object* rebase_intent = onn_get_from_cache(object_property(responses, rebase_key));
-  run_para_test_action((para_test_action){.type=PARA_TEST_TARGET_UPDATE,.uid=rebase_uid,
-    .value="the wild fat cat sat on me",.expected="2"});
-  int32_t rebase_intent_version = object_property_int32(rebase_intent, "Ver");
-  run_para_test_action((para_test_action){.type=PARA_TEST_VIEW_RECONCILE});
+  int32_t rebase_intent_version = para_test_rebase_intent_version;
   view = para_test_view_result;
   tests_assert_equal_num(object_property_int32(rebase_intent, "Ver"),
                          rebase_intent_version + 2,
@@ -569,7 +593,7 @@ void run_para_editor_tests(void) {
                      "originator rebases its intent to the visible paragraph");
   tests_assert_property_values_equal(rebase_intent, "text", "the wild crazy fat cat sat on me",
                      "originator preserves the complete desired insertion");
-  onn_loop();
+  drain_para_test_onn();
   tests_assert_property_values_equal(rebase, "text", "the wild crazy fat cat sat on me",
                      "target applies the rebased intent without duplicating its prefix");
 
@@ -705,6 +729,7 @@ void run_para_editor_tests(void) {
   object_property_set(user,"viewing",visible_conflict_uid);
   run_para_test_action((para_test_action){.type=PARA_TEST_SETUP_CONFLICT,
     .uid=visible_conflict_uid});
+  drain_para_test_onn();
   view = para_text_view_of("viewing");
   tests_assert(para_test_local_conflict!=0,
                "local paragraph intent fixture was created");
@@ -712,6 +737,7 @@ void run_para_editor_tests(void) {
                "an overlapping remote edit is surfaced as a visible conflict");
   run_para_test_action((para_test_action){.type=PARA_TEST_APPEND,
     .uid=visible_conflict_uid,.value="again"});
+  drain_para_test_onn();
   tests_assert_property_values_equal(visible_conflict, "text", "the dog sat again",
                      "a new explicit edit resolves conflict from current target text");
 
