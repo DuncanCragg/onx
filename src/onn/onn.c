@@ -2649,19 +2649,32 @@ void onn_recv_object(object* n) {
       object_free(n);
       return;
     }
+    /* Prepare both metadata merges before accepting the newer version or
+       properties. A partial allocation failure must not advance the version:
+       the sender can then retransmit the same object and we can retry cleanly. */
+    list* merged_devices=o->devices? list_vals_copy(o->devices): list_new();
+    list* merged_notifies=o->notifies? list_vals_copy(o->notifies): list_new();
+    if(merged_devices) (void)list_vals_set_del(merged_devices,"shell");
+    if(!merged_devices || !merged_notifies ||
+       !list_vals_set_add_all(merged_devices,n->devices) ||
+       !list_vals_set_add_all(merged_notifies,n->notifies)){
+      list_free(merged_devices,true);
+      list_free(merged_notifies,true);
+      log_write("could not merge remote metadata for %s; retaining previous version\\n",
+                value_string(o->uid));
+      object_free(n);
+      return;
+    }
+
     #define ITEM_SWAP(o,n,i) item_free(o->i); o->i = n->i; n->i = 0;
     ITEM_SWAP(o,n,version);
     ITEM_SWAP(o,n,properties);
-    list_vals_set_del(o->devices, "shell");
-    /* Merge retains references for values newly added to the destination.
-       The source lists still own their original references and must release
-       them regardless of whether a partial merge encountered allocation failure. */
-    bool devices_merged=list_vals_set_add_all(o->devices, n->devices);
-    list_free(n->devices, true); n->devices=0;
-    bool notifies_merged=list_vals_set_add_all(o->notifies, n->notifies);
-    list_free(n->notifies, true); n->notifies=0;
-    if(!devices_merged || !notifies_merged)
-      log_write("incomplete metadata merge for %s\\n", value_string(o->uid));
+
+    list_free(o->devices,true);
+    o->devices=merged_devices;
+    list_free(o->notifies,true);
+    o->notifies=merged_notifies;
+
     object_free(n);
   }
   if(object_is_remote_device(o)){
