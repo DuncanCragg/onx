@@ -393,8 +393,8 @@ void run_para_editor_tests(void) {
   tests_assert_equal(object_property_values(para, "text"), "cat sat mat rug",
                      "paragraph target applies the semantic intent");
   tests_assert_equal_num(object_property_int32(para, "Ver"),
-                         target_object_version + 2,
-                         "paragraph text and semantic wrap-up each commit once");
+                         target_object_version + 1,
+                         "paragraph text and semantic version commit together once");
   tests_assert_equal(object_property(para, "ver-edit"), "2",
                      "paragraph increments ver-edit once after applying intent");
   tests_assert_equal(object_property_values(intent, "base-text"), "cat sat mat",
