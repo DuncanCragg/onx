@@ -1,5 +1,7 @@
 #include <string.h>
 #include <stdlib.h>
+#include <stdio.h>
+
 
 #include "para-merge.h"
 
@@ -14,6 +16,44 @@ bool para_sequence_from_property(para_sequence* sequence, object* o,
     sequence->words[i] = word;
   }
   return true;
+}
+
+static uint64_t para_fingerprint_add(uint64_t hash, const char* text) {
+  if(text) {
+    while(*text) {
+      hash ^= (uint8_t)*text++;
+      hash *= UINT64_C(1099511628211);
+    }
+  }
+  hash ^= UINT64_C(0xff); /* distinguish field/value boundaries */
+  hash *= UINT64_C(1099511628211);
+  return hash;
+}
+
+static uint64_t para_fingerprint_path(uint64_t hash, object* intent,
+                                      char* path) {
+  uint16_t count = object_property_length(intent, path);
+  for(uint16_t i = 1; i <= count; i++)
+    hash = para_fingerprint_add(hash, object_property_get_n(intent, path, i));
+  hash ^= UINT64_C(0xfe);
+  hash *= UINT64_C(1099511628211);
+  return hash;
+}
+
+uint64_t para_intent_fingerprint(object* intent) {
+  if(!intent) return 0;
+  uint64_t hash = UINT64_C(14695981039346656037);
+  hash = para_fingerprint_path(hash, intent, "target-uid");
+  hash = para_fingerprint_path(hash, intent, "base-ver-edit");
+  hash = para_fingerprint_path(hash, intent, "base-text");
+  hash = para_fingerprint_path(hash, intent, "text");
+  return hash;
+}
+
+bool para_intent_receipt_path(const char* intent_uid, char* path, size_t size) {
+  if(!intent_uid || !path || !size) return false;
+  int n = snprintf(path, size, "para-intent-receipt-%s", intent_uid);
+  return n >= 0 && (size_t)n < size;
 }
 
 #define DIFF_MAX_HUNKS (PARA_MERGE_MAX + 1)
