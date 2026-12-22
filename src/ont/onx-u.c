@@ -397,11 +397,11 @@ void onx_u_loop(){
 
   g2d_loop();
 
-  uint32_t num_seconds_ = time_s();
+  uint32_t num_seconds = time_s();
 
-  if(num_seconds_ != num_seconds_seen){
+  if(num_seconds != num_seconds_seen){
 
-    num_seconds_seen = num_seconds_;
+    num_seconds_seen = num_seconds;
 
     onn_run_evaluators(clockuid, 0);
     onn_run_evaluators(aboutuid, 0);
