@@ -2111,7 +2111,10 @@ object_transaction_result object_transaction(object* n,
 
   if(timer_changed) commit_transaction_timer(n,timer_action);
 
-  if(notifies_changed && !save_and_notify) persistence_save(n,true);
+  /* Subscription metadata must be persisted even when the same
+     transaction also changes ordinary properties. Persist:none suppresses
+     property-only saves, not metadata-triggered object saves. */
+  if(notifies_changed) persistence_save(n,true);
   commit_transaction_notify_actions(n,transaction.notify_actions);
 
   if(next_version){
