@@ -557,6 +557,29 @@ void run_para_editor_tests(void) {
   tests_assert_equal(object_property_values(first, "base-text"), "the cat sat",
                      "target leaves the first origin-owned intent unchanged");
 
+  /* The UI's own intent is explicitly marked conflicted when another user's
+     overlapping edit arrives first. The next explicit edit starts from the
+     actual target state instead of silently retrying the old desired text. */
+  char visible_conflict_uid[MAX_UID_LEN];
+  object* visible_conflict = new_para("the cat sat", visible_conflict_uid);
+  object* other_first = new_para_intent(visible_conflict_uid,
+                                         "the cat sat","the dog sat");
+  object_property_set(user,"viewing",visible_conflict_uid);
+  object* local_conflict = get_or_make_response_for(visible_conflict_uid,
+    "para-edit-intent-","para edit intent",true);
+  object_property_set(local_conflict,"target-uid",visible_conflict_uid);
+  object_property_set(local_conflict,"base-ver-edit","1");
+  object_property_set(local_conflict,"base-text","the cat sat");
+  object_property_set(local_conflict,"text","the fox sat");
+  onn_loop();
+  view = para_text_view_of("viewing");
+  tests_assert(view->pending && view->conflict,
+               "an overlapping remote edit is surfaced as a visible conflict");
+  run_para_test_action((para_test_action){.type=PARA_TEST_APPEND,
+    .uid=visible_conflict_uid,.value="again"});
+  tests_assert_equal(object_property_values(visible_conflict,"text"),"the dog sat again",
+                     "a new explicit edit resolves conflict from current target text");
+  (void)other_first;
 
   /* A target which already contains the requested replacement plus a later
      append must satisfy the stale intent rather than leave it permanently
@@ -599,6 +622,36 @@ void run_para_editor_tests(void) {
   onn_loop();
   tests_assert_equal(object_property_values(empty, "text"), "restored",
                      "paragraph editing can append after an empty sequence");
+
+  /* Bounded sequence/input limits are reported to the view instead of
+     silently dropping the edit. */
+  static char oversized_paragraph[4096];
+  oversized_paragraph[0]=0;
+  for(int i=0;i<300;i++) strcat(oversized_paragraph,"w ");
+  char oversized_uid[MAX_UID_LEN];
+  object* oversized = new_para(oversized_paragraph,oversized_uid);
+  object_property_set(user,"viewing",oversized_uid);
+  run_para_test_action((para_test_action){.type=PARA_TEST_APPEND,
+    .uid=oversized_uid,.value="extra"});
+  view = para_text_view_of("viewing");
+  tests_assert(view->error && !view->pending,
+               "an over-limit paragraph edit is reported in the view");
+  tests_assert_equal_num(object_property_length(oversized,"text"),300,
+                         "over-limit paragraph edit leaves original text intact");
+
+  static char oversized_word[320];
+  memset(oversized_word,'x',sizeof(oversized_word)-1);
+  oversized_word[sizeof(oversized_word)-1]=0;
+  char long_input_uid[MAX_UID_LEN];
+  object* long_input = new_para("short text",long_input_uid);
+  object_property_set(user,"viewing",long_input_uid);
+  run_para_test_action((para_test_action){.type=PARA_TEST_APPEND,
+    .uid=long_input_uid,.value=oversized_word});
+  view = para_text_view_of("viewing");
+  tests_assert(view->error,
+               "an overlong incoming word is reported in the view");
+  tests_assert_equal(object_property_values(long_input,"text"),"short text",
+                     "overlong incoming word does not partially alter the paragraph");
 
   /* Generic edits use target-type edit rules with mandatory ONN metadata
      compare-and-set guards. */
