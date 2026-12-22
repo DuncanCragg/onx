@@ -23,7 +23,9 @@ typedef struct {
 
 para_sequence_workspace* para_sequence_work(void);
 
-/* Read an ONN property sequence without serialising it through text. */
+/* Read an ONN property sequence without serialising it through text.
+   Word pointers borrow interned values from the source object; consume/copy
+   them before mutating or releasing that object. */
 bool para_sequence_from_property(para_sequence* sequence, object* o, char* path);
 
 typedef enum {
