@@ -593,24 +593,18 @@ void run_para_editor_tests(void) {
      actual target state instead of silently retrying the old desired text. */
   char visible_conflict_uid[MAX_UID_LEN];
   object* visible_conflict = new_para("the cat sat", visible_conflict_uid);
-  object* other_first = new_para_intent(visible_conflict_uid,
-                                         "the cat sat","the dog sat");
   object_property_set(user,"viewing",visible_conflict_uid);
-  object* local_conflict = get_or_make_response_for(visible_conflict_uid,
-    "para-edit-intent-","para edit intent",true);
-  object_property_set(local_conflict,"target-uid",visible_conflict_uid);
-  object_property_set(local_conflict,"base-ver-edit","1");
-  object_property_set(local_conflict,"base-text","the cat sat");
-  object_property_set(local_conflict,"text","the fox sat");
-  onn_loop();
+  run_para_test_action((para_test_action){.type=PARA_TEST_SETUP_CONFLICT,
+    .uid=visible_conflict_uid});
   view = para_text_view_of("viewing");
+  tests_assert(para_test_local_conflict!=0,
+               "local paragraph intent fixture was created");
   tests_assert(view->pending && view->conflict,
                "an overlapping remote edit is surfaced as a visible conflict");
   run_para_test_action((para_test_action){.type=PARA_TEST_APPEND,
     .uid=visible_conflict_uid,.value="again"});
   tests_assert_equal(object_property_values(visible_conflict,"text"),"the dog sat again",
                      "a new explicit edit resolves conflict from current target text");
-  (void)other_first;
 
   /* A target which already contains the requested replacement plus a later
      append must satisfy the stale intent rather than leave it permanently
