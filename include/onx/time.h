@@ -45,7 +45,7 @@ uint16_t time_once(time_up_cb cb, void* arg, uint32_t after_ms);
 
 /* Cancel an outstanding timer. On nRF52 this invalidates callbacks already
  * queued but not yet dispatched. On ESP32 this waits for an in-flight ISR
- * callback to finish. Must not be called from interrupt context. */
+ * callback to finish and must be called outside interrupt context. */
 bool     time_stop(uint16_t id);
 
 #endif
