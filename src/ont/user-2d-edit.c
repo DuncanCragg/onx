@@ -8,13 +8,13 @@
 #define EDIT_RULE_LEN 256
 
 static bool edit_keypath(char* out, const char* key, uint16_t index) {
-  return index? vsnprintf_ok(out, EDIT_KEYPATH_LEN, "%s\\:%u", key, index):
-                vsnprintf_ok(out, EDIT_KEYPATH_LEN, "%s", key);
+  return index? snprintf_ok(out, EDIT_KEYPATH_LEN, "%s\\:%u", key, index):
+                snprintf_ok(out, EDIT_KEYPATH_LEN, "%s", key);
 }
 
 static bool edit_escape_tokens(const char* in, char* out, size_t size) {
   char tmp[EDIT_RULE_LEN];
-  if(!vsnprintf_ok(tmp, sizeof(tmp), "%s", in)) return false;
+  if(!snprintf_ok(tmp, sizeof(tmp), "%s", in)) return false;
   out[0] = 0;
   char* save = 0;
   for(char* token = strtok_r(tmp, " ", &save); token;
@@ -22,7 +22,7 @@ static bool edit_escape_tokens(const char* in, char* out, size_t size) {
     bool escape = !strcmp(token, "=>") || !strcmp(token, "@.") ||
                   !strcmp(token, "#") || !strcmp(token, "*") || token[0] == '\\';
     size_t used = strlen(out);
-    if(!vsnprintf_ok(out + used, size - used, "%s%s%s",
+    if(!snprintf_ok(out + used, size - used, "%s%s%s",
                     used? " ": "", escape? "\\": "", token)) return false;
   }
   return true;
@@ -33,7 +33,7 @@ static bool generic_edit_rule_type(const char* target_type,
   /* The caller supplies the target's primary is-token. The ONR matcher treats
      the rule's type tokens as a subset of the target's is tokens. */
   return target_type && *target_type && !strchr(target_type, ' ') &&
-         vsnprintf_ok(out, out_size, "%s edit rule", target_type);
+         snprintf_ok(out, out_size, "%s edit rule", target_type);
 }
 
 typedef struct {
@@ -93,7 +93,7 @@ void edit_set(char* target_uid, char* target_type, char* key, char* val) {
   if(!target_uid || !target_type || !key || !val) return;
   char escaped[EDIT_RULE_LEN], rule[EDIT_RULE_LEN];
   if(!edit_escape_tokens(val, escaped, sizeof(escaped)) ||
-     !vsnprintf_ok(rule, sizeof(rule), "=> %s", escaped)) return;
+     !snprintf_ok(rule, sizeof(rule), "=> %s", escaped)) return;
   submit_edit_rule(target_uid, target_type, key, rule);
 }
 
@@ -107,7 +107,7 @@ void edit_list_prepend(char* target_uid, char* target_type, char* key, char* val
   if(!target_uid || !target_type || !key || !val) return;
   char escaped[EDIT_RULE_LEN], rule[EDIT_RULE_LEN];
   if(!edit_escape_tokens(val, escaped, sizeof(escaped)) ||
-     !vsnprintf_ok(rule, sizeof(rule), "=> %s @.", escaped)) return;
+     !snprintf_ok(rule, sizeof(rule), "=> %s @.", escaped)) return;
   submit_edit_rule(target_uid, target_type, key, rule);
 }
 
@@ -115,7 +115,7 @@ void edit_list_append(char* target_uid, char* target_type, char* key, char* val)
   if(!target_uid || !target_type || !key || !val) return;
   char escaped[EDIT_RULE_LEN], rule[EDIT_RULE_LEN];
   if(!edit_escape_tokens(val, escaped, sizeof(escaped)) ||
-     !vsnprintf_ok(rule, sizeof(rule), "=> @. %s", escaped)) return;
+     !snprintf_ok(rule, sizeof(rule), "=> @. %s", escaped)) return;
   submit_edit_rule(target_uid, target_type, key, rule);
 }
 
@@ -123,7 +123,7 @@ void edit_list_insert(char* target_uid, char* target_type, char* key, uint16_t i
   if(!target_uid || !target_type || !key || !val) return;
   char escaped[EDIT_RULE_LEN], rule[EDIT_RULE_LEN], keypath[EDIT_KEYPATH_LEN];
   if(!edit_escape_tokens(val, escaped, sizeof(escaped)) ||
-     !vsnprintf_ok(rule, sizeof(rule), "=> %s @.", escaped) ||
+     !snprintf_ok(rule, sizeof(rule), "=> %s @.", escaped) ||
      !edit_keypath(keypath, key, index)) return;
   submit_edit_rule(target_uid, target_type, keypath, rule);
 }
@@ -139,7 +139,7 @@ void edit_delete_this(char* target_uid, char* target_type, char* key, uint16_t i
   if(!target_uid || !target_type || !key || !val) return;
   char escaped[EDIT_RULE_LEN], rule[EDIT_RULE_LEN], keypath[EDIT_KEYPATH_LEN];
   if(!edit_escape_tokens(val, escaped, sizeof(escaped)) ||
-     !vsnprintf_ok(rule, sizeof(rule), "%s =>", escaped) ||
+     !snprintf_ok(rule, sizeof(rule), "%s =>", escaped) ||
      !edit_keypath(keypath, key, index)) return;
   submit_edit_rule(target_uid, target_type, keypath, rule);
 }
