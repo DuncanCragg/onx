@@ -46,9 +46,28 @@ para_merge_result para_sequence_merge3(const para_sequence* base,
 
 bool para_sequence_equal(const para_sequence* a, const para_sequence* b);
 
-/* Stable across transport-only notification pings. Used to deduplicate an
-   intent at its target and associate a receipt with the current edit content. */
+/* Bounded target-side ledger. One list property stores the most recent
+   receipts; the oldest entry is evicted when the cap is reached. */
+#define PARA_INTENT_RECEIPTS_MAX 16
+
+typedef enum {
+  PARA_INTENT_RECEIPT_NONE,
+  PARA_INTENT_RECEIPT_ACCEPTED,
+  PARA_INTENT_RECEIPT_CONFLICT,
+  PARA_INTENT_RECEIPT_LIMIT
+} para_intent_receipt_status;
+
+/* Stable across transport-only notification pings. FNV-1a is deliberately
+   non-cryptographic: this fingerprint is for accidental replay suppression,
+   not sender authentication or protection against malicious collisions. */
 uint64_t para_intent_fingerprint(object* intent);
-bool para_intent_receipt_path(const char* intent_uid, char* path, size_t size);
+para_intent_receipt_status para_intent_receipt_get(object* target,
+                                                     const char* intent_uid,
+                                                     uint64_t fingerprint);
+/* Mutates the supplied transaction shadow. Replaces this UID's previous
+   entry and appends the new outcome as the newest receipt. */
+bool para_intent_receipt_set(object* shadow, const char* intent_uid,
+                             uint64_t fingerprint,
+                             para_intent_receipt_status status);
 
 #endif
