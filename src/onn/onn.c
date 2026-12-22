@@ -2444,6 +2444,14 @@ static properties* objects_to_save=0;
 
 static database_storage* ds = 0;
 
+static bool persistence_storage_is_null(void){
+  return ds && ds->storage_type && !strcmp(ds->storage_type, "null");
+}
+
+static bool persistence_mounted(void){
+  return ds && ds->st;
+}
+
 extern database_storage* database_storage_new(uint16_t sector_size, uint16_t sector_count);
 
 // flush-only buffer. obj_text (load/log) is a different buffer, so nothing that runs while
@@ -2460,10 +2468,13 @@ static void keep_active_cb(const char* uid, void* ctx){
 
 static void persistence_init(){
 
-  objects_to_save=properties_new();
-
   ds = database_storage_new(onn_database_storage_sector_size, onn_database_storage_sector_count);
   if(!ds){ log_write("no database storage!\n"); return; }
+
+  /* The null backend is intentional: don't mount a zero-geometry database. */
+  if(persistence_storage_is_null()) return;
+
+  objects_to_save=properties_new();
 
   int rc = database_init(ds, onn_test_clear_db);
   if(rc) log_write("database_init: %s\n", database_strerror(rc));
@@ -2472,7 +2483,7 @@ static void persistence_init(){
 }
 
 void onn_persist_reload(){
-  if(!ds) return;
+  if(!ds || persistence_storage_is_null()) return;
   database_free(ds);
   int rc = database_init(ds, false);
   if(rc) log_write("database_init: %s\n", database_strerror(rc));
@@ -2480,12 +2491,14 @@ void onn_persist_reload(){
 }
 
 void onn_persist_wipe(){
-  if(ds) database_wipe(ds);
+  if(persistence_mounted()) database_wipe(ds);
 }
 
 void onn_persist_show(){
-  if(ds) database_show(ds);
-  if(ds) database_dump(ds);
+  if(persistence_mounted()){
+    database_show(ds);
+    database_dump(ds);
+  }
 }
 
 char* onn_persist_type(){
@@ -2494,7 +2507,7 @@ char* onn_persist_type(){
 
 static bool persistence_get(char* uid, char* buf, uint16_t size){
   *buf=0;
-  if(!ds) return false;
+  if(!persistence_mounted()) return false;
   int rc = database_get(ds, uid, (uint8_t*)buf, size);
   if(rc > 0) return true;
   if(rc != DB_ERR_NOT_FOUND) log_write("persistence_get %s: %s\n", uid, database_strerror(rc));
@@ -2508,7 +2521,7 @@ static uint64_t lasttime=0;
 
 static bool persistence_loop() {
 
-  if(!objects_to_save) return false;
+  if(!objects_to_save || !persistence_mounted()) return false;
   uint64_t curtime = time_ms();
   if(curtime - lasttime >= FLUSH_RATE_MS){
     onn_persist_flush();
@@ -2519,7 +2532,7 @@ static bool persistence_loop() {
 
 static void persistence_save(object* o, bool saving_metadata) {
 
-  if(!objects_to_save || !o) return;
+  if(!objects_to_save || !persistence_mounted() || !o) return;
 
   char* uid=value_string(o->uid);
   if(!saving_metadata){
@@ -2538,7 +2551,7 @@ static void persistence_save(object* o, bool saving_metadata) {
 // accepted it. Transient errors (full, I/O) leave it dirty to be retried next time round.
 void onn_persist_flush() {
 
-  if(!objects_to_save || !ds) return;
+  if(!objects_to_save || !persistence_mounted()) return;
 
   uint16_t num_to_save = properties_size(objects_to_save);
 
