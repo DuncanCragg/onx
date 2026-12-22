@@ -60,8 +60,10 @@ idf_component_register(
 
 target_link_libraries(${COMPONENT_LIB} INTERFACE "-u database_storage_flash")
 
-idf_build_set_property(C_COMPILE_OPTIONS "-Wno-discarded-qualifiers" APPEND)
-idf_build_set_property(C_COMPILE_OPTIONS "-Wno-pointer-sign"         APPEND)
+idf_build_set_property(C_COMPILE_OPTIONS "-Wno-discarded-qualifiers"   APPEND)
+idf_build_set_property(C_COMPILE_OPTIONS "-Wno-pointer-sign"           APPEND)
+idf_build_set_property(C_COMPILE_OPTIONS "-Wno-misleading-indentation" APPEND)
+idf_build_set_property(C_COMPILE_OPTIONS "-Wno-unused-function"        APPEND)
 
 
 

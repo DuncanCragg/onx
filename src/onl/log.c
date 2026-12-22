@@ -55,7 +55,6 @@ static volatile char char_recvd=0;
 
 void log_char_recvd(uint8_t ch) {
   char_recvd=ch;
-  if(in_interrupt_context()) return;
   if(the_log_usb_cb){
     the_log_usb_cb(char_recvd);
     char_recvd=0;
