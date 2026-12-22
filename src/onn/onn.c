@@ -37,7 +37,6 @@
 #define LIST_EDIT_MODE_APPEND  3
 #define LIST_EDIT_MODE_DELETE  4
 
-#define TRANSACTION_TIMER_NONE 0
 #define TRANSACTION_TIMER_SET  1
 #define TRANSACTION_TIMER_ZERO 2
 #define TRANSACTION_TIMER_STOP 3
@@ -54,6 +53,7 @@ static object_edit_result nested_property_edit(object* n, char* path, uint16_t i
 static object_edit_result property_edit(object* n, char* key, char* val, uint8_t mode);
 static bool    transaction_metadata_path(char* path);
 static bool    object_mutation_allowed(object* n);
+static size_t  property_value_count(item* i);
 
 static uint16_t active_evaluator_depth=0;
 static bool    add_notify(object* o, char* notifyuid);
@@ -79,6 +79,14 @@ static void    device_init();
 
 // ---------------------------------
 
+typedef struct {
+  bool      observe_reads;
+  uint8_t   timer_action;
+  uint32_t  timer_revision;
+  bool      timer_expired;
+  list*     notify_actions;
+} transaction_context;
+
 typedef struct object {
   // --------- on-wire props ---------
   value*      uid;
@@ -92,16 +100,21 @@ typedef struct object {
   value*      cache;
   value*      persist;
   value*      timer;
-  struct {
-    bool      running_evals;
-    bool      shadow;
-    bool      observe_reads;
-    uint8_t   timer_action;
-    uint32_t  timer_revision;
-    bool      timer_expired;
-    list*     notify_actions;
-  } transaction;
+  transaction_context* transaction; // non-NULL only on a transaction shadow
 } object;
+
+typedef struct evaluator_run {
+  object* object;
+  struct evaluator_run* previous;
+} evaluator_run;
+
+static evaluator_run* active_evaluators=0;
+
+static bool evaluator_is_running(object* o){
+  for(evaluator_run* run=active_evaluators; run; run=run->previous)
+    if(run->object==o) return true;
+  return false;
+}
 
 // ---------------------------------
 
@@ -174,12 +187,7 @@ static object* object_new_with_uid(value* uid, char* evaluator, char* is) {
 static object* new_object(value* uid, value* version, char* evaluator, char* is) {
   object* n=(object*)mem_alloc(sizeof(object));
   if(!n) return 0;
-  n->transaction.shadow=false;
-  n->transaction.observe_reads=false;
-  n->transaction.timer_action=TRANSACTION_TIMER_NONE;
-  n->transaction.timer_revision=0;
-  n->transaction.timer_expired=false;
-  n->transaction.notify_actions=0;
+  n->transaction=0;
   n->uid=uid;
   n->version=version? version: value_new("1");
   n->properties=properties_new();
@@ -355,12 +363,7 @@ observe observe_from_text(char* u){
 
 object* new_shell(value* uid){
   object* n=(object*)mem_alloc(sizeof(object));
-  n->transaction.shadow=false;
-  n->transaction.observe_reads=false;
-  n->transaction.timer_action=TRANSACTION_TIMER_NONE;
-  n->transaction.timer_revision=0;
-  n->transaction.timer_expired=false;
-  n->transaction.notify_actions=0;
+  n->transaction=0;
   n->uid=uid;
   n->version=value_new("0");
   n->devices  = list_vals_new_from("shell");
@@ -381,7 +384,6 @@ void object_free(object* o) {
   value_free(o->cache);
   value_free(o->persist);
   value_free(o->timer);
-  list_free(o->transaction.notify_actions, true);
   mem_free(o);
 }
 
@@ -435,7 +437,7 @@ char* get_val(char** sp) {
 }
 
 void object_set_evaluator(object* n, char* evaluator) {
-  if(!n || n->transaction.shadow) return;
+  if(!n || n->transaction) return;
   value* replacement=value_new(evaluator);
   if(!replacement) return;
   value* previous=n->evaluator;
@@ -447,7 +449,7 @@ void object_set_evaluator(object* n, char* evaluator) {
 // ------------------------------------------------------
 
 void object_set_cache(object* n, char* cache) {
-  if(!n || n->transaction.shadow) return;
+  if(!n || n->transaction) return;
   value* replacement=(!cache || !*cache)? 0: value_new(cache);
   if(cache && *cache && !replacement) return;
   value* previous=n->cache;
@@ -461,7 +463,7 @@ char* object_get_cache(object* n) {
 }
 
 void object_set_persist(object* n, char* persist){
-  if(!n || n->transaction.shadow) return;
+  if(!n || n->transaction) return;
   value* replacement=(!persist || !*persist)? 0: value_new(persist);
   if(persist && *persist && !replacement) return;
   value* previous=n->persist;
@@ -568,7 +570,7 @@ item* nested_property_item(object* n, char* path, object* t, bool notify) {
   char* c=find_unescaped_colon(p);
   *c=0; c++;
   bool notify2=notify &&
-               (!t->transaction.shadow || t->transaction.observe_reads) &&
+               (!t->transaction || t->transaction->observe_reads) &&
                (!isupper((unsigned char)(*p)) || !strcmp(p,"Rules"));
   item* i=property_item(n,p,t,notify2);
   if(!i) return 0;
@@ -580,8 +582,8 @@ item* nested_property_item(object* n, char* path, object* t, bool notify) {
       c+=2; // skip '1:' to next bit
     }
     if(is_uid(uid)){
-      if(t->transaction.shadow && !onn_get_from_cache(uid)) return 0;
-      if(t->transaction.shadow && value_is(t->uid,uid)){
+      if(t->transaction && !onn_get_from_cache(uid)) return 0;
+      if(t->transaction && value_is(t->uid,uid)){
         /* Self-observation must be staged with the evaluator shadow. Updating
            the cached object's Notify list here would be overwritten when the
            transaction commits. */
@@ -599,8 +601,8 @@ item* nested_property_item(object* n, char* path, object* t, bool notify) {
     item* r=list_get_n((list*)i,in);
     if(!(r && r->type==ITEM_VALUE && *e==':')) return r;
     char* uid=value_string((value*)r);
-    if(t->transaction.shadow && is_uid(uid) && !onn_get_from_cache(uid)) return 0;
-    if(t->transaction.shadow && is_uid(uid) && value_is(t->uid,uid)){
+    if(t->transaction && is_uid(uid) && !onn_get_from_cache(uid)) return 0;
+    if(t->transaction && is_uid(uid) && value_is(t->uid,uid)){
       if(notify2) list_vals_set_add(t->notifies,value_string(t->uid));
       return property_item(t,e+1,t,notify2);
     }
@@ -642,12 +644,9 @@ int32_t object_pathpair_int32(object* n, char* path1, char* path2){
 uint16_t object_property_length(object* n, char* path) {
   item* i=property_item(n,path,n,true);
   if(!i) return 0;
-  switch(i->type){
-    case ITEM_VALUE: return 1;
-    case ITEM_PROPERTIES: return 1;
-    case ITEM_LIST:  return list_size((list*)i);
-  }
-  return 0;
+  if(item_is_type(i,ITEM_PROPERTIES)) return 1;
+  size_t count=property_value_count(i);
+  return count==(size_t)-1? 0: (uint16_t)count;
 }
 
 uint16_t object_pathpair_length(object* n, char* path1, char* path2){
@@ -893,7 +892,7 @@ object_edit_result object_property_set_n(object* n, char* path, uint16_t index, 
     NOT_IN_EVAL(n, "Editing", "E!", path, val)
     return OBJECT_EDIT_FAILED;
   }
-  if(n->transaction.shadow && transaction_metadata_path(path)) return OBJECT_EDIT_FAILED;
+  if(n->transaction && transaction_metadata_path(path)) return OBJECT_EDIT_FAILED;
   if(!strcmp(path, "Timer") || !strcmp(path, "Notifying")) return OBJECT_EDIT_FAILED;
   bool del=(!val || !*val);
   uint8_t mode=del? LIST_EDIT_MODE_DELETE: LIST_EDIT_MODE_SET;
@@ -950,7 +949,7 @@ static bool transaction_metadata_path(char* path){
 
 static bool object_mutation_allowed(object* n){
   return n && (!list_size(n->notifies) ||
-               (n->transaction.running_evals && n->transaction.shadow));
+               n->transaction);
 }
 
 static list* transaction_value_list_copy(list* source){
@@ -959,12 +958,13 @@ static list* transaction_value_list_copy(list* source){
 }
 
 static bool transaction_notify_action_add(object* n, char action, char* uid){
-  if(!n->transaction.notify_actions)
-    n->transaction.notify_actions=list_new();
-  if(!n->transaction.notify_actions) return false;
+  if(!n->transaction) return false;
+  if(!n->transaction->notify_actions)
+    n->transaction->notify_actions=list_new();
+  if(!n->transaction->notify_actions) return false;
   value* entry=value_new_fmt("%c%s",action,uid);
   if(!entry) return false;
-  if(!list_add(n->transaction.notify_actions,entry)){
+  if(!list_add(n->transaction->notify_actions,entry)){
     value_free(entry);
     return false;
   }
@@ -978,8 +978,8 @@ static object_edit_result transaction_timer_edit(object* n, char* val,
     if(!replacement) return OBJECT_EDIT_FAILED;
     value_free(n->timer);
     n->timer=replacement;
-    n->transaction.timer_action=TRANSACTION_TIMER_ZERO;
-    n->transaction.timer_revision++;
+    n->transaction->timer_action=TRANSACTION_TIMER_ZERO;
+    n->transaction->timer_revision++;
     return OBJECT_EDIT_CHANGED;
   }
 
@@ -987,8 +987,8 @@ static object_edit_result transaction_timer_edit(object* n, char* val,
     if(!n->timer) return OBJECT_EDIT_UNCHANGED;
     value_free(n->timer);
     n->timer=0;
-    n->transaction.timer_action=TRANSACTION_TIMER_STOP;
-    n->transaction.timer_revision++;
+    n->transaction->timer_action=TRANSACTION_TIMER_STOP;
+    n->transaction->timer_revision++;
     return OBJECT_EDIT_CHANGED;
   }
 
@@ -999,8 +999,8 @@ static object_edit_result transaction_timer_edit(object* n, char* val,
   if(!replacement) return OBJECT_EDIT_FAILED;
   value_free(n->timer);
   n->timer=replacement;
-  n->transaction.timer_action=TRANSACTION_TIMER_SET;
-  n->transaction.timer_revision++;
+  n->transaction->timer_action=TRANSACTION_TIMER_SET;
+  n->transaction->timer_revision++;
   return OBJECT_EDIT_CHANGED;
 }
 
@@ -1159,10 +1159,10 @@ object_edit_result object_property_edit(object* n, char* path, char* val, uint8_
     return OBJECT_EDIT_FAILED;
   }
   if(mode!=LIST_EDIT_MODE_DELETE && (!val || !*val)) return OBJECT_EDIT_FAILED;
-  if(n->transaction.shadow && transaction_metadata_path(path)) return OBJECT_EDIT_FAILED;
+  if(n->transaction && transaction_metadata_path(path)) return OBJECT_EDIT_FAILED;
   if(!strcmp(path, "Timer")){
     if(!(mode==LIST_EDIT_MODE_SET || mode==LIST_EDIT_MODE_DELETE)) return OBJECT_EDIT_FAILED;
-    if(n->transaction.shadow) return transaction_timer_edit(n,val,mode);
+    if(n->transaction) return transaction_timer_edit(n,val,mode);
     bool zero=val && !strcmp(val, "0");
     if(zero) return zero_timer(n)? OBJECT_EDIT_CHANGED: OBJECT_EDIT_FAILED;
     if(mode==LIST_EDIT_MODE_DELETE)
@@ -1175,7 +1175,7 @@ object_edit_result object_property_edit(object* n, char* path, char* val, uint8_
       return OBJECT_EDIT_FAILED;
     if(!is_uid(val)) return OBJECT_EDIT_FAILED;
 
-    if(n->transaction.shadow){
+    if(n->transaction){
       if(mode==LIST_EDIT_MODE_APPEND){
         bool existed=list_vals_has(n->notifies,val);
         if(!existed && !list_vals_set_add(n->notifies,val))
@@ -1868,7 +1868,7 @@ static void persist_and_notify(object* o){
 
 void save_and_notify(object* o){
 
-  if(!o || o->transaction.shadow) return;
+  if(!o || o->transaction) return;
 
   if(object_is_local(o)){
     int32_t v = value_int32(o->version);
@@ -1916,18 +1916,6 @@ static bool properties_same_order(properties* left, properties* right){
   return true;
 }
 
-static bool transaction_value_lists_equal(list* left, list* right){
-  size_t size=list_size(left);
-  if(size!=list_size(right)) return false;
-  for(size_t i=1; i<=size; i++){
-    item* a=(item*)list_get_n(left,i);
-    item* b=(item*)list_get_n(right,i);
-    if(!item_is_type(a,ITEM_VALUE) || !item_is_type(b,ITEM_VALUE) ||
-       !value_equal((value*)a,(value*)b)) return false;
-  }
-  return true;
-}
-
 static bool transaction_notify_realert_effective(list* before, list* after,
                                                   list* previous_actions,
                                                   list* actions){
@@ -1955,7 +1943,8 @@ static void transaction_shadow_discard(object* shadow){
   properties_free(shadow->properties,true);
   value_free(shadow->timer);
   list_free(shadow->notifies,true);
-  list_free(shadow->transaction.notify_actions,true);
+  if(shadow->transaction)
+    list_free(shadow->transaction->notify_actions,true);
 }
 
 static void commit_transaction_notify_actions(object* n, list* actions){
@@ -2006,19 +1995,29 @@ object_transaction_result object_transaction(object* n,
                                                void* context){
   if(!n || !n->properties || !mutate) return OBJECT_TRANSACTION_FAILED;
 
-  bool nested=n->transaction.shadow;
-  if((nested && !n->transaction.running_evals) ||
-     (!nested && list_size(n->notifies) && !active_evaluator_depth))
+  bool nested=n->transaction!=0;
+  if(!nested && list_size(n->notifies) && !active_evaluator_depth)
     return OBJECT_TRANSACTION_FAILED;
 
+  transaction_context transaction={0};
+  if(nested){
+    transaction.timer_action=n->transaction->timer_action;
+    transaction.timer_revision=n->transaction->timer_revision;
+    transaction.timer_expired=n->transaction->timer_expired;
+    transaction.notify_actions=
+      transaction_value_list_copy(n->transaction->notify_actions);
+  }
+  else{
+    transaction.observe_reads=evaluator_is_running(n);
+    transaction.notify_actions=transaction_value_list_copy(0);
+  }
+
   object shadow=*n;
+  shadow.transaction=&transaction;
   shadow.properties=properties_copy(n->properties);
   shadow.timer=n->timer? value_ref(n->timer): 0;
   shadow.notifies=transaction_value_list_copy(n->notifies);
-  shadow.transaction.notify_actions=
-    transaction_value_list_copy(n->transaction.notify_actions);
-  if(!shadow.properties || !shadow.notifies ||
-     !shadow.transaction.notify_actions){
+  if(!shadow.properties || !shadow.notifies || !transaction.notify_actions){
     transaction_shadow_discard(&shadow);
     return OBJECT_TRANSACTION_FAILED;
   }
@@ -2026,30 +2025,32 @@ object_transaction_result object_transaction(object* n,
     transaction_shadow_discard(&shadow);
     return OBJECT_TRANSACTION_FAILED;
   }
-  shadow.transaction.shadow=true;
-  shadow.transaction.running_evals=true;
+
   /* Evaluator transactions retain read-side observations. Explicit nested
      transactions keep their original side-effect-free read behaviour. */
-  shadow.transaction.observe_reads=nested? false: n->transaction.observe_reads;
+  if(nested) transaction.observe_reads=false;
 
   if(!mutate(&shadow,context)){
     transaction_shadow_discard(&shadow);
     return OBJECT_TRANSACTION_FAILED;
   }
 
+  uint32_t previous_timer_revision=
+    nested? n->transaction->timer_revision: 0;
   bool properties_changed=
     !properties_same_order(n->properties,shadow.properties);
   bool notifies_changed=
-    !transaction_value_lists_equal(n->notifies,shadow.notifies);
+    !list_vals_equal(n->notifies,shadow.notifies);
   bool timer_changed=
-    n->transaction.timer_revision!=shadow.transaction.timer_revision;
+    previous_timer_revision!=transaction.timer_revision;
   bool notify_realert=
-    transaction_notify_realert_effective(n->notifies,shadow.notifies,
-                                         n->transaction.notify_actions,
-                                         shadow.transaction.notify_actions);
+    transaction_notify_realert_effective(
+      n->notifies,shadow.notifies,
+      nested? n->transaction->notify_actions: 0,
+      transaction.notify_actions);
   bool changed=properties_changed || notifies_changed ||
                timer_changed || notify_realert ||
-               shadow.transaction.timer_expired;
+               transaction.timer_expired;
   if(!changed){
     transaction_shadow_discard(&shadow);
     return OBJECT_TRANSACTION_UNCHANGED;
@@ -2065,22 +2066,22 @@ object_transaction_result object_transaction(object* n,
     list_free(n->notifies,true);
     n->notifies=shadow.notifies;
     shadow.notifies=0;
-    list_free(n->transaction.notify_actions,true);
-    n->transaction.notify_actions=shadow.transaction.notify_actions;
-    shadow.transaction.notify_actions=0;
-    n->transaction.timer_action=shadow.transaction.timer_action;
-    n->transaction.timer_revision=shadow.transaction.timer_revision;
-    n->transaction.timer_expired=shadow.transaction.timer_expired;
+    list_free(n->transaction->notify_actions,true);
+    n->transaction->notify_actions=transaction.notify_actions;
+    transaction.notify_actions=0;
+    n->transaction->timer_action=transaction.timer_action;
+    n->transaction->timer_revision=transaction.timer_revision;
+    n->transaction->timer_expired=transaction.timer_expired;
     transaction_shadow_discard(&shadow);
     return OBJECT_TRANSACTION_CHANGED;
   }
 
-  uint8_t timer_action=shadow.transaction.timer_action;
+  uint8_t timer_action=transaction.timer_action;
   bool timer_needs_save=timer_changed &&
     (timer_action==TRANSACTION_TIMER_ZERO ||
      timer_action==TRANSACTION_TIMER_STOP);
   bool save_and_notify=properties_changed || timer_needs_save ||
-                       shadow.transaction.timer_expired;
+                       transaction.timer_expired;
 
   value* next_version=0;
   if(save_and_notify && object_is_local(n)){
@@ -2109,14 +2110,10 @@ object_transaction_result object_transaction(object* n,
   n->notifies=shadow.notifies;
   shadow.notifies=0;
 
-  if(timer_changed){
-    commit_transaction_timer(n,timer_action);
-    n->transaction.timer_action=TRANSACTION_TIMER_NONE;
-    n->transaction.timer_revision=0;
-  }
+  if(timer_changed) commit_transaction_timer(n,timer_action);
 
   if(notifies_changed && !save_and_notify) persistence_save(n,true);
-  commit_transaction_notify_actions(n,shadow.transaction.notify_actions);
+  commit_transaction_notify_actions(n,transaction.notify_actions);
 
   if(next_version){
     value* previous_version=n->version;
@@ -2400,19 +2397,19 @@ static bool expire_timer_transaction(object* shadow, void* context){
   (void)context;
   if(object_property_set(shadow,"Timer","0")==OBJECT_EDIT_FAILED)
     return false;
-  shadow->transaction.timer_expired=true;
+  shadow->transaction->timer_expired=true;
   return true;
 }
 
 void run_evaluators(object* o, void* data, value* alerted, bool timedout){
   if(!o || !o->evaluator) return;
-  if(o->transaction.running_evals){
+  if(evaluator_is_running(o)){
     IN_EVAL(o);
     return;
   }
 
-  o->transaction.running_evals=true;
-  o->transaction.observe_reads=true;
+  evaluator_run frame={o,active_evaluators};
+  active_evaluators=&frame;
   o->alerted=alerted? alerted: 0;
   active_evaluator_depth++;
 
@@ -2437,9 +2434,8 @@ void run_evaluators(object* o, void* data, value* alerted, bool timedout){
   }
 
   o->alerted=0;
-  o->transaction.observe_reads=false;
-  o->transaction.running_evals=false;
   active_evaluator_depth--;
+  active_evaluators=frame.previous;
 }
 
 // -----------------------------------------------------------------------
