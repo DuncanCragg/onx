@@ -34,4 +34,9 @@ para_merge_result para_sequence_merge3(const para_sequence* base,
 
 bool para_sequence_equal(const para_sequence* a, const para_sequence* b);
 
+/* Stable across transport-only notification pings. Used to deduplicate an
+   intent at its target and associate a receipt with the current edit content. */
+uint64_t para_intent_fingerprint(object* intent);
+bool para_intent_receipt_path(const char* intent_uid, char* path, size_t size);
+
 #endif
