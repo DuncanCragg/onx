@@ -38,8 +38,8 @@ uint64_t time_es();                // Unix epoch seconds
  * blocking, or non-ISR-safe APIs. */
 typedef void (*time_up_cb)(void* arg);
 
-/* Return an opaque non-zero timer handle, or 0 if creation fails or is
- * unsupported on this platform. Handles must not be decoded by callers. */
+/* Return an opaque non-zero timer handle, or 0 if no slot is available or
+ * timer creation fails. Handles must not be decoded by callers. */
 uint16_t time_tick(time_up_cb cb, void* arg, uint32_t every_ms);
 uint16_t time_once(time_up_cb cb, void* arg, uint32_t after_ms);
 
