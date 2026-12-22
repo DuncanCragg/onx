@@ -14,7 +14,6 @@ static bool set_response_mapping(object* shadow, void* context) {
 object* get_or_make_response_for(char*       target_uid,
                                  const char* prefix,
                                  const char* type,
-
                                  bool        create    ) {
   char key[MAX_UID_LEN + 32];
   if(!vsnprintf_ok(key, sizeof(key), "%s%s", prefix, target_uid)) return 0;
