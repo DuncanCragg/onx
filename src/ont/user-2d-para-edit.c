@@ -223,7 +223,7 @@ static void para_reconcile_intent(char* target_uid, object* target,
   if(!target_uid || !target || !request ||
      !object_property(request, "base-ver-edit")) return;
 
-  para_receipt_status receipt = para_intent_receipt(target, request);
+  para_intent_receipt_status receipt = para_intent_receipt(target, request);
   if(receipt == PARA_INTENT_RECEIPT_CONFLICT || receipt == PARA_INTENT_RECEIPT_LIMIT) return;
 
   para_sequence_workspace* work = para_sequence_work();
@@ -287,7 +287,7 @@ static void submit_para_edit(char* target_uid,
   if(!request) return;
 
   char* edit_error = object_property(request, "edit-error");
-  para_receipt_status receipt = para_intent_receipt(target, request);
+  para_intent_receipt_status receipt = para_intent_receipt(target, request);
   if(edit_error || receipt == PARA_INTENT_RECEIPT_CONFLICT ||
      receipt == PARA_INTENT_RECEIPT_LIMIT) {
     /* A new explicit user action resolves the old failed/conflicted intent:
@@ -383,7 +383,7 @@ para_text_view* para_text_view_of(char* path) {
   bool error = request && object_property(request, "edit-error");
   bool conflict = false;
   if(request && target) {
-    para_receipt_status receipt = para_intent_receipt(target, request);
+    para_intent_receipt_status receipt = para_intent_receipt(target, request);
     conflict = receipt == PARA_INTENT_RECEIPT_CONFLICT;
     if(receipt == PARA_INTENT_RECEIPT_LIMIT) error = true;
   }
