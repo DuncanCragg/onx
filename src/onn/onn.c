@@ -99,7 +99,7 @@ typedef struct object {
   value*      cache;
   value*      persist;
   value*      timer;
-  transaction_context* transaction; // non-NULL only on a transaction shadow
+  transaction_context* transaction; // borrowed stack context on transaction shadows
 } object;
 
 typedef struct evaluator_run {
@@ -2003,12 +2003,12 @@ object_transaction_result object_transaction(object* n,
     transaction.timer_action=n->transaction->timer_action;
     transaction.timer_revision=n->transaction->timer_revision;
     transaction.timer_expired=n->transaction->timer_expired;
-    transaction.notify_actions=
-      transaction_value_list_copy(n->transaction->notify_actions);
+    if(n->transaction->notify_actions)
+      transaction.notify_actions=
+        transaction_value_list_copy(n->transaction->notify_actions);
   }
   else{
     transaction.observe_reads=evaluator_is_running(n);
-    transaction.notify_actions=transaction_value_list_copy(0);
   }
 
   object shadow=*n;
@@ -2016,7 +2016,8 @@ object_transaction_result object_transaction(object* n,
   shadow.properties=properties_copy(n->properties);
   shadow.timer=n->timer? value_ref(n->timer): 0;
   shadow.notifies=transaction_value_list_copy(n->notifies);
-  if(!shadow.properties || !shadow.notifies || !transaction.notify_actions){
+  if(!shadow.properties || !shadow.notifies ||
+     (nested && n->transaction->notify_actions && !transaction.notify_actions)){
     transaction_shadow_discard(&shadow);
     return OBJECT_TRANSACTION_FAILED;
   }
