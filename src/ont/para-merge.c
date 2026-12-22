@@ -5,6 +5,12 @@
 
 #include "para-merge.h"
 
+static para_sequence_workspace shared_para_sequence_work;
+
+para_sequence_workspace* para_sequence_work(void) {
+  return &shared_para_sequence_work;
+}
+
 bool para_sequence_from_property(para_sequence* sequence, object* o,
                                  char* path) {
   if(!sequence || !o || !path) return false;
