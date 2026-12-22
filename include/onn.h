@@ -145,8 +145,8 @@ object_edit_result object_property_set_values(object* n, char* path,
     commit; ordinary property changes increment Ver once and are persisted/notified
     once. Nested transactions are savepoints. */
 object_transaction_result object_transaction(object* n,
-                                              object_transaction_mutator mutate,
-                                              void* context);
+                                             object_transaction_mutator mutate,
+                                             void* context);
 
 /** return single property value or nothing if it's a list. */
 char* object_property(object* n, char* path);

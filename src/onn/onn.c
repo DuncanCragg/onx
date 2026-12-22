@@ -643,9 +643,12 @@ int32_t object_pathpair_int32(object* n, char* path1, char* path2){
 uint16_t object_property_length(object* n, char* path) {
   item* i=property_item(n,path,n,true);
   if(!i) return 0;
-  if(item_is_type(i,ITEM_PROPERTIES)) return 1;
-  size_t count=property_value_count(i);
-  return count==(size_t)-1? 0: (uint16_t)count;
+  switch(i->type){
+    case ITEM_VALUE:      return 1;
+    case ITEM_PROPERTIES: return 1;
+    case ITEM_LIST:       return list_size((list*)i);
+  }
+  return 0;
 }
 
 uint16_t object_pathpair_length(object* n, char* path1, char* path2){
@@ -970,8 +973,7 @@ static bool transaction_notify_action_add(object* n, char action, char* uid){
   return true;
 }
 
-static object_edit_result transaction_timer_edit(object* n, char* val,
-                                                  uint8_t mode){
+static object_edit_result transaction_timer_edit(object* n, char* val, uint8_t mode){
   if(val && !strcmp(val,"0")){
     value* replacement=value_new("0");
     if(!replacement) return OBJECT_EDIT_FAILED;
@@ -1016,19 +1018,19 @@ static bool direct_property_key(char* path, char* key, size_t capacity){
 
 static size_t property_value_count(item* i){
   if(item_is_type(i,ITEM_VALUE)) return 1;
-  if(item_is_type(i,ITEM_LIST)) return list_size((list*)i);
+  if(item_is_type(i,ITEM_LIST))  return list_size((list*)i);
   return (size_t)-1;
 }
 
 static item* property_value_at(item* i, size_t index){
   if(item_is_type(i,ITEM_VALUE)) return index==1? i: 0;
-  if(item_is_type(i,ITEM_LIST)) return (item*)list_get_n((list*)i,index);
+  if(item_is_type(i,ITEM_LIST))  return (item*)list_get_n((list*)i,index);
   return 0;
 }
 
 static bool property_item_matches_values(item* previous,
-                                          const char* const values[],
-                                          size_t count){
+                                         const char* const values[],
+                                         size_t count){
   if(!count) return !previous;
   if(!previous) return false;
   size_t length=property_value_count(previous);
