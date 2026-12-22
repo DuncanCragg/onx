@@ -547,6 +547,26 @@ void run_para_editor_tests(void) {
   tests_assert_equal(object_property(stale,"ver-edit"),"3",
                      "duplicate intent delivery does not advance the paragraph version");
 
+  /* A fresh user action after an accepted intent was superseded must rebase
+     from the current paragraph, not carry the old desired text forward. */
+  char superseded_uid[MAX_UID_LEN];
+  object* superseded = new_para("cat sat mat",superseded_uid);
+  object_property_set(user,"viewing",superseded_uid);
+  run_para_test_action((para_test_action){.type=PARA_TEST_APPEND,
+    .uid=superseded_uid,.value="rug"});
+  onn_loop();
+  tests_assert_equal(object_property_values(superseded,"text"),"cat sat mat rug",
+                     "first edit intent is accepted");
+  run_para_test_action((para_test_action){.type=PARA_TEST_TARGET_UPDATE,
+    .uid=superseded_uid,.value="cat sat mat",.expected="3"});
+  run_para_test_action((para_test_action){.type=PARA_TEST_APPEND,
+    .uid=superseded_uid,.value="hat"});
+  onn_loop();
+  tests_assert_equal(object_property_values(superseded,"text"),"cat sat mat hat",
+                     "new edit after supersession starts from current target text");
+  tests_assert(!object_property_contains(superseded,"text","rug"),
+               "superseded text is not resurrected by the next user edit");
+
   /* Two independent users edit disjoint parts from the same original base. */
   char disjoint_uid[MAX_UID_LEN];
   object* disjoint = new_para("cat sat mat", disjoint_uid);
