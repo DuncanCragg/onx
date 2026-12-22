@@ -18,7 +18,7 @@ typedef enum {
 
 static bool para_sequence_from_text(para_sequence* sequence, const char* text,
                                     char* storage, size_t storage_size) {
-  if(!sequence || !vsnprintf_ok(storage, storage_size, "%s", text? text: ""))
+  if(!sequence || !snprintf_ok(storage, storage_size, "%s", text? text: ""))
     return false;
   sequence->n = 0;
   char* save = 0;
