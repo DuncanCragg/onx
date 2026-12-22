@@ -246,6 +246,10 @@ static void run_para_fingerprint_and_receipt_tests(void) {
   tests_assert_equal_num(object_property_length(ledger, "para-intent-receipts"),
                          PARA_INTENT_RECEIPTS_MAX,
                          "updating a receipt does not grow the ledger");
+  tests_assert(strstr(object_property_get_n(
+                        ledger, "para-intent-receipts",
+                        PARA_INTENT_RECEIPTS_MAX), receipt_uids[2]) != 0,
+               "updating a receipt moves that UID to the newest position");
   char legacy_path[MAX_PATH_LEN];
   snprintf(legacy_path, sizeof(legacy_path), "para-intent-receipt-%s",
            receipt_uids[2]);
