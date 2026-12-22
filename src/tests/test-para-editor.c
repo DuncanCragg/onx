@@ -785,7 +785,7 @@ void run_para_editor_tests(void) {
      authoritative paragraph. The intent remains pending until the owner
      processes it and syncs the receipt back. */
   object* offline_para=object_new_from(
-    "UID: uid-para-offline-target Ver: 1 Devices: shell Eval: eval_para_editor_test is: para editable ver-edit: 1 text: cat sat mat");
+    "UID: uid-para-offline-target Ver: 1 Devices: uid-offline-owner Eval: eval_para_editor_test is: para editable ver-edit: 1 text: cat sat mat");
   tests_assert(offline_para && object_is_remote(offline_para),
                "offline paragraph fixture is a remote replica");
   if(offline_para) {
@@ -803,6 +803,8 @@ void run_para_editor_tests(void) {
       view=para_text_view_of("viewing");
       tests_assert(view->pending,
                    "offline remote edit remains visibly pending");
+      tests_assert_property_values_equal(offline_para, "text", "cat sat mat",
+        "sending device does not optimistically alter its remote paragraph replica");
     }
   }
 
