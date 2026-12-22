@@ -547,7 +547,11 @@ void log_sent(char* prefix, uint16_t len, char* chansub) {
 void log_recv(char* prefix, uint16_t len, char* chansub, object* o, observe obs) {
   if(!onp_log) return;
   if(log_to_g2d){
-    if(o)       log_write("U:%s\n", object_property_values(o, "is"));
+    char type_values[128];
+    if(o){
+      char* types=object_property_values_into(o,"is",type_values,sizeof(type_values));
+      log_write("U:%s\n",types? types: "");
+    }
     if(obs.uid) log_write("O:%s\n", obs.uid);
   }
   else{
