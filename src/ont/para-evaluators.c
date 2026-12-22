@@ -11,8 +11,9 @@
 typedef struct {
   const para_sequence* merged;
   bool apply_text;
-  char* receipt_path;
-  char* receipt_value;
+  const char* intent_uid;
+  uint64_t fingerprint;
+  para_intent_receipt_status status;
 } para_intent_commit;
 
 static bool commit_para_intent(object* shadow, void* context) {
@@ -22,23 +23,20 @@ static bool commit_para_intent(object* shadow, void* context) {
                                   update->merged->words, update->merged->n) ||
       !object_property_set(shadow, "edit-done", "true")))
     return false;
-  return object_property_set(shadow, update->receipt_path,
-                             update->receipt_value);
+  return para_intent_receipt_set(shadow, update->intent_uid,
+                                 update->fingerprint, update->status);
 }
 
 static void record_para_intent(object* target, para_sequence* merged,
-                               bool apply_text, char* receipt_path,
-                               char* fingerprint, const char* status) {
-  char receipt_value[48];
-  int n = snprintf(receipt_value, sizeof(receipt_value),
-                   "%s %s", fingerprint, status);
-  if(n < 0 || (size_t)n >= sizeof(receipt_value)) return;
-
+                               bool apply_text, const char* intent_uid,
+                               uint64_t fingerprint,
+                               para_intent_receipt_status status) {
   para_intent_commit update = {
     .merged = merged,
     .apply_text = apply_text,
-    .receipt_path = receipt_path,
-    .receipt_value = receipt_value
+    .intent_uid = intent_uid,
+    .fingerprint = fingerprint,
+    .status = status
   };
   (void)object_transaction(target, commit_para_intent, &update);
 }
@@ -66,18 +64,9 @@ static bool evaluate_para_edit_intent(object* o) {
   object* intent = onn_get_from_cache(intent_uid);
   if(!intent) return true;
 
-  char fingerprint[17];
-  snprintf(fingerprint, sizeof(fingerprint), "%016llx",
-           (unsigned long long)para_intent_fingerprint(intent));
-
-  char receipt_path[MAX_PATH_LEN];
-  if(!para_intent_receipt_path(intent_uid, receipt_path, sizeof(receipt_path)))
-    return true;
-
-  char* previous_receipt = object_property_peek(o, receipt_path);
-  if(previous_receipt && strlen(previous_receipt) > 16 &&
-     previous_receipt[16] == ' ' &&
-     !strncmp(previous_receipt, fingerprint, 16))
+  uint64_t fingerprint = para_intent_fingerprint(intent);
+  if(para_intent_receipt_get(o, intent_uid, fingerprint) !=
+     PARA_INTENT_RECEIPT_NONE)
     return true; /* duplicate delivery, including transport-only re-pings */
 
   para_sequence_workspace* work = para_sequence_work();
@@ -89,22 +78,26 @@ static bool evaluate_para_edit_intent(object* o) {
   if(!para_sequence_from_property(base, intent, "base-text") ||
      !para_sequence_from_property(desired, intent, "text") ||
      !para_sequence_from_property(current, o, "text")) {
-    record_para_intent(o, merged, false, receipt_path, fingerprint, "limit");
+    record_para_intent(o, merged, false, intent_uid, fingerprint,
+                       PARA_INTENT_RECEIPT_LIMIT);
     return true;
   }
 
   para_merge_result result = para_sequence_merge3(base, desired, current, merged);
   if(result == PARA_MERGE_CONFLICT) {
-    record_para_intent(o, merged, false, receipt_path, fingerprint, "conflict");
+    record_para_intent(o, merged, false, intent_uid, fingerprint,
+                       PARA_INTENT_RECEIPT_CONFLICT);
     return true;
   }
   if(result == PARA_MERGE_LIMIT) {
-    record_para_intent(o, merged, false, receipt_path, fingerprint, "limit");
+    record_para_intent(o, merged, false, intent_uid, fingerprint,
+                       PARA_INTENT_RECEIPT_LIMIT);
     return true;
   }
 
   bool changed = !para_sequence_equal(merged, current);
-  record_para_intent(o, merged, changed, receipt_path, fingerprint, "accepted");
+  record_para_intent(o, merged, changed, intent_uid, fingerprint,
+                     PARA_INTENT_RECEIPT_ACCEPTED);
   return true;
 }
 
