@@ -21,7 +21,8 @@ typedef enum {
   PARA_TEST_PROPERTY_SET,
   PARA_TEST_APPEND_AND_VIEW,
   PARA_TEST_VIEW_RECONCILE,
-  PARA_TEST_RETRY_THROTTLE
+  PARA_TEST_RETRY_THROTTLE,
+  PARA_TEST_SETUP_CONFLICT
 } para_test_action_type;
 
 typedef struct {
@@ -50,6 +51,7 @@ static char para_test_driver_uid[MAX_UID_LEN];
 static para_text_view* para_test_view_result=0;
 static int para_test_retry_delta_a=0;
 static int para_test_retry_delta_b=0;
+static object* para_test_local_conflict=0;
 
 static bool apply_para_test_target_update(object* shadow, void* context){
   const para_test_target_update* update=context;
@@ -68,6 +70,16 @@ static bool apply_para_test_property_update(object* shadow, void* context){
 
 static bool set_test_user_viewing(object* shadow, void* context){
   return object_property_set(shadow,"viewing",(char*)context);
+}
+
+typedef struct {
+  char* key;
+  char* uid;
+} para_test_response_mapping;
+
+static bool set_para_test_response_mapping(object* shadow, void* context){
+  const para_test_response_mapping* mapping=context;
+  return object_property_set(shadow,mapping->key,mapping->uid);
 }
 
 /* Simulate UI events from an evaluator. These handlers transact other
@@ -143,6 +155,25 @@ static bool evaluate_para_test_driver(object* shadow, void* context){
       }
       para_test_retry_delta_a=object_property_int32(a,"notify-ping")-a0;
       para_test_retry_delta_b=object_property_int32(b,"notify-ping")-b0;
+      break;
+    }
+    case PARA_TEST_SETUP_CONFLICT: {
+      (void)new_para_intent(action->uid,"the cat sat","the dog sat");
+      object* local=object_new(0,0,"para edit intent");
+      if(!local) break;
+      object_property_set(local,"target-uid",action->uid);
+      object_property_set(local,"base-ver-edit","1");
+      object_property_set(local,"base-text","the cat sat");
+      object_property_set(local,"text","the fox sat");
+      if(!object_property_setwise_insert(local,"Notifying",action->uid)) break;
+      char key[MAX_UID_LEN+32];
+      char local_uid[MAX_UID_LEN];
+      if(!vsnprintf_ok(key,sizeof(key),"para-edit-intent-%s",action->uid)) break;
+      snprintf(local_uid,sizeof(local_uid),"%s",object_property(local,"UID"));
+      para_test_response_mapping mapping={key,local_uid};
+      if(object_transaction(responses,set_para_test_response_mapping,&mapping)==
+         OBJECT_TRANSACTION_FAILED) break;
+      para_test_local_conflict=local;
       break;
     }
   }
