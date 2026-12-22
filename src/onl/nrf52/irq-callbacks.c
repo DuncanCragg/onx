@@ -60,6 +60,9 @@ static bool enqueue_callback(const irq_callback_event_t* event) {
       callback_queue[head].callback.timer.expected_generation=
         event->callback.timer.expected_generation;
       callback_queue[head].callback.timer.queued_count=event->callback.timer.queued_count;
+      if(event->callback.timer.queued_count &&
+         *event->callback.timer.queued_count < UINT8_MAX)
+        (*event->callback.timer.queued_count)++;
     }
     else{
       callback_queue[head].callback.gpio.cb=event->callback.gpio.cb;
