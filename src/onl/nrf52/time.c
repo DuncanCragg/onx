@@ -115,7 +115,12 @@ static void time_timer_handler( nrf_timer_event_t event_type, void* p_context) {
         slots[i].cb  = 0;
         slots[i].arg = 0;
     }
-    irq_callbacks_enqueue_timer(cb, arg);
+    uint16_t generation=slots[i].generation;
+    if(slots[i].queued_count < UINT8_MAX) slots[i].queued_count++;
+    if(!irq_callbacks_enqueue_timer(cb, arg, &slots[i].generation,
+                                    generation, &slots[i].queued_count) &&
+       slots[i].queued_count)
+      slots[i].queued_count--;
   }
 
   time_program_next();
