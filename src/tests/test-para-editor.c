@@ -20,7 +20,9 @@ typedef enum {
   PARA_TEST_INTENT_REALERT,
   PARA_TEST_PROPERTY_SET,
   PARA_TEST_APPEND_AND_VIEW,
-  PARA_TEST_VIEW_RECONCILE
+  PARA_TEST_VIEW_RECONCILE,
+  PARA_TEST_RETRY_THROTTLE,
+  PARA_TEST_SETUP_CONFLICT
 } para_test_action_type;
 
 typedef struct {
@@ -56,6 +58,10 @@ static bool tests_assert_property_values_equal(object* n, char* path,
                             expected,fail_message);
 }
 
+static int para_test_retry_delta_a=0;
+static int para_test_retry_delta_b=0;
+static object* para_test_local_conflict=0;
+
 static bool apply_para_test_target_update(object* shadow, void* context){
   const para_test_target_update* update=context;
   return object_property_set(shadow,"text",update->text) &&
@@ -69,6 +75,20 @@ static bool repeat_para_intent_notify(object* shadow, void* context){
 static bool apply_para_test_property_update(object* shadow, void* context){
   const para_test_property_update* update=context;
   return object_property_set(shadow,update->path,update->value);
+}
+
+static bool set_test_user_viewing(object* shadow, void* context){
+  return object_property_set(shadow,"viewing",(char*)context);
+}
+
+typedef struct {
+  char* key;
+  char* uid;
+} para_test_response_mapping;
+
+static bool set_para_test_response_mapping(object* shadow, void* context){
+  const para_test_response_mapping* mapping=context;
+  return object_property_set(shadow,mapping->key,mapping->uid);
 }
 
 /* Simulate UI events from an evaluator. These handlers transact other
@@ -124,8 +144,47 @@ static bool evaluate_para_test_driver(object* shadow, void* context){
       break;
     }
     case PARA_TEST_VIEW_RECONCILE:
+      para_text_view_maintain("viewing");
       para_test_view_result=para_text_view_of("viewing");
       break;
+    case PARA_TEST_RETRY_THROTTLE: {
+      para_edit_append(action->uid,"x");
+      para_edit_append(action->value,"y");
+      object* a=para_edit_intent_for(action->uid);
+      object* b=para_edit_intent_for(action->value);
+      int a0=object_property_int32(a,"notify-ping");
+      int b0=object_property_int32(b,"notify-ping");
+      for(int i=0;i<20;i++){
+        tests_assert(object_transaction(user,set_test_user_viewing,action->uid)!=
+                     OBJECT_TRANSACTION_FAILED,"select first retry target");
+        para_text_view_maintain("viewing");
+        tests_assert(object_transaction(user,set_test_user_viewing,action->value)!=
+                     OBJECT_TRANSACTION_FAILED,"select second retry target");
+        para_text_view_maintain("viewing");
+      }
+      para_test_retry_delta_a=object_property_int32(a,"notify-ping")-a0;
+      para_test_retry_delta_b=object_property_int32(b,"notify-ping")-b0;
+      break;
+    }
+    case PARA_TEST_SETUP_CONFLICT: {
+      (void)new_para_intent(action->uid,"the cat sat","the dog sat");
+      object* local=object_new(0,0,"para edit intent");
+      if(!local) break;
+      object_property_set(local,"target-uid",action->uid);
+      object_property_set(local,"base-ver-edit","1");
+      object_property_set(local,"base-text","the cat sat");
+      object_property_set(local,"text","the fox sat");
+      if(!object_property_setwise_insert(local,"Notifying",action->uid)) break;
+      char key[MAX_UID_LEN+32];
+      char local_uid[MAX_UID_LEN];
+      if(!vsnprintf_ok(key,sizeof(key),"para-edit-intent-%s",action->uid)) break;
+      snprintf(local_uid,sizeof(local_uid),"%s",object_property(local,"UID"));
+      para_test_response_mapping mapping={key,local_uid};
+      if(object_transaction(responses,set_para_test_response_mapping,&mapping)==
+         OBJECT_TRANSACTION_FAILED) break;
+      para_test_local_conflict=local;
+      break;
+    }
   }
   return true;
 }
@@ -133,6 +192,83 @@ static bool evaluate_para_test_driver(object* shadow, void* context){
 static void run_para_test_action(para_test_action action){
   onn_run_evaluators(para_test_driver_uid,&action);
   onn_loop();
+}
+
+static void run_para_fingerprint_and_receipt_tests(void) {
+  object* split_a = object_new(0, 0, "para fingerprint test");
+  object* split_b = object_new(0, 0, "para fingerprint test");
+  const char* base_a[] = { "ab", "c" };
+  const char* base_b[] = { "a", "bc" };
+  const char* desired[] = { "same", "desired" };
+  for(object* intent = split_a; intent; intent = intent == split_a? split_b: 0) {
+    tests_assert(object_property_set(intent, "target-uid", "uid-fingerprint-target"),
+                 "fingerprint fixture sets target UID");
+    tests_assert(object_property_set(intent, "base-ver-edit", "7"),
+                 "fingerprint fixture sets base version");
+    tests_assert(object_property_set_values(intent, "text", desired, 2),
+                 "fingerprint fixture sets desired canonical words");
+  }
+  tests_assert(object_property_set_values(split_a, "base-text", base_a, 2),
+               "first fingerprint fixture stores two base words");
+  tests_assert(object_property_set_values(split_b, "base-text", base_b, 2),
+               "second fingerprint fixture stores a different two-word base");
+  tests_assert(para_intent_fingerprint(split_a) != para_intent_fingerprint(split_b),
+               "fingerprint distinguishes different canonical word boundaries");
+  tests_assert(object_property_set_values(split_b, "base-text", base_a, 2),
+               "fingerprint fixtures now have identical base words");
+  tests_assert_equal_num(para_intent_fingerprint(split_a),
+                         para_intent_fingerprint(split_b),
+                         "identical intent fields have identical fingerprints");
+  tests_assert(object_property_set(split_b, "base-ver-edit", "8"),
+               "fingerprint fixture changes only base version");
+  tests_assert(para_intent_fingerprint(split_a) != para_intent_fingerprint(split_b),
+               "fingerprint includes the semantic base version");
+
+  object* ledger = object_new(0, 0, "para receipt ledger test");
+  char receipt_uids[PARA_INTENT_RECEIPTS_MAX + 2][MAX_UID_LEN];
+  for(uint16_t i = 0; i < PARA_INTENT_RECEIPTS_MAX + 2; i++) {
+    snprintf(receipt_uids[i], sizeof(receipt_uids[i]), "uid-receipt-test-%u",
+             (unsigned)i);
+    tests_assert(para_intent_receipt_set(
+                   ledger, receipt_uids[i], (uint64_t)i + 100,
+                   PARA_INTENT_RECEIPT_ACCEPTED),
+                 "receipt ledger accepts a new entry");
+  }
+  tests_assert_equal_num(object_property_length(ledger, "para-intent-receipts"),
+                         PARA_INTENT_RECEIPTS_MAX,
+                         "receipt ledger is capped at its configured size");
+  tests_assert_equal_num(para_intent_receipt_get(ledger, receipt_uids[0], 100),
+                         PARA_INTENT_RECEIPT_NONE,
+                         "receipt ledger evicts its oldest entry");
+  tests_assert_equal_num(
+    para_intent_receipt_get(ledger, receipt_uids[PARA_INTENT_RECEIPTS_MAX + 1],
+                            PARA_INTENT_RECEIPTS_MAX + 1 + 100),
+    PARA_INTENT_RECEIPT_ACCEPTED,
+    "receipt ledger retains its newest entry");
+  tests_assert(para_intent_receipt_set(
+                 ledger, receipt_uids[4], UINT64_C(0x123456789abcdef0),
+                 PARA_INTENT_RECEIPT_CONFLICT),
+               "receipt ledger replaces an existing UID entry");
+  tests_assert_equal_num(para_intent_receipt_get(ledger, receipt_uids[4], 104),
+                         PARA_INTENT_RECEIPT_NONE,
+                         "replaced receipt no longer matches the old fingerprint");
+  tests_assert_equal_num(
+    para_intent_receipt_get(ledger, receipt_uids[4],
+                            UINT64_C(0x123456789abcdef0)),
+    PARA_INTENT_RECEIPT_CONFLICT,
+    "replaced receipt exposes its latest outcome");
+  tests_assert_equal_num(object_property_length(ledger, "para-intent-receipts"),
+                         PARA_INTENT_RECEIPTS_MAX,
+                         "updating a receipt does not grow the ledger");
+  tests_assert(strstr(object_property_get_n(
+                        ledger, "para-intent-receipts",
+                        PARA_INTENT_RECEIPTS_MAX), receipt_uids[4]) != 0,
+               "updating a receipt moves that UID to the newest position");
+  char legacy_path[MAX_PATH_LEN];
+  snprintf(legacy_path, sizeof(legacy_path), "para-intent-receipt-%s",
+           receipt_uids[4]);
+  tests_assert(!object_property(ledger, legacy_path),
+               "receipts use one shared property rather than per-intent keys");
 }
 
 static void run_para_merge_unit_tests(void) {
@@ -274,6 +410,7 @@ static bool has_notify(object* o, char* target_uid) {
 void run_para_editor_tests(void) {
   log_write("------paragraph edit intent tests-----\n");
   run_para_merge_unit_tests();
+  run_para_fingerprint_and_receipt_tests();
 
   onn_set_evaluators("eval_para_editor_test", evaluate_para_requests,
                      evaluate_onr_rule, evaluate_para_wrapup, 0);
@@ -342,15 +479,26 @@ void run_para_editor_tests(void) {
   onn_loop();
   tests_assert_property_values_equal(para, "text", "cat sat mat rug",
                      "paragraph target applies the semantic intent");
+  tests_assert_equal_num(
+    para_intent_receipt_get(para, object_property(intent, "UID"),
+                            para_intent_fingerprint(intent)),
+    PARA_INTENT_RECEIPT_ACCEPTED,
+    "origin can read the target's accepted receipt");
   tests_assert_equal_num(object_property_int32(para, "Ver"),
-                         target_object_version + 2,
-                         "paragraph text and semantic wrap-up each commit once");
+                         target_object_version + 1,
+                         "paragraph text and semantic version commit together once");
   tests_assert_equal(object_property(para, "ver-edit"), "2",
                      "paragraph increments ver-edit once after applying intent");
   tests_assert_property_values_equal(intent, "base-text", "cat sat mat",
                      "target does not write back into the origin-owned intent");
   tests_assert(!object_property(para, "edit-done"),
                "wrap-up removes the transient edit marker");
+  int32_t intent_version_before_read = object_property_int32(intent, "Ver");
+  for(int i=0;i<5;i++) view = para_text_view_of("viewing");
+  tests_assert_equal_num(object_property_int32(intent, "Ver"),intent_version_before_read,
+                         "paragraph view accessor does not reconcile or mutate intent state");
+  tests_assert(view->pending,
+               "read-only view leaves the unacknowledged local intent pending");
   run_para_test_action((para_test_action){.type=PARA_TEST_VIEW_RECONCILE});
   view = para_test_view_result;
   tests_assert(!view->pending,
@@ -386,16 +534,13 @@ void run_para_editor_tests(void) {
   tests_assert_equal(object_property(para, "ver-edit"), "3",
                      "a later substantial edit advances ver-edit once");
   run_para_test_action((para_test_action){.type=PARA_TEST_INSERT,.uid=para_uid,.index=2,.value="quick"});
-  tests_assert_property_values_equal(intent, "text",
-                     "cat quick sat mat rug dog",
+  tests_assert_property_values_equal(intent, "text", "cat quick sat mat rug dog",
                      "paragraph insertion updates desired text directly");
   run_para_test_action((para_test_action){.type=PARA_TEST_DELETE_THIS,.uid=para_uid,.index=2,.expected="quick"});
-  tests_assert_property_values_equal(intent, "text",
-                     "cat sat mat rug dog",
+  tests_assert_property_values_equal(intent, "text", "cat sat mat rug dog",
                      "paragraph deletion updates desired text directly");
   onn_loop();
-  tests_assert_property_values_equal(para, "text",
-                     "cat sat mat rug dog",
+  tests_assert_property_values_equal(para, "text", "cat sat mat rug dog",
                      "target accepts direct insert/delete intent updates");
 
   /* The originator rebases its own intent when the visible paragraph has
@@ -417,15 +562,12 @@ void run_para_editor_tests(void) {
                          "intent rebase and notification ping are separate single commits");
   tests_assert(view->pending,
                "an unsatisfied local intent remains pending after reconciliation");
-  tests_assert_property_values_equal(rebase_intent, "base-text",
-                     "the wild fat cat sat on me",
+  tests_assert_property_values_equal(rebase_intent, "base-text", "the wild fat cat sat on me",
                      "originator rebases its intent to the visible paragraph");
-  tests_assert_property_values_equal(rebase_intent, "text",
-                     "the wild crazy fat cat sat on me",
+  tests_assert_property_values_equal(rebase_intent, "text", "the wild crazy fat cat sat on me",
                      "originator preserves the complete desired insertion");
   onn_loop();
-  tests_assert_property_values_equal(rebase, "text",
-                     "the wild crazy fat cat sat on me",
+  tests_assert_property_values_equal(rebase, "text", "the wild crazy fat cat sat on me",
                      "target applies the rebased intent without duplicating its prefix");
 
   /* If the paragraph already shows the requested edit, the originator retires
@@ -447,20 +589,66 @@ void run_para_editor_tests(void) {
                          "satisfied intent retirement is one atomic update");
   tests_assert(!view->pending,
                "visible paragraph state retires an already-satisfied local intent");
-  tests_assert_property_values_equal(satisfied_intent, "base-text",
-                     "the wild fat cat sat on me",
+  tests_assert_property_values_equal(satisfied_intent, "base-text", "the wild fat cat sat on me",
                      "satisfied intent base follows the visible paragraph");
-  tests_assert_property_values_equal(satisfied_intent, "text",
-                     "the wild fat cat sat on me",
+  tests_assert_property_values_equal(satisfied_intent, "text", "the wild fat cat sat on me",
                      "satisfied intent desired text follows the visible paragraph");
   tests_assert(has_notify(satisfied_intent, satisfied_uid),
                "satisfied local intent retains its target subscription");
 
   run_para_test_action((para_test_action){.type=PARA_TEST_APPEND,.uid=satisfied_uid,.value="again"});
   onn_loop();
-  tests_assert_property_values_equal(satisfied, "text",
-                     "the wild fat cat sat on me again",
+  tests_assert_property_values_equal(satisfied, "text", "the wild fat cat sat on me again",
                      "a retained subscription delivers a later edit");
+
+  /* Alternating between two pending paragraphs must not defeat retry throttling. */
+  char retry_a_uid[MAX_UID_LEN], retry_b_uid[MAX_UID_LEN];
+  object* retry_a = new_para("one two three", retry_a_uid);
+  object* retry_b = new_para("four five six", retry_b_uid);
+  run_para_test_action((para_test_action){.type=PARA_TEST_RETRY_THROTTLE,
+    .uid=retry_a_uid,.value=retry_b_uid});
+  tests_assert_equal_num(para_test_retry_delta_a,0,
+                         "drawing one pending paragraph does not bypass its retry throttle");
+  tests_assert_equal_num(para_test_retry_delta_b,0,
+                         "drawing another pending paragraph does not bypass the first throttle");
+  (void)retry_a; (void)retry_b;
+
+  /* A completed intent must not resurrect its edit after a later deliberate
+     removal on the target. Notification pings do not create a new intent. */
+  char stale_uid[MAX_UID_LEN];
+  object* stale = new_para("cat sat mat", stale_uid);
+  object* stale_intent = new_para_intent(stale_uid,"cat sat mat","cat sat mat rug");
+  onn_loop();
+  tests_assert_property_values_equal(stale, "text", "cat sat mat rug",
+                     "initial stale-intent delivery is accepted");
+  run_para_test_action((para_test_action){.type=PARA_TEST_TARGET_UPDATE,.uid=stale_uid,
+    .value="cat sat mat",.expected="3"});
+  run_para_test_action((para_test_action){.type=PARA_TEST_INTENT_REALERT,
+    .uid=object_property(stale_intent,"UID"),.value=stale_uid});
+  tests_assert_property_values_equal(stale, "text", "cat sat mat",
+                     "re-alerting an already-accepted intent does not resurrect removed text");
+  tests_assert_equal(object_property(stale,"ver-edit"),"3",
+                     "duplicate intent delivery does not advance the paragraph version");
+
+  /* A fresh user action after an accepted intent was superseded must rebase
+     from the current paragraph, not carry the old desired text forward. */
+  char superseded_uid[MAX_UID_LEN];
+  object* superseded = new_para("cat sat mat",superseded_uid);
+  object_property_set(user,"viewing",superseded_uid);
+  run_para_test_action((para_test_action){.type=PARA_TEST_APPEND,
+    .uid=superseded_uid,.value="rug"});
+  onn_loop();
+  tests_assert_property_values_equal(superseded, "text", "cat sat mat rug",
+                     "first edit intent is accepted");
+  run_para_test_action((para_test_action){.type=PARA_TEST_TARGET_UPDATE,
+    .uid=superseded_uid,.value="cat sat mat",.expected="3"});
+  run_para_test_action((para_test_action){.type=PARA_TEST_APPEND,
+    .uid=superseded_uid,.value="hat"});
+  onn_loop();
+  tests_assert_property_values_equal(superseded, "text", "cat sat mat hat",
+                     "new edit after supersession starts from current target text");
+  tests_assert(!object_property_contains(superseded,"text","rug"),
+               "superseded text is not resurrected by the next user edit");
 
   /* Two independent users edit disjoint parts from the same original base. */
   char disjoint_uid[MAX_UID_LEN];
@@ -473,11 +661,9 @@ void run_para_editor_tests(void) {
   onn_loop();
   tests_assert_property_values_equal(disjoint, "text", "cat quickly sat rug",
                      "target merges independent intents from separate users");
-  tests_assert_property_values_equal(insert_intent, "base-text",
-                     "cat sat mat",
+  tests_assert_property_values_equal(insert_intent, "base-text", "cat sat mat",
                      "target does not rewrite the first origin-owned intent");
-  tests_assert_property_values_equal(replace_intent, "base-text",
-                     "cat sat mat",
+  tests_assert_property_values_equal(replace_intent, "base-text", "cat sat mat",
                      "target does not rewrite the second origin-owned intent");
   tests_assert_equal(object_property(disjoint, "ver-edit"), "3",
                      "each accepted independent intent advances ver-edit once");
@@ -490,10 +676,17 @@ void run_para_editor_tests(void) {
   object* second = new_para_intent(conflict_uid, "the cat sat", "the fox sat");
   int32_t conflict_object_version = object_property_int32(conflict, "Ver");
   onn_loop();
-  tests_assert_equal_num(object_property_int32(conflict, "Ver"), conflict_object_version,
-                         "conflicting intent does not commit target state");
+  tests_assert_equal_num(object_property_int32(conflict, "Ver"), conflict_object_version + 1,
+                         "conflicting intent records a receipt without changing paragraph text");
+  tests_assert_equal(object_property(conflict, "ver-edit"), "2",
+                     "conflict receipt does not advance the semantic paragraph version");
   tests_assert_property_values_equal(conflict, "text", "the dog sat",
                      "overlapping paragraph intent does not overwrite the first edit");
+  tests_assert_equal_num(
+    para_intent_receipt_get(conflict, object_property(second, "UID"),
+                            para_intent_fingerprint(second)),
+    PARA_INTENT_RECEIPT_CONFLICT,
+    "origin can read the target's conflict receipt");
   tests_assert_property_values_equal(second, "base-text", "the cat sat",
                      "conflicting intent retains its original base");
   tests_assert_property_values_equal(second, "text", "the fox sat",
@@ -501,6 +694,23 @@ void run_para_editor_tests(void) {
   tests_assert_property_values_equal(first, "base-text", "the cat sat",
                      "target leaves the first origin-owned intent unchanged");
 
+  /* The UI's own intent is explicitly marked conflicted when another user's
+     overlapping edit arrives first. The next explicit edit starts from the
+     actual target state instead of silently retrying the old desired text. */
+  char visible_conflict_uid[MAX_UID_LEN];
+  object* visible_conflict = new_para("the cat sat", visible_conflict_uid);
+  object_property_set(user,"viewing",visible_conflict_uid);
+  run_para_test_action((para_test_action){.type=PARA_TEST_SETUP_CONFLICT,
+    .uid=visible_conflict_uid});
+  view = para_text_view_of("viewing");
+  tests_assert(para_test_local_conflict!=0,
+               "local paragraph intent fixture was created");
+  tests_assert(view->pending && view->conflict,
+               "an overlapping remote edit is surfaced as a visible conflict");
+  run_para_test_action((para_test_action){.type=PARA_TEST_APPEND,
+    .uid=visible_conflict_uid,.value="again"});
+  tests_assert_property_values_equal(visible_conflict, "text", "the dog sat again",
+                     "a new explicit edit resolves conflict from current target text");
 
   /* A target which already contains the requested replacement plus a later
      append must satisfy the stale intent rather than leave it permanently
@@ -513,16 +723,13 @@ void run_para_editor_tests(void) {
     "the fat cat sat on me", "the fat cat sat on my rug");
   int32_t prefix_object_version = object_property_int32(prefix, "Ver");
   onn_loop();
-  tests_assert_equal_num(object_property_int32(prefix, "Ver"), prefix_object_version,
-                         "already-satisfied intent does not commit target state");
-  tests_assert_property_values_equal(prefix, "text",
-                     "the fat cat sat on my rug ooo",
+  tests_assert_equal_num(object_property_int32(prefix, "Ver"), prefix_object_version + 1,
+                         "already-satisfied intent records its receipt without changing text");
+  tests_assert_property_values_equal(prefix, "text", "the fat cat sat on my rug ooo",
                      "prefix-satisfied intent preserves the target's later append");
-  tests_assert_property_values_equal(prefix_intent, "base-text",
-                     "the fat cat sat on me",
+  tests_assert_property_values_equal(prefix_intent, "base-text", "the fat cat sat on me",
                      "target leaves the origin-owned base untouched");
-  tests_assert_property_values_equal(prefix_intent, "text",
-                     "the fat cat sat on my rug",
+  tests_assert_property_values_equal(prefix_intent, "text", "the fat cat sat on my rug",
                      "target leaves the user's desired text untouched");
   tests_assert_equal(object_property(prefix, "ver-edit"), "7",
                      "already-satisfied paragraph state does not increment its version");
@@ -543,6 +750,63 @@ void run_para_editor_tests(void) {
   onn_loop();
   tests_assert_property_values_equal(empty, "text", "restored",
                      "paragraph editing can append after an empty sequence");
+
+  /* Bounded sequence/input limits are reported to the view instead of
+     silently dropping the edit. */
+  static char oversized_paragraph[4096];
+  oversized_paragraph[0]=0;
+  for(int i=0;i<300;i++) strcat(oversized_paragraph,"w ");
+  char oversized_uid[MAX_UID_LEN];
+  object* oversized = new_para(oversized_paragraph,oversized_uid);
+  object_property_set(user,"viewing",oversized_uid);
+  run_para_test_action((para_test_action){.type=PARA_TEST_APPEND,
+    .uid=oversized_uid,.value="extra"});
+  view = para_text_view_of("viewing");
+  tests_assert(view->error && !view->pending,
+               "an over-limit paragraph edit is reported in the view");
+  tests_assert_equal_num(object_property_length(oversized,"text"),300,
+                         "over-limit paragraph edit leaves original text intact");
+
+  static char oversized_word[320];
+  memset(oversized_word,'x',sizeof(oversized_word)-1);
+  oversized_word[sizeof(oversized_word)-1]=0;
+  char long_input_uid[MAX_UID_LEN];
+  object* long_input = new_para("short text",long_input_uid);
+  object_property_set(user,"viewing",long_input_uid);
+  run_para_test_action((para_test_action){.type=PARA_TEST_APPEND,
+    .uid=long_input_uid,.value=oversized_word});
+  view = para_text_view_of("viewing");
+  tests_assert(view->error,
+               "an overlong incoming word is reported in the view");
+  tests_assert_property_values_equal(long_input, "text", "short text",
+                     "overlong incoming word does not partially alter the paragraph");
+
+  /* A disconnected sender must not treat its remote replica as the
+     authoritative paragraph. The intent remains pending until the owner
+     processes it and syncs the receipt back. */
+  object* offline_para=object_new_from(
+    "UID: uid-para-offline-target Ver: 1 Devices: uid-offline-owner Eval: eval_para_editor_test is: para editable ver-edit: 1 text: cat sat mat");
+  tests_assert(offline_para && object_is_remote(offline_para),
+               "offline paragraph fixture is a remote replica");
+  if(offline_para) {
+    object_property_set(user, "viewing", "uid-para-offline-target");
+    run_para_test_action((para_test_action){.type=PARA_TEST_APPEND,
+      .uid="uid-para-offline-target",.value="rug"});
+    object* offline_intent=para_edit_intent_for("uid-para-offline-target");
+    tests_assert(offline_intent!=0,"offline edit creates a local intent");
+    if(offline_intent) {
+      tests_assert_equal_num(
+        para_intent_receipt_get(offline_para, object_property(offline_intent, "UID"),
+                                para_intent_fingerprint(offline_intent)),
+        PARA_INTENT_RECEIPT_NONE,
+        "remote replica does not create a local accepted receipt");
+      view=para_text_view_of("viewing");
+      tests_assert(view->pending,
+                   "offline remote edit remains visibly pending");
+      tests_assert_property_values_equal(offline_para, "text", "cat sat mat",
+        "sending device does not optimistically alter its remote paragraph replica");
+    }
+  }
 
   /* Generic edits use target-type edit rules with mandatory ONN metadata
      compare-and-set guards. */

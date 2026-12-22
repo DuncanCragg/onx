@@ -200,8 +200,11 @@ object*  para_edit_intent_for( char* target_uid);
 typedef struct {
   uint16_t n;
   bool pending;
+  bool conflict;
+  bool error;
 } para_text_view;
 
+void            para_text_view_maintain(char* path);
 para_text_view* para_text_view_of(char* path);
 char*           para_text_view_word(para_text_view* view, char* path, uint16_t index);
 

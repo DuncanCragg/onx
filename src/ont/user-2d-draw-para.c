@@ -101,6 +101,7 @@ void draw_para(char* path, uint16_t g2d_node) {
                                                      word_ev, 0, 0);
   if(text_container_g2d_node){
 
+  para_text_view_maintain(path);
   para_text_view* v = para_text_view_of(path);
 
   uint32_t key = layout_key(wd);
@@ -145,7 +146,8 @@ typedef struct {
 // word: 0 for the stretch at the end. before: where the cursor would be to put it before this
 // word. tap: where a tap on it puts the cursor, 0 if it can't (a pending delete)
 
-static void flow_word(flow* f, char* word, bool pending, uint16_t before, uint16_t tap,
+static void flow_word(flow* f, char* word, uint16_t text_colour,
+                      uint16_t before, uint16_t tap,
                       bool edit_slot, bool cursor_here){
 
   text_editor* e = &page.editor;
@@ -179,7 +181,7 @@ static void flow_word(flow* f, char* word, bool pending, uint16_t before, uint16
                                              f->k, f->j * LINE_HEIGHT,
                                              word_width, LINE_HEIGHT,
                                              word_ev, edit_slot? 1: 0, tap);
-    g2d_node_text(word_g2d_node, 6, 2, pending? PENDING_COLOUR: G2D_BLACK, 2, "%s", word? word: "");
+    g2d_node_text(word_g2d_node, 6, 2, text_colour, 2, "%s", word? word: "");
   }
   f->k += word_width;
 }
@@ -200,16 +202,18 @@ static para_metrics lay_out(char* path, para_text_view* v, uint16_t text_scroll_
   for(uint16_t i = 1; i <= v->n; i++){
     uint16_t before = seen + 1;
     if(typing && !typed && before == cur){
-      flow_word(&f, e->word, false, cur, cur, true, true);
+      flow_word(&f, e->word, G2D_BLACK, cur, cur, true, true);
       typed = true;
     }
-    flow_word(&f, para_text_view_word(v, path, i), v->pending,
+    uint16_t text_colour = (v->conflict || v->error)? G2D_MAGENTA:
+                           (v->pending? PENDING_COLOUR: G2D_BLACK);
+    flow_word(&f, para_text_view_word(v, path, i), text_colour,
               before, before, false, !typing && before == cur);
     seen++;
   }
   uint16_t end = seen + 1;
-  if(typing && !typed) flow_word(&f, e->word, false, end, end, true, true);
-  else                 flow_word(&f, 0, false, end, end, false, !typing && cur == end);
+  if(typing && !typed) flow_word(&f, e->word, G2D_BLACK, end, end, true, true);
+  else                 flow_word(&f, 0, G2D_BLACK, end, end, false, !typing && cur == end);
 
   f.m.lines = f.j + 1;
   return f.m;

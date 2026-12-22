@@ -6,6 +6,7 @@
 #include "para-merge.h"
 
 #define EDIT_RULE_LEN 256
+#define PARA_INTENT_RETRY_MS 2000
 
 typedef enum {
   PARA_SET_TEXT,
@@ -16,9 +17,10 @@ typedef enum {
   PARA_DELETE_EXPECTING_TEXT
 } para_text_operation;
 
+
 static bool para_sequence_from_text(para_sequence* sequence, const char* text,
                                     char* storage, size_t storage_size) {
-  if(!sequence || !snprintf_ok(storage, storage_size, "%s", text? text: ""))
+  if(!sequence || !vsnprintf_ok(storage, storage_size, "%s", text? text: ""))
     return false;
   sequence->n = 0;
   char* save = 0;
@@ -122,8 +124,10 @@ static bool update_para_intent(object* shadow, void* context) {
                                 update->desired->words, update->desired->n) ||
      !object_property_set(shadow, "base-ver-edit", (char*)update->version))
     return false;
-  return !update->target_uid ||
-         object_property_set(shadow, "target-uid", (char*)update->target_uid);
+  if(update->target_uid &&
+     !object_property_set(shadow, "target-uid", (char*)update->target_uid))
+    return false;
+  return object_property_set(shadow, "edit-error", 0);
 }
 
 static bool para_update_intent(object* request, const para_sequence* base,
@@ -134,6 +138,20 @@ static bool para_update_intent(object* request, const para_sequence* base,
          OBJECT_TRANSACTION_FAILED;
 }
 
+typedef struct {
+  const char* error;
+} para_edit_error_update;
+
+static bool set_para_edit_error(object* shadow, void* context) {
+  const para_edit_error_update* update = context;
+  return object_property_set(shadow, "edit-error", (char*)update->error);
+}
+
+static void para_mark_edit_error(object* request, const char* error) {
+  para_edit_error_update update = { error };
+  (void)object_transaction(request, set_para_edit_error, &update);
+}
+
 static bool para_reset_base(object* request, object* target, char* target_uid) {
   para_sequence text = {0};
   if(!para_sequence_from_property(&text, target, "text")) return false;
@@ -142,43 +160,51 @@ static bool para_reset_base(object* request, object* target, char* target_uid) {
   return para_update_intent(request, &text, &text, version, target_uid);
 }
 
-#define PARA_INTENT_RETRY_MS 2000
+static para_intent_receipt_status para_intent_receipt(object* target,
+                                                       object* request) {
+  if(!target || !request) return PARA_INTENT_RECEIPT_NONE;
+  char* intent_uid = object_property(request, "UID");
+  if(!is_uid(intent_uid)) return PARA_INTENT_RECEIPT_NONE;
+  return para_intent_receipt_get(target, intent_uid,
+                                 para_intent_fingerprint(request));
+}
 
-static struct {
-  para_sequence base, desired, current, merged;
-} para_intent_work;
+static bool para_retry_due(object* request, const char* target_version) {
+  char* previous_version = object_property_peek(request, "retry-target-ver");
+  if(!previous_version || strcmp(previous_version, target_version)) return true;
 
-static char para_retry_target_uid[MAX_UID_LEN];
-static char para_retry_target_version[32];
-static uint32_t para_retry_at_ms;
-
-static bool para_retry_due(char* target_uid, const char* target_version) {
+  char* last_text = object_property_peek(request, "retry-at-ms");
+  uint32_t last = last_text? (uint32_t)strtoul(last_text, 0, 10): 0;
   uint32_t now = (uint32_t)time_ms();
-  if(strcmp(para_retry_target_uid, target_uid) ||
-     strcmp(para_retry_target_version, target_version))
-    return true;
-  return (uint32_t)(now - para_retry_at_ms) >= PARA_INTENT_RETRY_MS;
+  return (uint32_t)(now - last) >= PARA_INTENT_RETRY_MS;
 }
 
-static void para_retry_record(char* target_uid, const char* target_version) {
-  snprintf(para_retry_target_uid, sizeof(para_retry_target_uid), "%s", target_uid);
-  snprintf(para_retry_target_version, sizeof(para_retry_target_version), "%s",
-           target_version);
-  para_retry_at_ms = (uint32_t)time_ms();
-}
+typedef struct {
+  const char* target_version;
+  uint32_t retry_at_ms;
+} para_retry_update;
 
 static bool increment_para_notify_ping(object* shadow, void* context) {
-  (void)context;
+  const para_retry_update* update = context;
   uint32_t ping = (uint32_t)object_property_int32(shadow, "notify-ping") + 1;
   if(!ping) ping = 1;
-  return object_property_set_fmt(shadow, "notify-ping", "%lu", (unsigned long)ping);
+  return object_property_set_fmt(shadow, "notify-ping", "%lu", (unsigned long)ping) &&
+         object_property_set_fmt(shadow, "retry-at-ms", "%lu",
+                                 (unsigned long)update->retry_at_ms) &&
+         object_property_set(shadow, "retry-target-ver",
+                             (char*)update->target_version);
 }
 
 static void para_request_send(object* request, char* target_uid,
-                              const char* target_version) {
-  if(object_transaction(request, increment_para_notify_ping, 0) ==
-     OBJECT_TRANSACTION_FAILED) return;
-  para_retry_record(target_uid, target_version);
+                              const char* target_version, bool force) {
+  (void)target_uid;
+  if(!force && !para_retry_due(request, target_version)) return;
+
+  para_retry_update update = {
+    .target_version = target_version,
+    .retry_at_ms = (uint32_t)time_ms()
+  };
+  (void)object_transaction(request, increment_para_notify_ping, &update);
 }
 
 static void para_request_finish_update(object* request, char* target_uid,
@@ -186,57 +212,72 @@ static void para_request_finish_update(object* request, char* target_uid,
   if(object_property_values_equal(request, "base-text", "text")) return;
   char* version = object_property(target, "ver-edit");
   if(!version) version = "1";
-  para_request_send(request, target_uid, version);
+  para_request_send(request, target_uid, version, true);
 }
 
 /* Reconcile the UI-owned intent against the paragraph currently visible here.
-   The paragraph is the acknowledgement: a satisfied merge retires the local
-   pending state; otherwise the intent is rebased and, when requested, pinged. */
-static bool para_reconcile_intent(char* target_uid, object* target,
+   The paragraph is the acknowledgement. A target receipt prevents a delivered
+   intent from being replayed after a later edit has changed the paragraph again. */
+static void para_reconcile_intent(char* target_uid, object* target,
                                   object* request, bool send) {
-
   if(!target_uid || !target || !request ||
-     !object_property(request, "base-ver-edit")) return true;
+     !object_property(request, "base-ver-edit")) return;
 
-  para_sequence* base = &para_intent_work.base;
-  para_sequence* desired = &para_intent_work.desired;
-  para_sequence* current = &para_intent_work.current;
-  para_sequence* merged = &para_intent_work.merged;
+  para_intent_receipt_status receipt = para_intent_receipt(target, request);
+  if(receipt == PARA_INTENT_RECEIPT_CONFLICT || receipt == PARA_INTENT_RECEIPT_LIMIT) return;
+
+  para_sequence_workspace* work = para_sequence_work();
+  para_sequence* base = &work->base;
+  para_sequence* desired = &work->desired;
+  para_sequence* current = &work->current;
+  para_sequence* merged = &work->merged;
   if(!para_sequence_from_property(base, request, "base-text") ||
      !para_sequence_from_property(desired, request, "text") ||
-     !para_sequence_from_property(current, target, "text")) return true;
+     !para_sequence_from_property(current, target, "text")) {
+    para_mark_edit_error(request, "limit");
+    return;
+  }
 
   para_merge_result result = para_sequence_merge3(base, desired, current, merged);
-
   char* version = object_property(target, "ver-edit");
   if(!version) version = "1";
 
+  if(receipt == PARA_INTENT_RECEIPT_ACCEPTED) {
+    if(result == PARA_MERGE_OK && para_sequence_equal(merged, current)) {
+      /* The paragraph still contains the accepted change: retire the intent. */
+      if(!para_update_intent(request, current, current, version, 0))
+        para_mark_edit_error(request, "update-failed");
+    }
+    else {
+      /* It was accepted, then subsequently superseded. Do not resurrect it. */
+      para_mark_edit_error(request, "superseded");
+    }
+    return;
+  }
+
   if(result == PARA_MERGE_OK && para_sequence_equal(merged, current)) {
-    /* The visible paragraph evidences the requested change. Retire the
-       pending edit but retain the subscription for later edits on this UID. */
-    if(!para_update_intent(request, current, current, version, 0)) return true;
-    return false;
+    if(!para_update_intent(request, current, current, version, 0))
+      para_mark_edit_error(request, "update-failed");
+    return;
   }
 
   if(result == PARA_MERGE_OK && !para_sequence_equal(base, current)) {
     /* Preserve the user's edit while advancing its base to the visible state. */
-    if(!para_update_intent(request, current, merged, version, 0)) return true;
-    if(send) para_request_send(request, target_uid, version);
-    return true;
+    if(!para_update_intent(request, current, merged, version, 0)) {
+      para_mark_edit_error(request, "update-failed");
+      return;
+    }
+    if(send) para_request_send(request, target_uid, version, true);
+    return;
   }
 
-  if(send && para_retry_due(target_uid, version)) {
-    /* No paragraph evidence yet (lost request or unresolved conflict).
-       Re-ping at a bounded rate, or immediately when the visible version moves. */
-    para_request_send(request, target_uid, version);
-  }
-  return true;
+  if(send && para_retry_due(request, version))
+    para_request_send(request, target_uid, version, false);
 }
 
 static void submit_para_edit(char* target_uid,
                              para_text_operation operation, uint16_t index,
                              const char* value, const char* expected) {
-
   object* target = target_uid? onn_get_from_cache(target_uid): 0;
   if(!target) return;
   object* request = get_or_make_response_for(target_uid,
@@ -245,14 +286,50 @@ static void submit_para_edit(char* target_uid,
                                              true);
   if(!request) return;
 
-  para_reconcile_intent(target_uid, target, request, false);
+  char* edit_error = object_property(request, "edit-error");
+  para_intent_receipt_status receipt = para_intent_receipt(target, request);
+  if(edit_error || receipt == PARA_INTENT_RECEIPT_CONFLICT ||
+     receipt == PARA_INTENT_RECEIPT_LIMIT) {
+    /* A new explicit user action resolves the old failed/conflicted intent:
+       start afresh from the paragraph as it exists now. */
+    if(!para_reset_base(request, target, target_uid)) {
+      para_mark_edit_error(request, "limit");
+      return;
+    }
+  }
+  else {
+    para_reconcile_intent(target_uid, target, request, false);
+    /* Reconciliation itself can discover that an accepted edit was later
+       superseded. Re-read the status before applying this new user action. */
+    if(object_property(request, "edit-error") &&
+       !para_reset_base(request, target, target_uid)) {
+      para_mark_edit_error(request, "limit");
+      return;
+    }
+  }
 
   bool fresh = !object_property(request, "base-ver-edit") ||
                object_property_values_equal(request, "base-text", "text");
-  if(fresh && !para_reset_base(request, target, target_uid)) return;
-  if(!para_apply_ui_edit(request, operation, index, value, expected)) return;
+  if(fresh && !para_reset_base(request, target, target_uid)) {
+    para_mark_edit_error(request, "limit");
+    return;
+  }
+  if(!para_apply_ui_edit(request, operation, index, value, expected)) {
+    para_mark_edit_error(request, "limit");
+    return;
+  }
 
   para_request_finish_update(request, target_uid, target);
+}
+
+/* Explicit maintenance belongs to the UI evaluation/draw pass, not the
+   read-only para_text_view_of() accessor. */
+void para_text_view_maintain(char* path) {
+  char* target_uid = object_property(user, path);
+  object* request = target_uid? para_edit_intent_for(target_uid): 0;
+  object* target = target_uid? onn_get_from_cache(target_uid): 0;
+  if(request && target)
+    para_reconcile_intent(target_uid, target, request, true);
 }
 
 // ------------------------------------------------------------
@@ -302,14 +379,24 @@ para_text_view* para_text_view_of(char* path) {
   char* target_uid = object_property(user, path);
   object* request = target_uid? para_edit_intent_for(target_uid): 0;
   object* target = target_uid? onn_get_from_cache(target_uid): 0;
-  if(request && target) para_reconcile_intent(target_uid, target, request, true);
-  bool pending = request &&
+
+  bool error = request && object_property(request, "edit-error");
+  bool conflict = false;
+  if(request && target) {
+    para_intent_receipt_status receipt = para_intent_receipt(target, request);
+    conflict = receipt == PARA_INTENT_RECEIPT_CONFLICT;
+    if(receipt == PARA_INTENT_RECEIPT_LIMIT) error = true;
+  }
+
+  bool pending = request && !error &&
                  !object_property_values_equal(request, "base-text", "text");
   uint16_t n = pending? object_property_length(request, "text"):
                         object_pathpair_length(user, path, "text");
   if(n > PARA_VIEW_MAX) n = PARA_VIEW_MAX;
   the_para_view.n = n;
   the_para_view.pending = pending;
+  the_para_view.conflict = conflict;
+  the_para_view.error = error;
   return &the_para_view;
 }
 
