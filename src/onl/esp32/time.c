@@ -121,10 +121,11 @@ void time_init_set(uint64_t es) {
 }
 
 void time_init() {
-  if(initialised) return;
   CRITICAL_SECTION_ENTER(epoch_cs);
-  epoch_base_us=esp_timer_get_time();
-  initialised=true;
+  if(!initialised) {
+    epoch_base_us=esp_timer_get_time();
+    initialised=true;
+  }
   CRITICAL_SECTION_EXIT(epoch_cs);
 }
 
@@ -167,10 +168,7 @@ uint64_t time_us() {
 
 void time_delay_ms(uint32_t ms) {
   if(!ms) return;
-  if(in_interrupt_context()){
-    log_write("time_delay_ms called in interrupt context\\n");
-;   return;
-  }
+  if(in_interrupt_context()) return;
   esp_rom_delay_us(ms * 1000);
 }
 
@@ -178,8 +176,7 @@ void time_delay_us(uint32_t us) {
   if(!us) return;
   if(in_interrupt_context()){
     if(us<=10) esp_rom_delay_us(us);
-    else log_write("long time_delay_us called in interrupt context\\n");
-;   return;
+    return;
   }
   esp_rom_delay_us(us);
 }
