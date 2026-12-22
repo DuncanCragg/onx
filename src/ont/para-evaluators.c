@@ -80,7 +80,9 @@ static bool evaluate_para_edit_intent(object* o) {
     return true;
 
   char* previous_receipt = object_property_peek(o, receipt_path);
-  if(previous_receipt && !strncmp(previous_receipt, fingerprint, 16))
+  if(previous_receipt && strlen(previous_receipt) > 16 &&
+     previous_receipt[16] == ' ' &&
+     !strncmp(previous_receipt, fingerprint, 16))
     return true; /* duplicate delivery, including transport-only re-pings */
 
   para_sequence* base = &para_request_work.base;
