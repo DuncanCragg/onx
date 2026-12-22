@@ -20,6 +20,15 @@
 #include <onn.h>
 #include "onp.h"
 
+#define NUM_NO_LOG_STRINGS 5
+char* nolog[] = {
+ "is: clock",
+ "is: motion",
+ "is: battery",
+ "is: touch",
+ "is: light",
+};
+
 static void on_connect(char* channel);
 static void connect_time_cb(void* channel);
 static bool handle_recv(uint16_t len, char* chansub);
@@ -528,6 +537,7 @@ void log_sent(char* prefix, uint16_t len, char* chansub) {
     }
   }
   else{
+    for(uint8_t i = 0; i < NUM_NO_LOG_STRINGS; i++) if(strstr(send_buff, nolog[i])) return;
     log_write("%ld %s '%s'", (uint32_t)time_ms(), prefix, send_buff);
     if(chansub) log_write(" to chansub %s ", chansub);
     log_write(" (%d bytes)\n", len);
@@ -541,6 +551,7 @@ void log_recv(char* prefix, uint16_t len, char* chansub, object* o, observe obs)
     if(obs.uid) log_write("O:%s\n", obs.uid);
   }
   else{
+    for(uint8_t i = 0; i < NUM_NO_LOG_STRINGS; i++) if(strstr(recv_buff, nolog[i])) return;
     log_write("%ld %s '%s'", (uint32_t)time_ms(), prefix, recv_buff);
     if(chansub) log_write(" from chansub %s ", chansub);
     log_write(" (%d bytes)\n", len);
