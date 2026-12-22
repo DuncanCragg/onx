@@ -93,12 +93,14 @@ static bool para_receipt_entry_parts(const char* entry, const char* intent_uid,
   if(*p < '0' || *p > '9') return false;
   while(*p >= '0' && *p <= '9') {
     uint32_t digit = (uint32_t)(*p - '0');
-    if(uid_length > (MAX_UID_LEN - digit) / 10u) return false;
+    if(digit > MAX_UID_LEN || uid_length > (MAX_UID_LEN - digit) / 10u)
+      return false;
     uid_length = uid_length * 10u + digit;
     p++;
   }
   size_t actual_uid_length = strlen(intent_uid);
   if(*p++ != '#' || uid_length != actual_uid_length ||
+     strlen(p) < actual_uid_length + 1 ||
      strncmp(p, intent_uid, actual_uid_length) || p[actual_uid_length] != '#')
     return false;
   p += actual_uid_length + 1;
