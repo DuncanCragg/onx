@@ -214,6 +214,11 @@ static void run_para_fingerprint_and_receipt_tests(void) {
                "second fingerprint fixture stores a different two-word base");
   tests_assert(para_intent_fingerprint(split_a) != para_intent_fingerprint(split_b),
                "fingerprint distinguishes different canonical word boundaries");
+  tests_assert(object_property_set_values(split_b, "base-text", base_a, 2),
+               "fingerprint fixtures now have identical base words");
+  tests_assert_equal_num(para_intent_fingerprint(split_a),
+                         para_intent_fingerprint(split_b),
+                         "identical intent fields have identical fingerprints");
   tests_assert(object_property_set(split_b, "base-ver-edit", "8"),
                "fingerprint fixture changes only base version");
   tests_assert(para_intent_fingerprint(split_a) != para_intent_fingerprint(split_b),
@@ -241,14 +246,14 @@ static void run_para_fingerprint_and_receipt_tests(void) {
     PARA_INTENT_RECEIPT_ACCEPTED,
     "receipt ledger retains its newest entry");
   tests_assert(para_intent_receipt_set(
-                 ledger, receipt_uids[2], UINT64_C(0x123456789abcdef0),
+                 ledger, receipt_uids[4], UINT64_C(0x123456789abcdef0),
                  PARA_INTENT_RECEIPT_CONFLICT),
                "receipt ledger replaces an existing UID entry");
-  tests_assert_equal_num(para_intent_receipt_get(ledger, receipt_uids[2], 102),
+  tests_assert_equal_num(para_intent_receipt_get(ledger, receipt_uids[4], 104),
                          PARA_INTENT_RECEIPT_NONE,
                          "replaced receipt no longer matches the old fingerprint");
   tests_assert_equal_num(
-    para_intent_receipt_get(ledger, receipt_uids[2],
+    para_intent_receipt_get(ledger, receipt_uids[4],
                             UINT64_C(0x123456789abcdef0)),
     PARA_INTENT_RECEIPT_CONFLICT,
     "replaced receipt exposes its latest outcome");
@@ -257,11 +262,11 @@ static void run_para_fingerprint_and_receipt_tests(void) {
                          "updating a receipt does not grow the ledger");
   tests_assert(strstr(object_property_get_n(
                         ledger, "para-intent-receipts",
-                        PARA_INTENT_RECEIPTS_MAX), receipt_uids[2]) != 0,
+                        PARA_INTENT_RECEIPTS_MAX), receipt_uids[4]) != 0,
                "updating a receipt moves that UID to the newest position");
   char legacy_path[MAX_PATH_LEN];
   snprintf(legacy_path, sizeof(legacy_path), "para-intent-receipt-%s",
-           receipt_uids[2]);
+           receipt_uids[4]);
   tests_assert(!object_property(ledger, legacy_path),
                "receipts use one shared property rather than per-intent keys");
 }
@@ -780,7 +785,7 @@ void run_para_editor_tests(void) {
      authoritative paragraph. The intent remains pending until the owner
      processes it and syncs the receipt back. */
   object* offline_para=object_new_from(
-    "UID: uid-para-offline-target Ver: 1 Devices: shell is: para editable ver-edit: 1 text: cat sat mat");
+    "UID: uid-para-offline-target Ver: 1 Devices: shell Eval: eval_para_editor_test is: para editable ver-edit: 1 text: cat sat mat");
   tests_assert(offline_para && object_is_remote(offline_para),
                "offline paragraph fixture is a remote replica");
   if(offline_para) {
