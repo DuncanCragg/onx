@@ -50,6 +50,9 @@ static object* para_test_driver=0;
 static char para_test_driver_uid[MAX_UID_LEN];
 static para_text_view* para_test_view_result=0;
 
+static object* new_para_intent(char* target_uid, const char* base,
+                               const char* desired);
+
 static bool tests_assert_property_values_equal(object* n, char* path,
                                                 char* expected,
                                                 const char* fail_message){
