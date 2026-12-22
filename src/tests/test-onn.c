@@ -902,6 +902,18 @@ void test_from_text() {
 
   tests_assert_equal(object_property(         n4, "last"), "one",      "object_new_from parses last one as single value without newline");
 
+  char property_values[32];
+  tests_assert_equal(object_property_values_into(n4,"is",property_values,
+                                                  sizeof(property_values)),
+                     "remote state",
+                     "caller-buffer property values copies a list");
+  char property_values_small[4];
+  tests_assert(!object_property_values_into(n4,"is",property_values_small,
+                                             sizeof(property_values_small)),
+               "caller-buffer property values rejects insufficient space");
+  tests_assert_equal(property_values_small,"",
+                     "insufficient property-values buffer remains empty");
+
   char* totext="UID: uid-4 Ver: 321 Eval: eval_remote_notify_n4 Notify: uid-1 uid-2 is: remote state ab: m\\: :c:d\\: n n3: uid-3 x:y: a :z:q\\: b last: one";
   tests_assert_equal(object_to_text(        n4,textbuff,TEXTBUFFLEN,OBJECT_TO_TEXT_PERSIST), totext, "gives same text back from reconstruction 1");
 
@@ -941,6 +953,22 @@ void test_from_text() {
   text="is: messed up  : --";
   object* nm=object_new_from(text);
   tests_assert(!nm, "does not parse messed up text");
+
+  text=" UID: uid-colon-escape Ver: 1 first: \\: starts Next: okay";
+  object* escaped_leading_colon=object_new_from(text);
+  tests_assert(escaped_leading_colon!=0,
+               "parses an escaped leading colon in a property value");
+  if(escaped_leading_colon){
+    tests_assert_equal(object_property(escaped_leading_colon,"first"),": starts",
+                       "escaped leading colon is restored in property value");
+    tests_assert_equal(object_property(escaped_leading_colon,"Next"),"okay",
+                       "parser continues after escaped leading colon");
+  }
+
+  text=" UID: uid-colon-invalid Ver: 1 first: : starts Next: okay";
+  object* invalid_leading_colon=object_new_from(text);
+  tests_assert(invalid_leading_colon==0,
+               "rejects an unescaped leading colon without reading before the value buffer");
 
   text="UID: uid-1--2-3 Ver: 2 is: messed up name: mangoUID: uid-1-2-3 Ver: 2 is: messed up name: mango";
   nm=object_new_from(text);
