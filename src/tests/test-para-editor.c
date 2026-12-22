@@ -20,7 +20,8 @@ typedef enum {
   PARA_TEST_INTENT_REALERT,
   PARA_TEST_PROPERTY_SET,
   PARA_TEST_APPEND_AND_VIEW,
-  PARA_TEST_VIEW_RECONCILE
+  PARA_TEST_VIEW_RECONCILE,
+  PARA_TEST_RETRY_THROTTLE
 } para_test_action_type;
 
 typedef struct {
@@ -47,6 +48,8 @@ typedef struct {
 static object* para_test_driver=0;
 static char para_test_driver_uid[MAX_UID_LEN];
 static para_text_view* para_test_view_result=0;
+static int para_test_retry_delta_a=0;
+static int para_test_retry_delta_b=0;
 
 static bool apply_para_test_target_update(object* shadow, void* context){
   const para_test_target_update* update=context;
@@ -61,6 +64,10 @@ static bool repeat_para_intent_notify(object* shadow, void* context){
 static bool apply_para_test_property_update(object* shadow, void* context){
   const para_test_property_update* update=context;
   return object_property_set(shadow,update->path,update->value);
+}
+
+static bool set_test_user_viewing(object* shadow, void* context){
+  return object_property_set(shadow,"viewing",(char*)context);
 }
 
 /* Simulate UI events from an evaluator. These handlers transact other
@@ -116,8 +123,28 @@ static bool evaluate_para_test_driver(object* shadow, void* context){
       break;
     }
     case PARA_TEST_VIEW_RECONCILE:
+      para_text_view_maintain("viewing");
       para_test_view_result=para_text_view_of("viewing");
       break;
+    case PARA_TEST_RETRY_THROTTLE: {
+      para_edit_append(action->uid,"x");
+      para_edit_append(action->value,"y");
+      object* a=para_edit_intent_for(action->uid);
+      object* b=para_edit_intent_for(action->value);
+      int a0=object_property_int32(a,"notify-ping");
+      int b0=object_property_int32(b,"notify-ping");
+      for(int i=0;i<20;i++){
+        tests_assert(object_transaction(user,set_test_user_viewing,action->uid)!=
+                     OBJECT_TRANSACTION_FAILED,"select first retry target");
+        para_text_view_maintain("viewing");
+        tests_assert(object_transaction(user,set_test_user_viewing,action->value)!=
+                     OBJECT_TRANSACTION_FAILED,"select second retry target");
+        para_text_view_maintain("viewing");
+      }
+      para_test_retry_delta_a=object_property_int32(a,"notify-ping")-a0;
+      para_test_retry_delta_b=object_property_int32(b,"notify-ping")-b0;
+      break;
+    }
   }
   return true;
 }
