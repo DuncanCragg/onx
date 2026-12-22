@@ -72,12 +72,6 @@ uint64_t para_intent_fingerprint(object* intent) {
 #define PARA_INTENT_RECEIPT_PROPERTY "para-intent-receipts"
 #define PARA_INTENT_RECEIPT_ENTRY_LEN (MAX_UID_LEN + 32)
 
-/* ONN evaluates and draws on its single loop. Keep this temporary list storage
-   static rather than putting several kilobytes on an embedded evaluator stack. */
-static char para_receipt_entries[PARA_INTENT_RECEIPTS_MAX]
-                                [PARA_INTENT_RECEIPT_ENTRY_LEN];
-static const char* para_receipt_values[PARA_INTENT_RECEIPTS_MAX];
-
 static const char* para_intent_receipt_status_text(
   para_intent_receipt_status status) {
   switch(status) {
@@ -159,31 +153,26 @@ bool para_intent_receipt_set(object* shadow, const char* intent_uid,
                    (unsigned long long)fingerprint, status_text);
   if(n < 0 || (size_t)n >= sizeof(newest)) return false;
 
+  /* object_property_set_values copies these values before replacing the
+     old property, so retained pointers may safely borrow from its old list. */
+  const char* retained[PARA_INTENT_RECEIPTS_MAX];
   uint16_t retained_count = 0;
   uint16_t count = object_property_length(shadow, PARA_INTENT_RECEIPT_PROPERTY);
   for(uint16_t i = 1; i <= count; i++) {
     const char* old = object_property_get_n(
       shadow, PARA_INTENT_RECEIPT_PROPERTY, i);
     if(!old || para_receipt_entry_has_uid(old, intent_uid)) continue;
-    size_t old_length = strlen(old);
-    if(old_length >= sizeof(para_receipt_entries[0])) continue;
     if(retained_count == PARA_INTENT_RECEIPTS_MAX - 1) {
-      memmove(para_receipt_entries, para_receipt_entries + 1,
-              (PARA_INTENT_RECEIPTS_MAX - 2) * sizeof(para_receipt_entries[0]));
+      memmove(retained, retained + 1,
+              (PARA_INTENT_RECEIPTS_MAX - 2) * sizeof(retained[0]));
       retained_count--;
     }
-    memcpy(para_receipt_entries[retained_count], old, old_length + 1);
-    retained_count++;
+    retained[retained_count++] = old;
   }
 
-  size_t newest_length = strlen(newest);
-  memcpy(para_receipt_entries[retained_count], newest, newest_length + 1);
-  retained_count++;
-  for(uint16_t i = 0; i < retained_count; i++)
-    para_receipt_values[i] = para_receipt_entries[i];
-
+  retained[retained_count++] = newest;
   return object_property_set_values(shadow, PARA_INTENT_RECEIPT_PROPERTY,
-                                    para_receipt_values, retained_count) != OBJECT_RESULT_FAILED;
+                                    retained, retained_count) != OBJECT_RESULT_FAILED;
 }
 
 #define DIFF_MAX_HUNKS (PARA_MERGE_MAX + 1)
