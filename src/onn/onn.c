@@ -552,9 +552,15 @@ char* object_property_values_into(object* n, char* path,
 
 #define MAX_PROP_VAL_TEXT_LEN 256
 char* object_property_values(object* n, char* path) {
-  /* Deprecated compatibility wrapper. List results use shared scratch storage
-     and are valid only until the next call to this function. Use the _into
-     variant when the caller needs independent or re-entrant storage. */
+  /* Deprecated compatibility wrapper. Scalar values retain their interned
+     lifetime; list results use shared scratch storage valid only until the
+     next call. Use the _into variant for independent/re-entrant list storage. */
+  item* i=property_item(n,path,n,true);
+  if(i && i->type==ITEM_VALUE){
+    char* value=value_string((value*)i);
+    return is_uid(value)? 0: value;
+  }
+  if(!i || i->type!=ITEM_LIST) return 0;
   static char buffer[MAX_PROP_VAL_TEXT_LEN];
   return object_property_values_into(n,path,buffer,sizeof(buffer));
 }
