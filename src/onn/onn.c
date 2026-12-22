@@ -581,7 +581,7 @@ item* nested_property_item(object* n, char* path, object* t, bool notify) {
       c+=2; // skip '1:' to next bit
     }
     if(is_uid(uid)){
-      if(t->transaction && !onn_get_from_cache(uid)) return 0;
+      if(t->transaction && !t->transaction->observe_reads && !onn_get_from_cache(uid)) return 0;
       if(t->transaction && value_is(t->uid,uid)){
         /* Self-observation must be staged with the evaluator shadow. Updating
            the cached object's Notify list here would be overwritten when the
@@ -600,7 +600,7 @@ item* nested_property_item(object* n, char* path, object* t, bool notify) {
     item* r=list_get_n((list*)i,in);
     if(!(r && r->type==ITEM_VALUE && *e==':')) return r;
     char* uid=value_string((value*)r);
-    if(t->transaction && is_uid(uid) && !onn_get_from_cache(uid)) return 0;
+    if(t->transaction && !t->transaction->observe_reads && is_uid(uid) && !onn_get_from_cache(uid)) return 0;
     if(t->transaction && is_uid(uid) && value_is(t->uid,uid)){
       if(notify2) list_vals_set_add(t->notifies,value_string(t->uid));
       return property_item(t,e+1,t,notify2);
