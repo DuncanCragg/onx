@@ -49,6 +49,15 @@ typedef struct {
 static object* para_test_driver=0;
 static char para_test_driver_uid[MAX_UID_LEN];
 static para_text_view* para_test_view_result=0;
+
+static bool tests_assert_property_values_equal(object* n, char* path,
+                                                char* expected,
+                                                const char* fail_message){
+  char buffer[MAX_OBJ_TEXT_LEN];
+  return tests_assert_equal(object_property_values_into(n,path,buffer,sizeof(buffer)),
+                            expected,fail_message);
+}
+
 static int para_test_retry_delta_a=0;
 static int para_test_retry_delta_b=0;
 static object* para_test_local_conflict=0;
@@ -448,9 +457,9 @@ void run_para_editor_tests(void) {
                "semantic intent does not misuse ONR metadata matching");
   tests_assert_equal(object_property(intent, "base-ver-edit"), "1",
                      "intent records the paragraph semantic base version");
-  tests_assert_equal(object_property_values(intent, "base-text"), "cat sat mat",
+  tests_assert_property_values_equal(intent, "base-text", "cat sat mat",
                      "intent records the original paragraph text");
-  tests_assert_equal(object_property_values(intent, "text"), "cat sat mat rug",
+  tests_assert_property_values_equal(intent, "text", "cat sat mat rug",
                      "intent records the desired paragraph text");
   tests_assert_equal(object_property(intent, "notify-ping"), "1",
                      "paragraph intent uses its own notification ping");
@@ -463,7 +472,7 @@ void run_para_editor_tests(void) {
                      "pending paragraph view exposes the desired final word");
 
   onn_loop();
-  tests_assert_equal(object_property_values(para, "text"), "cat sat mat rug",
+  tests_assert_property_values_equal(para, "text", "cat sat mat rug",
                      "paragraph target applies the semantic intent");
   tests_assert_equal_num(
     para_intent_receipt_get(para, object_property(intent, "UID"),
@@ -475,7 +484,7 @@ void run_para_editor_tests(void) {
                          "paragraph text and semantic version commit together once");
   tests_assert_equal(object_property(para, "ver-edit"), "2",
                      "paragraph increments ver-edit once after applying intent");
-  tests_assert_equal(object_property_values(intent, "base-text"), "cat sat mat",
+  tests_assert_property_values_equal(intent, "base-text", "cat sat mat",
                      "target does not write back into the origin-owned intent");
   tests_assert(!object_property(para, "edit-done"),
                "wrap-up removes the transient edit marker");
@@ -489,9 +498,9 @@ void run_para_editor_tests(void) {
   view = para_test_view_result;
   tests_assert(!view->pending,
                "originating UI reconciles its intent from the changed paragraph");
-  tests_assert_equal(object_property_values(intent, "base-text"), "cat sat mat rug",
+  tests_assert_property_values_equal(intent, "base-text", "cat sat mat rug",
                      "originating UI advances its local intent base");
-  tests_assert_equal(object_property_values(intent, "text"), "cat sat mat rug",
+  tests_assert_property_values_equal(intent, "text", "cat sat mat rug",
                      "originating UI retires the satisfied desired text");
   tests_assert_equal(object_property(intent, "base-ver-edit"), "2",
                      "originating UI records the visible semantic version");
@@ -510,26 +519,23 @@ void run_para_editor_tests(void) {
   run_para_test_action((para_test_action){.type=PARA_TEST_APPEND,.uid=para_uid,.value="dog"});
   tests_assert_equal_num(object_property_int32(intent, "Ver"), intent_version + 2,
                          "paragraph intent edit and ping each commit once");
-  tests_assert_equal(object_property_values(intent, "base-text"), "cat sat mat rug",
+  tests_assert_property_values_equal(intent, "base-text", "cat sat mat rug",
                      "a later edit starts from the last accepted paragraph state");
-  tests_assert_equal(object_property_values(intent, "text"), "cat sat mat rug dog",
+  tests_assert_property_values_equal(intent, "text", "cat sat mat rug dog",
                      "a later edit updates desired text directly");
   onn_loop();
-  tests_assert_equal(object_property_values(para, "text"), "cat sat mat rug dog",
+  tests_assert_property_values_equal(para, "text", "cat sat mat rug dog",
                      "the target applies a later edit on the same intent");
   tests_assert_equal(object_property(para, "ver-edit"), "3",
                      "a later substantial edit advances ver-edit once");
   run_para_test_action((para_test_action){.type=PARA_TEST_INSERT,.uid=para_uid,.index=2,.value="quick"});
-  tests_assert_equal(object_property_values(intent, "text"),
-                     "cat quick sat mat rug dog",
+  tests_assert_property_values_equal(intent, "text", "cat quick sat mat rug dog",
                      "paragraph insertion updates desired text directly");
   run_para_test_action((para_test_action){.type=PARA_TEST_DELETE_THIS,.uid=para_uid,.index=2,.expected="quick"});
-  tests_assert_equal(object_property_values(intent, "text"),
-                     "cat sat mat rug dog",
+  tests_assert_property_values_equal(intent, "text", "cat sat mat rug dog",
                      "paragraph deletion updates desired text directly");
   onn_loop();
-  tests_assert_equal(object_property_values(para, "text"),
-                     "cat sat mat rug dog",
+  tests_assert_property_values_equal(para, "text", "cat sat mat rug dog",
                      "target accepts direct insert/delete intent updates");
 
   /* The originator rebases its own intent when the visible paragraph has
@@ -551,15 +557,12 @@ void run_para_editor_tests(void) {
                          "intent rebase and notification ping are separate single commits");
   tests_assert(view->pending,
                "an unsatisfied local intent remains pending after reconciliation");
-  tests_assert_equal(object_property_values(rebase_intent, "base-text"),
-                     "the wild fat cat sat on me",
+  tests_assert_property_values_equal(rebase_intent, "base-text", "the wild fat cat sat on me",
                      "originator rebases its intent to the visible paragraph");
-  tests_assert_equal(object_property_values(rebase_intent, "text"),
-                     "the wild crazy fat cat sat on me",
+  tests_assert_property_values_equal(rebase_intent, "text", "the wild crazy fat cat sat on me",
                      "originator preserves the complete desired insertion");
   onn_loop();
-  tests_assert_equal(object_property_values(rebase, "text"),
-                     "the wild crazy fat cat sat on me",
+  tests_assert_property_values_equal(rebase, "text", "the wild crazy fat cat sat on me",
                      "target applies the rebased intent without duplicating its prefix");
 
   /* If the paragraph already shows the requested edit, the originator retires
@@ -581,19 +584,16 @@ void run_para_editor_tests(void) {
                          "satisfied intent retirement is one atomic update");
   tests_assert(!view->pending,
                "visible paragraph state retires an already-satisfied local intent");
-  tests_assert_equal(object_property_values(satisfied_intent, "base-text"),
-                     "the wild fat cat sat on me",
+  tests_assert_property_values_equal(satisfied_intent, "base-text", "the wild fat cat sat on me",
                      "satisfied intent base follows the visible paragraph");
-  tests_assert_equal(object_property_values(satisfied_intent, "text"),
-                     "the wild fat cat sat on me",
+  tests_assert_property_values_equal(satisfied_intent, "text", "the wild fat cat sat on me",
                      "satisfied intent desired text follows the visible paragraph");
   tests_assert(has_notify(satisfied_intent, satisfied_uid),
                "satisfied local intent retains its target subscription");
 
   run_para_test_action((para_test_action){.type=PARA_TEST_APPEND,.uid=satisfied_uid,.value="again"});
   onn_loop();
-  tests_assert_equal(object_property_values(satisfied, "text"),
-                     "the wild fat cat sat on me again",
+  tests_assert_property_values_equal(satisfied, "text", "the wild fat cat sat on me again",
                      "a retained subscription delivers a later edit");
 
   /* Alternating between two pending paragraphs must not defeat retry throttling. */
@@ -614,13 +614,13 @@ void run_para_editor_tests(void) {
   object* stale = new_para("cat sat mat", stale_uid);
   object* stale_intent = new_para_intent(stale_uid,"cat sat mat","cat sat mat rug");
   onn_loop();
-  tests_assert_equal(object_property_values(stale,"text"),"cat sat mat rug",
+  tests_assert_property_values_equal(stale, "text", "cat sat mat rug",
                      "initial stale-intent delivery is accepted");
   run_para_test_action((para_test_action){.type=PARA_TEST_TARGET_UPDATE,.uid=stale_uid,
     .value="cat sat mat",.expected="3"});
   run_para_test_action((para_test_action){.type=PARA_TEST_INTENT_REALERT,
     .uid=object_property(stale_intent,"UID"),.value=stale_uid});
-  tests_assert_equal(object_property_values(stale,"text"),"cat sat mat",
+  tests_assert_property_values_equal(stale, "text", "cat sat mat",
                      "re-alerting an already-accepted intent does not resurrect removed text");
   tests_assert_equal(object_property(stale,"ver-edit"),"3",
                      "duplicate intent delivery does not advance the paragraph version");
@@ -633,14 +633,14 @@ void run_para_editor_tests(void) {
   run_para_test_action((para_test_action){.type=PARA_TEST_APPEND,
     .uid=superseded_uid,.value="rug"});
   onn_loop();
-  tests_assert_equal(object_property_values(superseded,"text"),"cat sat mat rug",
+  tests_assert_property_values_equal(superseded, "text", "cat sat mat rug",
                      "first edit intent is accepted");
   run_para_test_action((para_test_action){.type=PARA_TEST_TARGET_UPDATE,
     .uid=superseded_uid,.value="cat sat mat",.expected="3"});
   run_para_test_action((para_test_action){.type=PARA_TEST_APPEND,
     .uid=superseded_uid,.value="hat"});
   onn_loop();
-  tests_assert_equal(object_property_values(superseded,"text"),"cat sat mat hat",
+  tests_assert_property_values_equal(superseded, "text", "cat sat mat hat",
                      "new edit after supersession starts from current target text");
   tests_assert(!object_property_contains(superseded,"text","rug"),
                "superseded text is not resurrected by the next user edit");
@@ -654,13 +654,11 @@ void run_para_editor_tests(void) {
   object* replace_intent = new_para_intent(disjoint_uid, "cat sat mat",
                                            "cat sat rug");
   onn_loop();
-  tests_assert_equal(object_property_values(disjoint, "text"), "cat quickly sat rug",
+  tests_assert_property_values_equal(disjoint, "text", "cat quickly sat rug",
                      "target merges independent intents from separate users");
-  tests_assert_equal(object_property_values(insert_intent, "base-text"),
-                     "cat sat mat",
+  tests_assert_property_values_equal(insert_intent, "base-text", "cat sat mat",
                      "target does not rewrite the first origin-owned intent");
-  tests_assert_equal(object_property_values(replace_intent, "base-text"),
-                     "cat sat mat",
+  tests_assert_property_values_equal(replace_intent, "base-text", "cat sat mat",
                      "target does not rewrite the second origin-owned intent");
   tests_assert_equal(object_property(disjoint, "ver-edit"), "3",
                      "each accepted independent intent advances ver-edit once");
@@ -677,18 +675,18 @@ void run_para_editor_tests(void) {
                          "conflicting intent records a receipt without changing paragraph text");
   tests_assert_equal(object_property(conflict, "ver-edit"), "2",
                      "conflict receipt does not advance the semantic paragraph version");
-  tests_assert_equal(object_property_values(conflict, "text"), "the dog sat",
+  tests_assert_property_values_equal(conflict, "text", "the dog sat",
                      "overlapping paragraph intent does not overwrite the first edit");
   tests_assert_equal_num(
     para_intent_receipt_get(conflict, object_property(second, "UID"),
                             para_intent_fingerprint(second)),
     PARA_INTENT_RECEIPT_CONFLICT,
     "origin can read the target's conflict receipt");
-  tests_assert_equal(object_property_values(second, "base-text"), "the cat sat",
+  tests_assert_property_values_equal(second, "base-text", "the cat sat",
                      "conflicting intent retains its original base");
-  tests_assert_equal(object_property_values(second, "text"), "the fox sat",
+  tests_assert_property_values_equal(second, "text", "the fox sat",
                      "conflicting intent retains the user's desired text");
-  tests_assert_equal(object_property_values(first, "base-text"), "the cat sat",
+  tests_assert_property_values_equal(first, "base-text", "the cat sat",
                      "target leaves the first origin-owned intent unchanged");
 
   /* The UI's own intent is explicitly marked conflicted when another user's
@@ -706,7 +704,7 @@ void run_para_editor_tests(void) {
                "an overlapping remote edit is surfaced as a visible conflict");
   run_para_test_action((para_test_action){.type=PARA_TEST_APPEND,
     .uid=visible_conflict_uid,.value="again"});
-  tests_assert_equal(object_property_values(visible_conflict,"text"),"the dog sat again",
+  tests_assert_property_values_equal(visible_conflict, "text", "the dog sat again",
                      "a new explicit edit resolves conflict from current target text");
 
   /* A target which already contains the requested replacement plus a later
@@ -722,14 +720,11 @@ void run_para_editor_tests(void) {
   onn_loop();
   tests_assert_equal_num(object_property_int32(prefix, "Ver"), prefix_object_version + 1,
                          "already-satisfied intent records its receipt without changing text");
-  tests_assert_equal(object_property_values(prefix, "text"),
-                     "the fat cat sat on my rug ooo",
+  tests_assert_property_values_equal(prefix, "text", "the fat cat sat on my rug ooo",
                      "prefix-satisfied intent preserves the target's later append");
-  tests_assert_equal(object_property_values(prefix_intent, "base-text"),
-                     "the fat cat sat on me",
+  tests_assert_property_values_equal(prefix_intent, "base-text", "the fat cat sat on me",
                      "target leaves the origin-owned base untouched");
-  tests_assert_equal(object_property_values(prefix_intent, "text"),
-                     "the fat cat sat on my rug",
+  tests_assert_property_values_equal(prefix_intent, "text", "the fat cat sat on my rug",
                      "target leaves the user's desired text untouched");
   tests_assert_equal(object_property(prefix, "ver-edit"), "7",
                      "already-satisfied paragraph state does not increment its version");
@@ -748,7 +743,7 @@ void run_para_editor_tests(void) {
                      "empty paragraph edit advances the semantic version");
   run_para_test_action((para_test_action){.type=PARA_TEST_APPEND,.uid=empty_uid,.value="restored"});
   onn_loop();
-  tests_assert_equal(object_property_values(empty, "text"), "restored",
+  tests_assert_property_values_equal(empty, "text", "restored",
                      "paragraph editing can append after an empty sequence");
 
   /* Bounded sequence/input limits are reported to the view instead of
@@ -778,7 +773,7 @@ void run_para_editor_tests(void) {
   view = para_text_view_of("viewing");
   tests_assert(view->error,
                "an overlong incoming word is reported in the view");
-  tests_assert_equal(object_property_values(long_input,"text"),"short text",
+  tests_assert_property_values_equal(long_input, "text", "short text",
                      "overlong incoming word does not partially alter the paragraph");
 
   /* Generic edits use target-type edit rules with mandatory ONN metadata
@@ -909,7 +904,7 @@ void run_para_editor_tests(void) {
   onn_loop();
   tests_assert_equal(object_property(rule_para, "title"), "new",
                      "attached paragraph rule changes the title");
-  tests_assert_equal(object_property_values(rule_para, "text"), "the dog sat",
+  tests_assert_property_values_equal(rule_para, "text", "the dog sat",
                      "attached paragraph rule changes the text");
   tests_assert_equal(object_property(rule_para, "ver-edit"), "2",
                      "multiple attached rules advance ver-edit only once");
@@ -926,7 +921,7 @@ void run_para_editor_tests(void) {
   object_property_set(alerted_rule, "edit-done", "=> true");
   object_property_add(alerted_rule, "Notifying", alerted_para_uid);
   onn_loop();
-  tests_assert_equal(object_property_values(alerted_para, "text"), "the fox sat",
+  tests_assert_property_values_equal(alerted_para, "text", "the fox sat",
                      "Alerted paragraph rule changes the text");
   tests_assert_equal(object_property(alerted_para, "ver-edit"), "2",
                      "Alerted paragraph rule advances ver-edit");
