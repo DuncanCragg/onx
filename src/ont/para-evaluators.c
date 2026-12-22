@@ -7,11 +7,6 @@
 
 #include "para-merge.h"
 
-/* Keep sequence workspaces out of the embedded evaluator stack;
-   para_sequence_merge3 uses static scratch too. */
-static struct {
-  para_sequence base, desired, current, merged;
-} para_request_work;
 
 typedef struct {
   const para_sequence* merged;
@@ -85,10 +80,11 @@ static bool evaluate_para_edit_intent(object* o) {
      !strncmp(previous_receipt, fingerprint, 16))
     return true; /* duplicate delivery, including transport-only re-pings */
 
-  para_sequence* base = &para_request_work.base;
-  para_sequence* desired = &para_request_work.desired;
-  para_sequence* current = &para_request_work.current;
-  para_sequence* merged = &para_request_work.merged;
+  para_sequence_workspace* work = para_sequence_work();
+  para_sequence* base = &work->base;
+  para_sequence* desired = &work->desired;
+  para_sequence* current = &work->current;
+  para_sequence* merged = &work->merged;
 
   if(!para_sequence_from_property(base, intent, "base-text") ||
      !para_sequence_from_property(desired, intent, "text") ||
