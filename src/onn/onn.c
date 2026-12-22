@@ -405,7 +405,7 @@ char* get_val(char** sp) {
   while(isspace(**p)) (*p)++;
   if(!**p) return 0;
   char* c=strstr(*p, ": ");
-  while(c && *(c-1)=='\\') c=strstr(c+1, ": ");
+  while(c && c>*p && *(c-1)=='\\') c=strstr(c+1, ": ");
   char* r=0;
   if(!c){
     unsigned char* s=strrchr(*p, 0);
@@ -508,41 +508,55 @@ char* object_property_peek(object* n, char* path) {
   return object_property_observe(n, path, false);
 }
 
-#define MAX_PROP_VAL_TEXT_LEN 256
-char* object_property_values(object* n, char* path) {
-
-  // object_property_values deprecated!
+char* object_property_values_into(object* n, char* path,
+                                   char* buffer, size_t size) {
+  if(!buffer || !size) return 0;
+  buffer[0]=0;
 
   item* i=property_item(n,path,n,true);
   if(!i) return 0;
+
   if(i->type==ITEM_VALUE){
     char* v=value_string((value*)i);
     if(is_uid(v)) return 0;
-    return v;
+    size_t len=strlen(v);
+    if(len>=size) return 0;
+    memcpy(buffer,v,len+1);
+    return buffer;
   }
+
   if(i->type==ITEM_LIST){
-    /* This deprecated helper returns borrowed text, not an interned value.
-       The scratch buffer remains valid only until the next call. */
-    static char b[MAX_PROP_VAL_TEXT_LEN];
-    *b=0;
-    int ln=0;
-    int j; int sz=list_size((list*)i);
-    for(j=1; j<=sz; j++){
-      item* y=list_get_n((list*)i, j);
-      if(y->type==ITEM_PROPERTIES) continue;
-      if(y->type==ITEM_LIST) continue;
-      if(y->type==ITEM_VALUE){
-        char* v=value_string((value*)y);
-        if(is_uid(v)) continue;
-        ln+=strlen(value_to_text((value*)y, b+ln, MAX_PROP_VAL_TEXT_LEN-ln));
-        if(ln>=MAX_PROP_VAL_TEXT_LEN) return 0;
-        if(j!=sz) ln+=snprintf(b+ln, MAX_PROP_VAL_TEXT_LEN-ln, " ");
-        if(ln>=MAX_PROP_VAL_TEXT_LEN) return 0;
+    size_t used=0;
+    bool have_value=false;
+    for(size_t j=1; j<=list_size((list*)i); j++){
+      item* y=list_get_n((list*)i,j);
+      if(!y || y->type!=ITEM_VALUE) continue;
+      char* v=value_string((value*)y);
+      if(is_uid(v)) continue;
+      size_t len=strlen(v);
+      size_t need=len+(have_value? 1u: 0u);
+      if(need>=size-used){
+        buffer[0]=0;
+        return 0;
       }
+      if(have_value) buffer[used++]=' ';
+      memcpy(buffer+used,v,len);
+      used+=len;
+      buffer[used]=0;
+      have_value=true;
     }
-    return strlen(b)? b: 0; // borrowed scratch text; not a single value
+    return have_value? buffer: 0;
   }
   return 0;
+}
+
+#define MAX_PROP_VAL_TEXT_LEN 256
+char* object_property_values(object* n, char* path) {
+  /* Deprecated compatibility wrapper. List results use shared scratch storage
+     and are valid only until the next call to this function. Use the _into
+     variant when the caller needs independent or re-entrant storage. */
+  static char buffer[MAX_PROP_VAL_TEXT_LEN];
+  return object_property_values_into(n,path,buffer,sizeof(buffer));
 }
 
 item* property_item(object* n, char* path, object* t, bool notify) {
