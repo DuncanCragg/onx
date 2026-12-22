@@ -268,13 +268,15 @@ bool time_stop(uint16_t id) {
   uint16_t generation=(uint16_t)(id >> TIME_ID_SLOT_BITS);
   if(!generation || index>=TIME_MAX_TIMERS) return false;
 
+  uint32_t state=time_timer_lock();
   /* Blocking from the ESP timer task would deadlock that dispatcher. A timer
      callback may stop timers from ordinary application context, not from
      within another timer callback. */
-  if(time_timer_task && xTaskGetCurrentTaskHandle()==time_timer_task)
+  if(time_timer_task && xTaskGetCurrentTaskHandle()==time_timer_task){
+    time_timer_unlock(state);
     return false;
+  }
 
-  uint32_t state=time_timer_lock();
   time_slot_t* slot=&slots[index];
   if(slot->generation!=generation || !slot->active || !slot->timer){
     time_timer_unlock(state);
