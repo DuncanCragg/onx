@@ -185,6 +185,74 @@ static void run_para_test_action(para_test_action action){
   onn_loop();
 }
 
+static void run_para_fingerprint_and_receipt_tests(void) {
+  object* split_a = object_new(0, 0, "para fingerprint test");
+  object* split_b = object_new(0, 0, "para fingerprint test");
+  const char* base_a[] = { "ab", "c" };
+  const char* base_b[] = { "a", "bc" };
+  const char* desired[] = { "same", "desired" };
+  for(object* intent = split_a; intent; intent = intent == split_a? split_b: 0) {
+    tests_assert(object_property_set(intent, "target-uid", "uid-fingerprint-target"),
+                 "fingerprint fixture sets target UID");
+    tests_assert(object_property_set(intent, "base-ver-edit", "7"),
+                 "fingerprint fixture sets base version");
+    tests_assert(object_property_set_values(intent, "text", desired, 2),
+                 "fingerprint fixture sets desired canonical words");
+  }
+  tests_assert(object_property_set_values(split_a, "base-text", base_a, 2),
+               "first fingerprint fixture stores two base words");
+  tests_assert(object_property_set_values(split_b, "base-text", base_b, 2),
+               "second fingerprint fixture stores a different two-word base");
+  tests_assert(para_intent_fingerprint(split_a) != para_intent_fingerprint(split_b),
+               "fingerprint distinguishes different canonical word boundaries");
+  tests_assert(object_property_set(split_b, "base-ver-edit", "8"),
+               "fingerprint fixture changes only base version");
+  tests_assert(para_intent_fingerprint(split_a) != para_intent_fingerprint(split_b),
+               "fingerprint includes the semantic base version");
+
+  object* ledger = object_new(0, 0, "para receipt ledger test");
+  char receipt_uids[PARA_INTENT_RECEIPTS_MAX + 2][MAX_UID_LEN];
+  for(uint16_t i = 0; i < PARA_INTENT_RECEIPTS_MAX + 2; i++) {
+    snprintf(receipt_uids[i], sizeof(receipt_uids[i]), "uid-receipt-test-%u",
+             (unsigned)i);
+    tests_assert(para_intent_receipt_set(
+                   ledger, receipt_uids[i], (uint64_t)i + 100,
+                   PARA_INTENT_RECEIPT_ACCEPTED),
+                 "receipt ledger accepts a new entry");
+  }
+  tests_assert_equal_num(object_property_length(ledger, "para-intent-receipts"),
+                         PARA_INTENT_RECEIPTS_MAX,
+                         "receipt ledger is capped at its configured size");
+  tests_assert_equal_num(para_intent_receipt_get(ledger, receipt_uids[0], 100),
+                         PARA_INTENT_RECEIPT_NONE,
+                         "receipt ledger evicts its oldest entry");
+  tests_assert_equal_num(
+    para_intent_receipt_get(ledger, receipt_uids[PARA_INTENT_RECEIPTS_MAX + 1],
+                            PARA_INTENT_RECEIPTS_MAX + 1 + 100),
+    PARA_INTENT_RECEIPT_ACCEPTED,
+    "receipt ledger retains its newest entry");
+  tests_assert(para_intent_receipt_set(
+                 ledger, receipt_uids[2], UINT64_C(0x123456789abcdef0),
+                 PARA_INTENT_RECEIPT_CONFLICT),
+               "receipt ledger replaces an existing UID entry");
+  tests_assert_equal_num(para_intent_receipt_get(ledger, receipt_uids[2], 102),
+                         PARA_INTENT_RECEIPT_NONE,
+                         "replaced receipt no longer matches the old fingerprint");
+  tests_assert_equal_num(
+    para_intent_receipt_get(ledger, receipt_uids[2],
+                            UINT64_C(0x123456789abcdef0)),
+    PARA_INTENT_RECEIPT_CONFLICT,
+    "replaced receipt exposes its latest outcome");
+  tests_assert_equal_num(object_property_length(ledger, "para-intent-receipts"),
+                         PARA_INTENT_RECEIPTS_MAX,
+                         "updating a receipt does not grow the ledger");
+  char legacy_path[MAX_PATH_LEN];
+  snprintf(legacy_path, sizeof(legacy_path), "para-intent-receipt-%s",
+           receipt_uids[2]);
+  tests_assert(!object_property(ledger, legacy_path),
+               "receipts use one shared property rather than per-intent keys");
+}
+
 static void run_para_merge_unit_tests(void) {
   para_sequence base = { .words = {"a", "b", "a", "b"}, .n = 4 };
   para_sequence desired = { .words = {"a", "b", "a", "x"}, .n = 4 };
@@ -324,6 +392,7 @@ static bool has_notify(object* o, char* target_uid) {
 void run_para_editor_tests(void) {
   log_write("------paragraph edit intent tests-----\n");
   run_para_merge_unit_tests();
+  run_para_fingerprint_and_receipt_tests();
 
   onn_set_evaluators("eval_para_editor_test", evaluate_para_requests,
                      evaluate_onr_rule, evaluate_para_wrapup, 0);
@@ -392,6 +461,11 @@ void run_para_editor_tests(void) {
   onn_loop();
   tests_assert_equal(object_property_values(para, "text"), "cat sat mat rug",
                      "paragraph target applies the semantic intent");
+  tests_assert_equal_num(
+    para_intent_receipt_get(para, object_property(intent, "UID"),
+                            para_intent_fingerprint(intent)),
+    PARA_INTENT_RECEIPT_ACCEPTED,
+    "origin can read the target's accepted receipt");
   tests_assert_equal_num(object_property_int32(para, "Ver"),
                          target_object_version + 1,
                          "paragraph text and semantic version commit together once");
@@ -601,6 +675,11 @@ void run_para_editor_tests(void) {
                      "conflict receipt does not advance the semantic paragraph version");
   tests_assert_equal(object_property_values(conflict, "text"), "the dog sat",
                      "overlapping paragraph intent does not overwrite the first edit");
+  tests_assert_equal_num(
+    para_intent_receipt_get(conflict, object_property(second, "UID"),
+                            para_intent_fingerprint(second)),
+    PARA_INTENT_RECEIPT_CONFLICT,
+    "origin can read the target's conflict receipt");
   tests_assert_equal(object_property_values(second, "base-text"), "the cat sat",
                      "conflicting intent retains its original base");
   tests_assert_equal(object_property_values(second, "text"), "the fox sat",
