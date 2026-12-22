@@ -776,6 +776,31 @@ void run_para_editor_tests(void) {
   tests_assert_property_values_equal(long_input, "text", "short text",
                      "overlong incoming word does not partially alter the paragraph");
 
+  /* A disconnected sender must not treat its remote replica as the
+     authoritative paragraph. The intent remains pending until the owner
+     processes it and syncs the receipt back. */
+  object* offline_para=object_new_from(
+    "UID: uid-para-offline-target Ver: 1 Devices: shell is: para editable ver-edit: 1 text: cat sat mat");
+  tests_assert(offline_para && object_is_remote(offline_para),
+               "offline paragraph fixture is a remote replica");
+  if(offline_para) {
+    object_property_set(user, "viewing", "uid-para-offline-target");
+    run_para_test_action((para_test_action){.type=PARA_TEST_APPEND,
+      .uid="uid-para-offline-target",.value="rug"});
+    object* offline_intent=para_edit_intent_for("uid-para-offline-target");
+    tests_assert(offline_intent!=0,"offline edit creates a local intent");
+    if(offline_intent) {
+      tests_assert_equal_num(
+        para_intent_receipt_get(offline_para, object_property(offline_intent, "UID"),
+                                para_intent_fingerprint(offline_intent)),
+        PARA_INTENT_RECEIPT_NONE,
+        "remote replica does not create a local accepted receipt");
+      view=para_text_view_of("viewing");
+      tests_assert(view->pending,
+                   "offline remote edit remains visibly pending");
+    }
+  }
+
   /* Generic edits use target-type edit rules with mandatory ONN metadata
      compare-and-set guards. */
   char bcs_uid[MAX_UID_LEN];
