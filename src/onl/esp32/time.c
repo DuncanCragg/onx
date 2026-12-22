@@ -1,6 +1,7 @@
 #include <stdint.h>
 #include <stdbool.h>
 
+#include <sdkconfig.h>
 #include <esp_timer.h>
 #include <esp_attr.h>
 #include <esp_rom_sys.h>
@@ -10,6 +11,11 @@
 #include <onx/time.h>
 #include <onx/log.h>
 #include <onx/irq-callbacks.h>
+
+#if !defined(CONFIG_ESP_TIMER_SUPPORTS_ISR_DISPATCH_METHOD) || \
+    !CONFIG_ESP_TIMER_SUPPORTS_ISR_DISPATCH_METHOD
+#error "ONX ESP32 timers require ESP_TIMER_ISR dispatch"
+#endif
 
 // ----------------------------------------------------
 
