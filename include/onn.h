@@ -320,9 +320,12 @@ char* onn_persist_type();
 
 // --------------------------------------------------------------------
 
-/** return property value, or space-separated list of values, excluding uids and sub-properties. */
-/** don't use this! it's nonsense and clutters the value cache */
-char* object_property_values(object* n, char* path);
+/** Copy a property value or its non-UID scalar list elements into caller storage.
+    List elements are returned space-separated. Returns buffer, or NULL if there
+    is no printable value or the complete result does not fit. */
+char* object_property_values_into(object* n, char* path,
+                                  char* buffer, size_t size);
+
 
 /** get the given Object from the cache. */
 /** don't use this! can't just grab objects you like in this way. */

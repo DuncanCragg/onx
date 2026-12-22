@@ -8,8 +8,11 @@
 #include <onx/time.h>
 
 #include <onn.h>
+#include <onp.h>
 
 #include <lib/tests.h>
+
+extern void onn_recv_object(object* n);
 
 // ---------------------------------------------------------------------------------
 
@@ -745,6 +748,33 @@ void test_remote_object() {
   char* n5text="UID: uid-5 Ver: 0 Devices: shell Notify: uid-2 uid-3";
 
   tests_assert_equal(object_to_text(n5,textbuff,TEXTBUFFLEN,OBJECT_TO_TEXT_PERSIST), n5text, "converts remote shell uid-5 to correct text");
+
+  /* A newer remote object replaces properties/version and merges Devices and
+     Notify metadata. Use inert subscriber UIDs so this fixture does not perturb
+     the evaluator-notification tests which follow. */
+  object* merge_target=object_new_from(
+    "UID: uid-merge-test Ver: 0 Devices: shell Notify: uid-observer-a uid-observer-b");
+  tests_assert(merge_target!=0,"creates a remote shell for metadata merge testing");
+  if(merge_target){
+    char* update_text="UID: uid-merge-test Ver: 1 Devices: uid-x Notify: uid-observer-b uid-observer-c is: remote state: updated";
+    object* incoming=object_from_text(update_text,true);
+    tests_assert(incoming!=0,"builds a newer remote object update");
+    if(incoming){
+      onn_recv_object(incoming);
+      tests_assert_equal(object_property(merge_target,"Ver"),"1",
+                         "accepts the newer remote object version");
+      tests_assert_equal(object_property(merge_target,"Devices"),"uid-x",
+                         "replaces the remote Devices metadata");
+      tests_assert_equal(object_property(merge_target,"state"),"updated",
+                         "replaces remote object properties");
+      char merged_text[MAX_OBJ_TEXT_LEN];
+      object_to_text(merge_target,merged_text,sizeof(merged_text),OBJECT_TO_TEXT_PERSIST);
+      tests_assert(strstr(merged_text,
+                          "Notify: uid-observer-a uid-observer-b uid-observer-c")!=0,
+                   "merges remote Notify metadata without losing existing subscribers");
+      drain_onn(); /* discard the deliberately inert observer notifications */
+    }
+  }
 }
 
 void test_local_notify() {
@@ -902,6 +932,19 @@ void test_from_text() {
 
   tests_assert_equal(object_property(         n4, "last"), "one",      "object_new_from parses last one as single value without newline");
 
+  char property_values[32];
+  tests_assert_equal(object_property_values_into(n4,"is",property_values, sizeof(property_values)),
+                     "remote state",
+                     "caller-buffer property values copies a list");
+  tests_assert_equal(object_property_values_into(n4,"last",property_values, sizeof(property_values)),
+                     "one",
+                     "caller-buffer property values copies a scalar");
+  char property_values_small[4];
+  tests_assert(!object_property_values_into(n4,"is",property_values_small, sizeof(property_values_small)),
+               "caller-buffer property values rejects insufficient space");
+  tests_assert_equal(property_values_small,"",
+                     "insufficient property-values buffer remains empty");
+
   char* totext="UID: uid-4 Ver: 321 Eval: eval_remote_notify_n4 Notify: uid-1 uid-2 is: remote state ab: m\\: :c:d\\: n n3: uid-3 x:y: a :z:q\\: b last: one";
   tests_assert_equal(object_to_text(        n4,textbuff,TEXTBUFFLEN,OBJECT_TO_TEXT_PERSIST), totext, "gives same text back from reconstruction 1");
 
@@ -941,6 +984,24 @@ void test_from_text() {
   text="is: messed up  : --";
   object* nm=object_new_from(text);
   tests_assert(!nm, "does not parse messed up text");
+
+  text=" UID: uid-colon-escape Ver: 1 first: \\: starts next: okay";
+  object* escaped_leading_colon=object_new_from(text);
+  tests_assert(escaped_leading_colon!=0,
+               "parses an escaped leading colon in a property value");
+  if(escaped_leading_colon){
+    char escaped_value[32];
+    tests_assert_equal(object_property_values_into(escaped_leading_colon, "first",
+                                 escaped_value, sizeof(escaped_value)), ": starts",
+                       "escaped leading colon is restored in property value");
+    tests_assert_equal(object_property(escaped_leading_colon,"next"),"okay",
+                       "parser continues after escaped leading colon");
+  }
+
+  text=" UID: uid-colon-invalid Ver: 1 first: : starts next: okay";
+  object* invalid_leading_colon=object_new_from(text);
+  tests_assert(invalid_leading_colon==0,
+               "rejects an unescaped leading colon without reading before the value buffer");
 
   text="UID: uid-1--2-3 Ver: 2 is: messed up name: mangoUID: uid-1-2-3 Ver: 2 is: messed up name: mango";
   nm=object_new_from(text);
@@ -1194,6 +1255,13 @@ static bool transaction_reorder_property(object* shadow, void* context){
   return object_property_set(shadow,"alpha","one");
 }
 
+static bool transaction_change_property_and_notify(object* shadow, void* context){
+  if(!object_property_set(shadow,"metadata-save-property","persisted"))
+    return false;
+  return object_property_setwise_insert(shadow,"Notifying",(char*)context)!=
+         OBJECT_EDIT_FAILED;
+}
+
 static bool transaction_add_remove_notify(object* shadow, void* context){
   const char* uid=context;
   if(object_property_add(shadow,"Notifying",(char*)uid)==OBJECT_EDIT_FAILED)
@@ -1417,6 +1485,27 @@ void test_transactions(){
                "failed transaction's shadow edit was not persisted");
   tests_assert_equal_num(object_property_int32(target,"Ver"),version,
                          "persisted transaction retains committed Ver");
+
+  /* Persist:none suppresses property-only saves, but a Notifying metadata
+     change in the same transaction must still queue a metadata save. */
+  object_set_persist(target,"none");
+  onn_persist_flush();
+  result=run_transaction_in_evaluator(transaction_change_property_and_notify,
+                                      "uid-transaction-metadata-watcher");
+  tests_assert_equal_num(result,OBJECT_TRANSACTION_CHANGED,
+                         "combined property and subscription transaction commits");
+  onn_persist_flush();
+  onn_un_cache("uid-transaction-target");
+  target=onn_get_from_cache("uid-transaction-target");
+  tests_assert(target!=0,"Persist:none target reloads after metadata update");
+  if(target){
+    char persisted_text[MAX_OBJ_TEXT_LEN];
+    object_to_text(target,persisted_text,sizeof(persisted_text),OBJECT_TO_TEXT_PERSIST);
+    tests_assert(strstr(persisted_text,"Notify: uid-transaction-watcher uid-transaction-metadata-watcher")!=0,
+                 "combined transaction persists new Notify metadata despite Persist:none");
+    tests_assert_equal(object_property(target,"metadata-save-property"),"persisted",
+                       "metadata-triggered save serialises the committed object state");
+  }
 }
 
 void run_onn_tests() {

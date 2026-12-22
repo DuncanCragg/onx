@@ -407,7 +407,11 @@ bool evaluate_user_2d(object* usr, void* user_event_) {
   uint32_t current_time=(uint32_t)time_ms();
 
 #ifdef DO_LOG_USER_WORK
-  log_write("%ld ue=%ld al=%s\n", current_time, user_event, object_property_values(usr, "Alerted:is"));
+  char alerted_types[128];
+  char* alerted_is=object_property_values_into(usr,"Alerted:is",
+                                                alerted_types,sizeof(alerted_types));
+  log_write("%ld ue=%ld al=%s\n", current_time, user_event,
+            alerted_is? alerted_is: "");
 #endif
 
 /*

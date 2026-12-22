@@ -67,11 +67,7 @@ bool face_on = true;
 
 // ------------------------------------------------------------------------
 
-static _Atomic uint32_t num_seconds=0;
-
-static void IRAM_ATTR every_second(void*){
-  atomic_fetch_add_explicit(&num_seconds, 1, memory_order_relaxed);
-}
+static uint32_t num_seconds_seen=0;
 
 // ------------------------------------------------------------------------
 
@@ -387,8 +383,7 @@ void onx_u_init(){
   g2d_init();
 
   init_onx();
-
-  time_tick(every_second, 0,  1000);
+  num_seconds_seen=time_s();
 }
 
 uint32_t loop_time=0;
@@ -402,13 +397,11 @@ void onx_u_loop(){
 
   g2d_loop();
 
-  static uint32_t num_seconds_seen = 0;
+  uint32_t num_seconds = time_s();
 
-  uint32_t num_seconds_ = atomic_load_explicit(&num_seconds, memory_order_relaxed);
+  if(num_seconds != num_seconds_seen){
 
-  if(num_seconds_ != num_seconds_seen){
-
-    num_seconds_seen = num_seconds_;
+    num_seconds_seen = num_seconds;
 
     onn_run_evaluators(clockuid, 0);
     onn_run_evaluators(aboutuid, 0);

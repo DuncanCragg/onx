@@ -19,7 +19,13 @@ void test_value() {
   char buf[18]; value_to_text(vc, buf, 18);
   tests_assert_equal(buf, ":banana:mango\\:", "colons escaped if on end in value_to_text");
 
+  value* empty=value_new("");
+  char empty_buf[2]={'x',0};
+  value_to_text(empty,empty_buf,sizeof(empty_buf));
+  tests_assert_equal(empty_buf,"","empty value converts without reading before its buffer");
+
                     value_log(vc);
+  value_free(empty);
 }
 
 void run_value_tests() {

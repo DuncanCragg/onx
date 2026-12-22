@@ -16,7 +16,7 @@ object* get_or_make_response_for(char*       target_uid,
                                  const char* type,
                                  bool        create    ) {
   char key[MAX_UID_LEN + 32];
-  if(!vsnprintf_ok(key, sizeof(key), "%s%s", prefix, target_uid)) return 0;
+  if(!snprintf_ok(key, sizeof(key), "%s%s", prefix, target_uid)) return 0;
 
   char* uid = object_property(responses, key);
   object* response = uid? onn_get_from_cache(uid): 0;

@@ -405,7 +405,7 @@ char* get_val(char** sp) {
   while(isspace(**p)) (*p)++;
   if(!**p) return 0;
   char* c=strstr(*p, ": ");
-  while(c && *(c-1)=='\\') c=strstr(c+1, ": ");
+  while(c && c>(char*)*p && *(c-1)=='\\') c=strstr(c+1, ": ");
   char* r=0;
   if(!c){
     unsigned char* s=strrchr(*p, 0);
@@ -508,39 +508,44 @@ char* object_property_peek(object* n, char* path) {
   return object_property_observe(n, path, false);
 }
 
-#define MAX_PROP_VAL_TEXT_LEN 256
-char* object_property_values(object* n, char* path) {
-
-  // object_property_values deprecated!
+char* object_property_values_into(object* n, char* path,
+                                   char* buffer, size_t size) {
+  if(!buffer || !size) return 0;
+  buffer[0]=0;
 
   item* i=property_item(n,path,n,true);
   if(!i) return 0;
+
   if(i->type==ITEM_VALUE){
     char* v=value_string((value*)i);
     if(is_uid(v)) return 0;
-    return v;
+    size_t len=strlen(v);
+    if(len>=size) return 0;
+    memcpy(buffer,v,len+1);
+    return buffer;
   }
+
   if(i->type==ITEM_LIST){
-    /* This deprecated helper returns borrowed text, not an interned value.
-       The scratch buffer remains valid only until the next call. */
-    static char b[MAX_PROP_VAL_TEXT_LEN];
-    *b=0;
-    int ln=0;
-    int j; int sz=list_size((list*)i);
-    for(j=1; j<=sz; j++){
-      item* y=list_get_n((list*)i, j);
-      if(y->type==ITEM_PROPERTIES) continue;
-      if(y->type==ITEM_LIST) continue;
-      if(y->type==ITEM_VALUE){
-        char* v=value_string((value*)y);
-        if(is_uid(v)) continue;
-        ln+=strlen(value_to_text((value*)y, b+ln, MAX_PROP_VAL_TEXT_LEN-ln));
-        if(ln>=MAX_PROP_VAL_TEXT_LEN) return 0;
-        if(j!=sz) ln+=snprintf(b+ln, MAX_PROP_VAL_TEXT_LEN-ln, " ");
-        if(ln>=MAX_PROP_VAL_TEXT_LEN) return 0;
+    size_t used=0;
+    bool have_value=false;
+    for(size_t j=1; j<=list_size((list*)i); j++){
+      item* y=list_get_n((list*)i,j);
+      if(!y || y->type!=ITEM_VALUE) continue;
+      char* v=value_string((value*)y);
+      if(is_uid(v)) continue;
+      size_t len=strlen(v);
+      size_t need=len+(have_value? 1u: 0u);
+      if(need>=size-used){
+        buffer[0]=0;
+        return 0;
       }
+      if(have_value) buffer[used++]=' ';
+      memcpy(buffer+used,v,len);
+      used+=len;
+      buffer[used]=0;
+      have_value=true;
     }
-    return strlen(b)? b: 0; // borrowed scratch text; not a single value
+    return have_value? buffer: 0;
   }
   return 0;
 }
@@ -2111,7 +2116,10 @@ object_transaction_result object_transaction(object* n,
 
   if(timer_changed) commit_transaction_timer(n,timer_action);
 
-  if(notifies_changed && !save_and_notify) persistence_save(n,true);
+  /* Subscription metadata must be persisted even when the same
+     transaction also changes ordinary properties. Persist:none suppresses
+     property-only saves, not metadata-triggered object saves. */
+  if(notifies_changed) persistence_save(n,true);
   commit_transaction_notify_actions(n,transaction.notify_actions);
 
   if(next_version){
@@ -2646,19 +2654,32 @@ void onn_recv_object(object* n) {
       object_free(n);
       return;
     }
+    /* Prepare both metadata merges before accepting the newer version or
+       properties. A partial allocation failure must not advance the version:
+       the sender can then retransmit the same object and we can retry cleanly. */
+    list* merged_devices=o->devices? list_vals_copy(o->devices): list_new();
+    list* merged_notifies=o->notifies? list_vals_copy(o->notifies): list_new();
+    if(merged_devices) (void)list_vals_set_del(merged_devices,"shell");
+    if(!merged_devices || !merged_notifies ||
+       !list_vals_set_add_all(merged_devices,n->devices) ||
+       !list_vals_set_add_all(merged_notifies,n->notifies)){
+      list_free(merged_devices,true);
+      list_free(merged_notifies,true);
+      log_write("could not merge remote metadata for %s; retaining previous version\\n",
+                value_string(o->uid));
+      object_free(n);
+      return;
+    }
+
     #define ITEM_SWAP(o,n,i) item_free(o->i); o->i = n->i; n->i = 0;
     ITEM_SWAP(o,n,version);
     ITEM_SWAP(o,n,properties);
-    list_vals_set_del(o->devices, "shell");
-    /* Merge retains references for values newly added to the destination.
-       The source lists still own their original references and must release
-       them regardless of whether a partial merge encountered allocation failure. */
-    bool devices_merged=list_vals_set_add_all(o->devices, n->devices);
-    list_free(n->devices, true); n->devices=0;
-    bool notifies_merged=list_vals_set_add_all(o->notifies, n->notifies);
-    list_free(n->notifies, true); n->notifies=0;
-    if(!devices_merged || !notifies_merged)
-      log_write("incomplete metadata merge for %s\\n", value_string(o->uid));
+
+    list_free(o->devices,true);
+    o->devices=merged_devices;
+    list_free(o->notifies,true);
+    o->notifies=merged_notifies;
+
     object_free(n);
   }
   if(object_is_remote_device(o)){

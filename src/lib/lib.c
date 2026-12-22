@@ -11,7 +11,7 @@
 #include <onx/mem.h>
 #include <lib/lib.h>
 
-bool vsnprintf_ok(char* out, size_t size, const char* fmt, ...) {
+bool snprintf_ok(char* out, size_t size, const char* fmt, ...) {
   va_list ap;
   va_start(ap, fmt);
   int n = vsnprintf(out, size, fmt, ap);

@@ -170,6 +170,7 @@ void test_list() {
   tests_assert(         list_get_n(li,2)==b,   "list_copy correct 2nd el");
   tests_assert(         list_get_n(li,3)==c,   "list_copy correct 3rd el");
 
+  list_free(li, false);
   list_free(lj, false);
 }
 
