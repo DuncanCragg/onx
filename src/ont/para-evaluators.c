@@ -132,7 +132,7 @@ bool evaluate_para_requests(object* o, void* d) {
      become one version/persist/notify commit. The later generic wrap-up
      evaluator remains for edit-done markers created by other rule callbacks. */
   if(object_property_contains(o, "edit-done", "true"))
-    return finish_para_edit(o, 0);
+    (void)finish_para_edit(o, 0);
   return true;
 }
 
