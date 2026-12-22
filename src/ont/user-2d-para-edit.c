@@ -320,7 +320,16 @@ static void submit_para_edit(char* target_uid,
       return;
     }
   }
-  else para_reconcile_intent(target_uid, target, request, false);
+  else {
+    para_reconcile_intent(target_uid, target, request, false);
+    /* Reconciliation itself can discover that an accepted edit was later
+       superseded. Re-read the status before applying this new user action. */
+    if(object_property(request, "edit-error") &&
+       !para_reset_base(request, target, target_uid)) {
+      para_mark_edit_error(request, "limit");
+      return;
+    }
+  }
 
   bool fresh = !object_property(request, "base-ver-edit") ||
                object_property_values_equal(request, "base-text", "text");
