@@ -57,7 +57,11 @@ static bool para_intent_targets(object* o) {
    fingerprint per intent UID, so notification pings cannot replay an
    already-accepted or already-rejected version of the request. */
 static bool evaluate_para_edit_intent(object* o) {
-  if(!para_intent_targets(o)) return true;
+  /* A device may hold a remote replica of this paragraph. Its local intent
+     notification must not make that replica acknowledge an edit before the
+     authoritative device has received it. Only the owning device applies and
+     records the receipt; replicas learn both through normal object sync. */
+  if(!para_intent_targets(o) || !object_is_local(o)) return true;
 
   char* intent_uid = object_property(o, "Alerted:UID");
   if(!is_uid(intent_uid)) return true;
