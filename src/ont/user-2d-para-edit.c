@@ -24,6 +24,10 @@ typedef enum {
   PARA_RECEIPT_LIMIT
 } para_receipt_status;
 
+static struct {
+  para_sequence base, desired, current, merged;
+} para_intent_work;
+
 static bool para_sequence_from_text(para_sequence* sequence, const char* text,
                                     char* storage, size_t storage_size) {
   if(!sequence || !vsnprintf_ok(storage, storage_size, "%s", text? text: ""))
