@@ -370,6 +370,12 @@ void run_para_editor_tests(void) {
                      "target does not write back into the origin-owned intent");
   tests_assert(!object_property(para, "edit-done"),
                "wrap-up removes the transient edit marker");
+  int32_t intent_version_before_read = object_property_int32(intent, "Ver");
+  for(int i=0;i<5;i++) view = para_text_view_of("viewing");
+  tests_assert_equal_num(object_property_int32(intent, "Ver"),intent_version_before_read,
+                         "paragraph view accessor does not reconcile or mutate intent state");
+  tests_assert(view->pending,
+               "read-only view leaves the unacknowledged local intent pending");
   run_para_test_action((para_test_action){.type=PARA_TEST_VIEW_RECONCILE});
   view = para_test_view_result;
   tests_assert(!view->pending,
@@ -481,6 +487,35 @@ void run_para_editor_tests(void) {
                      "the wild fat cat sat on me again",
                      "a retained subscription delivers a later edit");
 
+  /* Alternating between two pending paragraphs must not defeat retry throttling. */
+  char retry_a_uid[MAX_UID_LEN], retry_b_uid[MAX_UID_LEN];
+  object* retry_a = new_para("one two three", retry_a_uid);
+  object* retry_b = new_para("four five six", retry_b_uid);
+  run_para_test_action((para_test_action){.type=PARA_TEST_RETRY_THROTTLE,
+    .uid=retry_a_uid,.value=retry_b_uid});
+  tests_assert_equal_num(para_test_retry_delta_a,0,
+                         "drawing one pending paragraph does not bypass its retry throttle");
+  tests_assert_equal_num(para_test_retry_delta_b,0,
+                         "drawing another pending paragraph does not bypass the first throttle");
+  (void)retry_a; (void)retry_b;
+
+  /* A completed intent must not resurrect its edit after a later deliberate
+     removal on the target. Notification pings do not create a new intent. */
+  char stale_uid[MAX_UID_LEN];
+  object* stale = new_para("cat sat mat", stale_uid);
+  object* stale_intent = new_para_intent(stale_uid,"cat sat mat","cat sat mat rug");
+  onn_loop();
+  tests_assert_equal(object_property_values(stale,"text"),"cat sat mat rug",
+                     "initial stale-intent delivery is accepted");
+  run_para_test_action((para_test_action){.type=PARA_TEST_TARGET_UPDATE,.uid=stale_uid,
+    .value="cat sat mat",.expected="3"});
+  run_para_test_action((para_test_action){.type=PARA_TEST_INTENT_REALERT,
+    .uid=object_property(stale_intent,"UID"),.value=stale_uid});
+  tests_assert_equal(object_property_values(stale,"text"),"cat sat mat",
+                     "re-alerting an already-accepted intent does not resurrect removed text");
+  tests_assert_equal(object_property(stale,"ver-edit"),"3",
+                     "duplicate intent delivery does not advance the paragraph version");
+
   /* Two independent users edit disjoint parts from the same original base. */
   char disjoint_uid[MAX_UID_LEN];
   object* disjoint = new_para("cat sat mat", disjoint_uid);
@@ -509,8 +544,10 @@ void run_para_editor_tests(void) {
   object* second = new_para_intent(conflict_uid, "the cat sat", "the fox sat");
   int32_t conflict_object_version = object_property_int32(conflict, "Ver");
   onn_loop();
-  tests_assert_equal_num(object_property_int32(conflict, "Ver"), conflict_object_version,
-                         "conflicting intent does not commit target state");
+  tests_assert_equal_num(object_property_int32(conflict, "Ver"), conflict_object_version + 1,
+                         "conflicting intent records a receipt without changing paragraph text");
+  tests_assert_equal(object_property(conflict, "ver-edit"), "2",
+                     "conflict receipt does not advance the semantic paragraph version");
   tests_assert_equal(object_property_values(conflict, "text"), "the dog sat",
                      "overlapping paragraph intent does not overwrite the first edit");
   tests_assert_equal(object_property_values(second, "base-text"), "the cat sat",
@@ -532,8 +569,8 @@ void run_para_editor_tests(void) {
     "the fat cat sat on me", "the fat cat sat on my rug");
   int32_t prefix_object_version = object_property_int32(prefix, "Ver");
   onn_loop();
-  tests_assert_equal_num(object_property_int32(prefix, "Ver"), prefix_object_version,
-                         "already-satisfied intent does not commit target state");
+  tests_assert_equal_num(object_property_int32(prefix, "Ver"), prefix_object_version + 1,
+                         "already-satisfied intent records its receipt without changing text");
   tests_assert_equal(object_property_values(prefix, "text"),
                      "the fat cat sat on my rug ooo",
                      "prefix-satisfied intent preserves the target's later append");
