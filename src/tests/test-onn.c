@@ -1194,6 +1194,13 @@ static bool transaction_reorder_property(object* shadow, void* context){
   return object_property_set(shadow,"alpha","one");
 }
 
+static bool transaction_change_property_and_notify(object* shadow, void* context){
+  if(!object_property_set(shadow,"metadata-save-property","persisted"))
+    return false;
+  return object_property_setwise_insert(shadow,"Notifying",(char*)context)!=
+         OBJECT_EDIT_FAILED;
+}
+
 static bool transaction_add_remove_notify(object* shadow, void* context){
   const char* uid=context;
   if(object_property_add(shadow,"Notifying",(char*)uid)==OBJECT_EDIT_FAILED)
@@ -1417,6 +1424,27 @@ void test_transactions(){
                "failed transaction's shadow edit was not persisted");
   tests_assert_equal_num(object_property_int32(target,"Ver"),version,
                          "persisted transaction retains committed Ver");
+
+  /* Persist:none suppresses property-only saves, but a Notifying metadata
+     change in the same transaction must still queue a metadata save. */
+  object_set_persist(target,"none");
+  onn_persist_flush();
+  result=run_transaction_in_evaluator(transaction_change_property_and_notify,
+                                      "uid-transaction-metadata-watcher");
+  tests_assert_equal_num(result,OBJECT_TRANSACTION_CHANGED,
+                         "combined property and subscription transaction commits");
+  onn_persist_flush();
+  onn_un_cache("uid-transaction-target");
+  target=onn_get_from_cache("uid-transaction-target");
+  tests_assert(target!=0,"Persist:none target reloads after metadata update");
+  if(target){
+    char persisted_text[MAX_OBJ_TEXT_LEN];
+    object_to_text(target,persisted_text,sizeof(persisted_text),OBJECT_TO_TEXT_PERSIST);
+    tests_assert(strstr(persisted_text,"Notify: uid-transaction-watcher uid-transaction-metadata-watcher")!=0,
+                 "combined transaction persists new Notify metadata despite Persist:none");
+    tests_assert_equal(object_property(target,"metadata-save-property"),"persisted",
+                       "metadata-triggered save serialises the committed object state");
+  }
 }
 
 void run_onn_tests() {
