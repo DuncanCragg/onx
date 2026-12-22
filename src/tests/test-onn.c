@@ -907,6 +907,12 @@ void test_from_text() {
                                                   sizeof(property_values)),
                      "remote state",
                      "caller-buffer property values copies a list");
+  tests_assert_equal(object_property_values_into(n4,"last",property_values,
+                                                  sizeof(property_values)),
+                     "one",
+                     "caller-buffer property values copies a scalar");
+  tests_assert_equal(object_property_values(n4,"last"),"one",
+                     "deprecated scalar property values retains interned result");
   char property_values_small[4];
   tests_assert(!object_property_values_into(n4,"is",property_values_small,
                                              sizeof(property_values_small)),
