@@ -39,8 +39,8 @@ void time_init() {
 
 uint64_t time_es() {
   if(!initialised) return 0;
-  int64_t now=esp_timer_get_time();
   CRITICAL_SECTION_ENTER(epoch_cs);
+  int64_t now=esp_timer_get_time();
   uint64_t es=epoch_base_seconds+
               (uint64_t)(now-epoch_base_us)/1000000ULL;
   CRITICAL_SECTION_EXIT(epoch_cs);
@@ -48,10 +48,9 @@ uint64_t time_es() {
 }
 
 void time_es_set(uint64_t es) {
-  int64_t now=initialised? esp_timer_get_time(): 0;
   CRITICAL_SECTION_ENTER(epoch_cs);
   epoch_base_seconds=es;
-  epoch_base_us=now;
+  epoch_base_us=initialised? esp_timer_get_time(): 0;
   CRITICAL_SECTION_EXIT(epoch_cs);
 }
 
