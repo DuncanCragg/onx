@@ -24,31 +24,44 @@ bool para_sequence_from_property(para_sequence* sequence, object* o,
   return true;
 }
 
-static uint64_t para_fingerprint_add(uint64_t hash, const char* text) {
-  if(text) {
-    while(*text) {
-      hash ^= (uint8_t)*text++;
-      hash *= UINT64_C(1099511628211);
-    }
-  }
-  hash ^= UINT64_C(0xff); /* distinguish field/value boundaries */
-  hash *= UINT64_C(1099511628211);
+static uint64_t para_fingerprint_add_byte(uint64_t hash, uint8_t byte) {
+  hash ^= byte;
+  return hash * UINT64_C(1099511628211);
+}
+
+/* Encode lengths in a fixed byte order before values. This makes the hash
+   independent of ambiguous concatenations and of any delimiter in a word. */
+static uint64_t para_fingerprint_add_u32(uint64_t hash, uint32_t value) {
+  hash = para_fingerprint_add_byte(hash, (uint8_t)(value >> 24));
+  hash = para_fingerprint_add_byte(hash, (uint8_t)(value >> 16));
+  hash = para_fingerprint_add_byte(hash, (uint8_t)(value >> 8));
+  return para_fingerprint_add_byte(hash, (uint8_t)value);
+}
+
+static uint64_t para_fingerprint_add_string(uint64_t hash, const char* text) {
+  if(!text) return para_fingerprint_add_u32(hash, UINT32_MAX);
+  size_t length = strlen(text);
+  hash = para_fingerprint_add_u32(hash, (uint32_t)length);
+  for(size_t i = 0; i < length; i++)
+    hash = para_fingerprint_add_byte(hash, (uint8_t)text[i]);
   return hash;
 }
 
 static uint64_t para_fingerprint_path(uint64_t hash, object* intent,
-                                      char* path) {
-  uint16_t count = object_property_length(intent, path);
+                                      const char* path) {
+  hash = para_fingerprint_add_string(hash, path);
+  uint16_t count = object_property_length(intent, (char*)path);
+  hash = para_fingerprint_add_u32(hash, count);
   for(uint16_t i = 1; i <= count; i++)
-    hash = para_fingerprint_add(hash, object_property_get_n(intent, path, i));
-  hash ^= UINT64_C(0xfe);
-  hash *= UINT64_C(1099511628211);
+    hash = para_fingerprint_add_string(
+      hash, object_property_get_n(intent, (char*)path, i));
   return hash;
 }
 
 uint64_t para_intent_fingerprint(object* intent) {
   if(!intent) return 0;
   uint64_t hash = UINT64_C(14695981039346656037);
+  hash = para_fingerprint_add_string(hash, "ONX paragraph intent fingerprint v1");
   hash = para_fingerprint_path(hash, intent, "target-uid");
   hash = para_fingerprint_path(hash, intent, "base-ver-edit");
   hash = para_fingerprint_path(hash, intent, "base-text");
@@ -56,10 +69,121 @@ uint64_t para_intent_fingerprint(object* intent) {
   return hash;
 }
 
-bool para_intent_receipt_path(const char* intent_uid, char* path, size_t size) {
-  if(!intent_uid || !path || !size) return false;
-  int n = snprintf(path, size, "para-intent-receipt-%s", intent_uid);
-  return n >= 0 && (size_t)n < size;
+#define PARA_INTENT_RECEIPT_PROPERTY "para-intent-receipts"
+#define PARA_INTENT_RECEIPT_ENTRY_LEN (MAX_UID_LEN + 32)
+
+/* ONN evaluates and draws on its single loop. Keep this temporary list storage
+   static rather than putting several kilobytes on an embedded evaluator stack. */
+static char para_receipt_entries[PARA_INTENT_RECEIPTS_MAX]
+                                [PARA_INTENT_RECEIPT_ENTRY_LEN];
+static const char* para_receipt_values[PARA_INTENT_RECEIPTS_MAX];
+
+static const char* para_intent_receipt_status_text(
+  para_intent_receipt_status status) {
+  switch(status) {
+    case PARA_INTENT_RECEIPT_ACCEPTED: return "accepted";
+    case PARA_INTENT_RECEIPT_CONFLICT: return "conflict";
+    case PARA_INTENT_RECEIPT_LIMIT: return "limit";
+    default: return 0;
+  }
+}
+
+/* Entries are one ONN list value each: <uid-length>#<uid>#<hash>#<outcome>.
+   The explicit UID length keeps parsing unambiguous even if UID syntax grows. */
+static bool para_receipt_entry_parts(const char* entry, const char* intent_uid,
+                                     const char** hash,
+                                     const char** outcome) {
+  if(!entry || !intent_uid || !hash || !outcome) return false;
+  const char* p = entry;
+  uint32_t uid_length = 0;
+  if(*p < '0' || *p > '9') return false;
+  while(*p >= '0' && *p <= '9') {
+    uint32_t digit = (uint32_t)(*p - '0');
+    if(uid_length > (MAX_UID_LEN - digit) / 10u) return false;
+    uid_length = uid_length * 10u + digit;
+    p++;
+  }
+  size_t actual_uid_length = strlen(intent_uid);
+  if(*p++ != '#' || uid_length != actual_uid_length ||
+     strncmp(p, intent_uid, actual_uid_length) || p[actual_uid_length] != '#')
+    return false;
+  p += actual_uid_length + 1;
+  if(strlen(p) < 17 || p[16] != '#') return false;
+  *hash = p;
+  *outcome = p + 17;
+  return **outcome != 0;
+}
+
+static bool para_receipt_entry_has_uid(const char* entry,
+                                       const char* intent_uid) {
+  const char* hash;
+  const char* outcome;
+  return para_receipt_entry_parts(entry, intent_uid, &hash, &outcome);
+}
+
+para_intent_receipt_status para_intent_receipt_get(object* target,
+                                                     const char* intent_uid,
+                                                     uint64_t fingerprint) {
+  if(!target || !intent_uid) return PARA_INTENT_RECEIPT_NONE;
+  char expected[17];
+  snprintf(expected, sizeof(expected), "%016llx",
+           (unsigned long long)fingerprint);
+  uint16_t count = object_property_length(target, PARA_INTENT_RECEIPT_PROPERTY);
+  for(uint16_t i = count; i > 0; i--) {
+    const char* entry = object_property_get_n(
+      target, PARA_INTENT_RECEIPT_PROPERTY, i);
+    const char* stored_hash;
+    const char* outcome;
+    if(!para_receipt_entry_parts(entry, intent_uid, &stored_hash, &outcome))
+      continue;
+    if(strncmp(stored_hash, expected, 16)) return PARA_INTENT_RECEIPT_NONE;
+    if(!strcmp(outcome, "accepted")) return PARA_INTENT_RECEIPT_ACCEPTED;
+    if(!strcmp(outcome, "conflict")) return PARA_INTENT_RECEIPT_CONFLICT;
+    if(!strcmp(outcome, "limit")) return PARA_INTENT_RECEIPT_LIMIT;
+    return PARA_INTENT_RECEIPT_NONE;
+  }
+  return PARA_INTENT_RECEIPT_NONE;
+}
+
+bool para_intent_receipt_set(object* shadow, const char* intent_uid,
+                             uint64_t fingerprint,
+                             para_intent_receipt_status status) {
+  if(!shadow || !intent_uid || !is_uid((char*)intent_uid) ||
+     strlen(intent_uid) >= MAX_UID_LEN) return false;
+  const char* status_text = para_intent_receipt_status_text(status);
+  if(!status_text) return false;
+
+  char newest[PARA_INTENT_RECEIPT_ENTRY_LEN];
+  int n = snprintf(newest, sizeof(newest), "%u#%s#%016llx#%s",
+                   (unsigned)strlen(intent_uid), intent_uid,
+                   (unsigned long long)fingerprint, status_text);
+  if(n < 0 || (size_t)n >= sizeof(newest)) return false;
+
+  uint16_t retained_count = 0;
+  uint16_t count = object_property_length(shadow, PARA_INTENT_RECEIPT_PROPERTY);
+  for(uint16_t i = 1; i <= count; i++) {
+    const char* old = object_property_get_n(
+      shadow, PARA_INTENT_RECEIPT_PROPERTY, i);
+    if(!old || para_receipt_entry_has_uid(old, intent_uid)) continue;
+    size_t old_length = strlen(old);
+    if(old_length >= sizeof(para_receipt_entries[0])) continue;
+    if(retained_count == PARA_INTENT_RECEIPTS_MAX - 1) {
+      memmove(para_receipt_entries, para_receipt_entries + 1,
+              (PARA_INTENT_RECEIPTS_MAX - 2) * sizeof(para_receipt_entries[0]));
+      retained_count--;
+    }
+    memcpy(para_receipt_entries[retained_count], old, old_length + 1);
+    retained_count++;
+  }
+
+  size_t newest_length = strlen(newest);
+  memcpy(para_receipt_entries[retained_count], newest, newest_length + 1);
+  retained_count++;
+  for(uint16_t i = 0; i < retained_count; i++)
+    para_receipt_values[i] = para_receipt_entries[i];
+
+  return object_property_set_values(shadow, PARA_INTENT_RECEIPT_PROPERTY,
+                                    para_receipt_values, retained_count) != OBJECT_RESULT_FAILED;
 }
 
 #define DIFF_MAX_HUNKS (PARA_MERGE_MAX + 1)
