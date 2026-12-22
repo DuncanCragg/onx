@@ -87,58 +87,47 @@ void object_set_persist(object* n, char* persist);
 /** read persist prop */
 char* object_get_persist(object* n);
 
+/* ------------------- property mutation -------------------------------------- */
+/* While Notify is empty, properties may be mutated directly, including
+   during initialisation. Once observed, mutations must be made from within an
+   evaluator and through a transaction. ONN runs each observed object's
+   evaluator chain in a transaction; an evaluator may also transact other
+   observed objects. */
+
 /** Set a property value; an empty value deletes at path. FAILED means invalid or
     unsuccessful, UNCHANGED means the requested state already holds, and
-    CHANGED means the mutation or requested side effect was performed.
-    Only use inside an evaluator for 'n'. */
+    CHANGED means the mutation or requested side effect was performed. */
 object_edit_result object_property_set(object* n, char* path, char* val);
 
 /** Remove this value. A missing value is a successful UNCHANGED result. */
 object_edit_result object_property_remove(object* n, char* path, char* val);
 
-/** Append a value to a property. Only use inside an evaluator for 'n'. */
+/** Append a value to a property. */
 object_edit_result object_property_add(object* n, char* path, char* val);
 #define object_property_append(n, path, val) object_property_add(n, path, val)
 
-/** Insert a value into a property; an unindexed path prepends it. Only use
-    inside an evaluator for 'n'. */
+/** Insert a value into a property; an unindexed path prepends it. */
 object_edit_result object_property_insert(object* n, char* path, char* val);
 #define object_property_prepend(n, path, val) object_property_insert(n, path, val)
 
 /** Ensure a value is present. An existing ordinary value returns UNCHANGED.
-    Notifying is an action: each insertion re-alerts and returns CHANGED.
-    Only use inside an evaluator for 'n'. */
+    Inserting an existing Notifying UID requests a re-alert and returns CHANGED. */
 object_edit_result object_property_setwise_insert(object* n, char* path, char* val);
 
-/** Set a value at an index in a property. Only use inside an evaluator for 'n'. */
+/** Set a value at an index in a property. */
 object_edit_result object_property_set_n(object* n, char* path, uint16_t index, char* val);
 
-/** Set a property value using a printf format string. Only use inside an
-    evaluator for 'n'. */
+/** Set a property value using a printf format string. */
 object_edit_result object_property_set_fmt(object* n, char* path, char* fmt, ... /* <any> val, ... */);
 
 /** Replace the values at path; supports direct and indexed paths. Identical
-    contents return UNCHANGED. Only use inside an evaluator for 'n'. Finish
-    the argument list with 0! */
+    contents return UNCHANGED. Finish the argument list with 0! */
 object_edit_result object_property_set_list(object* n, char* path, ... /* char* val, ..., 0 */); // REVISIT: do array trick
 
 /** Append one or more values to a property; if absent, the first creates it.
-    Only use inside an evaluator for 'n'. Finish with 0! */
+    Finish the argument list with 0! */
 object_edit_result object_property_add_list(object* n, char* path, ... /* char* val, ..., 0 */); // REVISIT: do array trick
 
-/** Apply ordinary property edits atomically to a private shadow copy.
-    The callback must mutate only the supplied shadow and return false to abort.
-    Metadata and side-effecting fields (UID, Ver, Devices, Notify, Timer,
-    Notifying, Eval, Cache and Persist) are not editable in the callback.
-    A successful no-op does not commit; a changed local object increments Ver
-    once and is persisted/notified once. Nested transactions are not supported. */
-object_transaction_result object_transaction(object* n,
-                                              object_transaction_mutator mutate,
-                                              void* context);
-
-/* ------------------- transactional property setting ----------------------------- */
-/* ALL THESE CAN ONLY BE USED INSIDE AN EVALUATOR AND IN A TRANSACTIONAL CONTEXT,
-   except during object initialisation, before the object has any observers. */
 /** Copy a property value or list to a direct destination property. */
 object_edit_result object_property_copy(object* n, char* source_path, char* destination_path);
 
@@ -146,7 +135,18 @@ object_edit_result object_property_copy(object* n, char* source_path, char* dest
     one value is stored as a value, and multiple values are stored as a list. */
 object_edit_result object_property_set_values(object* n, char* path,
                                 const char* const values[], size_t count);
-/* -------------------------------------------------------------------------------- */
+/* ------------------------------------------------------------------------------ */
+
+/** Apply ordinary property edits atomically to a private shadow copy.
+    The callback must mutate only the supplied shadow and return false to abort.
+    UID, Ver, Devices, Notify, Eval, Cache, Persist and Alerted are not editable.
+    Timer and Notifying edits are staged and applied when the transaction commits;
+    subscription actions are coalesced at commit. A successful no-op does not
+    commit; ordinary property changes increment Ver once and are persisted/notified
+    once. Nested transactions are savepoints. */
+object_transaction_result object_transaction(object* n,
+                                              object_transaction_mutator mutate,
+                                              void* context);
 
 /** return single property value or nothing if it's a list. */
 char* object_property(object* n, char* path);
@@ -271,6 +271,10 @@ void onn_init();
     can be used to set some state within a transaction etc with given data arg
     which is passed to each evaluator in the chain. */
 void onn_run_evaluators(char* uid, void* data);
+
+/** True when an ONN notification is ready for dispatch. Future timers and
+    unrelated platform keep-awake activity are excluded. */
+bool onn_has_pending_evaluator_work(void);
 
 /** set the evaluator mapping from name to evaluator function chain. must finish list with 0! */
 void onn_set_evaluators(char* name, ... /* onn_evaluator evaluator, ..., 0 */); // REVISIT: do array trick

@@ -14,7 +14,21 @@
 // ---------------------------------------------------------------------------------
 
 #define TEXTBUFFLEN 256
+#define TEST_ONN_DRAIN_LIMIT 64
 char textbuff[TEXTBUFFLEN];
+
+/* Drain queued evaluator work to quiescence. A single onn_loop() only scans
+   the notification slots once; callbacks can enqueue work in an earlier slot,
+   which is then deferred until the next call. onn_loop() also reports platform
+   keep-awake activity, so use the ONN queue query rather than its return value
+   to decide when evaluator work is drained. Future timers are excluded. */
+static void drain_onn(void){
+  for(unsigned int i=0;i<TEST_ONN_DRAIN_LIMIT;i++){
+    onn_loop();
+    if(!onn_has_pending_evaluator_work()) return;
+  }
+  tests_assert(false,"ONN evaluator queue did not become idle");
+}
 
 uint8_t evaluate_setup_called=0;
 
@@ -341,6 +355,42 @@ void test_object_set_up() {
 
 // ---------------------------------------------------------------------------------
 
+typedef struct {
+  object* target;
+  char* path;
+  char* value;
+} test_device_property_update;
+
+typedef struct {
+  char* incoming_uid;
+} test_device_update;
+
+static bool apply_test_device_property_update(object* shadow, void* context){
+  test_device_property_update* update=(test_device_property_update*)context;
+  return update &&
+         object_property_set(shadow,update->path,update->value)!=OBJECT_EDIT_FAILED;
+}
+
+static bool evaluate_test_device_driver(object* shadow, void* context){
+  (void)shadow;
+  test_device_update* update=(test_device_update*)context;
+  if(!update || !update->incoming_uid) return false;
+
+  test_device_property_update incoming={onn_device_object,"incoming",
+                                         update->incoming_uid};
+  if(object_transaction(incoming.target,apply_test_device_property_update,
+                        &incoming)==OBJECT_TRANSACTION_FAILED) return false;
+
+  /* This read creates the incoming object's subscription to the local device. */
+  (void)object_property(onn_device_object,"incoming:UID");
+  object* incomingdevice=onn_get_from_cache(update->incoming_uid);
+  if(!incomingdevice) return false;
+
+  test_device_property_update device={incomingdevice,"is","device"};
+  return object_transaction(device.target,apply_test_device_property_update,
+                            &device)!=OBJECT_TRANSACTION_FAILED;
+}
+
 void test_device() {
 
   log_write("------device behaviour tests-----\n");
@@ -349,22 +399,101 @@ void test_device() {
   tests_assert(!!nd,                                             "device object is set");
   tests_assert(object_property_contains(nd, "is", "device"),     "it's a device");
 
-  object_property_set(onn_device_object, "incoming", "uid-incomingdevice");
-  object_property(onn_device_object, "incoming:UID");
-  object* incomingdevice=onn_get_from_cache("uid-incomingdevice");
-  object_property_set(incomingdevice, "is", "device");
+  onn_set_evaluators("eval_test_device_driver",evaluate_test_device_driver,0);
+  object* driver=object_new(0,"eval_test_device_driver","device test driver");
+  tests_assert(!!driver,"device test driver is created");
+  if(!driver) return;
+  char driver_uid[MAX_UID_LEN];
+  snprintf(driver_uid,sizeof(driver_uid),"%s",object_property(driver,"UID"));
 
-  onn_loop();
+  test_device_update update={"uid-incomingdevice"};
+  onn_run_evaluators(driver_uid,&update);
+  drain_onn();
 
-  tests_assert_equal(object_property(onn_device_object, "peers"), "uid-incomingdevice", "device evaluator adds incoming device to peers");
+  tests_assert_equal(object_property(onn_device_object, "peers"),
+                     "uid-incomingdevice",
+                     "device evaluator adds incoming device to peers");
 }
 
 
 // ---------------------------------------------------------------------------------
 
+#define TEST_PROPERTY_UPDATE_TAG 0xa7
+#define TEST_PROPERTY_SET 1
+#define TEST_PROPERTY_ADD 2
+
+typedef struct {
+  uint8_t mode;
+  char* path;
+  char* value;
+} test_property_action;
+
+typedef struct {
+  uint8_t tag;
+  uint8_t count;
+  test_property_action actions[2];
+} test_property_update;
+
+static bool apply_test_property_update(object* n, void* data){
+  if(!data || ((uint8_t*)data)[0]!=TEST_PROPERTY_UPDATE_TAG) return true;
+  test_property_update* update=(test_property_update*)data;
+  if(update->count>2) return false;
+  for(uint8_t i=0;i<update->count;i++){
+    test_property_action* action=&update->actions[i];
+    object_edit_result result=action->mode==TEST_PROPERTY_ADD?
+      object_property_add(n,action->path,action->value):
+      object_property_set(n,action->path,action->value);
+    if(result==OBJECT_EDIT_FAILED) return false;
+  }
+  return true;
+}
+
+static void run_test_property_update(char* uid, test_property_update* update){
+  onn_run_evaluators(uid,update);
+  drain_onn();
+}
+
+typedef struct {
+  object* target;
+  test_property_update* update;
+} test_property_update_request;
+
+static bool apply_test_property_update_to_target(object* shadow, void* context){
+  (void)shadow;
+  test_property_update_request* request=context;
+  return request && request->target && request->update &&
+         object_transaction(request->target,apply_test_property_update,
+                            request->update)!=OBJECT_TRANSACTION_FAILED;
+}
+
+static bool evaluate_test_property_update_driver(object* shadow, void* context){
+  (void)shadow;
+  return apply_test_property_update_to_target(shadow,context);
+}
+
+static void run_test_property_update_from_evaluator(object* target,
+                                                    test_property_update* update){
+  static object* driver=0;
+  static char driver_uid[MAX_UID_LEN];
+  if(!driver){
+    onn_set_evaluators("eval_test_property_update_driver",
+                       evaluate_test_property_update_driver,0);
+    driver=object_new(0,"eval_test_property_update_driver",
+                      "test property update driver");
+    if(!driver) return;
+    snprintf(driver_uid,sizeof(driver_uid),"%s",object_property(driver,"UID"));
+  }
+
+  test_property_update_request request={target,update};
+  onn_run_evaluators(driver_uid,&request);
+  drain_onn();
+}
+
 uint8_t evaluate_local_state_n2_called=0;
 
 bool evaluate_local_state_n2(object* n2, void* d) {
+  (void)n2;
+  (void)d;
   evaluate_local_state_n2_called++;
   return true;
 }
@@ -450,7 +579,8 @@ bool evaluate_local_state_n3(object* n3, void* d) {
 
 void test_local_state() {
 
-  onn_set_evaluators("eval_local_state_n2", evaluate_local_state_n2, 0);
+  onn_set_evaluators("eval_local_state_n2", evaluate_local_state_n2,
+                     apply_test_property_update, 0);
   onn_set_evaluators("eval_local_state_n3", evaluate_local_state_n3, 0);
   // UID: uid-2  is: local-state
   // UID: uid-3  is: local-state
@@ -499,7 +629,11 @@ void test_local_state() {
   tests_assert_equal(object_property_get_n(  n3, "n*", 5), "uid-5", "n*:5 is uid-5");
   // UID: uid-2  is: local-state  state: good
   tests_assert_equal(object_property(        n3, "n2:state"), "ok", "can see through n2 to uid-2's state");
-  tests_assert(      object_property_set(    n2, "state", "good"),  "can set 'state' to trigger evaluate_local_state_n3");
+  test_property_update update={TEST_PROPERTY_UPDATE_TAG,1,
+    {{TEST_PROPERTY_SET,"state","good"}}};
+  run_test_property_update("uid-2",&update);
+  tests_assert_equal(object_property(n2,"state"),"good",
+                     "observed object changes through its evaluator transaction");
 }
 
 // ---------------------------------------------------------------------------------
@@ -594,7 +728,10 @@ bool evaluate_local_notify_n3(object* n3, void* d) {
 void test_remote_object() {
 
   object* n2=onn_get_from_cache("uid-2");
-  object_property_set(n2, "n5", "uid-5");
+  test_property_update update={TEST_PROPERTY_UPDATE_TAG,1,
+    {{TEST_PROPERTY_SET,"n5","uid-5"}}};
+  /* This is fixture setup, not a request to run uid-2's evaluator. */
+  run_test_property_update_from_evaluator(n2,&update);
 
   object* n3=onn_get_from_cache("uid-3");
 
@@ -618,7 +755,9 @@ void test_local_notify() {
   tests_assert_equal(object_property(n3, "n2"      ), "uid-2",   "uid-3 links to uid-2");
   tests_assert_equal(object_property(n3, "n2:state"), "good",    "can still see through link");
 
-  onn_set_evaluators("eval_local_notify_n2", pre_evaluate_n2, evaluate_local_notify_n2, post_evaluate_n2, 0);
+  onn_set_evaluators("eval_local_notify_n2", pre_evaluate_n2,
+                     evaluate_local_notify_n2, post_evaluate_n2,
+                     apply_test_property_update, 0);
   onn_set_evaluators("eval_local_notify_n3", evaluate_local_notify_n3, 0);
   object_set_evaluator(n2, "eval_local_notify_n2");
   object_set_evaluator(n3, "eval_local_notify_n3");
@@ -629,8 +768,10 @@ void test_local_notify() {
 
   tests_assert_equal(object_property(n2, "state"), "better:",  "can see state update 6");
 
-  object_property_add(n3, "Notifying", "uid-2");
-  object_property_set(n3, "state", "changed");
+  test_property_update update={TEST_PROPERTY_UPDATE_TAG,2,
+    {{TEST_PROPERTY_ADD,"Notifying","uid-2"},
+     {TEST_PROPERTY_SET,"state","changed"}}};
+  run_test_property_update_from_evaluator(n3,&update);
 }
 
 // ---------------------------------------------------------------------------------
@@ -730,7 +871,8 @@ void test_from_text() {
   object* n2=onn_get_from_cache("uid-2");
   object* n3=onn_get_from_cache("uid-3");
   onn_set_evaluators("eval_remote_notify_n1", evaluate_remote_notify_n1, 0);
-  onn_set_evaluators("eval_remote_notify_n2", evaluate_remote_notify_n2, 0);
+  onn_set_evaluators("eval_remote_notify_n2", evaluate_remote_notify_n2,
+                     apply_test_property_update, 0);
   onn_set_evaluators("eval_remote_notify_n4", evaluate_remote_notify_n4, 0);
   object_set_evaluator(n1, "eval_remote_notify_n1");
   object_set_evaluator(n2, "eval_remote_notify_n2");
@@ -763,10 +905,18 @@ void test_from_text() {
   char* totext="UID: uid-4 Ver: 321 Eval: eval_remote_notify_n4 Notify: uid-1 uid-2 is: remote state ab: m\\: :c:d\\: n n3: uid-3 x:y: a :z:q\\: b last: one";
   tests_assert_equal(object_to_text(        n4,textbuff,TEXTBUFFLEN,OBJECT_TO_TEXT_PERSIST), totext, "gives same text back from reconstruction 1");
 
-                    object_property_set(   n4, "state", "good");
+  onn_set_evaluators("eval_remote_notify_n4", apply_test_property_update, 0);
+  test_property_update n4_update={TEST_PROPERTY_UPDATE_TAG,1,
+    {{TEST_PROPERTY_SET,"state","good"}}};
+  run_test_property_update("uid-4",&n4_update);
+  onn_set_evaluators("eval_remote_notify_n4", evaluate_remote_notify_n4, 0);
+
   tests_assert_equal(object_property(       n4, "n3:is"), "local-state",   "object_new_from traverses n3:is" );
   tests_assert_equal(object_property(       n4, "state"), "good",          "object_new_from creates usable object");
-                    object_property_set(   n3, "is", "local state");
+
+  test_property_update n3_update={TEST_PROPERTY_UPDATE_TAG,1,
+    {{TEST_PROPERTY_SET,"is","local state"}}};
+  run_test_property_update_from_evaluator(n3,&n3_update);
 
   text="UID: uid-nx Ver: 543 Cache: keep-active Devices: uid-x Notify: uid-1 uid-2 is: remote state n3: uid-3";
   object* nx=object_new_from(text);  // note object_new_from isn't meant for parsing remote object text!
@@ -846,7 +996,10 @@ void test_persistence() {
 
   object_set_cache(n1, "keep-active");
 
-  onn_set_evaluators("eval_persistence_n1", evaluate_persistence_n1, 0);
+  /* Keep the two state transitions separate. The notification queue
+     coalesces repeated alerts for the same observer, so updating and then
+     mutating n1 in one evaluator chain cannot test both snapshots. */
+  onn_set_evaluators("eval_persistence_n1", apply_test_property_update, 0);
   onn_set_evaluators("eval_persistence_n4", evaluate_persistence_n4_before, 0);
 
   object_set_evaluator(n1, "eval_persistence_n1");
@@ -854,11 +1007,17 @@ void test_persistence() {
 
   tests_assert_equal(object_property(n4, "n3:n2:n1:state:1"), "good",   "n4 can look through objects in the cache");
   tests_assert_equal(object_property(n4, "n3:n2:n1:state:2"), "mostly", "n4 can look through objects in the cache");
-  tests_assert(object_property_set(  n1, "state", "good: good"),        "can change n1 to good: good (awaiting n3/n4 to be notified)");
+  test_property_update update={TEST_PROPERTY_UPDATE_TAG,1,
+    {{TEST_PROPERTY_SET,"state","good: good"}}};
+  run_test_property_update("uid-1",&update);
 
-  onn_loop();
-
+  /* The first notification has now observed the good: good state. Switch
+     the observer, then run n1's second transition as a distinct request so
+     its alert cannot coalesce with the first. */
   onn_set_evaluators("eval_persistence_n4", evaluate_persistence_n4_after, 0);
+  onn_set_evaluators("eval_persistence_n1", evaluate_persistence_n1, 0);
+  onn_run_evaluators("uid-1",0);
+  drain_onn();
 
   // not currently testing anything here REVISIT
 //object* nn=object_new("uid-n", "eval_default", "volatile");
@@ -906,33 +1065,58 @@ void test_persistence() {
 }
 
 uint8_t evaluate_timer_n4_called=0;
+uint8_t evaluate_timer_observer_called=0;
 
-bool evaluate_timer_n4(object* n4, void* d) {
+bool evaluate_timer_n4(object* timer, void* d) {
+  (void)d;
   evaluate_timer_n4_called++;
-  if(evaluate_timer_n4_called==1){
-    tests_assert_equal(object_property(n4, "Alerted"), "uid-2", "uid-4 was alerted by uid-2 first");
-    tests_assert_equal(object_property(n4, "Timer"),   "150",   "Timer is 150 on notification from uid-2");
-  }
   if(evaluate_timer_n4_called==2){
-    tests_assert_equal(object_property(n4, "Timer"),     "0",   "Timer is zero on timeout");
+    tests_assert_equal(object_property(timer, "Timer"), "0",
+                       "Timer is zero on timeout");
   }
+  return true;
+}
+
+bool evaluate_timer_observer(object* observer, void* d) {
+  (void)d;
+  evaluate_timer_observer_called++;
+  tests_assert_equal(object_property(observer,"timer:Timer"),"0",
+                     "observer sees committed Timer zero on timeout");
   return true;
 }
 
 void test_timer() {
 
-  object* n2=onn_get_from_cache("uid-2");
-  object* n4=onn_get_from_cache("uid-4");
+  /* Use isolated objects: uid-4 already has unrelated pending alert traffic. */
+  onn_set_evaluators("eval_timer_n4", evaluate_timer_n4,
+                     apply_test_property_update, 0);
+  onn_set_evaluators("eval_timer_observer", evaluate_timer_observer, 0);
 
-  onn_set_evaluators("eval_timer_n4", evaluate_timer_n4, 0);
-  object_set_evaluator(n4, "eval_timer_n4");
+  object* timer=object_new(0,"eval_timer_n4","timer test");
+  object* observer=object_new(0,"eval_timer_observer","timer observer");
+  tests_assert(timer && observer,"timer test objects created");
+  if(!timer || !observer) return;
 
-  object_property_set(n2, "n4", "uid-4");
+  char* timer_uid=object_property(timer,"UID");
+  tests_assert(object_property_set(observer,"timer",timer_uid),
+               "timer observer links to timer object");
+  tests_assert(!object_property(observer,"timer:Timer"),
+               "observer subscribes before Timer is set");
 
-  object_property_set(n4, "Timer", "150");
+  evaluate_timer_n4_called=0;
+  evaluate_timer_observer_called=0;
 
-  tests_assert_equal(object_property(    n4, "Timer"),    "150", "Timer is 150");
-  tests_assert_equal(object_property(    n2, "n4:Timer"), "150", "n4:Timer is 150");
+  test_property_update timer_update={TEST_PROPERTY_UPDATE_TAG,1,
+    {{TEST_PROPERTY_SET,"Timer","300"}}};
+  run_test_property_update(timer_uid,&timer_update);
+
+  tests_assert_equal(object_property(timer,"Timer"),"300",
+                     "Timer is set inside its evaluator transaction");
+  tests_assert_equal_num(evaluate_timer_n4_called,1,
+                         "timer-setting evaluator ran once immediately");
+
+  tests_assert_equal(object_property(observer,"timer:Timer"),"300",
+                     "observer can read the active Timer");
 }
 
 // ---------------------------------------------------------------------------------
@@ -1010,10 +1194,51 @@ static bool transaction_reorder_property(object* shadow, void* context){
   return object_property_set(shadow,"alpha","one");
 }
 
+static bool transaction_add_remove_notify(object* shadow, void* context){
+  const char* uid=context;
+  if(object_property_add(shadow,"Notifying",(char*)uid)==OBJECT_EDIT_FAILED)
+    return false;
+  return object_property_remove(shadow,"Notifying",(char*)uid)!=OBJECT_EDIT_FAILED;
+}
+
+typedef struct {
+  object_transaction_mutator mutate;
+  void* context;
+  object_transaction_result result;
+  object_edit_result notify_result;
+  char* notify_uid;
+} transaction_evaluator_request;
+
+static bool evaluate_transaction_target(object* shadow, void* data){
+  transaction_evaluator_request* request=(transaction_evaluator_request*)data;
+  if(!request) return true;
+  if(request->notify_uid){
+    request->notify_result=
+      object_property_setwise_insert(shadow,"Notifying",request->notify_uid);
+    return request->notify_result!=OBJECT_EDIT_FAILED;
+  }
+  request->result=object_transaction(shadow,request->mutate,request->context);
+  return request->result!=OBJECT_TRANSACTION_FAILED;
+}
+
+static object_transaction_result run_transaction_in_evaluator(
+    object_transaction_mutator mutate, void* context){
+  transaction_evaluator_request request={
+    .mutate=mutate,
+    .context=context,
+    .result=OBJECT_TRANSACTION_FAILED
+  };
+  onn_run_evaluators("uid-transaction-target",&request);
+  onn_loop();
+  return request.result;
+}
+
 void test_transactions(){
 
   onn_set_evaluators("eval_transaction_watcher",evaluate_transaction_watcher,0);
-  object* target=object_new("uid-transaction-target",0,"transaction-target");
+  onn_set_evaluators("eval_transaction_target",evaluate_transaction_target,0);
+  object* target=object_new("uid-transaction-target",
+                            "eval_transaction_target","transaction-target");
   object* watcher=object_new("uid-transaction-watcher",
                              "eval_transaction_watcher","transaction-watcher");
   tests_assert(target && watcher,"can create transaction test objects");
@@ -1029,9 +1254,56 @@ void test_transactions(){
   transaction_watcher_calls=0;
 
   int32_t version=object_property_int32(target,"Ver");
-  tests_assert_equal_num(object_property_setwise_insert(
-                           target,"Notifying","uid-transaction-watcher"),
-                         OBJECT_EDIT_CHANGED,
+  const char* outside_values[]={"one","two"};
+  tests_assert_equal_num(object_property_set(target,"outside-evaluator","no"),
+                         OBJECT_EDIT_FAILED,
+                         "observed object rejects a direct property set");
+  tests_assert_equal_num(object_property_add(target,"outside-list","no"),
+                         OBJECT_EDIT_FAILED,
+                         "observed object rejects a direct append");
+  tests_assert_equal_num(object_property_insert(target,"outside-list","no"),
+                         OBJECT_EDIT_FAILED,
+                         "observed object rejects a direct insert");
+  tests_assert_equal_num(object_property_remove(target,"alpha","one"),
+                         OBJECT_EDIT_FAILED,
+                         "observed object rejects a direct remove");
+  tests_assert_equal_num(object_property_set_n(target,"list",1,"no"),
+                         OBJECT_EDIT_FAILED,
+                         "observed object rejects a direct indexed set");
+  tests_assert_equal_num(object_property_set_fmt(target,"outside-format","%s","no"),
+                         OBJECT_EDIT_FAILED,
+                         "observed object rejects a direct formatted set");
+  tests_assert_equal_num(object_property_set_list(target,"outside-list","one","two",(char*)0),
+                         OBJECT_EDIT_FAILED,
+                         "observed object rejects a direct list replacement");
+  tests_assert_equal_num(object_property_add_list(target,"outside-list","one","two",(char*)0),
+                         OBJECT_EDIT_FAILED,
+                         "observed object rejects a direct list append");
+  tests_assert_equal_num(object_property_copy(target,"alpha","outside-copy"),
+                         OBJECT_EDIT_FAILED,
+                         "observed object rejects a direct property copy");
+  tests_assert_equal_num(object_property_set_values(target,"outside-list",outside_values,2),
+                         OBJECT_EDIT_FAILED,
+                         "observed object rejects a direct array set");
+  tests_assert_equal_num(object_property_setwise_insert(target,"Notifying","uid-transaction-watcher"),
+                         OBJECT_EDIT_FAILED,
+                         "observed object rejects a direct notification side effect");
+  tests_assert(!object_property(target,"outside-evaluator") &&
+               !object_property(target,"outside-format") &&
+               !object_property(target,"outside-copy") &&
+               !object_property(target,"outside-list"),
+               "rejected direct mutations leave the object unchanged");
+  tests_assert_equal_num(object_transaction(target,transaction_change_many,0),
+                         OBJECT_TRANSACTION_FAILED,
+                         "observed object rejects a transaction outside its evaluator");
+
+  transaction_evaluator_request notify_request={
+    .notify_uid="uid-transaction-watcher",
+    .notify_result=OBJECT_EDIT_FAILED
+  };
+  onn_run_evaluators("uid-transaction-target",&notify_request);
+  onn_loop();
+  tests_assert_equal_num(notify_request.notify_result,OBJECT_EDIT_CHANGED,
                          "repeated Notifying insertion reports its re-alert action");
   tests_assert_equal_num(object_property_int32(target,"Ver"),version,
                          "repeated Notifying insertion leaves Ver unchanged");
@@ -1040,7 +1312,15 @@ void test_transactions(){
                          "repeated Notifying insertion re-alerts subscriber");
   transaction_watcher_calls=0;
   object_transaction_result result=
-    object_transaction(target,transaction_abort_after_edit,0);
+    run_transaction_in_evaluator(transaction_add_remove_notify,
+                                 "uid-transaction-temporary");
+  tests_assert_equal_num(result,OBJECT_TRANSACTION_UNCHANGED,
+                         "cancelled subscription edit is a transaction no-op");
+  onn_loop();
+  tests_assert_equal_num(transaction_watcher_calls,0,
+                         "cancelled subscription edit does not re-alert observers");
+
+  result=run_transaction_in_evaluator(transaction_abort_after_edit,0);
   tests_assert_equal_num(result,OBJECT_TRANSACTION_FAILED,
                          "failed transaction reports Failed");
   tests_assert(!object_property(target,"rollback-only"),
@@ -1051,7 +1331,7 @@ void test_transactions(){
   tests_assert_equal_num(transaction_watcher_calls,0,
                          "failed transaction does not notify subscribers");
 
-  result=object_transaction(target,transaction_change_many,0);
+  result=run_transaction_in_evaluator(transaction_change_many,0);
   tests_assert_equal_num(result,OBJECT_TRANSACTION_CHANGED,
                          "multi-edit transaction reports Changed");
   version++;
@@ -1068,7 +1348,7 @@ void test_transactions(){
                          "changed transaction notifies subscriber once");
   transaction_watcher_calls=0;
 
-  result=object_transaction(target,transaction_no_change,0);
+  result=run_transaction_in_evaluator(transaction_no_change,0);
   tests_assert_equal_num(result,OBJECT_TRANSACTION_UNCHANGED,
                          "no-op transaction reports Unchanged");
   tests_assert_equal_num(object_property_int32(target,"Ver"),version,
@@ -1078,7 +1358,7 @@ void test_transactions(){
                          "no-op transaction does not notify subscribers");
 
   mutation_result_checks checks={0};
-  result=object_transaction(target,transaction_check_mutation_results,&checks);
+  result=run_transaction_in_evaluator(transaction_check_mutation_results,&checks);
   tests_assert_equal_num(result,OBJECT_TRANSACTION_CHANGED,
                          "add-list wrapper changes the object while other mutations are no-ops");
   tests_assert_equal_num(checks.set_same,OBJECT_EDIT_UNCHANGED,
@@ -1105,7 +1385,7 @@ void test_transactions(){
                          "changed wrapper transaction notifies subscribers once");
   transaction_watcher_calls=0;
 
-  result=object_transaction(target,transaction_reorder_property,0);
+  result=run_transaction_in_evaluator(transaction_reorder_property,0);
   tests_assert_equal_num(result,OBJECT_TRANSACTION_CHANGED,
                          "insertion-order-only transaction reports Changed");
   version++;
@@ -1149,21 +1429,20 @@ void run_onn_tests() {
 
   test_device();
 
-  onn_loop();
+  drain_onn();
 
   test_local_state();
 
-  onn_loop();
+  drain_onn();
 
   tests_assert(         !evaluate_setup_called,              "evaluate_setup was not called");
-  tests_assert(         !evaluate_local_state_n2_called,     "evaluate_local_state_n2 was not called");
+  tests_assert_equal_num(evaluate_local_state_n2_called, 1,
+                         "evaluate_local_state_n2 handled an explicit evaluator request");
   tests_assert_equal_num(evaluate_local_state_n3_called, 1,  "evaluate_local_state_n3 was called");
 
   test_local_notify();
 
-  onn_loop();
-  onn_loop();
-  onn_loop();
+  drain_onn();
 
   tests_assert_equal_num(pre_evaluate_n2_called, 2,           "pre_evaluate_n2 was called twice");
   tests_assert_equal_num(evaluate_local_notify_n2_called, 2,  "evaluate_local_notify_n2 was called twice");
@@ -1175,11 +1454,7 @@ void run_onn_tests() {
 
   test_remote_object();
 
-  onn_loop();
-  onn_loop();
-  onn_loop();
-  onn_loop();
-  onn_loop();
+  drain_onn();
 
   tests_assert_equal_num(evaluate_remote_notify_n1_called, 1, "evaluate_remote_notify_n1 was called");
   tests_assert_equal_num(evaluate_remote_notify_n2_called, 2, "evaluate_remote_notify_n2 was called twice");
@@ -1193,8 +1468,7 @@ void run_onn_tests() {
   start_persist_timer=(uint32_t)time_ms(); // restart from the reload
   uint32_t e;
 
-  onn_loop();
-  onn_loop();
+  drain_onn();
 
   tests_assert_equal_num(evaluate_persistence_n1_called,        1, "evaluate_persistence_n1 was called");
   tests_assert_equal_num(evaluate_persistence_n4_before_called, 1, "evaluate_persistence_n4_before was called");
@@ -1216,33 +1490,28 @@ void run_onn_tests() {
 
   } /* -------------------------------- */ {
 
-  uint32_t s=(uint32_t)time_ms();
-  uint32_t e;
-
   test_timer();
 
-  e=(uint32_t)time_ms() - s; log_write(">>>> time passed after test_timer %lu\n", e);
+  /* Measure from after the Timer edit has committed, not before test setup. */
+  uint64_t timer_set_at=time_ms();
 
-  onn_loop();
-  onn_loop();
+  uint64_t before_deadline=timer_set_at+150;
+  uint64_t now=time_ms();
+  if(now<before_deadline) time_delay_ms((uint32_t)(before_deadline-now));
+  drain_onn();
+  tests_assert_equal_num(evaluate_timer_n4_called, 1,
+                         "timer evaluator has not run before its deadline");
+  tests_assert_equal_num(evaluate_timer_observer_called,0,
+                         "observer has not been notified before expiry");
 
-  tests_assert_equal_num(evaluate_timer_n4_called, 1, "evaluate_timer_n4 was not called immediately");
-
-  e=(uint32_t)time_ms() - s; log_write(">>>> time passed after evaluators %lu\n", e);
-
-  time_delay_ms(100-e);
-
-  e=(uint32_t)time_ms() - s; log_write(">>>> time passed after waiting %lu\n", e);
-
-  tests_assert_equal_num(evaluate_timer_n4_called, 1, "evaluate_timer_n4 was not called after 100");
-
-  time_delay_ms(180-e);
-
-  e=(uint32_t)time_ms() - s; log_write(">>>> time passed after waiting %lu\n", e);
-
-  onn_loop();
-
-  tests_assert_equal_num(evaluate_timer_n4_called, 2, "evaluate_timer_n4 was called again, after 180");
+  uint64_t after_deadline=timer_set_at+350;
+  now=time_ms();
+  if(now<after_deadline) time_delay_ms((uint32_t)(after_deadline-now));
+  drain_onn();
+  tests_assert_equal_num(evaluate_timer_n4_called, 2,
+                         "timer evaluator ran on expiry");
+  tests_assert_equal_num(evaluate_timer_observer_called,1,
+                         "observer notified once after Timer was committed to zero");
 
   } /* -------------------------------- */
 

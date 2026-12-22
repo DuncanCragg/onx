@@ -435,9 +435,12 @@ bool evaluate_user_2d(object* usr, void* user_event_) {
   }
 #endif
 
-  // REVISIT: was disabling touch for this before...
+  // Helpers use the shared user pointer; make it refer to this evaluator's
+  // transaction shadow for the duration of the callback.
+  object* previous_user=user;
+  user=usr;
   bool go_on = do_evaluate_user_2d(usr, user_event);
-  // REVISIT: ...and enabling it again
+  user=previous_user;
 
 #ifdef DO_LOG_USER_WORK
   log_write("%ld %ld\n", current_time, (uint32_t)time_ms()-current_time);
