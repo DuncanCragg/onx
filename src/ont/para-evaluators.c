@@ -108,11 +108,6 @@ static bool evaluate_para_edit_intent(object* o) {
   return true;
 }
 
-bool evaluate_para_requests(object* o, void* d) {
-  if(!o || !object_property_contains(o, "is", "para")) return true;
-  return evaluate_para_edit_intent(o);
-}
-
 static bool finish_para_edit(object* shadow, void* context) {
   (void)context;
   bool edit_done = object_property_contains(shadow, "edit-done", "true");
@@ -128,6 +123,19 @@ static bool finish_para_edit(object* shadow, void* context) {
     return false;
   return true;
 }
+
+bool evaluate_para_requests(object* o, void* d) {
+  if(!o || !object_property_contains(o, "is", "para")) return true;
+  if(!evaluate_para_edit_intent(o)) return false;
+  /* The evaluator dispatcher already owns an outer transaction for this
+     callback. Finish our own edit in that same shadow so text and ver-edit
+     become one version/persist/notify commit. The later generic wrap-up
+     evaluator remains for edit-done markers created by other rule callbacks. */
+  if(object_property_contains(o, "edit-done", "true"))
+    return finish_para_edit(o, 0);
+  return true;
+}
+
 
 bool evaluate_para_wrapup(object* o, void* d) {
   if(!o || !object_property_contains(o, "is", "para") ||
