@@ -41,8 +41,6 @@ static bool set_para_text_sequence(object* shadow, void* context) {
                                     update->sequence->n);
 }
 
-/* Paragraph editing changes the desired sequence directly. No ONR keypaths or
-   rule expressions are constructed for semantic paragraph requests. */
 static bool para_apply_ui_edit(object* request, para_text_operation operation,
                                uint16_t index, const char* value,
                                const char* expected) {
@@ -196,6 +194,7 @@ static void para_request_finish_update(object* request, char* target_uid,
    pending state; otherwise the intent is rebased and, when requested, pinged. */
 static bool para_reconcile_intent(char* target_uid, object* target,
                                   object* request, bool send) {
+
   if(!target_uid || !target || !request ||
      !object_property(request, "base-ver-edit")) return true;
 
@@ -256,6 +255,8 @@ static void submit_para_edit(char* target_uid,
   para_request_finish_update(request, target_uid, target);
 }
 
+// ------------------------------------------------------------
+
 void para_edit_set(char* target_uid, char* val) {
   if(!target_uid || !val) return;
   submit_para_edit(target_uid, PARA_SET_TEXT, 0, val, 0);
@@ -285,6 +286,8 @@ void para_edit_delete_this(char* target_uid, uint16_t index, char* val) {
   if(!target_uid || !val) return;
   submit_para_edit(target_uid, PARA_DELETE_EXPECTING_TEXT, index, 0, val);
 }
+
+// ------------------------------------------------------------
 
 object* para_edit_intent_for(char* target_uid) {
   return get_or_make_response_for(target_uid,
