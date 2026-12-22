@@ -274,7 +274,9 @@ void time_delay_us(uint32_t us) {
 
 static int time_alloc_slot(void) {
   for (unsigned i = 0; i < TIME_MAX_TIMERS; i++) {
-    if (!slots[i].active) return (int)i;
+    /* A cancelled timer with queued callbacks still owns its generation slot.
+       Reusing it would let old queue entries decrement the new timer's count. */
+    if(!slots[i].active && !slots[i].queued_count) return (int)i;
   }
   return -1;
 }
