@@ -11,6 +11,8 @@
 
 #include <lib/tests.h>
 
+extern void onn_recv_object(object* n);
+
 // ---------------------------------------------------------------------------------
 
 #define TEXTBUFFLEN 256
@@ -745,6 +747,25 @@ void test_remote_object() {
   char* n5text="UID: uid-5 Ver: 0 Devices: shell Notify: uid-2 uid-3";
 
   tests_assert_equal(object_to_text(n5,textbuff,TEXTBUFFLEN,OBJECT_TO_TEXT_PERSIST), n5text, "converts remote shell uid-5 to correct text");
+
+  /* A newer remote object replaces properties/version and merges Devices and
+     Notify metadata. These updates must all be accepted together. */
+  char* update_text="UID: uid-5 Ver: 1 Devices: uid-x Notify: uid-3 uid-4 is: remote state: updated";
+  object* incoming=object_from_text(update_text,true);
+  tests_assert(incoming!=0,"builds a newer remote object update");
+  if(incoming){
+    onn_recv_object(incoming);
+    tests_assert_equal(object_property(n5,"Ver"),"1",
+                       "accepts the newer remote object version");
+    tests_assert_equal(object_property(n5,"Devices"),"uid-x",
+                       "replaces the remote Devices metadata");
+    tests_assert_equal(object_property(n5,"state"),"updated",
+                       "replaces remote object properties");
+    char merged_text[MAX_OBJ_TEXT_LEN];
+    object_to_text(n5,merged_text,sizeof(merged_text),OBJECT_TO_TEXT_PERSIST);
+    tests_assert(strstr(merged_text,"Notify: uid-2 uid-3 uid-4")!=0,
+                 "merges remote Notify metadata without losing existing subscribers");
+  }
 }
 
 void test_local_notify() {
