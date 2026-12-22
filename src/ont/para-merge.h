@@ -14,6 +14,15 @@ typedef struct {
   uint16_t n;
 } para_sequence;
 
+/* Shared ONN-loop scratch. Sequences borrow value strings and this workspace is
+   deliberately non-reentrant, matching para_sequence_merge3's static LCS
+   scratch. UI and target evaluators use it sequentially on the ONN loop. */
+typedef struct {
+  para_sequence base, desired, current, merged;
+} para_sequence_workspace;
+
+para_sequence_workspace* para_sequence_work(void);
+
 /* Read an ONN property sequence without serialising it through text. */
 bool para_sequence_from_property(para_sequence* sequence, object* o, char* path);
 
