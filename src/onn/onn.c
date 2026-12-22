@@ -405,7 +405,7 @@ char* get_val(char** sp) {
   while(isspace(**p)) (*p)++;
   if(!**p) return 0;
   char* c=strstr(*p, ": ");
-  while(c && c>*p && *(c-1)=='\\') c=strstr(c+1, ": ");
+  while(c && c>(char*)*p && *(c-1)=='\\') c=strstr(c+1, ": ");
   char* r=0;
   if(!c){
     unsigned char* s=strrchr(*p, 0);

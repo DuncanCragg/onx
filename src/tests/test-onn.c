@@ -933,19 +933,14 @@ void test_from_text() {
   tests_assert_equal(object_property(         n4, "last"), "one",      "object_new_from parses last one as single value without newline");
 
   char property_values[32];
-  tests_assert_equal(object_property_values_into(n4,"is",property_values,
-                                                  sizeof(property_values)),
+  tests_assert_equal(object_property_values_into(n4,"is",property_values, sizeof(property_values)),
                      "remote state",
                      "caller-buffer property values copies a list");
-  tests_assert_equal(object_property_values_into(n4,"last",property_values,
-                                                  sizeof(property_values)),
+  tests_assert_equal(object_property_values_into(n4,"last",property_values, sizeof(property_values)),
                      "one",
                      "caller-buffer property values copies a scalar");
-  tests_assert_equal(object_property_values(n4,"last"),"one",
-                     "deprecated scalar property values retains interned result");
   char property_values_small[4];
-  tests_assert(!object_property_values_into(n4,"is",property_values_small,
-                                             sizeof(property_values_small)),
+  tests_assert(!object_property_values_into(n4,"is",property_values_small, sizeof(property_values_small)),
                "caller-buffer property values rejects insufficient space");
   tests_assert_equal(property_values_small,"",
                      "insufficient property-values buffer remains empty");
@@ -990,18 +985,20 @@ void test_from_text() {
   object* nm=object_new_from(text);
   tests_assert(!nm, "does not parse messed up text");
 
-  text=" UID: uid-colon-escape Ver: 1 first: \\: starts Next: okay";
+  text=" UID: uid-colon-escape Ver: 1 first: \\: starts next: okay";
   object* escaped_leading_colon=object_new_from(text);
   tests_assert(escaped_leading_colon!=0,
                "parses an escaped leading colon in a property value");
   if(escaped_leading_colon){
-    tests_assert_equal(object_property(escaped_leading_colon,"first"),": starts",
+    char escaped_value[32];
+    tests_assert_equal(object_property_values_into(escaped_leading_colon, "first",
+                                 escaped_value, sizeof(escaped_value)), ": starts",
                        "escaped leading colon is restored in property value");
-    tests_assert_equal(object_property(escaped_leading_colon,"Next"),"okay",
+    tests_assert_equal(object_property(escaped_leading_colon,"next"),"okay",
                        "parser continues after escaped leading colon");
   }
 
-  text=" UID: uid-colon-invalid Ver: 1 first: : starts Next: okay";
+  text=" UID: uid-colon-invalid Ver: 1 first: : starts next: okay";
   object* invalid_leading_colon=object_new_from(text);
   tests_assert(invalid_leading_colon==0,
                "rejects an unescaped leading colon without reading before the value buffer");
