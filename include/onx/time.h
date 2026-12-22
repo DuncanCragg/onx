@@ -32,11 +32,10 @@ void     time_delay_us(uint32_t us);
 void     time_es_set(uint64_t es); // set current epoch seconds
 uint64_t time_es();                // Unix epoch seconds
 
-/* Timer callback context is platform-specific. ESP32 ISR-dispatch callbacks
- * run in interrupt context: no allocation/free, logging, blocking, or
- * non-ISR-safe peripheral/application calls. Add IRAM_ATTR when required by
- * the SDK configuration. Platforms that defer callbacks dispatch them from
- * normal execution via irq_callbacks_loop(). */
+/* Timer callbacks run in normal execution context: nRF52 callbacks are
+ * deferred through irq_callbacks_loop(); ESP32 callbacks run on the esp_timer
+ * task. Callbacks should still be short. ESP32 time_stop() must be called from
+ * an application task, not from a timer callback. */
 typedef void (*time_up_cb)(void* arg);
 
 /* Return an opaque non-zero timer handle, or 0 if creation fails or is
