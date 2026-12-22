@@ -55,7 +55,6 @@ static bool    transaction_metadata_path(char* path);
 static bool    object_mutation_allowed(object* n);
 static size_t  property_value_count(item* i);
 
-static uint16_t active_evaluator_depth=0;
 static bool    add_notify(object* o, char* notifyuid);
 static bool    rem_notify(object* o, char* notifyuid);
 static void    save_and_notify(object* n);
@@ -104,7 +103,7 @@ typedef struct object {
 } object;
 
 typedef struct evaluator_run {
-  object* object;
+  object* target;
   struct evaluator_run* previous;
 } evaluator_run;
 
@@ -112,7 +111,7 @@ static evaluator_run* active_evaluators=0;
 
 static bool evaluator_is_running(object* o){
   for(evaluator_run* run=active_evaluators; run; run=run->previous)
-    if(run->object==o) return true;
+    if(run->target==o) return true;
   return false;
 }
 
@@ -1996,7 +1995,7 @@ object_transaction_result object_transaction(object* n,
   if(!n || !n->properties || !mutate) return OBJECT_TRANSACTION_FAILED;
 
   bool nested=n->transaction!=0;
-  if(!nested && list_size(n->notifies) && !active_evaluator_depth)
+  if(!nested && list_size(n->notifies) && !active_evaluators)
     return OBJECT_TRANSACTION_FAILED;
 
   transaction_context transaction={0};
@@ -2411,7 +2410,6 @@ void run_evaluators(object* o, void* data, value* alerted, bool timedout){
   evaluator_run frame={o,active_evaluators};
   active_evaluators=&frame;
   o->alerted=alerted? alerted: 0;
-  active_evaluator_depth++;
 
   if(timedout &&
      object_transaction(o,expire_timer_transaction,0)==OBJECT_TRANSACTION_FAILED)
@@ -2434,7 +2432,6 @@ void run_evaluators(object* o, void* data, value* alerted, bool timedout){
   }
 
   o->alerted=0;
-  active_evaluator_depth--;
   active_evaluators=frame.previous;
 }
 
