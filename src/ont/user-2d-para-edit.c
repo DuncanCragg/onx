@@ -17,13 +17,6 @@ typedef enum {
   PARA_DELETE_EXPECTING_TEXT
 } para_text_operation;
 
-typedef enum {
-  PARA_RECEIPT_NONE,
-  PARA_RECEIPT_ACCEPTED,
-  PARA_RECEIPT_CONFLICT,
-  PARA_RECEIPT_LIMIT
-} para_receipt_status;
-
 
 static bool para_sequence_from_text(para_sequence* sequence, const char* text,
                                     char* storage, size_t storage_size) {
@@ -167,29 +160,13 @@ static bool para_reset_base(object* request, object* target, char* target_uid) {
   return para_update_intent(request, &text, &text, version, target_uid);
 }
 
-static para_receipt_status para_intent_receipt(object* target, object* request) {
-  if(!target || !request) return PARA_RECEIPT_NONE;
-
+static para_intent_receipt_status para_intent_receipt(object* target,
+                                                       object* request) {
+  if(!target || !request) return PARA_INTENT_RECEIPT_NONE;
   char* intent_uid = object_property(request, "UID");
-  if(!is_uid(intent_uid)) return PARA_RECEIPT_NONE;
-
-  char fingerprint[17];
-  snprintf(fingerprint, sizeof(fingerprint), "%016llx",
-           (unsigned long long)para_intent_fingerprint(request));
-
-  char receipt_path[MAX_PATH_LEN];
-  if(!para_intent_receipt_path(intent_uid, receipt_path, sizeof(receipt_path)))
-    return PARA_RECEIPT_NONE;
-
-  char* receipt = object_property(target, receipt_path);
-  if(!receipt || strncmp(receipt, fingerprint, 16) || receipt[16] != ' ')
-    return PARA_RECEIPT_NONE;
-
-  const char* status = receipt + 17;
-  if(!strcmp(status, "accepted")) return PARA_RECEIPT_ACCEPTED;
-  if(!strcmp(status, "conflict")) return PARA_RECEIPT_CONFLICT;
-  if(!strcmp(status, "limit")) return PARA_RECEIPT_LIMIT;
-  return PARA_RECEIPT_NONE;
+  if(!is_uid(intent_uid)) return PARA_INTENT_RECEIPT_NONE;
+  return para_intent_receipt_get(target, intent_uid,
+                                 para_intent_fingerprint(request));
 }
 
 static bool para_retry_due(object* request, const char* target_version) {
@@ -247,7 +224,7 @@ static void para_reconcile_intent(char* target_uid, object* target,
      !object_property(request, "base-ver-edit")) return;
 
   para_receipt_status receipt = para_intent_receipt(target, request);
-  if(receipt == PARA_RECEIPT_CONFLICT || receipt == PARA_RECEIPT_LIMIT) return;
+  if(receipt == PARA_INTENT_RECEIPT_CONFLICT || receipt == PARA_INTENT_RECEIPT_LIMIT) return;
 
   para_sequence_workspace* work = para_sequence_work();
   para_sequence* base = &work->base;
@@ -265,7 +242,7 @@ static void para_reconcile_intent(char* target_uid, object* target,
   char* version = object_property(target, "ver-edit");
   if(!version) version = "1";
 
-  if(receipt == PARA_RECEIPT_ACCEPTED) {
+  if(receipt == PARA_INTENT_RECEIPT_ACCEPTED) {
     if(result == PARA_MERGE_OK && para_sequence_equal(merged, current)) {
       /* The paragraph still contains the accepted change: retire the intent. */
       if(!para_update_intent(request, current, current, version, 0))
@@ -311,8 +288,8 @@ static void submit_para_edit(char* target_uid,
 
   char* edit_error = object_property(request, "edit-error");
   para_receipt_status receipt = para_intent_receipt(target, request);
-  if(edit_error || receipt == PARA_RECEIPT_CONFLICT ||
-     receipt == PARA_RECEIPT_LIMIT) {
+  if(edit_error || receipt == PARA_INTENT_RECEIPT_CONFLICT ||
+     receipt == PARA_INTENT_RECEIPT_LIMIT) {
     /* A new explicit user action resolves the old failed/conflicted intent:
        start afresh from the paragraph as it exists now. */
     if(!para_reset_base(request, target, target_uid)) {
@@ -407,8 +384,8 @@ para_text_view* para_text_view_of(char* path) {
   bool conflict = false;
   if(request && target) {
     para_receipt_status receipt = para_intent_receipt(target, request);
-    conflict = receipt == PARA_RECEIPT_CONFLICT;
-    if(receipt == PARA_RECEIPT_LIMIT) error = true;
+    conflict = receipt == PARA_INTENT_RECEIPT_CONFLICT;
+    if(receipt == PARA_INTENT_RECEIPT_LIMIT) error = true;
   }
 
   bool pending = request && !error &&
