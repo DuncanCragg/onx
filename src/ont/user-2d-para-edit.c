@@ -199,7 +199,8 @@ static bool para_retry_due(object* request, const char* target_version) {
   char* previous_version = object_property_peek(request, "retry-target-ver");
   if(!previous_version || strcmp(previous_version, target_version)) return true;
 
-  uint32_t last = (uint32_t)object_property_int32(request, "retry-at-ms");
+  char* last_text = object_property_peek(request, "retry-at-ms");
+  uint32_t last = last_text? (uint32_t)strtoul(last_text, 0, 10): 0;
   uint32_t now = (uint32_t)time_ms();
   return (uint32_t)(now - last) >= PARA_INTENT_RETRY_MS;
 }
