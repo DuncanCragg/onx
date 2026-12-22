@@ -24,9 +24,6 @@ typedef enum {
   PARA_RECEIPT_LIMIT
 } para_receipt_status;
 
-static struct {
-  para_sequence base, desired, current, merged;
-} para_intent_work;
 
 static bool para_sequence_from_text(para_sequence* sequence, const char* text,
                                     char* storage, size_t storage_size) {
@@ -252,10 +249,11 @@ static void para_reconcile_intent(char* target_uid, object* target,
   para_receipt_status receipt = para_intent_receipt(target, request);
   if(receipt == PARA_RECEIPT_CONFLICT || receipt == PARA_RECEIPT_LIMIT) return;
 
-  para_sequence* base = &para_intent_work.base;
-  para_sequence* desired = &para_intent_work.desired;
-  para_sequence* current = &para_intent_work.current;
-  para_sequence* merged = &para_intent_work.merged;
+  para_sequence_workspace* work = para_sequence_work();
+  para_sequence* base = &work->base;
+  para_sequence* desired = &work->desired;
+  para_sequence* current = &work->current;
+  para_sequence* merged = &work->merged;
   if(!para_sequence_from_property(base, request, "base-text") ||
      !para_sequence_from_property(desired, request, "text") ||
      !para_sequence_from_property(current, target, "text")) {
