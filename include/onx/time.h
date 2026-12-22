@@ -32,10 +32,10 @@ void     time_delay_us(uint32_t us);
 void     time_es_set(uint64_t es); // set current epoch seconds
 uint64_t time_es();                // Unix epoch seconds
 
-/* Timer callbacks run in normal execution context: nRF52 callbacks are
- * deferred through irq_callbacks_loop(); ESP32 callbacks run on the esp_timer
- * task. Callbacks should still be short. ESP32 time_stop() must be called from
- * an application task, not from a timer callback. */
+/* Timer callback context is platform-specific. nRF52 callbacks are deferred
+ * through irq_callbacks_loop(); ESP32 callbacks run directly in interrupt
+ * context and must be short, IRAM-safe, and avoid logging, allocation/free,
+ * blocking, or non-ISR-safe APIs. */
 typedef void (*time_up_cb)(void* arg);
 
 /* Return an opaque non-zero timer handle, or 0 if creation fails or is
@@ -43,8 +43,9 @@ typedef void (*time_up_cb)(void* arg);
 uint16_t time_tick(time_up_cb cb, void* arg, uint32_t every_ms);
 uint16_t time_once(time_up_cb cb, void* arg, uint32_t after_ms);
 
-/* Cancel an outstanding timer. On deferred-callback platforms this also
- * invalidates callbacks already queued but not yet dispatched. */
+/* Cancel an outstanding timer. On nRF52 this invalidates callbacks already
+ * queued but not yet dispatched. On ESP32 this waits for an in-flight ISR
+ * callback to finish. Must not be called from interrupt context. */
 bool     time_stop(uint16_t id);
 
 #endif
