@@ -326,9 +326,6 @@ char* onn_persist_type();
 char* object_property_values_into(object* n, char* path,
                                   char* buffer, size_t size);
 
-/** Deprecated compatibility wrapper. List results use shared scratch storage
-    valid only until the next call; use object_property_values_into() instead. */
-char* object_property_values(object* n, char* path);
 
 /** get the given Object from the cache. */
 /** don't use this! can't just grab objects you like in this way. */
