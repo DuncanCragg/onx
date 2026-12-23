@@ -251,6 +251,12 @@ static void run_para_intent_age_tests(void) {
                "future intent base can be represented");
   tests_assert_equal_num(para_intent_version_age(target, intent), -1,
                          "an intent based on a future version is invalid");
+
+  object* legacy_target = object_new(0, 0, "legacy para version target");
+  tests_assert(object_property_set(intent, "base-ver-edit", "1"),
+               "legacy intent records the default base version");
+  tests_assert_equal_num(para_intent_version_age(legacy_target, intent), 0,
+                         "a paragraph without ver-edit defaults to version one");
 }
 
 static void run_para_merge_unit_tests(void) {
