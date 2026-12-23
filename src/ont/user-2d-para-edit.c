@@ -197,10 +197,12 @@ static para_local_intent_state para_inspect_intent(
      para_sequence_equal(&work->merged, &work->current))
     return PARA_LOCAL_INTENT_SATISFIED;
 
-  if(age > PARA_INTENT_MAX_AGE) return PARA_LOCAL_INTENT_STALE;
   if(result == PARA_MERGE_CONFLICT) return PARA_LOCAL_INTENT_CONFLICT;
 
-  if(!para_sequence_equal(&work->base, &work->current))
+  /* A version advance matters even when the text has returned to the exact
+     same sequence. Rebase the outstanding intention onto that new version,
+     so the target can accept the retry under its N=1 freshness window. */
+  if(age > 0 || !para_sequence_equal(&work->base, &work->current))
     return PARA_LOCAL_INTENT_REBASE;
   return PARA_LOCAL_INTENT_PENDING;
 }
@@ -253,8 +255,9 @@ static void para_request_finish_update(object* request, char* target_uid,
 
 /* Reconcile the UI-owned intent against the paragraph currently visible here.
    The paragraph itself is the acknowledgement: a satisfied merge retires the
-   local request. The freshness window prevents older unsatisfied requests from
-   being silently rebased and resurrected after later edits. */
+   local request. Any compatible unsatisfied request is rebased onto the latest
+   visible version and retried; the target still enforces its N=1 acceptance
+   window on each individual delivery. */
 static void para_reconcile_intent(char* target_uid, object* target,
                                   object* request, bool send) {
   if(!target_uid || !target || !request ||
