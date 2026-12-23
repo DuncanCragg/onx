@@ -55,7 +55,7 @@ void draw_raw(char* path, uint16_t g2d_node) {
 
   g2d_node_rectangle(title_g2d_node, 0,0,
                      g2d_node_width(title_g2d_node),g2d_node_height(title_g2d_node),
-                     G2D_GREY_1D);
+                     G2D_GREY_1D, G2D_DEFAULT_CORNER_RADIUS);
 
   g2d_node_text(title_g2d_node, 30,15, G2D_BLACK, 1, "%s", object_pathpair(user, path, "UID"));
 
@@ -108,7 +108,7 @@ void draw_raw(char* path, uint16_t g2d_node) {
 
     g2d_node_rectangle(propname_g2d_node, 0,0,
                        g2d_node_width(propname_g2d_node),g2d_node_height(propname_g2d_node),
-                       G2D_CYAN);
+                       G2D_CYAN, G2D_DEFAULT_CORNER_RADIUS);
     g2d_node_text(propname_g2d_node, 7,7, G2D_BLACK, 2, "%s", propname);
 
     uint16_t vx=PROP_MARGIN+PROP_WIDTH+PROP_MARGIN;
@@ -131,7 +131,7 @@ void draw_raw(char* path, uint16_t g2d_node) {
         g2d_node_rectangle(propvalue_g2d_node, 0,0,
                            g2d_node_width(propvalue_g2d_node),
                            g2d_node_height(propvalue_g2d_node),
-                           G2D_GREY_1D);
+                           G2D_GREY_1D, G2D_DEFAULT_CORNER_RADIUS);
         g2d_node_text(propvalue_g2d_node, 7,7, G2D_BLACK, 2, "%s", propvalue);
       }
       vy+=PROP_HEIGHT;

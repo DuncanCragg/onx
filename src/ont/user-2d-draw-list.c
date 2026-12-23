@@ -55,7 +55,7 @@ static uint16_t make_in_scroll_button(uint16_t scroll_g2d_node,
                              LIST_EL_WIDTH,CHILD_HEIGHT-10,
                              list_ev,control,0);
 
-  g2d_node_rectangle(n, 0,0, g2d_node_width(n),g2d_node_height(n), G2D_GREY_F);
+  g2d_node_rectangle(n, 0,0, g2d_node_width(n),g2d_node_height(n), G2D_GREY_F, G2D_DEFAULT_CORNER_RADIUS);
   g2d_node_text(n, 10,15, G2D_BLACK, 4, "%s", text);
 
   return n;
@@ -88,7 +88,7 @@ void draw_list(char* path, uint16_t g2d_node) {
 
   g2d_node_rectangle(title_g2d_node, 0,0,
                      g2d_node_width(title_g2d_node),g2d_node_height(title_g2d_node),
-                     page.editor.title? G2D_GREY_1D: G2D_GREY_1D/2);
+                     page.editor.title? G2D_GREY_1D: G2D_GREY_1D/2, G2D_DEFAULT_CORNER_RADIUS);
 
   g2d_node_text(title_g2d_node, 30,15, G2D_BLACK, 2, "%s", page.editor.title? page.editor.word: title);
 
@@ -120,10 +120,10 @@ void draw_list(char* path, uint16_t g2d_node) {
   uint16_t stretch_height=g2d_node_height(list_container_g2d_node)/3;
   if(page.scroll.past_top) g2d_node_rectangle(list_container_g2d_node,
                                     20,0,
-                                    LIST_EL_WIDTH,stretch_height, G2D_GREY_7);
+                                    LIST_EL_WIDTH,stretch_height, G2D_GREY_7, G2D_DEFAULT_CORNER_RADIUS);
   if(page.scroll.past_bot) g2d_node_rectangle(list_container_g2d_node,
                                     20,2*stretch_height,
-                                    LIST_EL_WIDTH,stretch_height, G2D_GREY_7);
+                                    LIST_EL_WIDTH,stretch_height, G2D_GREY_7, G2D_DEFAULT_CORNER_RADIUS);
 
   uint16_t y=CHILD_HEIGHT-10+20;
 

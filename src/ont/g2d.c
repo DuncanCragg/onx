@@ -47,6 +47,7 @@ typedef struct g2d_node {
   uint8_t  type;
 
   uint16_t colour;
+  uint8_t  corner_radius;
   uint8_t  text_size;
   uint8_t  text_length;
   uint16_t text_offset;
@@ -200,6 +201,7 @@ static uint16_t node_allocate(
 
   node->type = (uint8_t)type;
   node->colour = 0;
+  node->corner_radius = 0;
   node->text_size = 0;
   node->text_length = 0;
   node->text_offset = 0;
@@ -258,7 +260,8 @@ void g2d_node_rectangle(
   int16_t y,
   uint16_t w,
   uint16_t h,
-  uint16_t colour
+  uint16_t colour,
+  uint8_t corner_radius
 ) {
   if (node_id == 0)
     return;
@@ -273,6 +276,7 @@ void g2d_node_rectangle(
     return;
 
   scenegraph[id].colour = colour;
+  scenegraph[id].corner_radius = corner_radius;
 }
 
 
@@ -441,6 +445,103 @@ static void IRAM_ATTR draw_rectangle(uint16_t first_y, uint16_t rows, uint8_t bp
   }
 }
 
+
+/*
+ * Return the horizontal inset for one scanline of a rounded corner.
+ * Pixel centres are tested against the quarter-circle, avoiding floating
+ * point and keeping the inner loop small for the usual 4-pixel radius.
+ */
+static uint8_t IRAM_ATTR rounded_corner_inset(uint8_t row, uint8_t radius)
+{
+  const int32_t diameter = 2 * (int32_t)radius;
+  const int32_t diameter_sq = diameter * diameter;
+  const int32_t dy = 2 * (int32_t)row + 1 - diameter;
+  const int32_t dy_sq = dy * dy;
+
+  for (uint16_t x = 0; x < radius; x++) {
+    const int32_t dx = 2 * (int32_t)x + 1 - diameter;
+    if (dx * dx + dy_sq <= diameter_sq)
+      return (uint8_t)x;
+  }
+
+  return radius;
+}
+
+/*
+ * Draw a rounded rectangle using the ordinary rectangle filler for its
+ * central band and one-row spans for the curved top and bottom edges.
+ * Clipping is still supplied by the node's precomputed scenegraph clip.
+ */
+static void IRAM_ATTR draw_rounded_rectangle(
+  uint16_t first_y, uint16_t rows, uint8_t bpp,
+  int16_t xtl, int16_t ytl, int16_t xbr, int16_t ybr,
+  uint8_t corner_radius,
+  uint16_t cxtl, uint16_t cytl, uint16_t cxbr, uint16_t cybr,
+  uint16_t colour)
+{
+  const int32_t width = (int32_t)xbr - xtl;
+  const int32_t height = (int32_t)ybr - ytl;
+  if (width <= 0 || height <= 0) return;
+
+  uint16_t radius = corner_radius;
+  if (radius > width / 2) radius = (uint16_t)(width / 2);
+  if (radius > height / 2) radius = (uint16_t)(height / 2);
+
+  if (radius == 0) {
+    draw_rectangle(first_y, rows, bpp, cxtl, cytl, cxbr, cybr, colour);
+    return;
+  }
+
+  /* The middle band has no curved edges. */
+  const int32_t middle_top_bound = (int32_t)ytl + radius;
+  const int32_t middle_bottom_bound = (int32_t)ybr - radius;
+  const int32_t middle_top = (int32_t)cytl > middle_top_bound? cytl: middle_top_bound;
+  const int32_t middle_bottom = (int32_t)cybr < middle_bottom_bound? cybr: middle_bottom_bound;
+  if (middle_top < middle_bottom) {
+    draw_rectangle(first_y, rows, bpp,
+                   cxtl, (uint16_t)middle_top,
+                   cxbr, (uint16_t)middle_bottom,
+                   colour);
+  }
+
+  /* Top-left and top-right corner scanlines. */
+  const int32_t top_end_bound = (int32_t)ytl + radius;
+  const int32_t top_first = (int32_t)cytl > ytl? cytl: ytl;
+  const int32_t top_end = (int32_t)cybr < top_end_bound? cybr: top_end_bound;
+  for (int32_t y = top_first; y < top_end; y++) {
+    const uint8_t inset = rounded_corner_inset((uint8_t)(y - ytl), (uint8_t)radius);
+    const int32_t left_bound = (int32_t)xtl + inset;
+    const int32_t right_bound = (int32_t)xbr - inset;
+    const int32_t left = (int32_t)cxtl > left_bound? cxtl: left_bound;
+    const int32_t right = (int32_t)cxbr < right_bound? cxbr: right_bound;
+    if (left < right) {
+      draw_rectangle(first_y, rows, bpp,
+                     (uint16_t)left, (uint16_t)y,
+                     (uint16_t)right, (uint16_t)(y + 1),
+                     colour);
+    }
+  }
+
+  /* Bottom-left and bottom-right corner scanlines. */
+  const int32_t bottom_first_bound = (int32_t)ybr - radius;
+  const int32_t bottom_first = (int32_t)cytl > bottom_first_bound? cytl: bottom_first_bound;
+  const int32_t bottom_end = (int32_t)cybr < ybr? cybr: ybr;
+  for (int32_t y = bottom_first; y < bottom_end; y++) {
+    const uint8_t row = (uint8_t)((int32_t)ybr - 1 - y);
+    const uint8_t inset = rounded_corner_inset(row, (uint8_t)radius);
+    const int32_t left_bound = (int32_t)xtl + inset;
+    const int32_t right_bound = (int32_t)xbr - inset;
+    const int32_t left = (int32_t)cxtl > left_bound? cxtl: left_bound;
+    const int32_t right = (int32_t)cxbr < right_bound? cxbr: right_bound;
+    if (left < right) {
+      draw_rectangle(first_y, rows, bpp,
+                     (uint16_t)left, (uint16_t)y,
+                     (uint16_t)right, (uint16_t)(y + 1),
+                     colour);
+    }
+  }
+}
+
 static void IRAM_ATTR draw_text(uint16_t first_y, uint16_t rows, uint8_t bpp,
                                 int16_t ox, int16_t oy,
                                 uint16_t cxtl, uint16_t cytl,
@@ -536,12 +637,11 @@ void IRAM_ATTR g2d_render_rows(uint16_t first_y, uint16_t rows, uint8_t bpp) {
        * Draw only the part of this rectangle that intersects
        * the current chunk.
        */
-      draw_rectangle(
+      draw_rounded_rectangle(
         first_y, rows, bpp,
-        clip_xtl,
-        clip_ytl,
-        clip_xbr,
-        clip_ybr,
+        node->xtl, node->ytl, node->xbr, node->ybr,
+        node->corner_radius,
+        clip_xtl, clip_ytl, clip_xbr, clip_ybr,
         node->colour
       );
       break;

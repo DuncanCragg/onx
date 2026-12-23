@@ -31,6 +31,8 @@
 #define G2D_MAGENTA  0xf81f // 1.1.1.1:1/0.0.0:0.0.0/1:1.1.1.1
 #define G2D_CYAN     0x07ff // 0.0.0.0:0/1.1.1:1.1.1/1:1.1.1.1
 
+#define G2D_DEFAULT_CORNER_RADIUS 4
+
 #define G2D_RGB256(r,g,b) ((((uint16_t)(r)&0xf8)<<8)|(((uint16_t)(g)&0xfc)<<3)|((uint16_t)(b)>>3))
 #define G2D_8_TO_16(h,l)  ((((uint16_t)(h))<<8)|((uint16_t)(l)))
 
@@ -66,7 +68,8 @@ uint16_t g2d_node_create(uint16_t  parent_id,
                          uint16_t cb_control, uint16_t cb_data);
 
 void g2d_node_rectangle(uint16_t node_id, int16_t x, int16_t y,
-                        uint16_t w, uint16_t h, uint16_t colour);
+                        uint16_t w, uint16_t h, uint16_t colour,
+                        uint8_t corner_radius);
 
 void g2d_node_text(uint16_t node_id, int16_t x, int16_t y,
                    uint16_t colour, uint8_t size, char* fmt, ...);

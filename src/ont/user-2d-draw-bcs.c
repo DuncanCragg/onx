@@ -67,7 +67,7 @@ void draw_bcs(char* path, uint16_t g2d_node) {
   uint8_t y=BCS_TOP_MARGIN;
 
   // Band showing the colour
-  g2d_node_rectangle(container_g2d_node, BCS_LEFT_MARGIN,y, slider_width,BCS_SLIDER_HEIGHT, c);
+  g2d_node_rectangle(container_g2d_node, BCS_LEFT_MARGIN,y, slider_width,BCS_SLIDER_HEIGHT, c, G2D_DEFAULT_CORNER_RADIUS);
 
   // Brightness
   y+=BCS_SLIDER_HEIGHT+BCS_SPACER;
@@ -75,8 +75,8 @@ void draw_bcs(char* path, uint16_t g2d_node) {
                                         BCS_LEFT_MARGIN, y,
                                         slider_width, BCS_SLIDER_HEIGHT,
                                         bcs_ev,BCS_B,0);
-  g2d_node_rectangle(b_g2d_node, 0,0, g2d_node_width(b_g2d_node), BCS_SLIDER_HEIGHT, G2D_GREY_3);
-  g2d_node_rectangle(b_g2d_node, 0,0, b_so, BCS_SLIDER_HEIGHT, G2D_BLUE);
+  g2d_node_rectangle(b_g2d_node, 0,0, g2d_node_width(b_g2d_node), BCS_SLIDER_HEIGHT, G2D_GREY_3, G2D_DEFAULT_CORNER_RADIUS);
+  g2d_node_rectangle(b_g2d_node, 0,0, b_so, BCS_SLIDER_HEIGHT, G2D_BLUE, G2D_DEFAULT_CORNER_RADIUS);
   g2d_node_text(b_g2d_node, BCS_LEFT_PAD, BCS_TOP_PAD, G2D_BLACK, 2, "Brightness: %d", brightness);
 
   // Colour
@@ -85,8 +85,8 @@ void draw_bcs(char* path, uint16_t g2d_node) {
                                         BCS_LEFT_MARGIN, y,
                                         slider_width, BCS_SLIDER_HEIGHT,
                                         bcs_ev,BCS_C,0);
-  g2d_node_rectangle(c_g2d_node, 0,0, g2d_node_width(c_g2d_node), BCS_SLIDER_HEIGHT, G2D_GREY_3);
-  g2d_node_rectangle(c_g2d_node, 0,0, c_so, BCS_SLIDER_HEIGHT, G2D_BLUE);
+  g2d_node_rectangle(c_g2d_node, 0,0, g2d_node_width(c_g2d_node), BCS_SLIDER_HEIGHT, G2D_GREY_3, G2D_DEFAULT_CORNER_RADIUS);
+  g2d_node_rectangle(c_g2d_node, 0,0, c_so, BCS_SLIDER_HEIGHT, G2D_BLUE, G2D_DEFAULT_CORNER_RADIUS);
   g2d_node_text(c_g2d_node, BCS_LEFT_PAD, BCS_TOP_PAD, G2D_BLACK, 2, "Colour: %d", colour);
 
   // Softness
@@ -95,8 +95,8 @@ void draw_bcs(char* path, uint16_t g2d_node) {
                                         BCS_LEFT_MARGIN, y,
                                         slider_width, BCS_SLIDER_HEIGHT,
                                         bcs_ev,BCS_S,0);
-  g2d_node_rectangle(s_g2d_node, 0,0, g2d_node_width(s_g2d_node), BCS_SLIDER_HEIGHT, G2D_GREY_3);
-  g2d_node_rectangle(s_g2d_node, 0,0, s_so, BCS_SLIDER_HEIGHT, G2D_BLUE);
+  g2d_node_rectangle(s_g2d_node, 0,0, g2d_node_width(s_g2d_node), BCS_SLIDER_HEIGHT, G2D_GREY_3, G2D_DEFAULT_CORNER_RADIUS);
+  g2d_node_rectangle(s_g2d_node, 0,0, s_so, BCS_SLIDER_HEIGHT, G2D_BLUE, G2D_DEFAULT_CORNER_RADIUS);
   g2d_node_text(s_g2d_node, BCS_LEFT_PAD, BCS_TOP_PAD, G2D_BLACK, 2, "Softness: %d", softness);
 
   } // if(container_g2d_node)
