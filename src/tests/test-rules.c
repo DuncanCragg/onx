@@ -944,7 +944,7 @@ void run_evaluate_onr_rule_tests() {
 
   } /* ---------------- */ {
 
-  log_write("------atomic RHS transaction test-----\\n");
+  log_write("------atomic RHS transaction test-----\n");
 
   object* rule=object_new(0,0,"onr test rule");
   char* ruleuid=object_property(rule,"UID");

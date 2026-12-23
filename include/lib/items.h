@@ -41,11 +41,11 @@ bool properties_equal(properties* op1, properties* op2);
 )))))
 
 #define item_log(i) do{\
-  if(!i)                              log_write("item_log(null)!\\n"); else \
+  if(!i)                              log_write("item_log(null)!\n"); else \
   if(item_is_type(i,ITEM_PROPERTIES)) properties_log((properties*)i); else \
   if(item_is_type(i,ITEM_LIST))       list_log((list*)i); else \
   if(item_is_type(i,ITEM_VALUE))      value_log((value*)i); else \
-                                      log_write("item_log(not an item)!\\n"); \
+                                      log_write("item_log(not an item)!\n"); \
 }while(0)
 
 #define item_free(i) do{\
@@ -54,7 +54,7 @@ bool properties_equal(properties* op1, properties* op2);
   if(item_is_type(__i__,ITEM_PROPERTIES)) properties_free((properties*)__i__, true); else \
   if(item_is_type(__i__,ITEM_LIST))       list_free((list*)__i__, true); else \
   if(item_is_type(__i__,ITEM_VALUE))      value_free((value*)__i__); else \
-  { log_write("item_free(not an item)! %p %s %d\\n", __i__, __FUNCTION__, __LINE__); } \
+  { log_write("item_free(not an item)! %p %s %d\n", __i__, __FUNCTION__, __LINE__); } \
 } while(0)
 
 

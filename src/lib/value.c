@@ -54,7 +54,7 @@ value* value_new(char* val) {
   value* ours=(value*)properties_get(all_values, val);
   if(ours){
     if(ours->refs==UINT16_MAX){
-      log_write("value reference count overflow: %s\\n", ours->val);
+      log_write("value reference count overflow: %s\n", ours->val);
       CRITICAL_SECTION_RETURN(cs,0);
     }
     ours->refs++;
@@ -62,12 +62,12 @@ value* value_new(char* val) {
                        && strncmp(val,"uid-",4)
                        && strcmp(val,"editable") // static candidates
                        && !strchr(val, ' ')){
-      log_write("VREF! #%d %s\\n", ours->refs, ours->val);
+      log_write("VREF! #%d %s\n", ours->refs, ours->val);
     }
     CRITICAL_SECTION_RETURN(cs,ours);
   }
   if(properties_size(all_values) >= MAX_VALUES){
-    log_write("value table full\\n");
+    log_write("value table full\n");
     CRITICAL_SECTION_RETURN(cs,0);
   }
   ours=(value*)mem_alloc(sizeof(value));
@@ -112,7 +112,7 @@ value* value_ref(value* v) {
   if(!v) return 0;
   CRITICAL_SECTION_ENTER(cs);
   if(v->refs==UINT16_MAX){
-    log_write("value reference count overflow: %s\\n", v->val);
+    log_write("value reference count overflow: %s\n", v->val);
     CRITICAL_SECTION_RETURN(cs,0);
   }
   v->refs++;
@@ -124,7 +124,7 @@ void value_free(value* v) {
   if(!v) return;
   CRITICAL_SECTION_ENTER(cs);
   if(!v->refs){
-    log_write("value reference count underflow: %s\\n", v->val);
+    log_write("value reference count underflow: %s\n", v->val);
     CRITICAL_SECTION_EXIT(cs);
     return;
   }

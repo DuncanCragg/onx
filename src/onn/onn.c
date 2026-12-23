@@ -1632,7 +1632,7 @@ void set_to_notify(value* uid, void* data, value* alerted, uint64_t timeout){
       if(!uid_ref || (alerted && !alerted_ref)){
         value_free(uid_ref);
         value_free(alerted_ref);
-        log_write("could not retain notification values\\n");
+        log_write("could not retain notification values\n");
         break;
       }
       ;            to_notify[n].uid=uid_ref; // Publish type last for thread safety.
@@ -2665,7 +2665,7 @@ void onn_recv_object(object* n) {
        !list_vals_set_add_all(merged_notifies,n->notifies)){
       list_free(merged_devices,true);
       list_free(merged_notifies,true);
-      log_write("could not merge remote metadata for %s; retaining previous version\\n",
+      log_write("could not merge remote metadata for %s; retaining previous version\n",
                 value_string(o->uid));
       object_free(n);
       return;
