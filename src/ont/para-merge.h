@@ -48,7 +48,8 @@ bool para_sequence_equal(const para_sequence* a, const para_sequence* b);
 
 /* An intent may be based on the current paragraph version or the immediately
    preceding version. One intervening accepted edit is enough for independent
-   concurrent intents to merge; older intents must be rebased by their origin. */
+   concurrent intents to merge; older unsatisfied intents require a fresh
+   explicit edit from the origin. */
 #define PARA_INTENT_MAX_AGE 1
 
 /* Returns target ver-edit minus intent base-ver-edit, or -1 if either version
