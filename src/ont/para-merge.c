@@ -22,8 +22,10 @@ bool para_sequence_from_property(para_sequence* sequence, object* o,
 }
 
 int32_t para_intent_version_age(object* target, object* intent) {
-  if(!target || !intent) return -1;
-  int32_t target_version = object_property_int32(target, "ver-edit");
+  if(!target || !intent || !object_property(intent, "base-ver-edit")) return -1;
+  char* target_version_text = object_property(target, "ver-edit");
+  int32_t target_version = target_version_text?
+    object_property_int32(target, "ver-edit"): 1;
   int32_t base_version = object_property_int32(intent, "base-ver-edit");
   if(target_version < 1 || base_version < 1 || base_version > target_version)
     return -1;
