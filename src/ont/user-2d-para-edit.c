@@ -191,8 +191,8 @@ static para_local_intent_state para_inspect_intent(
   if(age < 0) return PARA_LOCAL_INTENT_STALE;
   if(result == PARA_MERGE_LIMIT) return PARA_LOCAL_INTENT_LIMIT;
 
-  /* A stale request which is already reflected in the visible paragraph is
-     harmless to retire. It must not be rebased and applied again. */
+  /* An intention already reflected in the visible paragraph is harmless
+     to retire. It must not be rebased and applied again. */
   if(result == PARA_MERGE_OK &&
      para_sequence_equal(&work->merged, &work->current))
     return PARA_LOCAL_INTENT_SATISFIED;
