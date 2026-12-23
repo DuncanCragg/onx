@@ -227,81 +227,30 @@ static void drain_para_test_onn(void){
   tests_assert(false,"paragraph test ONN queue did not become idle");
 }
 
-static void run_para_fingerprint_and_receipt_tests(void) {
-  object* split_a = object_new(0, 0, "para fingerprint test");
-  object* split_b = object_new(0, 0, "para fingerprint test");
-  const char* base_a[] = { "ab", "c" };
-  const char* base_b[] = { "a", "bc" };
-  const char* desired[] = { "same", "desired" };
-  for(object* intent = split_a; intent; intent = intent == split_a? split_b: 0) {
-    tests_assert(object_property_set(intent, "target-uid", "uid-fingerprint-target"),
-                 "fingerprint fixture sets target UID");
-    tests_assert(object_property_set(intent, "base-ver-edit", "7"),
-                 "fingerprint fixture sets base version");
-    tests_assert(object_property_set_values(intent, "text", desired, 2),
-                 "fingerprint fixture sets desired canonical words");
-  }
-  tests_assert(object_property_set_values(split_a, "base-text", base_a, 2),
-               "first fingerprint fixture stores two base words");
-  tests_assert(object_property_set_values(split_b, "base-text", base_b, 2),
-               "second fingerprint fixture stores a different two-word base");
-  tests_assert(para_intent_fingerprint(split_a) != para_intent_fingerprint(split_b),
-               "fingerprint distinguishes different canonical word boundaries");
-  tests_assert(object_property_set_values(split_b, "base-text", base_a, 2),
-               "fingerprint fixtures now have identical base words");
-  tests_assert_equal_num(para_intent_fingerprint(split_a),
-                         para_intent_fingerprint(split_b),
-                         "identical intent fields have identical fingerprints");
-  tests_assert(object_property_set(split_b, "base-ver-edit", "8"),
-               "fingerprint fixture changes only base version");
-  tests_assert(para_intent_fingerprint(split_a) != para_intent_fingerprint(split_b),
-               "fingerprint includes the semantic base version");
+static void run_para_intent_age_tests(void) {
+  object* target = object_new(0, 0, "para version target");
+  object* intent = object_new(0, 0, "para version intent");
+  tests_assert(object_property_set(target, "ver-edit", "33"),
+               "version target starts at 33");
+  tests_assert(object_property_set(intent, "base-ver-edit", "33"),
+               "intent records base version 33");
+  tests_assert_equal_num(para_intent_version_age(target, intent), 0,
+                         "an intent based on the current version has age zero");
 
-  object* ledger = object_new(0, 0, "para receipt ledger test");
-  char receipt_uids[PARA_INTENT_RECEIPTS_MAX + 2][MAX_UID_LEN];
-  for(uint16_t i = 0; i < PARA_INTENT_RECEIPTS_MAX + 2; i++) {
-    snprintf(receipt_uids[i], sizeof(receipt_uids[i]), "uid-receipt-test-%u",
-             (unsigned)i);
-    tests_assert(para_intent_receipt_set(
-                   ledger, receipt_uids[i], (uint64_t)i + 100,
-                   PARA_INTENT_RECEIPT_ACCEPTED),
-                 "receipt ledger accepts a new entry");
-  }
-  tests_assert_equal_num(object_property_length(ledger, "para-intent-receipts"),
-                         PARA_INTENT_RECEIPTS_MAX,
-                         "receipt ledger is capped at its configured size");
-  tests_assert_equal_num(para_intent_receipt_get(ledger, receipt_uids[0], 100),
-                         PARA_INTENT_RECEIPT_NONE,
-                         "receipt ledger evicts its oldest entry");
-  tests_assert_equal_num(
-    para_intent_receipt_get(ledger, receipt_uids[PARA_INTENT_RECEIPTS_MAX + 1],
-                            PARA_INTENT_RECEIPTS_MAX + 1 + 100),
-    PARA_INTENT_RECEIPT_ACCEPTED,
-    "receipt ledger retains its newest entry");
-  tests_assert(para_intent_receipt_set(
-                 ledger, receipt_uids[4], UINT64_C(0x123456789abcdef0),
-                 PARA_INTENT_RECEIPT_CONFLICT),
-               "receipt ledger replaces an existing UID entry");
-  tests_assert_equal_num(para_intent_receipt_get(ledger, receipt_uids[4], 104),
-                         PARA_INTENT_RECEIPT_NONE,
-                         "replaced receipt no longer matches the old fingerprint");
-  tests_assert_equal_num(
-    para_intent_receipt_get(ledger, receipt_uids[4],
-                            UINT64_C(0x123456789abcdef0)),
-    PARA_INTENT_RECEIPT_CONFLICT,
-    "replaced receipt exposes its latest outcome");
-  tests_assert_equal_num(object_property_length(ledger, "para-intent-receipts"),
-                         PARA_INTENT_RECEIPTS_MAX,
-                         "updating a receipt does not grow the ledger");
-  tests_assert(strstr(object_property_get_n(
-                        ledger, "para-intent-receipts",
-                        PARA_INTENT_RECEIPTS_MAX), receipt_uids[4]) != 0,
-               "updating a receipt moves that UID to the newest position");
-  char legacy_path[MAX_PATH_LEN];
-  snprintf(legacy_path, sizeof(legacy_path), "para-intent-receipt-%s",
-           receipt_uids[4]);
-  tests_assert(!object_property(ledger, legacy_path),
-               "receipts use one shared property rather than per-intent keys");
+  tests_assert(object_property_set(target, "ver-edit", "34"),
+               "version target advances once");
+  tests_assert_equal_num(para_intent_version_age(target, intent), 1,
+                         "one intervening paragraph edit is within the freshness window");
+
+  tests_assert(object_property_set(target, "ver-edit", "35"),
+               "version target advances twice");
+  tests_assert_equal_num(para_intent_version_age(target, intent), 2,
+                         "two intervening paragraph edits put the intent outside the window");
+
+  tests_assert(object_property_set(intent, "base-ver-edit", "36"),
+               "future intent base can be represented");
+  tests_assert_equal_num(para_intent_version_age(target, intent), -1,
+                         "an intent based on a future version is invalid");
 }
 
 static void run_para_merge_unit_tests(void) {
@@ -443,7 +392,7 @@ static bool has_notify(object* o, char* target_uid) {
 void run_para_editor_tests(void) {
   log_write("------paragraph edit intent tests-----\n");
   run_para_merge_unit_tests();
-  run_para_fingerprint_and_receipt_tests();
+  run_para_intent_age_tests();
 
   onn_set_evaluators("eval_para_editor_test", evaluate_para_requests,
                      evaluate_onr_rule, evaluate_para_wrapup, 0);
@@ -512,11 +461,8 @@ void run_para_editor_tests(void) {
   onn_loop();
   tests_assert_property_values_equal(para, "text", "cat sat mat rug",
                      "paragraph target applies the semantic intent");
-  tests_assert_equal_num(
-    para_intent_receipt_get(para, object_property(intent, "UID"),
-                            para_intent_fingerprint(intent)),
-    PARA_INTENT_RECEIPT_ACCEPTED,
-    "origin can read the target's accepted receipt");
+  tests_assert(!object_property(para, "para-intent-receipts"),
+               "target does not accumulate per-intent receipt history");
   tests_assert_equal_num(object_property_int32(para, "Ver"),
                          target_object_version + 1,
                          "paragraph text and semantic version commit together once");
@@ -707,17 +653,12 @@ void run_para_editor_tests(void) {
   object* second = new_para_intent(conflict_uid, "the cat sat", "the fox sat");
   int32_t conflict_object_version = object_property_int32(conflict, "Ver");
   onn_loop();
-  tests_assert_equal_num(object_property_int32(conflict, "Ver"), conflict_object_version + 1,
-                         "conflicting intent records a receipt without changing paragraph text");
+  tests_assert_equal_num(object_property_int32(conflict, "Ver"), conflict_object_version,
+                         "a conflicting intent leaves the target unchanged");
   tests_assert_equal(object_property(conflict, "ver-edit"), "2",
                      "conflict receipt does not advance the semantic paragraph version");
   tests_assert_property_values_equal(conflict, "text", "the dog sat",
                      "overlapping paragraph intent does not overwrite the first edit");
-  tests_assert_equal_num(
-    para_intent_receipt_get(conflict, object_property(second, "UID"),
-                            para_intent_fingerprint(second)),
-    PARA_INTENT_RECEIPT_CONFLICT,
-    "origin can read the target's conflict receipt");
   tests_assert_property_values_equal(second, "base-text", "the cat sat",
                      "conflicting intent retains its original base");
   tests_assert_property_values_equal(second, "text", "the fox sat",
@@ -748,9 +689,8 @@ void run_para_editor_tests(void) {
   tests_assert_property_values_equal(visible_conflict, "text", "the dog sat again",
                      "a new explicit edit resolves conflict from current target text");
 
-  /* A target which already contains the requested replacement plus a later
-     append must satisfy the stale intent rather than leave it permanently
-     conflicted. */
+  /* An over-age intent is ignored even when its desired text happens
+     to be present already; it cannot mutate or advance the target. */
   char prefix_uid[MAX_UID_LEN];
   object* prefix = new_para("the fat cat sat on me", prefix_uid);
   object_property_set(prefix, "text", "the fat cat sat on my rug ooo");
@@ -759,8 +699,8 @@ void run_para_editor_tests(void) {
     "the fat cat sat on me", "the fat cat sat on my rug");
   int32_t prefix_object_version = object_property_int32(prefix, "Ver");
   onn_loop();
-  tests_assert_equal_num(object_property_int32(prefix, "Ver"), prefix_object_version + 1,
-                         "already-satisfied intent records its receipt without changing text");
+  tests_assert_equal_num(object_property_int32(prefix, "Ver"), prefix_object_version,
+                         "over-age satisfied intent leaves the target unchanged");
   tests_assert_property_values_equal(prefix, "text", "the fat cat sat on my rug ooo",
                      "prefix-satisfied intent preserves the target's later append");
   tests_assert_property_values_equal(prefix_intent, "base-text", "the fat cat sat on me",
@@ -819,7 +759,7 @@ void run_para_editor_tests(void) {
 
   /* A disconnected sender must not treat its remote replica as the
      authoritative paragraph. The intent remains pending until the owner
-     processes it and syncs the receipt back. */
+     processes it and syncs the changed paragraph back. */
   object* offline_para=object_new_from(
     "UID: uid-para-offline-target Ver: 1 Devices: uid-offline-owner Eval: eval_para_editor_test is: para editable ver-edit: 1 text: cat sat mat");
   tests_assert(offline_para && object_is_remote(offline_para),
@@ -831,11 +771,8 @@ void run_para_editor_tests(void) {
     object* offline_intent=para_edit_intent_for("uid-para-offline-target");
     tests_assert(offline_intent!=0,"offline edit creates a local intent");
     if(offline_intent) {
-      tests_assert_equal_num(
-        para_intent_receipt_get(offline_para, object_property(offline_intent, "UID"),
-                                para_intent_fingerprint(offline_intent)),
-        PARA_INTENT_RECEIPT_NONE,
-        "remote replica does not create a local accepted receipt");
+      tests_assert_equal_num(para_intent_version_age(offline_para, offline_intent), 0,
+                             "remote replica reports the intent's current base age");
       view=para_text_view_of("viewing");
       tests_assert(view->pending,
                    "offline remote edit remains visibly pending");
