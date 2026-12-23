@@ -160,13 +160,49 @@ static bool para_reset_base(object* request, object* target, char* target_uid) {
   return para_update_intent(request, &text, &text, version, target_uid);
 }
 
-static para_intent_receipt_status para_intent_receipt(object* target,
-                                                       object* request) {
-  if(!target || !request) return PARA_INTENT_RECEIPT_NONE;
-  char* intent_uid = object_property(request, "UID");
-  if(!is_uid(intent_uid)) return PARA_INTENT_RECEIPT_NONE;
-  return para_intent_receipt_get(target, intent_uid,
-                                 para_intent_fingerprint(request));
+typedef enum {
+  PARA_LOCAL_INTENT_PENDING,
+  PARA_LOCAL_INTENT_SATISFIED,
+  PARA_LOCAL_INTENT_REBASE,
+  PARA_LOCAL_INTENT_CONFLICT,
+  PARA_LOCAL_INTENT_STALE,
+  PARA_LOCAL_INTENT_LIMIT
+} para_local_intent_state;
+
+/* Inspect the local intent against the paragraph visible on this device.
+   The shared merge workspace is consumed immediately by the caller. */
+static para_local_intent_state para_inspect_intent(
+    object* target, object* request, para_sequence_workspace** workspace) {
+  if(!target || !request || !object_property(request, "base-ver-edit"))
+    return PARA_LOCAL_INTENT_LIMIT;
+
+  para_sequence_workspace* work = para_sequence_work();
+  if(workspace) *workspace = work;
+
+  int32_t age = para_intent_version_age(target, request);
+  if(!para_sequence_from_property(&work->base, request, "base-text") ||
+     !para_sequence_from_property(&work->desired, request, "text") ||
+     !para_sequence_from_property(&work->current, target, "text"))
+    return PARA_LOCAL_INTENT_LIMIT;
+
+  para_merge_result result = para_sequence_merge3(
+    &work->base, &work->desired, &work->current, &work->merged);
+
+  if(age < 0) return PARA_LOCAL_INTENT_STALE;
+  if(result == PARA_MERGE_LIMIT) return PARA_LOCAL_INTENT_LIMIT;
+
+  /* A stale request which is already reflected in the visible paragraph is
+     harmless to retire. It must not be rebased and applied again. */
+  if(result == PARA_MERGE_OK &&
+     para_sequence_equal(&work->merged, &work->current))
+    return PARA_LOCAL_INTENT_SATISFIED;
+
+  if(age > PARA_INTENT_MAX_AGE) return PARA_LOCAL_INTENT_STALE;
+  if(result == PARA_MERGE_CONFLICT) return PARA_LOCAL_INTENT_CONFLICT;
+
+  if(!para_sequence_equal(&work->base, &work->current))
+    return PARA_LOCAL_INTENT_REBASE;
+  return PARA_LOCAL_INTENT_PENDING;
 }
 
 static bool para_retry_due(object* request, const char* target_version) {
@@ -223,56 +259,45 @@ static void para_reconcile_intent(char* target_uid, object* target,
   if(!target_uid || !target || !request ||
      !object_property(request, "base-ver-edit")) return;
 
-  para_intent_receipt_status receipt = para_intent_receipt(target, request);
-  if(receipt == PARA_INTENT_RECEIPT_CONFLICT || receipt == PARA_INTENT_RECEIPT_LIMIT) return;
-
-  para_sequence_workspace* work = para_sequence_work();
-  para_sequence* base = &work->base;
-  para_sequence* desired = &work->desired;
-  para_sequence* current = &work->current;
-  para_sequence* merged = &work->merged;
-  if(!para_sequence_from_property(base, request, "base-text") ||
-     !para_sequence_from_property(desired, request, "text") ||
-     !para_sequence_from_property(current, target, "text")) {
-    para_mark_edit_error(request, "limit");
-    return;
-  }
-
-  para_merge_result result = para_sequence_merge3(base, desired, current, merged);
+  para_sequence_workspace* work = 0;
+  para_local_intent_state state = para_inspect_intent(target, request, &work);
   char* version = object_property(target, "ver-edit");
   if(!version) version = "1";
 
-  if(receipt == PARA_INTENT_RECEIPT_ACCEPTED) {
-    if(result == PARA_MERGE_OK && para_sequence_equal(merged, current)) {
-      /* The paragraph still contains the accepted change: retire the intent. */
-      if(!para_update_intent(request, current, current, version, 0))
+  switch(state) {
+    case PARA_LOCAL_INTENT_SATISFIED:
+      if(!para_update_intent(request, &work->current, &work->current, version, 0))
         para_mark_edit_error(request, "update-failed");
-    }
-    else {
-      /* It was accepted, then subsequently superseded. Do not resurrect it. */
-      para_mark_edit_error(request, "superseded");
-    }
-    return;
-  }
-
-  if(result == PARA_MERGE_OK && para_sequence_equal(merged, current)) {
-    if(!para_update_intent(request, current, current, version, 0))
-      para_mark_edit_error(request, "update-failed");
-    return;
-  }
-
-  if(result == PARA_MERGE_OK && !para_sequence_equal(base, current)) {
-    /* Preserve the user's edit while advancing its base to the visible state. */
-    if(!para_update_intent(request, current, merged, version, 0)) {
-      para_mark_edit_error(request, "update-failed");
       return;
-    }
-    if(send) para_request_send(request, target_uid, version, true);
-    return;
-  }
 
-  if(send && para_retry_due(request, version))
-    para_request_send(request, target_uid, version, false);
+    case PARA_LOCAL_INTENT_STALE:
+      para_mark_edit_error(request, "stale");
+      return;
+
+    case PARA_LOCAL_INTENT_LIMIT:
+      para_mark_edit_error(request, "limit");
+      return;
+
+    case PARA_LOCAL_INTENT_CONFLICT:
+      /* The read-only view derives conflict from the same merge. A new
+         explicit user edit will rebase from the current paragraph. */
+      return;
+
+    case PARA_LOCAL_INTENT_REBASE:
+      /* This intent is still within the freshness window. Preserve its edit
+         while advancing its base to the paragraph currently visible here. */
+      if(!para_update_intent(request, &work->current, &work->merged, version, 0)) {
+        para_mark_edit_error(request, "update-failed");
+        return;
+      }
+      if(send) para_request_send(request, target_uid, version, true);
+      return;
+
+    case PARA_LOCAL_INTENT_PENDING:
+      if(send && para_retry_due(request, version))
+        para_request_send(request, target_uid, version, false);
+      return;
+  }
 }
 
 static void submit_para_edit(char* target_uid,
@@ -286,12 +311,17 @@ static void submit_para_edit(char* target_uid,
                                              true);
   if(!request) return;
 
-  char* edit_error = object_property(request, "edit-error");
-  para_intent_receipt_status receipt = para_intent_receipt(target, request);
-  if(edit_error || receipt == PARA_INTENT_RECEIPT_CONFLICT ||
-     receipt == PARA_INTENT_RECEIPT_LIMIT) {
-    /* A new explicit user action resolves the old failed/conflicted intent:
-       start afresh from the paragraph as it exists now. */
+  bool reset = object_property(request, "edit-error") != 0;
+  if(!reset && object_property(request, "base-ver-edit")) {
+    para_local_intent_state state = para_inspect_intent(target, request, 0);
+    reset = state == PARA_LOCAL_INTENT_CONFLICT ||
+            state == PARA_LOCAL_INTENT_STALE ||
+            state == PARA_LOCAL_INTENT_LIMIT;
+  }
+
+  if(reset) {
+    /* A new explicit user action resolves a failed, stale or conflicted
+       intent by starting afresh from the paragraph as it exists now. */
     if(!para_reset_base(request, target, target_uid)) {
       para_mark_edit_error(request, "limit");
       return;
@@ -299,8 +329,7 @@ static void submit_para_edit(char* target_uid,
   }
   else {
     para_reconcile_intent(target_uid, target, request, false);
-    /* Reconciliation itself can discover that an accepted edit was later
-       superseded. Re-read the status before applying this new user action. */
+    /* Reconciliation may have discovered a stale or unrepresentable intent. */
     if(object_property(request, "edit-error") &&
        !para_reset_base(request, target, target_uid)) {
       para_mark_edit_error(request, "limit");
@@ -382,19 +411,22 @@ para_text_view* para_text_view_of(char* path) {
 
   bool error = request && object_property(request, "edit-error");
   bool conflict = false;
-  if(request && target) {
-    para_intent_receipt_status receipt = para_intent_receipt(target, request);
-    conflict = receipt == PARA_INTENT_RECEIPT_CONFLICT;
-    if(receipt == PARA_INTENT_RECEIPT_LIMIT) error = true;
-  }
-
   bool pending = request && !error &&
                  !object_property_values_equal(request, "base-text", "text");
-  uint16_t n = pending? object_property_length(request, "text"):
+
+  if(request && target && pending && !error) {
+    para_local_intent_state state = para_inspect_intent(target, request, 0);
+    conflict = state == PARA_LOCAL_INTENT_CONFLICT;
+    if(state == PARA_LOCAL_INTENT_STALE ||
+       state == PARA_LOCAL_INTENT_LIMIT)
+      error = true;
+  }
+
+  uint16_t n = pending && !error? object_property_length(request, "text"):
                         object_pathpair_length(user, path, "text");
   if(n > PARA_VIEW_MAX) n = PARA_VIEW_MAX;
   the_para_view.n = n;
-  the_para_view.pending = pending;
+  the_para_view.pending = pending && !error;
   the_para_view.conflict = conflict;
   the_para_view.error = error;
   return &the_para_view;
