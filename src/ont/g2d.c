@@ -493,8 +493,10 @@ static void IRAM_ATTR draw_rounded_rectangle(
   }
 
   /* The middle band has no curved edges. */
-  const int32_t middle_top = max_i32(cytl, (int32_t)ytl + radius);
-  const int32_t middle_bottom = min_i32(cybr, (int32_t)ybr - radius);
+  const int32_t middle_top_bound = (int32_t)ytl + radius;
+  const int32_t middle_bottom_bound = (int32_t)ybr - radius;
+  const int32_t middle_top = (int32_t)cytl > middle_top_bound? cytl: middle_top_bound;
+  const int32_t middle_bottom = (int32_t)cybr < middle_bottom_bound? cybr: middle_bottom_bound;
   if (middle_top < middle_bottom) {
     draw_rectangle(first_y, rows, bpp,
                    cxtl, (uint16_t)middle_top,
@@ -503,12 +505,15 @@ static void IRAM_ATTR draw_rounded_rectangle(
   }
 
   /* Top-left and top-right corner scanlines. */
-  const int32_t top_first = max_i32(cytl, ytl);
-  const int32_t top_end = min_i32(cybr, (int32_t)ytl + radius);
+  const int32_t top_end_bound = (int32_t)ytl + radius;
+  const int32_t top_first = (int32_t)cytl > ytl? cytl: ytl;
+  const int32_t top_end = (int32_t)cybr < top_end_bound? cybr: top_end_bound;
   for (int32_t y = top_first; y < top_end; y++) {
     const uint8_t inset = rounded_corner_inset((uint8_t)(y - ytl), (uint8_t)radius);
-    const int32_t left = max_i32(cxtl, (int32_t)xtl + inset);
-    const int32_t right = min_i32(cxbr, (int32_t)xbr - inset);
+    const int32_t left_bound = (int32_t)xtl + inset;
+    const int32_t right_bound = (int32_t)xbr - inset;
+    const int32_t left = (int32_t)cxtl > left_bound? cxtl: left_bound;
+    const int32_t right = (int32_t)cxbr < right_bound? cxbr: right_bound;
     if (left < right) {
       draw_rectangle(first_y, rows, bpp,
                      (uint16_t)left, (uint16_t)y,
@@ -518,13 +523,16 @@ static void IRAM_ATTR draw_rounded_rectangle(
   }
 
   /* Bottom-left and bottom-right corner scanlines. */
-  const int32_t bottom_first = max_i32(cytl, (int32_t)ybr - radius);
-  const int32_t bottom_end = min_i32(cybr, ybr);
+  const int32_t bottom_first_bound = (int32_t)ybr - radius;
+  const int32_t bottom_first = (int32_t)cytl > bottom_first_bound? cytl: bottom_first_bound;
+  const int32_t bottom_end = (int32_t)cybr < ybr? cybr: ybr;
   for (int32_t y = bottom_first; y < bottom_end; y++) {
     const uint8_t row = (uint8_t)((int32_t)ybr - 1 - y);
     const uint8_t inset = rounded_corner_inset(row, (uint8_t)radius);
-    const int32_t left = max_i32(cxtl, (int32_t)xtl + inset);
-    const int32_t right = min_i32(cxbr, (int32_t)xbr - inset);
+    const int32_t left_bound = (int32_t)xtl + inset;
+    const int32_t right_bound = (int32_t)xbr - inset;
+    const int32_t left = (int32_t)cxtl > left_bound? cxtl: left_bound;
+    const int32_t right = (int32_t)cxbr < right_bound? cxbr: right_bound;
     if (left < right) {
       draw_rectangle(first_y, rows, bpp,
                      (uint16_t)left, (uint16_t)y,
