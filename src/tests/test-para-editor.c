@@ -468,6 +468,16 @@ void run_para_editor_tests(void) {
                          "paragraph text and semantic version commit together once");
   tests_assert_equal(object_property(para, "ver-edit"), "2",
                      "paragraph increments ver-edit once after applying intent");
+
+  /* Re-deliver the original, still-unacknowledged intent at age one. Its edit
+     is already present, so the merge must be a no-op without another bump. */
+  run_para_test_action((para_test_action){.type=PARA_TEST_INTENT_REALERT,
+    .uid=object_property(intent,"UID"),.value=para_uid});
+  drain_para_test_onn();
+  tests_assert_property_values_equal(para, "text", "cat sat mat rug",
+                     "re-delivery at age one does not duplicate an accepted insertion");
+  tests_assert_equal(object_property(para, "ver-edit"), "2",
+                     "a no-op re-delivery does not advance ver-edit");
   tests_assert_property_values_equal(intent, "base-text", "cat sat mat",
                      "target does not write back into the origin-owned intent");
   tests_assert(!object_property(para, "edit-done"),
@@ -619,6 +629,11 @@ void run_para_editor_tests(void) {
                      "first edit intent is accepted");
   run_para_test_action((para_test_action){.type=PARA_TEST_TARGET_UPDATE,
     .uid=superseded_uid,.value="cat sat mat",.expected="3"});
+  object_property_set(user,"viewing",superseded_uid);
+  run_para_test_action((para_test_action){.type=PARA_TEST_VIEW_RECONCILE});
+  view = para_test_view_result;
+  tests_assert(view->error && !view->pending,
+               "an unsatisfied intent older than one edit is surfaced as stale");
   run_para_test_action((para_test_action){.type=PARA_TEST_APPEND,
     .uid=superseded_uid,.value="hat"});
   onn_loop();
@@ -656,7 +671,7 @@ void run_para_editor_tests(void) {
   tests_assert_equal_num(object_property_int32(conflict, "Ver"), conflict_object_version,
                          "a conflicting intent leaves the target unchanged");
   tests_assert_equal(object_property(conflict, "ver-edit"), "2",
-                     "conflict receipt does not advance the semantic paragraph version");
+                     "conflict does not advance the semantic paragraph version");
   tests_assert_property_values_equal(conflict, "text", "the dog sat",
                      "overlapping paragraph intent does not overwrite the first edit");
   tests_assert_property_values_equal(second, "base-text", "the cat sat",
