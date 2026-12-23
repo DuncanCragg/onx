@@ -46,28 +46,14 @@ para_merge_result para_sequence_merge3(const para_sequence* base,
 
 bool para_sequence_equal(const para_sequence* a, const para_sequence* b);
 
-/* Bounded target-side ledger. One list property stores the most recent
-   receipts; the oldest entry is evicted when the cap is reached. */
-#define PARA_INTENT_RECEIPTS_MAX 16
+/* Each delivery is accepted only against the current paragraph version or
+   the immediately preceding version. The origin rebases compatible unsatisfied
+   intentions onto newer visible versions and retries; immutable per-edit
+   intentions can do so by creating a new delivery object. */
+#define PARA_INTENT_MAX_AGE 1
 
-typedef enum {
-  PARA_INTENT_RECEIPT_NONE,
-  PARA_INTENT_RECEIPT_ACCEPTED,
-  PARA_INTENT_RECEIPT_CONFLICT,
-  PARA_INTENT_RECEIPT_LIMIT
-} para_intent_receipt_status;
-
-/* Stable across transport-only notification pings. FNV-1a is deliberately
-   non-cryptographic: this fingerprint is for accidental replay suppression,
-   not sender authentication or protection against malicious collisions. */
-uint64_t para_intent_fingerprint(object* intent);
-para_intent_receipt_status para_intent_receipt_get(object* target,
-                                                     const char* intent_uid,
-                                                     uint64_t fingerprint);
-/* Mutates the supplied transaction shadow. Replaces this UID's previous
-   entry and appends the new outcome as the newest receipt. */
-bool para_intent_receipt_set(object* shadow, const char* intent_uid,
-                             uint64_t fingerprint,
-                             para_intent_receipt_status status);
+/* Returns target ver-edit minus intent base-ver-edit, or -1 if either version
+   is missing/invalid or the intent claims a future base. */
+int32_t para_intent_version_age(object* target, object* intent);
 
 #endif

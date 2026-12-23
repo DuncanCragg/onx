@@ -1,5 +1,4 @@
 #include <stdint.h>
-#include <stdio.h>
 #include <string.h>
 
 #include <onn.h>
@@ -7,39 +6,6 @@
 
 #include "para-merge.h"
 
-
-typedef struct {
-  const para_sequence* merged;
-  bool apply_text;
-  const char* intent_uid;
-  uint64_t fingerprint;
-  para_intent_receipt_status status;
-} para_intent_commit;
-
-static bool commit_para_intent(object* shadow, void* context) {
-  const para_intent_commit* update = context;
-  if(update->apply_text &&
-     (!object_property_set_values(shadow, "text",
-                                  update->merged->words, update->merged->n) ||
-      !object_property_set(shadow, "edit-done", "true")))
-    return false;
-  return para_intent_receipt_set(shadow, update->intent_uid,
-                                 update->fingerprint, update->status);
-}
-
-static void record_para_intent(object* target, para_sequence* merged,
-                               bool apply_text, const char* intent_uid,
-                               uint64_t fingerprint,
-                               para_intent_receipt_status status) {
-  para_intent_commit update = {
-    .merged = merged,
-    .apply_text = apply_text,
-    .intent_uid = intent_uid,
-    .fingerprint = fingerprint,
-    .status = status
-  };
-  (void)object_transaction(target, commit_para_intent, &update);
-}
 
 static bool para_intent_targets(object* o) {
   char* uid = object_property(o, "UID");
@@ -51,16 +17,17 @@ static bool para_intent_targets(object* o) {
          object_property_contains(o, "Alerted:is", "intent");
 }
 
-/* A para edit intent is a mutable semantic request. Its base-text is a
-   checkpoint, not an immutable historical snapshot: after a successful merge
-   the origin advances its own base. The target records the last content
-   fingerprint per intent UID, so notification pings cannot replay an
-   already-accepted or already-rejected version of the request. */
+/* A paragraph intent is eligible while its declared base is at most one
+   accepted paragraph edit behind. The merge is deliberately still required:
+   the version window admits a concurrent request, not an unconditional write.
+
+   Re-delivery after this intent was accepted sees the resulting paragraph as
+   current, so the three-way merge is a no-op. Any subsequent text change moves
+   ver-edit far enough ahead to make this old intent ineligible. */
 static bool evaluate_para_edit_intent(object* o) {
   /* A device may hold a remote replica of this paragraph. Its local intent
-     notification must not make that replica acknowledge an edit before the
-     authoritative device has received it. Only the owning device applies and
-     records the receipt; replicas learn both through normal object sync. */
+     notification must not apply an edit before the authoritative device has
+     received it. Only the owning device evaluates intents. */
   if(!para_intent_targets(o) || !object_is_local(o)) return true;
 
   char* intent_uid = object_property(o, "Alerted:UID");
@@ -68,10 +35,8 @@ static bool evaluate_para_edit_intent(object* o) {
   object* intent = onn_get_from_cache(intent_uid);
   if(!intent) return true;
 
-  uint64_t fingerprint = para_intent_fingerprint(intent);
-  if(para_intent_receipt_get(o, intent_uid, fingerprint) !=
-     PARA_INTENT_RECEIPT_NONE)
-    return true; /* duplicate delivery, including transport-only re-pings */
+  int32_t age = para_intent_version_age(o, intent);
+  if(age < 0 || age > PARA_INTENT_MAX_AGE) return true;
 
   para_sequence_workspace* work = para_sequence_work();
   para_sequence* base = &work->base;
@@ -81,27 +46,19 @@ static bool evaluate_para_edit_intent(object* o) {
 
   if(!para_sequence_from_property(base, intent, "base-text") ||
      !para_sequence_from_property(desired, intent, "text") ||
-     !para_sequence_from_property(current, o, "text")) {
-    record_para_intent(o, merged, false, intent_uid, fingerprint,
-                       PARA_INTENT_RECEIPT_LIMIT);
+     !para_sequence_from_property(current, o, "text"))
     return true;
-  }
 
   para_merge_result result = para_sequence_merge3(base, desired, current, merged);
-  if(result == PARA_MERGE_CONFLICT) {
-    record_para_intent(o, merged, false, intent_uid, fingerprint,
-                       PARA_INTENT_RECEIPT_CONFLICT);
+  if(result != PARA_MERGE_OK || para_sequence_equal(merged, current))
     return true;
-  }
-  if(result == PARA_MERGE_LIMIT) {
-    record_para_intent(o, merged, false, intent_uid, fingerprint,
-                       PARA_INTENT_RECEIPT_LIMIT);
-    return true;
-  }
 
-  bool changed = !para_sequence_equal(merged, current);
-  record_para_intent(o, merged, changed, intent_uid, fingerprint,
-                     PARA_INTENT_RECEIPT_ACCEPTED);
+  /* The dispatcher owns this target's evaluator transaction. Text and its
+     edit-done marker are staged together; evaluate_para_requests() advances
+     ver-edit in that same transaction. */
+  if(!object_property_set_values(o, "text", merged->words, merged->n) ||
+     !object_property_set(o, "edit-done", "true"))
+    return false;
   return true;
 }
 
@@ -129,7 +86,7 @@ bool evaluate_para_requests(object* o, void* d) {
      become one version/persist/notify commit. The later generic wrap-up
      evaluator remains for edit-done markers created by other rule callbacks. */
   if(object_property_contains(o, "edit-done", "true"))
-    (void)finish_para_edit(o, 0);
+    return finish_para_edit(o, 0);
   return true;
 }
 
