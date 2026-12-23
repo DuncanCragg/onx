@@ -252,8 +252,9 @@ static void para_request_finish_update(object* request, char* target_uid,
 }
 
 /* Reconcile the UI-owned intent against the paragraph currently visible here.
-   The paragraph is the acknowledgement. A target receipt prevents a delivered
-   intent from being replayed after a later edit has changed the paragraph again. */
+   The paragraph itself is the acknowledgement: a satisfied merge retires the
+   local request. The freshness window prevents older unsatisfied requests from
+   being silently rebased and resurrected after later edits. */
 static void para_reconcile_intent(char* target_uid, object* target,
                                   object* request, bool send) {
   if(!target_uid || !target || !request ||
