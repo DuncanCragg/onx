@@ -58,12 +58,18 @@ value* value_new(char* val) {
       CRITICAL_SECTION_RETURN(cs,0);
     }
     ours->refs++;
-    if(ours->refs > 32 && strcmp(val,"1")
+    /* Interned values are intentionally shared; repeated list entries can
+       legitimately have high reference counts. Enable this diagnostic only
+       when investigating unexpected sharing, and report the threshold crossing
+       once rather than logging every subsequent reference. */
+#if defined(DO_LOG_VALUE_REFS)
+    if(ours->refs == 33 && strcmp(val,"1")
                        && strncmp(val,"uid-",4)
                        && strcmp(val,"editable") // static candidates
                        && !strchr(val, ' ')){
       log_write("VREF! #%d %s\n", ours->refs, ours->val);
     }
+#endif
     CRITICAL_SECTION_RETURN(cs,ours);
   }
   if(properties_size(all_values) >= MAX_VALUES){
