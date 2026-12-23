@@ -62,6 +62,12 @@ static bool evaluate_para_edit_intent(object* o) {
   return true;
 }
 
+/* Semantic-version invariant:
+   Every mutation of a paragraph's text must advance ver-edit in the same
+   object transaction. The freshness window in para_intent_version_age()
+   relies on this: a text writer that bypasses this finalisation path must
+   maintain ver-edit itself, atomically with the text change. Never write
+   paragraph text without also advancing its semantic edit version. */
 static bool finish_para_edit(object* shadow, void* context) {
   (void)context;
   bool edit_done = object_property_contains(shadow, "edit-done", "true");
