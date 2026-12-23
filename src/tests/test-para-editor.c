@@ -739,6 +739,8 @@ void run_para_editor_tests(void) {
                      "rebasing never mutates the original immutable base version");
   tests_assert_property_values_equal(immutable_original,"text","cat quickly sat mat",
                      "rebasing never mutates the original immutable desired text");
+  tests_assert_property_values_equal(immutable_other,"text","cat sat rug",
+                     "the competing immutable intent also remains unchanged");
 
   object* immutable_retry = new_para_intent_at(immutable_retry_uid,"4",
     "cat sat rug","cat quickly sat rug");
@@ -759,6 +761,26 @@ void run_para_editor_tests(void) {
   tests_assert_equal_num(object_property_int32(immutable_retry_target,"ver-edit"),
                          immutable_retry_version,
                      "repeatedly re-delivering an immutable retry is harmless within N=1");
+
+  /* The same immutable logical edit can be retried again after a later
+     reversion, using another new delivery object based on that newer state. */
+  run_para_test_action((para_test_action){.type=PARA_TEST_TARGET_UPDATE,
+    .uid=immutable_retry_uid,.value="cat sat rug",.expected="6"});
+  run_para_test_action((para_test_action){.type=PARA_TEST_INTENT_REALERT,
+    .uid=object_property(immutable_retry,"UID"),.value=immutable_retry_uid});
+  drain_para_test_onn();
+  tests_assert_property_values_equal(immutable_retry_target,"text","cat sat rug",
+                     "an aged immutable retry cannot bypass the freshness window");
+  object* immutable_retry_again = new_para_intent_at(immutable_retry_uid,"6",
+    "cat sat rug","cat quickly sat rug");
+  drain_para_test_onn();
+  tests_assert_property_values_equal(immutable_retry_target,"text",
+                                     "cat quickly sat rug",
+                     "a second immutable attempt reapplies the edit after reversion");
+  tests_assert_equal(object_property(immutable_retry_again,"base-ver-edit"),"6",
+                     "each immutable retry carries its own fresh semantic base");
+  tests_assert_equal(object_property(immutable_retry,"base-ver-edit"),"4",
+                     "creating another retry leaves the previous attempt immutable");
 
   /* Concurrent edits to the same word conflict; the target keeps the first. */
   char conflict_uid[MAX_UID_LEN];
