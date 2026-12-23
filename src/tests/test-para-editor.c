@@ -23,7 +23,8 @@ typedef enum {
   PARA_TEST_VIEW_RECONCILE,
   PARA_TEST_RETRY_THROTTLE,
   PARA_TEST_REBASE_SETUP,
-  PARA_TEST_SETUP_CONFLICT
+  PARA_TEST_SETUP_CONFLICT,
+  PARA_TEST_SETUP_LOCAL_CONFLICT
 } para_test_action_type;
 
 typedef struct {
@@ -184,8 +185,11 @@ static bool evaluate_para_test_driver(object* shadow, void* context){
       para_test_retry_delta_b=object_property_int32(b,"notify-ping")-b0;
       break;
     }
-    case PARA_TEST_SETUP_CONFLICT: {
+    case PARA_TEST_SETUP_CONFLICT:
+      /* Deliver this intent before creating the competing local one. */
       (void)new_para_intent(action->uid,"the cat sat","the dog sat");
+      break;
+    case PARA_TEST_SETUP_LOCAL_CONFLICT: {
       object* local=object_new(0,0,"para edit intent");
       if(!local) break;
       object_property_set(local,"target-uid",action->uid);
@@ -728,6 +732,9 @@ void run_para_editor_tests(void) {
   object* visible_conflict = new_para("the cat sat", visible_conflict_uid);
   object_property_set(user,"viewing",visible_conflict_uid);
   run_para_test_action((para_test_action){.type=PARA_TEST_SETUP_CONFLICT,
+    .uid=visible_conflict_uid});
+  drain_para_test_onn();
+  run_para_test_action((para_test_action){.type=PARA_TEST_SETUP_LOCAL_CONFLICT,
     .uid=visible_conflict_uid});
   drain_para_test_onn();
   view = para_text_view_of("viewing");
