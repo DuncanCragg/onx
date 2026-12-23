@@ -180,7 +180,7 @@ static void draw_document_page(char* path, uint16_t container_g2d_node){
   uint16_t doc_g2d_node=g2d_node_create(container_g2d_node, 0,0, view_w,view_h, doc_ev,0,0);
   if(!doc_g2d_node) return;
 
-  g2d_node_rectangle(doc_g2d_node, 0,0, view_w,view_h, G2D_WHITE);
+  g2d_node_rectangle(doc_g2d_node, 0,0, view_w,view_h, G2D_WHITE, G2D_DEFAULT_CORNER_RADIUS);
 
   int32_t y=page.scroll.offset;
 
@@ -205,7 +205,7 @@ static void draw_document_page(char* path, uint16_t container_g2d_node){
             if(item_g2d_node) draw_by_type(child_path, item_g2d_node);
           }
         }
-        if(i<ll) g2d_node_rectangle(para_g2d_node, 0,h-DOC_BORDER, view_w,DOC_BORDER, G2D_GREY_1D);
+        if(i<ll) g2d_node_rectangle(para_g2d_node, 0,h-DOC_BORDER, view_w,DOC_BORDER, G2D_GREY_1D, G2D_DEFAULT_CORNER_RADIUS);
       }
     }
     y+=h;
