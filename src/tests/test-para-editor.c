@@ -741,6 +741,8 @@ void run_para_editor_tests(void) {
                      "rebasing never mutates the original immutable desired text");
   tests_assert_property_values_equal(immutable_other,"text","cat sat rug",
                      "the competing immutable intent also remains unchanged");
+  tests_assert_equal(object_property(immutable_other,"base-ver-edit"),"1",
+                     "the competing immutable intent retains its original version");
 
   object* immutable_retry = new_para_intent_at(immutable_retry_uid,"4",
     "cat sat rug","cat quickly sat rug");
@@ -750,6 +752,10 @@ void run_para_editor_tests(void) {
                      "a new immutable attempt reapplies the original edit on the latest base");
   tests_assert_equal(object_property(immutable_retry,"base-ver-edit"),"4",
                      "the new immutable attempt records the latest semantic version");
+  tests_assert_property_values_equal(immutable_retry,"base-text","cat sat rug",
+                     "the target leaves the new immutable retry base unchanged");
+  tests_assert_property_values_equal(immutable_retry,"text","cat quickly sat rug",
+                     "the target leaves the new immutable retry desired text unchanged");
   tests_assert_equal(object_property(immutable_original,"base-ver-edit"),"1",
                      "the original immutable attempt remains unchanged after retry");
   int32_t immutable_retry_version=object_property_int32(immutable_retry_target,"ver-edit");
@@ -779,6 +785,8 @@ void run_para_editor_tests(void) {
                      "a second immutable attempt reapplies the edit after reversion");
   tests_assert_equal(object_property(immutable_retry_again,"base-ver-edit"),"6",
                      "each immutable retry carries its own fresh semantic base");
+  tests_assert_property_values_equal(immutable_retry_again,"text","cat quickly sat rug",
+                     "the second immutable retry remains unchanged after acceptance");
   tests_assert_equal(object_property(immutable_retry,"base-ver-edit"),"4",
                      "creating another retry leaves the previous attempt immutable");
 
