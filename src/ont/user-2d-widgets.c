@@ -113,7 +113,7 @@ static void draw_swipe_feedback(uint16_t scroll_g2d_node, uint16_t x, uint16_t y
     default:                    c=G2D_GREY_7; s="";       tx=0;               break;
   }
 
-  g2d_node_rectangle(scroll_g2d_node, x,y, w,h, c);
+  g2d_node_rectangle(scroll_g2d_node, x,y, w,h, c, G2D_DEFAULT_CORNER_RADIUS);
   g2d_node_text(scroll_g2d_node, tx,y+15, G2D_BLACK, 4, "%s", s);
 }
 
@@ -166,7 +166,7 @@ void thumbnail_begin(uint16_t g2d_node, uint16_t colour, uint8_t* s, uint8_t* m)
   g2d_node_rectangle(g2d_node,
                      0,0,
                      g2d_node_width(g2d_node),g2d_node_height(g2d_node),
-                     colour);
+                     colour, G2D_DEFAULT_CORNER_RADIUS);
 
   *s=g2d_node_height(g2d_node) < 60? 2: 3;
   *m=(g2d_node_height(g2d_node)-8*(*s))/2;
@@ -199,7 +199,7 @@ static void back_ev(bool down, int16_t dx, int16_t dy, uint16_t control, uint16_
 static void draw_back_element(uint16_t g2d_node, int16_t x, int16_t y, uint16_t colour, char* text){
   uint16_t back_el_g2d_node=g2d_node_create(g2d_node, x,y, BACK_EL_W,BACK_EL_H, 0,0,0);
   if(!back_el_g2d_node) return;   // not on screen yet
-  g2d_node_rectangle(back_el_g2d_node, 0,0, BACK_EL_W,BACK_EL_H, colour);
+  g2d_node_rectangle(back_el_g2d_node, 0,0, BACK_EL_W,BACK_EL_H, colour, G2D_DEFAULT_CORNER_RADIUS);
   if(text) g2d_node_text(back_el_g2d_node, BACK_EL_W-g2d_text_width(text, 4)-10,15, G2D_BLACK, 4, "%s", text);
 }
 
@@ -217,7 +217,7 @@ static void draw_back_list(uint16_t g2d_node){
                                                   BACK_EL_W + BACK_EL_R_MARGIN,G2D_HEIGHT,
                                                   0,0,0);
   if(!back_swipe_g2d_node) return;
-  g2d_node_rectangle(back_swipe_g2d_node, 0,0, BACK_EL_W + BACK_EL_R_MARGIN,G2D_HEIGHT, G2D_GREY_1C);
+  g2d_node_rectangle(back_swipe_g2d_node, 0,0, BACK_EL_W + BACK_EL_R_MARGIN,G2D_HEIGHT, G2D_GREY_1C, G2D_DEFAULT_CORNER_RADIUS);
 
   int16_t y = (G2D_HEIGHT - BACK_EL_H) / 2;
 
