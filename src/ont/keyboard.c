@@ -92,7 +92,7 @@ static void handle_ev(bool down, int16_t dx, int16_t dy, uint16_t c, uint16_t d)
 }
 
 static void draw_grab_bar(uint16_t g2d_node, int16_t w, int16_t h){
-  g2d_node_rectangle(g2d_node, (w - 40) / 2, (h - 4) / 2, 40, 4, G2D_GREY_1A);
+  g2d_node_rectangle(g2d_node, (w - 40) / 2, (h - 4) / 2, 40, 4, G2D_GREY_1A, G2D_DEFAULT_CORNER_RADIUS);
 }
 
 void show_keyboard(uint16_t g2d_node, int16_t page_h){
@@ -106,7 +106,7 @@ void show_keyboard(uint16_t g2d_node, int16_t page_h){
   uint16_t kbd_g2d_node = g2d_node_create(g2d_node, 0, top, w, h, 0,0,0);
   if(!kbd_g2d_node) return;
 
-  g2d_node_rectangle(kbd_g2d_node, 0,0, w,h, G2D_GREY_F);
+  g2d_node_rectangle(kbd_g2d_node, 0,0, w,h, G2D_GREY_F, G2D_DEFAULT_CORNER_RADIUS);
 
   uint16_t handle_g2d_node = g2d_node_create(kbd_g2d_node,
                                              0, 0, w, e->kbd_hidden? h: KBD_HANDLE_H,
@@ -147,7 +147,7 @@ void show_keyboard(uint16_t g2d_node, int16_t page_h){
       g2d_node_rectangle(key_g2d_node,
                          KEY_GAP_X / 2, KEY_GAP_Y / 2,
                          kw - KEY_GAP_X, layout->key_h - KEY_GAP_Y,
-                         lit? KEY_HILITE: G2D_GREY_1A);
+                         lit? KEY_HILITE: G2D_GREY_1A, G2D_DEFAULT_CORNER_RADIUS);
 
       char shown = (key->role == KEY_CHAR)? key_char(key): key->glyph;
       if(shown == ' ') continue;
@@ -180,7 +180,7 @@ void show_keyboard(uint16_t g2d_node, int16_t page_h){
     uint16_t pop_g2d_node = g2d_node_create(g2d_node, x, y, pw, ph, 0, 0, 0);
     if(pop_g2d_node){
       char s[2] = { popup, 0 };
-      g2d_node_rectangle(pop_g2d_node, 0, 0, pw, ph, KEY_HILITE);
+      g2d_node_rectangle(pop_g2d_node, 0, 0, pw, ph, KEY_HILITE, G2D_DEFAULT_CORNER_RADIUS);
       g2d_node_text(pop_g2d_node,
                     (pw - g2d_text_width(s, pop_text)) / 2,
                     (ph - 7 * pop_text) / 2,
