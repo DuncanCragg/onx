@@ -46,7 +46,14 @@ para_merge_result para_sequence_merge3(const para_sequence* base,
 
 bool para_sequence_equal(const para_sequence* a, const para_sequence* b);
 
-/* Each delivery is accepted only against the current paragraph version or
+/* Paragraph text/version invariant:
+   Every actual mutation of a paragraph's "text" must advance its "ver-edit"
+   semantic version in the same transaction. The freshness window below is
+   only sound if all paragraph text writers obey this rule. Writers outside
+   the normal paragraph edit finalisation path must advance "ver-edit"
+   themselves; never change paragraph text alone.
+
+   Each delivery is accepted only against the current paragraph version or
    the immediately preceding version. The origin rebases compatible unsatisfied
    intentions onto newer visible versions and retries; immutable per-edit
    intentions can do so by creating a new delivery object. */
