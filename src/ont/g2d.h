@@ -31,7 +31,7 @@
 #define G2D_MAGENTA  0xf81f // 1.1.1.1:1/0.0.0:0.0.0/1:1.1.1.1
 #define G2D_CYAN     0x07ff // 0.0.0.0:0/1.1.1:1.1.1/1:1.1.1.1
 
-#define G2D_DEFAULT_CORNER_RADIUS 4
+#define G2D_DEFAULT_CORNER_RADIUS 6
 
 #define G2D_RGB256(r,g,b) ((((uint16_t)(r)&0xf8)<<8)|(((uint16_t)(g)&0xfc)<<3)|((uint16_t)(b)>>3))
 #define G2D_8_TO_16(h,l)  ((((uint16_t)(h))<<8)|((uint16_t)(l)))
