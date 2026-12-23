@@ -7,8 +7,8 @@
 #define CURSOR_WIDTH  3
 
 static void show_touch_point(uint16_t g2d_node){ // REVISIT: assumptions about "user_in"
-  g2d_node_rectangle(g2d_node, 0,user_in.touch_y, G2D_WIDTH,1, G2D_MAGENTA);
-  g2d_node_rectangle(g2d_node, user_in.touch_x,0, 1,G2D_HEIGHT, G2D_MAGENTA);
+  g2d_node_rectangle(g2d_node, 0,user_in.touch_y, G2D_WIDTH,1, G2D_MAGENTA, G2D_DEFAULT_CORNER_RADIUS);
+  g2d_node_rectangle(g2d_node, user_in.touch_x,0, 1,G2D_HEIGHT, G2D_MAGENTA, G2D_DEFAULT_CORNER_RADIUS);
 }
 
 static void word_ev(bool down, int16_t dx, int16_t dy, uint16_t pending, uint16_t wi){
@@ -59,7 +59,7 @@ static para_metrics lay_out(char* path, para_text_view* v, uint16_t text_scroll_
 static void settle_scroll(text_editor* e, para_metrics m, int16_t ht);
 
 static void draw_cursor(uint16_t g2d_node, uint16_t x, uint16_t line){
-  if(g2d_node) g2d_node_rectangle(g2d_node, x, line * LINE_HEIGHT, CURSOR_WIDTH, LINE_HEIGHT, G2D_MAGENTA);
+  if(g2d_node) g2d_node_rectangle(g2d_node, x, line * LINE_HEIGHT, CURSOR_WIDTH, LINE_HEIGHT, G2D_MAGENTA, G2D_DEFAULT_CORNER_RADIUS);
 }
 
 void draw_para(char* path, uint16_t g2d_node) {
