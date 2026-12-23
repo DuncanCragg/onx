@@ -469,15 +469,6 @@ void run_para_editor_tests(void) {
   tests_assert_equal(object_property(para, "ver-edit"), "2",
                      "paragraph increments ver-edit once after applying intent");
 
-  /* Re-deliver the original, still-unacknowledged intent at age one. Its edit
-     is already present, so the merge must be a no-op without another bump. */
-  run_para_test_action((para_test_action){.type=PARA_TEST_INTENT_REALERT,
-    .uid=object_property(intent,"UID"),.value=para_uid});
-  drain_para_test_onn();
-  tests_assert_property_values_equal(para, "text", "cat sat mat rug",
-                     "re-delivery at age one does not duplicate an accepted insertion");
-  tests_assert_equal(object_property(para, "ver-edit"), "2",
-                     "a no-op re-delivery does not advance ver-edit");
   tests_assert_property_values_equal(intent, "base-text", "cat sat mat",
                      "target does not write back into the origin-owned intent");
   tests_assert(!object_property(para, "edit-done"),
@@ -599,6 +590,24 @@ void run_para_editor_tests(void) {
   tests_assert_equal_num(para_test_retry_delta_b,0,
                          "drawing another pending paragraph does not bypass the first throttle");
   (void)retry_a; (void)retry_b;
+
+  /* Re-deliver an immutable intent after its first application. There is no
+     origin-side reconciler in this fixture to retire it before the replay. */
+  drain_para_test_onn();
+  char replay_uid[MAX_UID_LEN];
+  object* replay = new_para("cat sat mat", replay_uid);
+  object* replay_intent = new_para_intent(replay_uid,
+    "cat sat mat", "cat sat mat rug");
+  drain_para_test_onn();
+  tests_assert_property_values_equal(replay, "text", "cat sat mat rug",
+                     "initial immutable intent is accepted");
+  run_para_test_action((para_test_action){.type=PARA_TEST_INTENT_REALERT,
+    .uid=object_property(replay_intent,"UID"),.value=replay_uid});
+  drain_para_test_onn();
+  tests_assert_property_values_equal(replay, "text", "cat sat mat rug",
+                     "re-delivery at age one does not duplicate an accepted insertion");
+  tests_assert_equal(object_property(replay, "ver-edit"), "2",
+                     "a no-op re-delivery does not advance ver-edit");
 
   /* A completed intent must not resurrect its edit after a later deliberate
      removal on the target. Notification pings do not create a new intent. */
