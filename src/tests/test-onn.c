@@ -1123,7 +1123,9 @@ void test_persistence() {
   start_persist_timer=(uint32_t)time_ms();
   uint32_t e;
 
-  object_property_set(nt, "Timer", "1000");
+  tests_assert(transact_test_property(nt,TEST_PROPERTY_SET,"Timer","1000")!=
+               OBJECT_TRANSACTION_FAILED,
+               "set persistence timer through an ONN transaction");
 
   onn_loop();
 
@@ -1191,8 +1193,9 @@ void test_timer() {
   if(!timer || !observer) return;
 
   char* timer_uid=object_property(timer,"UID");
-  tests_assert(object_property_set(observer,"timer",timer_uid),
-               "timer observer links to timer object");
+  tests_assert(transact_test_property(observer,TEST_PROPERTY_SET,"timer",timer_uid)!=
+               OBJECT_TRANSACTION_FAILED,
+               "timer observer links to timer object through a transaction");
   tests_assert(!object_property(observer,"timer:Timer"),
                "observer subscribes before Timer is set");
 
@@ -1344,10 +1347,11 @@ void test_transactions(){
   tests_assert(target && watcher,"can create transaction test objects");
   if(!target || !watcher) return;
 
-  tests_assert_equal_num(object_property_setwise_insert(
-                           target,"Notifying","uid-transaction-watcher"),
-                         OBJECT_EDIT_CHANGED,
-                         "subscription insertion reports its notification action");
+  tests_assert_equal_num(object_transaction(
+                           target,apply_test_notify_subscription,
+                           "uid-transaction-watcher"),
+                         OBJECT_TRANSACTION_CHANGED,
+                         "subscription insertion runs in a transaction");
   onn_loop();
   tests_assert_equal_num(transaction_watcher_calls,1,
                          "initial transaction watcher notification delivered");
