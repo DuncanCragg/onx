@@ -217,13 +217,13 @@ void init_onx(){
     allobjects=object_new(0, "eval_editable",  "list editable");
     inventory =object_new(0, "eval_editable",  "list editable");
     watch     =object_new(0, "eval_default",   "watch");
+    notes     =object_new(0, "eval_default",   "para list editable");
     para1     =object_new(0, "eval_para",      "para editable");
     para2     =object_new(0, "eval_para",      "para editable");
-    notes     =object_new(0, "eval_default",   "para list editable");
+    chatgroup =object_new(0, "eval_editable",  "chat group editable");
     message1  =object_new(0, "eval_editable",  "message editable");
     message2  =object_new(0, "eval_editable",  "message editable");
     message3  =object_new(0, "eval_editable",  "message editable");
-    chatgroup=object_new(0, "eval_editable",  "chat group editable");
     about     =object_new(0, "eval_about",     "about");
 
     deviceuid    =object_property(onn_device_object, "UID");
