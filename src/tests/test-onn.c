@@ -103,6 +103,22 @@ static object_edit_result test_primitive_edit(object* target,
   return request.result;
 }
 
+static object_edit_result direct_test_property_set(object* target,
+                                                       char* path, char* value){
+  return object_property_set(target,path,value);
+}
+
+#undef object_property_set
+#undef object_property_add
+#undef object_property_insert
+#undef object_property_remove
+#undef object_property_set_n
+#undef object_property_set_list
+#undef object_property_add_list
+#undef object_property_set_fmt
+#undef object_property_append
+#undef object_property_prepend
+
 #define object_property_set(n,p,v) \
   test_primitive_edit((n),TEST_PRIMITIVE_SET,(p),(v),0)
 #define object_property_add(n,p,v) \
@@ -156,7 +172,7 @@ void test_object_set_up() {
   tests_assert(      object_property_is(    n1, "is",  "setup"),  "object_property_is says 'is' is 'setup'");
   tests_assert_equal_num(object_property_length(n1, "is"), 1,     "property 'is' is a single value");
 
-  tests_assert_equal_num(object_property_set(n1,"unwrapped","no"),
+  tests_assert_equal_num(direct_test_property_set(n1,"unwrapped","no"),
                          OBJECT_EDIT_FAILED,
                          "ordinary objects reject direct mutation even before observation");
                     object_property_set(           n1, "state", "good");
