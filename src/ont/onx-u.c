@@ -51,6 +51,7 @@ static char* watchfaceuid;
 static char* watchuid;
 static char* para1uid;
 static char* para2uid;
+static char* notesuid;
 static char* message1uid;
 static char* message2uid;
 static char* message3uid;
@@ -156,6 +157,7 @@ void init_onx(){
   object* watch;
   object* para1;
   object* para2;
+  object* notes;
   object* message1;
   object* message2;
   object* message3;
@@ -181,6 +183,7 @@ void init_onx(){
     watch     =object_new(0, "eval_default",   "watch");
     para1     =object_new(0, "eval_para",      "para editable");
     para2     =object_new(0, "eval_para",      "para editable");
+    notes     =object_new(0, "eval_default",   "para list editable");
     object_property_set(para1, "ver-edit", "1");
     object_property_set(para2, "ver-edit", "1");
     message1  =object_new(0, "eval_editable",  "message editable");
@@ -206,6 +209,7 @@ void init_onx(){
     watchuid     =object_property(watch, "UID");
     para1uid      =object_property(para1, "UID");
     para2uid      =object_property(para2, "UID");
+    notesuid      =object_property(notes, "UID");
     message1uid   =object_property(message1, "UID");
     message2uid   =object_property(message2, "UID");
     message3uid   =object_property(message3, "UID");
@@ -250,6 +254,10 @@ void init_onx(){
     seed_message_text(message2, message_text_2);
     seed_message_text(message3, message_text_3);
 
+    object_property_set(notes, "title", "Notes");
+    object_property_add(notes, "list", para1uid);
+    object_property_add(notes, "list", para2uid);
+
     object_property_set(chat_group, "title", "Chat");
     object_property_add(chat_group, "list", message1uid);
     object_property_add(chat_group, "list", message2uid);
@@ -258,16 +266,13 @@ void init_onx(){
     object_property_set(home, "title", "Home");
     object_property_add(home, "list", bcsuid);
     object_property_add(home, "list", allobjectsuid);
+    object_property_add(home, "list", notesuid);
     object_property_add(home, "list", chat_groupuid);
 
     object_property_set(allobjects, "title", "All objects");
     object_property_add(allobjects, "list", deviceuid);
     object_property_add(allobjects, "list", homeuid);
     object_property_add(allobjects, "list", inventoryuid);
-    object_property_add(allobjects, "list", chat_groupuid);
-    object_property_add(allobjects, "list", message1uid);
-    object_property_add(allobjects, "list", message2uid);
-    object_property_add(allobjects, "list", message3uid);
     object_property_add(allobjects, "list", aboutuid);
     object_property_add(allobjects, "list", watchuid);
     object_property_add(allobjects, "list", clockuid);
@@ -278,8 +283,6 @@ void init_onx(){
     object_property_add(allobjects, "list", watchfaceuid);
     object_property_add(allobjects, "list", backlightuid);
     object_property_add(allobjects, "list", useruid);
-    object_property_add(allobjects, "list", para1uid);
-    object_property_add(allobjects, "list", para2uid);
     object_property_add(allobjects, "list", responsesuid);
 
     object_property_set(inventory, "title", "Inventory");
