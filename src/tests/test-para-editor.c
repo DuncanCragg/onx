@@ -94,6 +94,12 @@ static bool test_update_para_property(object* target, char* path,
          OBJECT_TRANSACTION_FAILED;
 }
 
+static bool test_update_para_target(object* target, char* text, char* version){
+  para_test_target_update update={text,version};
+  return object_transaction(target,apply_para_test_target_update,&update)!=
+         OBJECT_TRANSACTION_FAILED;
+}
+
 static bool set_test_user_viewing(object* shadow, void* context){
   return object_property_set(shadow,"viewing",(char*)context);
 }
@@ -865,8 +871,8 @@ void run_para_editor_tests(void) {
      to be present already; it cannot mutate or advance the target. */
   char prefix_uid[MAX_UID_LEN];
   object* prefix = new_para("the fat cat sat on me", prefix_uid);
-  object_property_set(prefix, "text", "the fat cat sat on my rug ooo");
-  object_property_set(prefix, "ver-edit", "7");
+  tests_assert(test_update_para_target(prefix,"the fat cat sat on my rug ooo","7"),
+               "set aged paragraph fixture through one transaction");
   object* prefix_intent = new_para_intent(prefix_uid,
     "the fat cat sat on me", "the fat cat sat on my rug");
   int32_t prefix_object_version = object_property_int32(prefix, "Ver");
@@ -958,7 +964,8 @@ void run_para_editor_tests(void) {
   char bcs_uid[MAX_UID_LEN];
   object* bcs = object_new(0, "eval_onr_rule", "bcs editable");
   snprintf(bcs_uid, sizeof(bcs_uid), "%s", object_property(bcs, "UID"));
-  object_property_set(bcs, "colour", "128");
+  tests_assert(test_update_para_property(bcs,"colour","128",false),
+               "initialise BCS target through a transaction");
   char bcs_ver[MAX_UID_LEN];
   snprintf(bcs_ver, sizeof(bcs_ver), "%s", object_property(bcs, "Ver"));
   int32_t responses_version = object_property_int32(responses, "Ver");
@@ -1011,14 +1018,18 @@ void run_para_editor_tests(void) {
   char amazing_uid[MAX_UID_LEN];
   object* amazing_bcs = object_new(0, "eval_onr_rule", "amazing bcs");
   snprintf(amazing_uid, sizeof(amazing_uid), "%s", object_property(amazing_bcs, "UID"));
-  object_property_set(amazing_bcs, "colour", "128");
+  tests_assert(test_update_para_property(amazing_bcs,"colour","128",false),
+               "initialise amazing BCS target through a transaction");
 
   object* typed_rule = object_new(0, 0, "bcs edit rule");
   char typed_rule_uid[MAX_UID_LEN];
   snprintf(typed_rule_uid, sizeof(typed_rule_uid), "%s", object_property(typed_rule, "UID"));
-  object_property_set(typed_rule, "uid-match", amazing_uid);
-  object_property_set(typed_rule, "colour", "128 => 111");
-  object_property_set(amazing_bcs, "Rules", typed_rule_uid);
+  tests_assert(test_update_para_property(typed_rule,"uid-match",amazing_uid,false),
+               "initialise typed rule UID guard through a transaction");
+  tests_assert(test_update_para_property(typed_rule,"colour","128 => 111",false),
+               "initialise typed rule RHS through a transaction");
+  tests_assert(test_update_para_property(amazing_bcs,"Rules",typed_rule_uid,false),
+               "attach typed rule through a target transaction");
   char amazing_ver[MAX_UID_LEN];
   snprintf(amazing_ver, sizeof(amazing_ver), "%s", object_property(amazing_bcs, "Ver"));
   object_property_set(typed_rule, "ver-match", amazing_ver);
@@ -1030,9 +1041,12 @@ void run_para_editor_tests(void) {
   object* unguarded_rule = object_new(0, 0, "bcs edit rule");
   char unguarded_uid[MAX_UID_LEN];
   snprintf(unguarded_uid, sizeof(unguarded_uid), "%s", object_property(unguarded_rule, "UID"));
-  object_property_set(unguarded_rule, "uid-match", amazing_uid);
-  object_property_set(unguarded_rule, "colour", "111 => 99");
-  object_property_add(amazing_bcs, "Rules", unguarded_uid);
+  tests_assert(test_update_para_property(unguarded_rule,"uid-match",amazing_uid,false),
+               "initialise unguarded rule UID through a transaction");
+  tests_assert(test_update_para_property(unguarded_rule,"colour","111 => 99",false),
+               "initialise unguarded rule RHS through a transaction");
+  tests_assert(test_update_para_property(amazing_bcs,"Rules",unguarded_uid,true),
+               "attach unguarded rule through a target transaction");
   onn_run_evaluators(amazing_uid, 0);
   onn_loop();
   tests_assert_equal(object_property(amazing_bcs, "colour"), "111",
@@ -1043,12 +1057,16 @@ void run_para_editor_tests(void) {
   object* stale_rule = object_new(0, 0, "bcs edit rule");
   char stale_rule_uid[MAX_UID_LEN];
   snprintf(stale_rule_uid, sizeof(stale_rule_uid), "%s", object_property(stale_rule, "UID"));
-  object_property_set(stale_rule, "uid-match", amazing_uid);
-  object_property_set(stale_rule, "colour", "111 => 55");
+  tests_assert(test_update_para_property(stale_rule,"uid-match",amazing_uid,false),
+               "initialise stale rule UID through a transaction");
+  tests_assert(test_update_para_property(stale_rule,"colour","111 => 55",false),
+               "initialise stale rule RHS through a transaction");
   char stale_ver[MAX_UID_LEN];
   snprintf(stale_ver, sizeof(stale_ver), "%s", object_property(amazing_bcs, "Ver"));
-  object_property_set(stale_rule, "ver-match", stale_ver);
-  object_property_add(amazing_bcs, "Rules", stale_rule_uid);
+  tests_assert(test_update_para_property(stale_rule,"ver-match",stale_ver,false),
+               "initialise stale rule version through a transaction");
+  tests_assert(test_update_para_property(amazing_bcs,"Rules",stale_rule_uid,true),
+               "attach stale rule through a target transaction");
   onn_run_evaluators(amazing_uid, 0);
   onn_loop();
   tests_assert_equal(object_property(amazing_bcs, "colour"), "111",
@@ -1065,17 +1083,24 @@ void run_para_editor_tests(void) {
      rules may run, but wrap-up advances the semantic version only once. */
   char rule_para_uid[MAX_UID_LEN];
   object* rule_para = new_para("the cat sat", rule_para_uid);
-  object_property_set(rule_para, "title", "old");
+  tests_assert(test_update_para_property(rule_para,"title","old",false),
+               "initialise paragraph title through a transaction");
 
   object* title_rule = object_new(0, 0, "para rule");
-  object_property_set(title_rule, "title", "old => new");
-  object_property_set(title_rule, "edit-done", "=> true");
-  object_property_add(rule_para, "Rules", object_property(title_rule, "UID"));
+  tests_assert(test_update_para_property(title_rule,"title","old => new",false),
+               "initialise title rule through a transaction");
+  tests_assert(test_update_para_property(title_rule,"edit-done","=> true",false),
+               "initialise title rule marker through a transaction");
+  tests_assert(test_update_para_property(rule_para,"Rules",object_property(title_rule,"UID"),true),
+               "attach title rule through a paragraph transaction");
 
   object* text_rule = object_new(0, 0, "para rule");
-  object_property_set(text_rule, "text", "the cat => the dog");
-  object_property_set(text_rule, "edit-done", "=> true");
-  object_property_add(rule_para, "Rules", object_property(text_rule, "UID"));
+  tests_assert(test_update_para_property(text_rule,"text","the cat => the dog",false),
+               "initialise text rule through a transaction");
+  tests_assert(test_update_para_property(text_rule,"edit-done","=> true",false),
+               "initialise text rule marker through a transaction");
+  tests_assert(test_update_para_property(rule_para,"Rules",object_property(text_rule,"UID"),true),
+               "attach text rule through a paragraph transaction");
 
   onn_run_evaluators(rule_para_uid, 0);
   onn_loop();
@@ -1092,11 +1117,16 @@ void run_para_editor_tests(void) {
   char alerted_para_uid[MAX_UID_LEN];
   object* alerted_para = new_para("the dog sat", alerted_para_uid);
   object* alerted_rule = object_new(0, 0, "para edit rule");
-  object_property_set(alerted_rule, "uid-match", alerted_para_uid);
-  object_property_set(alerted_rule, "ver-match", object_property(alerted_para, "Ver"));
-  object_property_set(alerted_rule, "text", "the dog => the fox");
-  object_property_set(alerted_rule, "edit-done", "=> true");
-  object_property_add(alerted_rule, "Notifying", alerted_para_uid);
+  tests_assert(test_update_para_property(alerted_rule,"uid-match",alerted_para_uid,false),
+               "initialise alerted rule UID through a transaction");
+  tests_assert(test_update_para_property(alerted_rule,"ver-match",object_property(alerted_para,"Ver"),false),
+               "initialise alerted rule version through a transaction");
+  tests_assert(test_update_para_property(alerted_rule,"text","the dog => the fox",false),
+               "initialise alerted rule RHS through a transaction");
+  tests_assert(test_update_para_property(alerted_rule,"edit-done","=> true",false),
+               "initialise alerted rule marker through a transaction");
+  tests_assert(test_update_para_property(alerted_rule,"Notifying",alerted_para_uid,true),
+               "subscribe alerted rule through a transaction");
   onn_loop();
   tests_assert_property_values_equal(alerted_para, "text", "the fox sat",
                      "Alerted paragraph rule changes the text");
