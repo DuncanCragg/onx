@@ -454,7 +454,7 @@ void run_para_editor_tests(void) {
   run_para_intent_age_tests();
 
   onn_set_evaluators("eval_para_editor_test", evaluate_para_requests,
-                     evaluate_onr_rule, evaluate_para_wrapup, 0);
+                     evaluate_para_rules, 0);
   onn_set_evaluators("eval_onr_rule", evaluate_onr_rule, 0);
   onn_set_evaluators("eval_para_test_driver", evaluate_para_test_driver, 0);
 
