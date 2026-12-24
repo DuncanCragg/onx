@@ -203,6 +203,12 @@ static void navigate_back(void){
   }
 }
 
+static bool initialise_new_para(object* shadow, void* context){
+  (void)context;
+  return object_property_set(shadow,"ver-edit","1") &&
+         object_property_set(shadow,"text","--");
+}
+
 static object* create_new_object_like_others() {
 
   char* newtype="list editable";
@@ -229,17 +235,18 @@ static object* create_new_object_like_others() {
   }
 
   object* r=object_new(0, 0, newtype);
+  if(!r) return 0;
 
   if(!strcmp(newtype, "para editable")){
     object_set_evaluator(r, "eval_para");
-    object_property_set(r, "ver-edit", "1");
-    object_property_set(r, "text", "--");
+    if(object_transaction(r, initialise_new_para, 0)==OBJECT_TRANSACTION_FAILED)
+      return 0;
   }
   else{
     object_set_evaluator(r, "eval_editable");
   }
 
-  if(r) onn_run_evaluators(object_property(r, "UID"), 0);
+  onn_run_evaluators(object_property(r, "UID"), 0);
 
   return r;
 }
