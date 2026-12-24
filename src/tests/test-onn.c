@@ -457,6 +457,17 @@ static bool apply_test_property_update(object* n, void* data){
   return true;
 }
 
+static object_transaction_result transact_test_property(
+    object* target, uint8_t mode, char* path, char* value){
+  test_property_update update={TEST_PROPERTY_UPDATE_TAG,1,{{mode,path,value}}};
+  return object_transaction(target,apply_test_property_update,&update);
+}
+
+static bool apply_test_notify_subscription(object* shadow, void* context){
+  return object_property_setwise_insert(shadow,"Notifying",(char*)context)!=
+         OBJECT_EDIT_FAILED;
+}
+
 static void run_test_property_update(char* uid, test_property_update* update){
   onn_run_evaluators(uid,update);
   drain_onn();
@@ -599,36 +610,51 @@ void test_local_state() {
   tests_assert_equal_num(object_property_int32(  n2, "Ver"), 1,     "version 1");
   tests_assert(      onn_get_from_cache("uid-3")==n3,   "onn_get_from_cache can find uid-3");
   // UID: uid-2  is: local-state  state: ok
-  tests_assert(          object_property_set(    n2, "state", "OK"),    "can add 'state' = OK");
-  tests_assert_equal_num(object_property_int32(  n2, "Ver"), 2,         "version 2");
-  int32_t n2_version = object_property_int32(n2, "Ver");
-  tests_assert_equal_num(object_property_set(n2, "state", "OK"), OBJECT_EDIT_UNCHANGED,
+  tests_assert(transact_test_property(n2,TEST_PROPERTY_SET,"state","OK")!=
+               OBJECT_TRANSACTION_FAILED,"can add 'state' = OK");
+  tests_assert_equal_num(object_property_int32(n2,"Ver"),2,"version 2");
+  int32_t n2_version=object_property_int32(n2,"Ver");
+  tests_assert_equal_num(transact_test_property(n2,TEST_PROPERTY_SET,"state","OK"),
+                         OBJECT_TRANSACTION_UNCHANGED,
                          "re-setting a single value to the same value succeeds unchanged");
-  tests_assert_equal_num(object_property_int32(n2, "Ver"), n2_version,
+  tests_assert_equal_num(object_property_int32(n2,"Ver"),n2_version,
                          "an unchanged single value set does not increment Ver");
-  tests_assert_equal_num(object_property_set(n2, "state", "OK OK"), OBJECT_EDIT_CHANGED,
+  tests_assert_equal_num(transact_test_property(n2,TEST_PROPERTY_SET,"state","OK OK"),
+                         OBJECT_TRANSACTION_CHANGED,
                          "setting a different value reports Changed");
-  tests_assert_equal_num(object_property_int32(  n2, "Ver"), 3,         "version 3");
-  n2_version = object_property_int32(n2, "Ver");
-  tests_assert_equal_num(object_property_set(n2, "state", "OK OK"), OBJECT_EDIT_UNCHANGED,
+  tests_assert_equal_num(object_property_int32(n2,"Ver"),3,"version 3");
+  n2_version=object_property_int32(n2,"Ver");
+  tests_assert_equal_num(transact_test_property(n2,TEST_PROPERTY_SET,"state","OK OK"),
+                         OBJECT_TRANSACTION_UNCHANGED,
                          "re-setting a list to the same contents succeeds unchanged");
-  tests_assert_equal_num(object_property_int32(n2, "Ver"), n2_version,
+  tests_assert_equal_num(object_property_int32(n2,"Ver"),n2_version,
                          "an unchanged list set does not increment Ver");
-  tests_assert(          object_property_set(    n2, "state", "ok"),    "can change 'state' to 'ok'");
-  tests_assert_equal_num(object_property_int32(  n2, "Ver"), 4,         "version 4");
-  tests_assert(          object_property_set(    n2, "n1",    "uid-1"), "can add 'n1'");
-  tests_assert_equal_num(object_property_int32(  n2, "Ver"), 5,         "version 5");
+  tests_assert(transact_test_property(n2,TEST_PROPERTY_SET,"state","ok")!=
+               OBJECT_TRANSACTION_FAILED,"can change 'state' to 'ok'");
+  tests_assert_equal_num(object_property_int32(n2,"Ver"),4,"version 4");
+  tests_assert(transact_test_property(n2,TEST_PROPERTY_SET,"n1","uid-1")!=
+               OBJECT_TRANSACTION_FAILED,"can add 'n1'");
+  tests_assert_equal_num(object_property_int32(n2,"Ver"),5,"version 5");
   // UID: uid-3  is: local-state  n2: uid-2  self: uid-3
-  tests_assert(      object_property_set(    n3, "n2",    "uid-2"), "can add 'n2'");
-  tests_assert(      object_property_set(    n3, "self",  "uid-3"), "can add 'self'");
+  tests_assert(transact_test_property(n3,TEST_PROPERTY_SET,"n2","uid-2")!=
+               OBJECT_TRANSACTION_FAILED,"can add 'n2'");
+  tests_assert(transact_test_property(n3,TEST_PROPERTY_SET,"self","uid-3")!=
+               OBJECT_TRANSACTION_FAILED,"can add 'self'");
   // UID: uid-3  is: local-state  n2: uid-2  self: uid-3  n* uid-1 uid-2 uid-3 uid-4
-  tests_assert(      object_property_set(    n3, "n*", "uid-1"),    "can set uid-1 in n*");
-  tests_assert(      object_property_add(    n3, "n*", "uid-2"),    "can add uid-2 to n*");
-  tests_assert(      object_property_add(    n3, "n*", "uid-3"),    "can add uid-3 to n*");
-  tests_assert(     !object_property_add(    n3, "n*", ""),         "can't add empty to n*");
-  tests_assert(     !object_property_add(    n3, "n*", 0),          "can't add empty to n*");
-  tests_assert(      object_property_add(    n3, "n*", "uid-4"),    "can add uid-4 to n*");
-  tests_assert(      object_property_add(    n3, "n*", "uid-5"),    "can add uid-5 to n*");
+  tests_assert(transact_test_property(n3,TEST_PROPERTY_SET,"n*","uid-1")!=
+               OBJECT_TRANSACTION_FAILED,"can set uid-1 in n*");
+  tests_assert(transact_test_property(n3,TEST_PROPERTY_ADD,"n*","uid-2")!=
+               OBJECT_TRANSACTION_FAILED,"can add uid-2 to n*");
+  tests_assert(transact_test_property(n3,TEST_PROPERTY_ADD,"n*","uid-3")!=
+               OBJECT_TRANSACTION_FAILED,"can add uid-3 to n*");
+  tests_assert_equal_num(transact_test_property(n3,TEST_PROPERTY_ADD,"n*",""),
+                         OBJECT_TRANSACTION_FAILED,"can't add empty to n*");
+  tests_assert_equal_num(transact_test_property(n3,TEST_PROPERTY_ADD,"n*",0),
+                         OBJECT_TRANSACTION_FAILED,"can't add empty to n*");
+  tests_assert(transact_test_property(n3,TEST_PROPERTY_ADD,"n*","uid-4")!=
+               OBJECT_TRANSACTION_FAILED,"can add uid-4 to n*");
+  tests_assert(transact_test_property(n3,TEST_PROPERTY_ADD,"n*","uid-5")!=
+               OBJECT_TRANSACTION_FAILED,"can add uid-5 to n*");
 //tests_assert(     !object_property_add(    n3, "n*", "uid-6"),    "can't add uid-6 to n*");
   tests_assert(      object_property_length( n3, "n*")==5,          "there are 5 items in n*");
   tests_assert_equal(object_property(        n3, "n*:1"), "uid-1",  "n*:1 is uid-1");
