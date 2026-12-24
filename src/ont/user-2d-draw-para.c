@@ -11,55 +11,13 @@ static void show_touch_point(uint16_t g2d_node){ // REVISIT: assumptions about "
   g2d_node_rectangle(g2d_node, user_in.touch_x,0, 1,G2D_HEIGHT, G2D_MAGENTA, G2D_DEFAULT_CORNER_RADIUS);
 }
 
-static void word_ev(bool down, int16_t dx, int16_t dy, uint16_t pending, uint16_t wi){
-  static bool scrolled = false;
-  if(down){
-    switch(g2d_axis_lock_move(&page.axis_lock, AXIS_SLOP, &dx, &dy)){
-
-      case G2D_AXIS_VERTICAL:
-        if(!scrolled) editor_commit();
-        page.editor.follow = false;
-        page.editor.scroll_y += dy;
-        scrolled = true;
-        break;
-
-      case G2D_AXIS_HORIZONTAL:
-        if(!scrolled) editor_commit();
-        scrolled = true;
-        break;
-
-      default: // still deciding
-        break;
-    }
-    return;
-  }
-  g2d_axis_lock_reset(&page.axis_lock);
-
-  if(!scrolled && wi && !pending) editor_place_cursor(wi);
-  scrolled = false;
-}
-
-static uint32_t para_edit_key(char* target_uid) {
+static uint32_t para_edit_key(char* target_uid){
   object* intent = target_uid? para_edit_intent_for(target_uid): 0;
   return intent? (uint32_t)object_property_int32(intent, "Ver"): 0;
 }
 
-static uint32_t layout_key(int16_t wd){
-  text_editor* e = &page.editor;
-  uint32_t key = object_property_int32(user, "viewing:Ver");
-  key = key * 31 + wd;
-  key = key * 31 + e->word_index;
-  for(uint8_t i = 0; i < e->len; i++) key = key * 31 + e->word[i];
-  key = key * 31 + para_edit_key(object_property(user, "viewing"));
-  return key;
-}
-
-static para_metrics lay_out(char* path, para_text_view* v, uint16_t text_scroll_g2d_node, int16_t wd);
-
-static void settle_scroll(text_editor* e, para_metrics m, int16_t ht);
-
-static void draw_cursor(uint16_t g2d_node, uint16_t x, uint16_t line){
-  if(g2d_node) g2d_node_rectangle(g2d_node, x, line * LINE_HEIGHT, CURSOR_WIDTH, LINE_HEIGHT, G2D_MAGENTA, G2D_DEFAULT_CORNER_RADIUS);
+static char* para_word_at(char* path, uint16_t index, void* context){
+  return para_text_view_word((para_text_view*)context, path, index);
 }
 
 void draw_para(char* path, uint16_t g2d_node) {
@@ -104,19 +62,23 @@ void draw_para(char* path, uint16_t g2d_node) {
   para_text_view_maintain(path);
   para_text_view* v = para_text_view_of(path);
 
-  uint32_t key = layout_key(wd);
+  uint16_t text_colour = (v->conflict || v->error)? G2D_MAGENTA:
+                         (v->pending? PENDING_COLOUR: G2D_BLACK);
+  uint32_t key = text_layout_key(wd, para_edit_key(object_property(user, "viewing")));
   if(key != e->metrics_key){
-    e->metrics = lay_out(path, v, 0, wd);
+    e->metrics = text_layout_words(path, 0, wd, v->n, text_colour,
+                                   true, para_word_at, v);
     e->metrics_key = key;
   }
-  settle_scroll(e, e->metrics, ht);
+  text_settle_scroll(e, e->metrics, ht);
 
   uint16_t text_scroll_g2d_node = g2d_node_create(text_container_g2d_node,
                                                   0, e->scroll_y,
                                                   wd, e->metrics.lines * LINE_HEIGHT,
-                                                  word_ev, 0, 0);
+                                                  text_word_ev, 0, 0);
   if(text_scroll_g2d_node){
-    lay_out(path, v, text_scroll_g2d_node, wd);
+    text_layout_words(path, text_scroll_g2d_node, wd, v->n, text_colour,
+                      true, para_word_at, v);
   }
 
   show_keyboard(container_g2d_node, g2d_node_height(g2d_node));
