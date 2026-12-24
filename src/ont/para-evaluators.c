@@ -3,6 +3,7 @@
 
 #include <onn.h>
 #include <ont.h>
+#include <onr.h>
 
 #include "para-merge.h"
 
@@ -105,13 +106,23 @@ bool evaluate_para_requests(object* o, void* d) {
 }
 
 
-bool evaluate_para_wrapup(object* o, void* d) {
-  if(!o || !object_property_contains(o, "is", "para") ||
-     !object_property_contains(o, "edit-done", "true")) return true;
-
-  /* This callback also runs on an evaluator shadow. Keep the paired semantic
-     version update and marker removal atomic; this savepoint merges into the
-     outer shadow and does not create a second persistence/notify commit. */
-  (void)object_transaction(o, finish_para_edit, 0);
+static bool apply_para_rules_and_finish(object* shadow, void* context){
+  if(!evaluate_onr_rule(shadow,context)) return false;
+  if(object_property_contains(shadow,"edit-done","true"))
+    return finish_para_edit(shadow,0);
   return true;
+}
+
+bool evaluate_para_rules(object* o, void* d) {
+  if(!o || !object_property_contains(o,"is","para")) return true;
+
+  /* ONR rules normally run directly on the evaluator shadow. Paragraphs need
+     one additional savepoint so the rule RHS changes and their ver-edit
+     finalisation either all merge or all roll back. This observing savepoint
+     preserves the ONR engine's @reference subscriptions while its conditions
+     and RHS references are read. Per-rule savepoints inside evaluate_onr_rule()
+     remain ordinary side-effect-free savepoints. The paragraph is still
+     persisted and notified only once by the enclosing evaluator transaction. */
+  return object_transaction_observing(o,apply_para_rules_and_finish,d)!=
+         OBJECT_TRANSACTION_FAILED;
 }
