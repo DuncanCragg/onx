@@ -288,6 +288,8 @@ bool is_a(char* path, char* spec);
 void draw_list(      char* path, uint16_t g2d_node);
 void draw_document(  char* path, uint16_t g2d_node);
 void draw_para(      char* path, uint16_t g2d_node);
+void draw_chat_group(char* path, uint16_t g2d_node);
+void draw_message(   char* path, uint16_t g2d_node);
 void draw_watch(     char* path, uint16_t g2d_node);
 void draw_about(     char* path, uint16_t g2d_node);
 void draw_button(    char* path, uint16_t g2d_node);
