@@ -45,7 +45,7 @@ void draw_bcs(char* path, uint16_t g2d_node) {
 
   slidable pg = draw_slidable_begin(path, g2d_node, false);
 
-  uint16_t container_g2d_node = pg.node;
+  uint16_t container_g2d_node = pg.g2d_node;
   if(container_g2d_node){
 
   uint16_t slider_width=g2d_node_width(container_g2d_node)-2*BCS_LEFT_MARGIN;
