@@ -1,5 +1,5 @@
 
-#include "user-2d-internal.h"
+#include "user-2d-internal.item_height_px"
 
 /*
  * draw-document: "is: para list" or "is: document" (synonyms).
@@ -82,7 +82,7 @@ static void doc_ev(bool down, int16_t dx, int16_t dy, uint16_t control, uint16_t
 
 static const text_wrap_style document_text_style = {
   .x = DOC_SIDE_PAD,
-  .y = DOC_VERT_PAD,
+  .content_y = DOC_VERT_PAD,
   .line_height = DOC_LINE_HEIGHT,
   .font_size = DOC_FONT_SIZE,
   .colour = G2D_BLACK
@@ -99,69 +99,69 @@ static uint16_t item_height(char* child_path, uint16_t max_chars){
 
 static void draw_document_page(char* path, uint16_t container_g2d_node){
 
-  int16_t view_w=g2d_node_width(container_g2d_node);
-  int16_t view_h=g2d_node_height(container_g2d_node);
+  int16_t view_width=g2d_node_width(container_g2d_node);
+  int16_t view_height=g2d_node_height(container_g2d_node);
 
-  int16_t avail=view_w - 2*DOC_SIDE_PAD;
-  uint16_t max_chars = avail < DOC_CHAR_WIDTH? 1: avail / DOC_CHAR_WIDTH;
+  int16_t available_width=view_width - 2*DOC_SIDE_PAD;
+  uint16_t max_chars = available_width < DOC_CHAR_WIDTH? 1: available_width / DOC_CHAR_WIDTH;
   if(max_chars > TEXT_WRAP_LINE_BUF-1) max_chars=TEXT_WRAP_LINE_BUF-1;
 
-  uint16_t ll=object_pathpair_length(user, path, "list");
-  if(ll > DOC_MAX_PARAS) ll=DOC_MAX_PARAS;
+  uint16_t item_count=object_pathpair_length(user, path, "list");
+  if(item_count > DOC_MAX_PARAS) item_count=DOC_MAX_PARAS;
 
   // heights first: the scroll limit depends on the total
 
-  uint32_t content_h=DOC_BOTTOM_MARGIN;
-  for(uint16_t i=1; i<=ll; i++){
+  uint32_t content_height=DOC_BOTTOM_MARGIN;
+  for(uint16_t item_index=1; item_index<=item_count; item_index++){
     char child_path[USER_2D_PATH_LEN];
-    uint16_t h=0;
-    if(path_printf(child_path, sizeof child_path, "%s:list:%d", path, i)){
-      h=item_height(child_path, max_chars);
+    uint16_t item_height_px=0;
+    if(path_printf(child_path, sizeof child_path, "%s:list:%d", path, item_index)){
+      item_height_px=item_height(child_path, max_chars);
     }
-    para_heights[i-1]=h;
-    content_h+=h;
+    para_heights[item_index-1]=item_height_px;
+    content_height+=item_height_px;
   }
-  if(content_h > DOC_MAX_HEIGHT) content_h=DOC_MAX_HEIGHT;
+  if(content_height > DOC_MAX_HEIGHT) content_height=DOC_MAX_HEIGHT;
 
   // before positioning the content, as it settles an out-of-bounds offset
-  int16_t bot_lim=(int16_t)view_h - (int16_t)content_h;
-  g2d_scroll_update(&page.scroll, bot_lim < 0? bot_lim: 0);
+  int16_t bottom_limit=(int16_t)view_height - (int16_t)content_height;
+  g2d_scroll_update(&page.scroll, bottom_limit < 0? bottom_limit: 0);
 
   // one node over the whole page, so a touch anywhere (between paras, below
   // the last) scrolls and slides rather than falling through to the slidable
-  uint16_t doc_g2d_node=g2d_node_create(container_g2d_node, 0,0, view_w,view_h, doc_ev,0,0);
-  if(!doc_g2d_node) return;
+  uint16_t content_g2d_node=g2d_node_create(container_g2d_node, 0,0, view_width,view_height, doc_ev,0,0);
+  if(!content_g2d_node) return;
 
-  g2d_node_rectangle(doc_g2d_node, 0,0, view_w,view_h, G2D_WHITE, G2D_DEFAULT_CORNER_RADIUS);
+  g2d_node_rectangle(content_g2d_node, 0,0, view_width,view_height, G2D_WHITE, G2D_DEFAULT_CORNER_RADIUS);
 
-  int32_t y=page.scroll.offset;
+  int32_t content_y=page.scroll.offset;
 
-  for(uint16_t i=1; i<=ll; i++){
+  for(uint16_t item_index=1; item_index<=item_count; item_index++){
 
-    uint16_t h=para_heights[i-1];
+    uint16_t item_height_px=para_heights[item_index-1];
 
-    if(h && y+h > 0){
+    if(item_height_px && content_y+item_height_px > 0){
 
-      uint16_t para_g2d_node=g2d_node_create(doc_g2d_node, 0,(int16_t)y, view_w,h, doc_ev,0,i);
+      uint16_t para_g2d_node=g2d_node_create(content_g2d_node, 0,(int16_t)content_y, view_width,item_height_px, doc_ev,0,item_index);
 
       if(para_g2d_node){
         char child_path[USER_2D_PATH_LEN];
-        if(path_printf(child_path, sizeof child_path, "%s:list:%d", path, i)){
+        if(path_printf(child_path, sizeof child_path, "%s:list:%d", path, item_index)){
 
           if(is_para(child_path)){
             text_wrap_object(child_path, para_g2d_node, max_chars, &document_text_style);
           }
           else{
             // no callback of its own, so touches fall to the para node
-            uint16_t item_g2d_node=g2d_node_create(para_g2d_node, 0,0, view_w,h-DOC_BORDER, 0,0,0);
+            uint16_t item_g2d_node=g2d_node_create(para_g2d_node, 0,0, view_width,item_height_px-DOC_BORDER, 0,0,0);
             if(item_g2d_node) draw_by_type(child_path, item_g2d_node);
           }
         }
-        if(i<ll) g2d_node_rectangle(para_g2d_node, 0,h-DOC_BORDER, view_w,DOC_BORDER, G2D_GREY_1D, G2D_DEFAULT_CORNER_RADIUS);
+        if(item_index<item_count) g2d_node_rectangle(para_g2d_node, 0,item_height_px-DOC_BORDER, view_width,DOC_BORDER, G2D_GREY_1D, G2D_DEFAULT_CORNER_RADIUS);
       }
     }
-    y+=h;
-    if(y >= view_h) break;   // the rest is below the screen
+    content_y+=item_height_px;
+    if(content_y >= view_height) break;   // the rest is below the screen
   }
 }
 
@@ -176,9 +176,9 @@ void draw_document(char* path, uint16_t g2d_node){
     return;
   }
 
-  slidable pg = draw_slidable_begin(path, g2d_node, false);   // no links page below
+  slidable page_view = draw_slidable_begin(path, g2d_node, false);   // no links page below
 
-  if(pg.node) draw_document_page(path, pg.node);
+  if(page_view.g2d_node) draw_document_page(path, page_view.g2d_node);
 
-  draw_slidable_end_with(path, g2d_node, &pg, draw_list);   // the plain list view underneath, not raw
+  draw_slidable_end_with(path, g2d_node, &page_view, draw_list);   // the plain list view underneath, not raw
 }
