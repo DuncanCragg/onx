@@ -55,7 +55,7 @@ static char* notesuid;
 static char* message1uid;
 static char* message2uid;
 static char* message3uid;
-static char* chat_groupuid;
+static char* chatgroupuid;
 
 object* user;
 object* responses;
@@ -161,7 +161,7 @@ void init_onx(){
   object* message1;
   object* message2;
   object* message3;
-  object* chat_group;
+  object* chatgroup;
   object* about;
 
   object* uid_0=onn_get_from_cache("uid-0");
@@ -181,15 +181,13 @@ void init_onx(){
     allobjects=object_new(0, "eval_editable",  "list editable");
     inventory =object_new(0, "eval_editable",  "list editable");
     watch     =object_new(0, "eval_default",   "watch");
+    notes     =object_new(0, "eval_default",   "para list editable");
     para1     =object_new(0, "eval_para",      "para editable");
     para2     =object_new(0, "eval_para",      "para editable");
-    notes     =object_new(0, "eval_default",   "para list editable");
-    object_property_set(para1, "ver-edit", "1");
-    object_property_set(para2, "ver-edit", "1");
+    chatgroup =object_new(0, "eval_editable",  "chat group editable");
     message1  =object_new(0, "eval_editable",  "message editable");
     message2  =object_new(0, "eval_editable",  "message editable");
     message3  =object_new(0, "eval_editable",  "message editable");
-    chat_group=object_new(0, "eval_editable",  "chat group editable");
     about     =object_new(0, "eval_about",     "about");
 
     deviceuid    =object_property(onn_device_object, "UID");
@@ -207,14 +205,14 @@ void init_onx(){
     allobjectsuid=object_property(allobjects, "UID");
     inventoryuid =object_property(inventory, "UID");
     watchuid     =object_property(watch, "UID");
-    para1uid      =object_property(para1, "UID");
-    para2uid      =object_property(para2, "UID");
-    notesuid      =object_property(notes, "UID");
-    message1uid   =object_property(message1, "UID");
-    message2uid   =object_property(message2, "UID");
-    message3uid   =object_property(message3, "UID");
-    chat_groupuid =object_property(chat_group, "UID");
-    aboutuid      =object_property(about, "UID");
+    para1uid     =object_property(para1, "UID");
+    para2uid     =object_property(para2, "UID");
+    notesuid     =object_property(notes, "UID");
+    message1uid  =object_property(message1, "UID");
+    message2uid  =object_property(message2, "UID");
+    message3uid  =object_property(message3, "UID");
+    chatgroupuid =object_property(chatgroup, "UID");
+    aboutuid     =object_property(about, "UID");
 
     object_property_set(user, "responses", responsesuid);
     object_property_set(user, "inventory", inventoryuid);
@@ -250,6 +248,9 @@ void init_onx(){
       object_property_add(para2, "text", word);
       word = strtok_r(0, " ", &strtok_state);
     }
+    object_property_set(para1, "ver-edit", "1");
+    object_property_set(para2, "ver-edit", "1");
+
     seed_message_text(message1, message_text_1);
     seed_message_text(message2, message_text_2);
     seed_message_text(message3, message_text_3);
@@ -258,21 +259,22 @@ void init_onx(){
     object_property_add(notes, "list", para1uid);
     object_property_add(notes, "list", para2uid);
 
-    object_property_set(chat_group, "title", "Chat");
-    object_property_add(chat_group, "list", message1uid);
-    object_property_add(chat_group, "list", message2uid);
-    object_property_add(chat_group, "list", message3uid);
+    object_property_set(chatgroup, "title", "Chat");
+    object_property_add(chatgroup, "list", message1uid);
+    object_property_add(chatgroup, "list", message2uid);
+    object_property_add(chatgroup, "list", message3uid);
 
     object_property_set(home, "title", "Home");
     object_property_add(home, "list", bcsuid);
     object_property_add(home, "list", allobjectsuid);
     object_property_add(home, "list", notesuid);
-    object_property_add(home, "list", chat_groupuid);
+    object_property_add(home, "list", chatgroupuid);
 
     object_property_set(allobjects, "title", "All objects");
     object_property_add(allobjects, "list", deviceuid);
     object_property_add(allobjects, "list", homeuid);
     object_property_add(allobjects, "list", inventoryuid);
+    object_property_add(allobjects, "list", notesuid);
     object_property_add(allobjects, "list", aboutuid);
     object_property_add(allobjects, "list", watchuid);
     object_property_add(allobjects, "list", clockuid);

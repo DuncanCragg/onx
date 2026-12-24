@@ -9,8 +9,6 @@ static bool editor_is_message(void){
   return is_a("viewing", "message");
 }
 
-/* Message text uses the same generic ONR edit rules as other editable
-   list-valued properties, so the request is visible under user responses. */
 static bool message_edit_word(const char* word, uint16_t index, bool deleting){
   char* uid = object_property(user, "viewing");
   object* target = uid? onn_get_from_cache(uid): 0;
