@@ -5,6 +5,10 @@ void editor_reset(text_editor* e){
   *e = (text_editor){ .word_index = 1, .follow = true };
 }
 
+static bool editor_is_message(void){
+  return is_a("viewing", "message");
+}
+
 bool editor_commit(void){
   text_editor* e = &page.editor;
   if(!e->len) return false;
@@ -14,6 +18,13 @@ bool editor_commit(void){
     edit_set(viewing_uid, object_property_get_n(user, "viewing:is", 1),
              "title", e->word);
     e->title = false;
+  }
+  else if(editor_is_message()){
+    const uint16_t words = object_pathpair_length(user, "viewing", "text");
+    char* target_type = object_property_get_n(user, "viewing:is", 1);
+    if(e->word_index > words) edit_list_append(viewing_uid, target_type, "text", e->word);
+    else                      edit_list_insert(viewing_uid, target_type, "text", e->word_index, e->word);
+    e->word_index++;
   }
   else{
     para_text_view* v = para_text_view_of("viewing");
@@ -48,15 +59,28 @@ void editor_backspace(void){
   }
   if(e->title) return;
 
-  para_text_view* v = para_text_view_of("viewing");
-  if(e->word_index > v->n + 1) e->word_index = v->n + 1;
-  if(e->word_index == 1) return;
-
-  char* word = para_text_view_word(v, "viewing", e->word_index - 1);
-  if(!word) return;
-  snprintf(e->word, EDIT_WORD_MAX, "%s", word);
-  para_edit_delete_this(object_property(user, "viewing"), e->word_index - 1, e->word);
-  e->word_index--;
+  if(editor_is_message()){
+    uint16_t words = object_pathpair_length(user, "viewing", "text");
+    if(e->word_index > words + 1) e->word_index = words + 1;
+    if(e->word_index == 1) return;
+    char* word = object_pathpair_get_n(user, "viewing", "text", e->word_index - 1);
+    if(!word) return;
+    snprintf(e->word, EDIT_WORD_MAX, "%s", word);
+    edit_delete_this(object_property(user, "viewing"),
+                     object_property_get_n(user, "viewing:is", 1),
+                     "text", e->word_index - 1, e->word);
+    e->word_index--;
+  }
+  else{
+    para_text_view* v = para_text_view_of("viewing");
+    if(e->word_index > v->n + 1) e->word_index = v->n + 1;
+    if(e->word_index == 1) return;
+    char* word = para_text_view_word(v, "viewing", e->word_index - 1);
+    if(!word) return;
+    snprintf(e->word, EDIT_WORD_MAX, "%s", word);
+    para_edit_delete_this(object_property(user, "viewing"), e->word_index - 1, e->word);
+    e->word_index--;
+  }
   e->len = strlen(e->word);
   if(e->len) e->word[--e->len] = 0;
 }
