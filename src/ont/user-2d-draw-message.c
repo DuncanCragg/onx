@@ -169,11 +169,13 @@ void draw_message(char* path, uint16_t g2d_node){
   slidable page_view = draw_slidable_begin(path, g2d_node, true);
   text_editor* editor = &page.editor;
   uint16_t container_node = page_view.node;
+  object* message = onn_get_from_cache(object_property(user, path));
+  bool editable = object_is_local(message);
 
   if(container_node){
     int16_t width = g2d_node_width(g2d_node) - 2 * MESSAGE_SIDE_MARGIN;
-    int16_t height = g2d_node_height(g2d_node) -
-                     MESSAGE_TOP_MARGIN - keyboard_height();
+    int16_t height = g2d_node_height(g2d_node) - MESSAGE_TOP_MARGIN;
+    if(editable) height -= keyboard_height();
 
     if(width > 0 && height > 0){
       uint16_t text_container = g2d_node_create(container_node,
@@ -196,7 +198,7 @@ void draw_message(char* path, uint16_t g2d_node){
       }
     }
 
-    show_keyboard(container_node, g2d_node_height(g2d_node));
+    if(editable) show_keyboard(container_node, g2d_node_height(g2d_node));
   }
 
   draw_slidable_end(path, g2d_node, &page_view);
