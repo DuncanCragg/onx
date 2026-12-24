@@ -124,6 +124,7 @@ float   max_fps = 111;
 static bool swipe_reset_after_draw=false;
 
 static char* viewing_object_type(void) {
+  if(is_a("viewing", "chat group")) return "chat group";
   return object_property_get_n(user, "viewing:is", 1);
 }
 
