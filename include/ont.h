@@ -15,6 +15,6 @@ bool evaluate_clock_logic(object* o, void* d);
 
 /* Paragraph-specific evaluator lifecycle. */
 bool evaluate_para_requests(object* o, void* d);
-bool evaluate_para_wrapup(object* o, void* d);
+bool evaluate_para_rules(object* o, void* d);
 
 #endif
