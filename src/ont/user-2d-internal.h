@@ -59,6 +59,7 @@ typedef struct {
 } text_wrap_style;
 
 #define TEXT_WRAP_LINE_BUF 128
+#define TEXT_EDIT_LINE_HEIGHT 20
 
 typedef struct {
 
