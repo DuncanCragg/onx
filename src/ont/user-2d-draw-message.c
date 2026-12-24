@@ -2,8 +2,6 @@
 
 #define MESSAGE_SIDE_MARGIN  20
 #define MESSAGE_TOP_MARGIN   30
-#define MESSAGE_LINE_HEIGHT  20
-#define MESSAGE_CURSOR_WIDTH  3
 
 static char* message_word_at(char* path, uint16_t index, void* context){
   (void)context;
@@ -56,7 +54,7 @@ void draw_message(char* path, uint16_t g2d_node){
 
         uint16_t scroll_node = g2d_node_create(text_container,
                                                0, editor->scroll_y,
-                                               width, editor->metrics.lines * MESSAGE_LINE_HEIGHT,
+                                               width, editor->metrics.lines * TEXT_EDIT_LINE_HEIGHT,
                                                text_word_ev, 0, 0);
         if(scroll_node)
           text_layout_words(path, scroll_node, width, word_count,
