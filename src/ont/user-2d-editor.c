@@ -32,9 +32,9 @@ static bool message_edit_word(const char* word, uint16_t index, bool deleting){
 
   uint16_t count = object_property_length(target, "text");
   if(count > PARA_VIEW_MAX || (!deleting && count >= PARA_VIEW_MAX)) return false;
-
-  uint16_t next_count = deleting? count - (index && index <= count): count + 1;
   if(deleting && (!index || index > count)) return false;
+
+  uint16_t next_count = deleting? count - 1: count + 1;
 
   if(deleting && strcmp(object_property_get_n(target, "text", index), word))
     return false;
