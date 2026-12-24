@@ -46,7 +46,20 @@
 typedef struct {
   uint16_t lines;
   uint16_t cursor_line;
-} para_metrics;
+} text_metrics;
+
+typedef char* (*text_word_getter)(char* path, uint16_t index, void* context);
+
+typedef struct {
+  uint16_t x;
+  uint16_t y;
+  uint16_t line_height;
+  uint8_t  font_size;
+  uint16_t colour;
+} text_wrap_style;
+
+#define TEXT_WRAP_LINE_BUF 128
+#define TEXT_EDIT_LINE_HEIGHT 20
 
 typedef struct {
 
@@ -61,7 +74,7 @@ typedef struct {
   bool     kbd_shift;
   bool     kbd_hidden;
 
-  para_metrics metrics;     // from the last measure pass
+  text_metrics metrics;     // from the last measure pass
   uint32_t     metrics_key; // what that was measured against; 0 = not yet
 
 } text_editor;
@@ -174,7 +187,7 @@ object* get_or_make_response_for(char*       target_uid,
 
 // -------------------- user-2d-edit.c --------------------
 //
-// Generic object edits: the caller supplies the target's primary is-token.
+// Generic object edits: the caller supplies the target's semantic type tokens.
 // These create typed ONR edit rules guarded by uid-match/ver-match.
 void edit_set(         char* target_uid, char* target_type, char* key,                 char* val);
 void edit_set_int(     char* target_uid, char* target_type, char* key,                 int   val);
@@ -217,6 +230,18 @@ bool editor_commit(void);                 // pending word into the object; false
 void editor_begin_title(char* title);
 void editor_place_cursor(uint16_t wi);    // commits first, then puts the cursor before word wi
 
+// -------------------- Shared text layout/drawing --------------------
+
+void         text_word_ev(bool down, int16_t dx, int16_t dy, uint16_t pending, uint16_t word_index);
+uint32_t     text_layout_key(int16_t width, uint32_t extra_key);
+text_metrics text_layout_words(char* path, uint16_t scroll_g2d_node, int16_t width,
+                               uint16_t word_count, uint16_t text_colour,
+                               bool editable, text_word_getter get_word, void* context);
+void         text_settle_scroll(text_editor* editor, text_metrics metrics, int16_t height);
+uint16_t     text_wrap_object(char* path, uint16_t g2d_node, uint16_t max_chars,
+                              const text_wrap_style* style);
+
+
 // -------------------- user-2d-widgets.c --------------------
 
 // What draws a path into a node: draw_by_type, the draw_*s, and what can be
@@ -255,7 +280,7 @@ void thumbnail_begin(uint16_t g2d_node, uint16_t colour, uint8_t* s, uint8_t* m)
 // left to reveal another view of the same object (the raw view by default).
 //
 //   slidable pg = draw_slidable_begin(path, g2d_node, true);
-//   uint16_t container_g2d_node = pg.node;
+//   uint16_t container_g2d_node = pg.g2d_node;
 //   if(container_g2d_node){
 //     ...draw the page into container_g2d_node...
 //   }
@@ -264,7 +289,7 @@ void thumbnail_begin(uint16_t g2d_node, uint16_t colour, uint8_t* s, uint8_t* m)
 //
 // with_links false means no links page below (and get_linktypes() isn't called).
 typedef struct {
-  uint16_t node;     // container node to draw the page into; 0 if it couldn't be made
+  uint16_t g2d_node; // container G2D node; 0 if it couldn't be made
   int16_t  offx;
   int16_t  offy;
   bool     with_links;
@@ -288,6 +313,8 @@ bool is_a(char* path, char* spec);
 void draw_list(      char* path, uint16_t g2d_node);
 void draw_document(  char* path, uint16_t g2d_node);
 void draw_para(      char* path, uint16_t g2d_node);
+void draw_chat_group(char* path, uint16_t g2d_node);
+void draw_message(   char* path, uint16_t g2d_node);
 void draw_watch(     char* path, uint16_t g2d_node);
 void draw_about(     char* path, uint16_t g2d_node);
 void draw_button(    char* path, uint16_t g2d_node);

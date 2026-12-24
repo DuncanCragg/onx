@@ -3,63 +3,19 @@
 
 #define SIDE_MARGIN  20
 #define TOP_MARGIN   30
-#define LINE_HEIGHT  20
-#define CURSOR_WIDTH  3
 
 static void show_touch_point(uint16_t g2d_node){ // REVISIT: assumptions about "user_in"
   g2d_node_rectangle(g2d_node, 0,user_in.touch_y, G2D_WIDTH,1, G2D_MAGENTA, G2D_DEFAULT_CORNER_RADIUS);
   g2d_node_rectangle(g2d_node, user_in.touch_x,0, 1,G2D_HEIGHT, G2D_MAGENTA, G2D_DEFAULT_CORNER_RADIUS);
 }
 
-static void word_ev(bool down, int16_t dx, int16_t dy, uint16_t pending, uint16_t wi){
-  static bool scrolled = false;
-  if(down){
-    switch(g2d_axis_lock_move(&page.axis_lock, AXIS_SLOP, &dx, &dy)){
-
-      case G2D_AXIS_VERTICAL:
-        if(!scrolled) editor_commit();
-        page.editor.follow = false;
-        page.editor.scroll_y += dy;
-        scrolled = true;
-        break;
-
-      case G2D_AXIS_HORIZONTAL:
-        if(!scrolled) editor_commit();
-        scrolled = true;
-        break;
-
-      default: // still deciding
-        break;
-    }
-    return;
-  }
-  g2d_axis_lock_reset(&page.axis_lock);
-
-  if(!scrolled && wi && !pending) editor_place_cursor(wi);
-  scrolled = false;
-}
-
-static uint32_t para_edit_key(char* target_uid) {
+static uint32_t para_edit_key(char* target_uid){
   object* intent = target_uid? para_edit_intent_for(target_uid): 0;
   return intent? (uint32_t)object_property_int32(intent, "Ver"): 0;
 }
 
-static uint32_t layout_key(int16_t wd){
-  text_editor* e = &page.editor;
-  uint32_t key = object_property_int32(user, "viewing:Ver");
-  key = key * 31 + wd;
-  key = key * 31 + e->word_index;
-  for(uint8_t i = 0; i < e->len; i++) key = key * 31 + e->word[i];
-  key = key * 31 + para_edit_key(object_property(user, "viewing"));
-  return key;
-}
-
-static para_metrics lay_out(char* path, para_text_view* v, uint16_t text_scroll_g2d_node, int16_t wd);
-
-static void settle_scroll(text_editor* e, para_metrics m, int16_t ht);
-
-static void draw_cursor(uint16_t g2d_node, uint16_t x, uint16_t line){
-  if(g2d_node) g2d_node_rectangle(g2d_node, x, line * LINE_HEIGHT, CURSOR_WIDTH, LINE_HEIGHT, G2D_MAGENTA, G2D_DEFAULT_CORNER_RADIUS);
+static char* para_word_at(char* path, uint16_t index, void* context){
+  return para_text_view_word((para_text_view*)context, path, index);
 }
 
 void draw_para(char* path, uint16_t g2d_node) {
@@ -78,45 +34,49 @@ void draw_para(char* path, uint16_t g2d_node) {
     return;
   }
 
-  slidable pg = draw_slidable_begin(path, g2d_node, true);
-  text_editor* e = &page.editor;
+  slidable page_view = draw_slidable_begin(path, g2d_node, true);
+  text_editor* editor = &page.editor;
 
-  uint16_t container_g2d_node = pg.node;
+  uint16_t container_g2d_node = page_view.g2d_node;
   if(container_g2d_node){
 
   g2d_node_text(container_g2d_node, 10,5, G2D_BLUE, 2,
                 "fps: %02d (%d,%d)",
                       fps, user_in.touch_x, user_in.touch_y); // REVISIT: assumptions about "user_in"
 
-  int16_t wd=g2d_node_width(g2d_node) - 2 * SIDE_MARGIN;
-  int16_t ht=g2d_node_height(g2d_node) - TOP_MARGIN - keyboard_height();
+  int16_t width=g2d_node_width(g2d_node) - 2 * SIDE_MARGIN;
+  int16_t height=g2d_node_height(g2d_node) - TOP_MARGIN - keyboard_height();
 
-  if(wd <= 0 || ht <= 0){
-    draw_slidable_end(path, g2d_node, &pg);
+  if(width <= 0 || height <= 0){
+    draw_slidable_end(path, g2d_node, &page_view);
     return;
   }
 
   uint16_t text_container_g2d_node = g2d_node_create(container_g2d_node,
-                                                     SIDE_MARGIN, TOP_MARGIN, wd, ht,
-                                                     word_ev, 0, 0);
+                                                     SIDE_MARGIN, TOP_MARGIN, width, height,
+                                                     text_word_ev, 0, 0);
   if(text_container_g2d_node){
 
   para_text_view_maintain(path);
-  para_text_view* v = para_text_view_of(path);
+  para_text_view* para_view = para_text_view_of(path);
 
-  uint32_t key = layout_key(wd);
-  if(key != e->metrics_key){
-    e->metrics = lay_out(path, v, 0, wd);
-    e->metrics_key = key;
+  uint16_t text_colour = (para_view->conflict || para_view->error)? G2D_MAGENTA:
+                         (para_view->pending? PENDING_COLOUR: G2D_BLACK);
+  uint32_t key = text_layout_key(width, para_edit_key(object_property(user, "viewing")));
+  if(key != editor->metrics_key){
+    editor->metrics = text_layout_words(path, 0, width, para_view->n, text_colour,
+                                   true, para_word_at, para_view);
+    editor->metrics_key = key;
   }
-  settle_scroll(e, e->metrics, ht);
+  text_settle_scroll(editor, editor->metrics, height);
 
-  uint16_t text_scroll_g2d_node = g2d_node_create(text_container_g2d_node,
-                                                  0, e->scroll_y,
-                                                  wd, e->metrics.lines * LINE_HEIGHT,
-                                                  word_ev, 0, 0);
-  if(text_scroll_g2d_node){
-    lay_out(path, v, text_scroll_g2d_node, wd);
+  uint16_t scroll_g2d_node = g2d_node_create(text_container_g2d_node,
+                                                  0, editor->scroll_y,
+                                                  width, editor->metrics.lines * TEXT_EDIT_LINE_HEIGHT,
+                                                  text_word_ev, 0, 0);
+  if(scroll_g2d_node){
+    text_layout_words(path, scroll_g2d_node, width, para_view->n, text_colour,
+                      true, para_word_at, para_view);
   }
 
   show_keyboard(container_g2d_node, g2d_node_height(g2d_node));
@@ -130,107 +90,6 @@ void draw_para(char* path, uint16_t g2d_node) {
 
   } // if(container_g2d_node)
 
-  draw_slidable_end(path, g2d_node, &pg);
+  draw_slidable_end(path, g2d_node, &page_view);
 }
-
-/* One pass over the words: draws if given the scroll node, only measures if given 0
- */
-typedef struct {
-  uint16_t     scroll_node; // 0: only measuring
-  int16_t      wd;
-  uint16_t     k;           // across the line
-  uint16_t     j;           // down the lines
-  para_metrics m;
-} flow;
-
-// word: 0 for the stretch at the end. before: where the cursor would be to put it before this
-// word. tap: where a tap on it puts the cursor, 0 if it can't (a pending delete)
-
-static void flow_word(flow* f, char* word, uint16_t text_colour,
-                      uint16_t before, uint16_t tap,
-                      bool edit_slot, bool cursor_here){
-
-  text_editor* e = &page.editor;
-
-  int16_t  available_width = f->wd - f->k;
-  uint16_t word_width = word? WORD_SPACING + g2d_text_width(word, 2): available_width;
-
-  if(f->k && word_width > available_width){
-    if(f->scroll_node){
-      // not fab way to "extend" the prev word out to full width for cursor
-      g2d_node_create(f->scroll_node,
-                      f->k, f->j * LINE_HEIGHT,
-                      available_width, LINE_HEIGHT,
-                      word_ev, 0, before);
-    }
-    if(cursor_here && !edit_slot){
-      f->m.cursor_line = f->j;
-      draw_cursor(f->scroll_node, f->k, f->j);
-      cursor_here = false;
-    }
-    f->k = 0;
-    f->j++;
-  }
-  if(cursor_here){
-    f->m.cursor_line = f->j;
-    draw_cursor(f->scroll_node, edit_slot? f->k + 6 + g2d_text_width(e->word, 2): f->k, f->j);
-  }
-  if(f->scroll_node){
-
-    uint16_t word_g2d_node = g2d_node_create(f->scroll_node,
-                                             f->k, f->j * LINE_HEIGHT,
-                                             word_width, LINE_HEIGHT,
-                                             word_ev, edit_slot? 1: 0, tap);
-    g2d_node_text(word_g2d_node, 6, 2, text_colour, 2, "%s", word? word: "");
-  }
-  f->k += word_width;
-}
-
-/* One pass over the words, as they'll be once what's pending has landed: draws if given
- * the scroll node, only measures if given 0
- */
-static para_metrics lay_out(char* path, para_text_view* v, uint16_t text_scroll_g2d_node, int16_t wd){
-
-  text_editor* e = &page.editor;
-  flow f = { text_scroll_g2d_node, wd, 0, 0, { 0, 0 } };
-
-  uint16_t cur = e->word_index > v->n + 1? v->n + 1: e->word_index;
-  bool     typing = e->len > 0;
-  bool     typed = false; // the word being typed is already in
-  uint16_t seen = 0;      // words so far that aren't deleted
-
-  for(uint16_t i = 1; i <= v->n; i++){
-    uint16_t before = seen + 1;
-    if(typing && !typed && before == cur){
-      flow_word(&f, e->word, G2D_BLACK, cur, cur, true, true);
-      typed = true;
-    }
-    uint16_t text_colour = (v->conflict || v->error)? G2D_MAGENTA:
-                           (v->pending? PENDING_COLOUR: G2D_BLACK);
-    flow_word(&f, para_text_view_word(v, path, i), text_colour,
-              before, before, false, !typing && before == cur);
-    seen++;
-  }
-  uint16_t end = seen + 1;
-  if(typing && !typed) flow_word(&f, e->word, G2D_BLACK, end, end, true, true);
-  else                 flow_word(&f, 0, G2D_BLACK, end, end, false, !typing && cur == end);
-
-  f.m.lines = f.j + 1;
-  return f.m;
-}
-
-// Show the cursor if we're following it, then never let the text roll right off
-static void settle_scroll(text_editor* e, para_metrics m, int16_t ht){
-  int16_t cursor_y = m.cursor_line * LINE_HEIGHT;
-  int16_t min_y = ht - m.lines * LINE_HEIGHT;
-  if(min_y > 0) min_y = 0;
-  if(e->follow){
-    if(e->scroll_y + cursor_y < 0) e->scroll_y = -cursor_y;
-    else
-    if(e->scroll_y + cursor_y + LINE_HEIGHT > ht) e->scroll_y = ht - LINE_HEIGHT - cursor_y;
-  }
-  if(e->scroll_y < min_y) e->scroll_y = min_y;
-  if(e->scroll_y > 0) e->scroll_y = 0;
-}
-
 

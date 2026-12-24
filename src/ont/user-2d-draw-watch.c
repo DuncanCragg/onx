@@ -40,7 +40,7 @@ void draw_watch(char* path, uint16_t g2d_node) {
 
   slidable pg = draw_slidable_begin(path, g2d_node, true);
 
-  uint16_t container_g2d_node = pg.node;
+  uint16_t container_g2d_node = pg.g2d_node;
   if(container_g2d_node){
 
   strftime(g2dbuf, 64, h24? "%H:%M": "%l:%M", &tms);

@@ -124,6 +124,7 @@ float   max_fps = 111;
 static bool swipe_reset_after_draw=false;
 
 static char* viewing_object_type(void) {
+  if(is_a("viewing", "chat group")) return "chat group";
   return object_property_get_n(user, "viewing:is", 1);
 }
 
@@ -206,7 +207,12 @@ static object* create_new_object_like_others() {
 
   char* newtype="list editable";
 
-  if(is_a("viewing", "para")){
+  if(is_a("viewing", "chat group") ||
+     is_a("viewing", "message list") ||
+     is_a("viewing:list:1", "message")){
+    newtype="message editable";
+  }
+  else if(is_a("viewing", "para")){
     newtype="para editable";
   }
   else{
@@ -231,7 +237,6 @@ static object* create_new_object_like_others() {
   }
   else{
     object_set_evaluator(r, "eval_editable");
-  //object_property_set(r, "list", "--");
   }
 
   if(r) onn_run_evaluators(object_property(r, "UID"), 0);
