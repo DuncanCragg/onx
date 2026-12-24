@@ -469,6 +469,11 @@ void run_para_editor_tests(void) {
                "response map fixture is registered as an ONN helper");
 
   object* setwise_test = object_new(0, 0, "setwise test");
+  tests_assert_equal_num(object_property_set(setwise_test,"Tags","direct"),
+                         OBJECT_EDIT_FAILED,
+                         "ordinary unobserved objects reject direct writes");
+  tests_assert(!object_mark_helper(setwise_test),
+               "ordinary object types cannot acquire helper privileges");
   tests_assert(test_update_para_property(setwise_test,"Tags","one",false),
                "set-wise test object starts with one list value");
   object_edit_result setwise_edit_result=OBJECT_EDIT_FAILED;
@@ -966,6 +971,12 @@ void run_para_editor_tests(void) {
     "UID: uid-para-offline-target Ver: 1 Devices: uid-offline-owner Eval: eval_para_editor_test is: para editable ver-edit: 1 text: cat sat mat");
   tests_assert(offline_para && object_is_remote(offline_para),
                "offline paragraph fixture is a remote replica");
+
+  object* remote_intent=object_new_from(
+    "UID: uid-remote-edit-intent Ver: 1 Devices: uid-offline-owner is: para edit intent");
+  tests_assert(remote_intent && object_is_remote(remote_intent) &&
+               !object_mark_helper(remote_intent),
+               "remote edit intents cannot grant themselves helper privileges");
   if(offline_para) {
     tests_assert(test_set_user_viewing("uid-para-offline-target"),"select offline paragraph through the user transaction");
     run_para_test_action((para_test_action){.type=PARA_TEST_APPEND,
