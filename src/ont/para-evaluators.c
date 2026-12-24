@@ -88,11 +88,12 @@ bool evaluate_para_requests(object* o, void* d) {
   if(!o || !object_property_contains(o, "is", "para")) return true;
   if(!evaluate_para_edit_intent(o)) return false;
   /* The evaluator dispatcher already owns an outer transaction for this
-     callback. Finish our own edit in that same shadow so text and ver-edit
-     become one version/persist/notify commit. The later generic wrap-up
-     evaluator remains for edit-done markers created by other rule callbacks. */
+     callback. Finish our edit on that shadow so text and ver-edit still share
+     one outer commit. The nested transaction is a savepoint: incrementing
+     ver-edit and clearing edit-done must either both succeed or neither be
+     merged into the dispatcher shadow. */
   if(object_property_contains(o, "edit-done", "true"))
-    return finish_para_edit(o, 0);
+    return object_transaction(o, finish_para_edit, 0)!=OBJECT_TRANSACTION_FAILED;
   return true;
 }
 
@@ -100,6 +101,10 @@ bool evaluate_para_requests(object* o, void* d) {
 bool evaluate_para_wrapup(object* o, void* d) {
   if(!o || !object_property_contains(o, "is", "para") ||
      !object_property_contains(o, "edit-done", "true")) return true;
+
+  /* This callback also runs on an evaluator shadow. Keep the paired semantic
+     version update and marker removal atomic; this savepoint merges into the
+     outer shadow and does not create a second persistence/notify commit. */
   (void)object_transaction(o, finish_para_edit, 0);
   return true;
 }
