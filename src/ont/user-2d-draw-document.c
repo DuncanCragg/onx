@@ -29,7 +29,6 @@
 #define DOC_BORDER         1
 #define DOC_BOTTOM_MARGIN 20
 #define DOC_OTHER_HEIGHT  (CHILD_HEIGHT-10)   // a non-para item in the list
-#define DOC_LINE_BUF      128                 // g2d_node_text takes at most 127 chars
 #define DOC_MAX_PARAS     200
 #define DOC_MAX_HEIGHT    30000               // keeps scroll limits within int16
 
@@ -81,66 +80,19 @@ static void doc_ev(bool down, int16_t dx, int16_t dy, uint16_t control, uint16_t
   if(index) act_tap(0, 0, index);
 }
 
-// -------------------- Laying out a para --------------------
-
-static uint16_t emit_line(uint16_t node, uint16_t lines, const char* s, size_t n){
-  if(node){
-    g2d_node_text(node,
-                  DOC_SIDE_PAD, DOC_VERT_PAD + lines*DOC_LINE_HEIGHT,
-                  G2D_BLACK, DOC_FONT_SIZE, "%.*s", (int)n, s);
-  }
-  return lines+1;
-}
-
-// Word-wraps the para's text into lines of up to max_chars, one text node per
-// line under `node`, and returns the number of lines. With node 0 it just
-// counts, which is how heights are worked out before anything is drawn.
-// A word longer than a whole line is broken.
-//
-// REVISIT: walks every word of every para on each draw. If object_pathpair_get_n
-// turns out to be slow on long paras, cache the heights.
-
-static uint16_t wrap_para(char* path, uint16_t node, uint16_t max_chars){
-
-  uint16_t words=object_pathpair_length(user, path, "text");
-
-  char     line[DOC_LINE_BUF];
-  size_t   len=0;
-  uint16_t lines=0;
-
-  for(uint16_t w=1; w<=words; w++){
-
-    char* word=object_pathpair_get_n(user, path, "text", w);
-    if(!word || !*word) continue;
-    size_t wl=strlen(word);
-
-    while(wl > max_chars){
-      if(len){ lines=emit_line(node, lines, line, len); len=0; }
-      lines=emit_line(node, lines, word, max_chars);
-      word+=max_chars;
-      wl  -=max_chars;
-    }
-    if(len && len+1+wl > max_chars){
-      lines=emit_line(node, lines, line, len);
-      len=0;
-    }
-    if(len) line[len++]=' ';
-    memcpy(line+len, word, wl);
-    len+=wl;
-  }
-  if(len) lines=emit_line(node, lines, line, len);
-
-  return lines;
-}
+static const text_wrap_style document_text_style = {
+  .x = DOC_SIDE_PAD,
+  .y = DOC_VERT_PAD,
+  .line_height = DOC_LINE_HEIGHT,
+  .font_size = DOC_FONT_SIZE,
+  .colour = G2D_BLACK
+};
 
 static uint16_t item_height(char* child_path, uint16_t max_chars){
-
   if(!is_para(child_path)) return DOC_OTHER_HEIGHT + DOC_BORDER;
-
-  uint16_t lines=wrap_para(child_path, 0, max_chars);
-  if(!lines) lines=1;                       // an empty para is still there to touch
-
-  return lines*DOC_LINE_HEIGHT + 2*DOC_VERT_PAD + DOC_BORDER;
+  uint16_t lines = text_wrap_object(child_path, 0, max_chars, &document_text_style);
+  if(!lines) lines = 1;
+  return lines * DOC_LINE_HEIGHT + 2 * DOC_VERT_PAD + DOC_BORDER;
 }
 
 // -------------------- The page --------------------
@@ -152,7 +104,7 @@ static void draw_document_page(char* path, uint16_t container_g2d_node){
 
   int16_t avail=view_w - 2*DOC_SIDE_PAD;
   uint16_t max_chars = avail < DOC_CHAR_WIDTH? 1: avail / DOC_CHAR_WIDTH;
-  if(max_chars > DOC_LINE_BUF-1) max_chars=DOC_LINE_BUF-1;
+  if(max_chars > TEXT_WRAP_LINE_BUF-1) max_chars=TEXT_WRAP_LINE_BUF-1;
 
   uint16_t ll=object_pathpair_length(user, path, "list");
   if(ll > DOC_MAX_PARAS) ll=DOC_MAX_PARAS;
@@ -197,7 +149,7 @@ static void draw_document_page(char* path, uint16_t container_g2d_node){
         if(path_printf(child_path, sizeof child_path, "%s:list:%d", path, i)){
 
           if(is_para(child_path)){
-            wrap_para(child_path, para_g2d_node, max_chars);
+            text_wrap_object(child_path, para_g2d_node, max_chars, &document_text_style);
           }
           else{
             // no callback of its own, so touches fall to the para node
