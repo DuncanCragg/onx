@@ -157,6 +157,12 @@ object_transaction_result object_transaction(object* n,
                                              object_transaction_mutator mutate,
                                              void* context);
 
+/** Like object_transaction(), but a nested savepoint retains read-side
+    observations from its enclosing evaluator transaction. Use only when the
+    mutator must preserve evaluator read dependencies while remaining atomic. */
+object_transaction_result object_transaction_observing(
+    object* n, object_transaction_mutator mutate, void* context);
+
 /** return single property value or nothing if it's a list. */
 char* object_property(object* n, char* path);
 
