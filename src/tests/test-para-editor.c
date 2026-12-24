@@ -87,6 +87,27 @@ static bool apply_para_test_property_update(object* shadow, void* context){
   return result!=OBJECT_EDIT_FAILED;
 }
 
+typedef struct {
+  char* path;
+  char* value;
+  object_edit_result result;
+} para_test_setwise_update;
+
+static bool apply_para_test_setwise_update(object* shadow, void* context){
+  para_test_setwise_update* update=context;
+  update->result=object_property_setwise_insert(shadow,update->path,update->value);
+  return update->result!=OBJECT_EDIT_FAILED;
+}
+
+static object_transaction_result test_setwise_insert(
+    object* target, char* path, char* value, object_edit_result* edit_result){
+  para_test_setwise_update update={path,value,OBJECT_EDIT_FAILED};
+  object_transaction_result result=object_transaction(
+    target,apply_para_test_setwise_update,&update);
+  if(edit_result) *edit_result=update.result;
+  return result;
+}
+
 static bool test_update_para_property(object* target, char* path,
                                       char* value, bool append){
   para_test_property_update update={path,value,append};
@@ -252,35 +273,31 @@ static void drain_para_test_onn(void){
 static void run_para_intent_age_tests(void) {
   object* target = object_new(0, 0, "para version target");
   object* intent = object_new(0, 0, "para version intent");
-  tests_assert(object_mark_helper(target) && object_mark_helper(intent),
-               "version-age fixtures are registered as test helpers");
-  tests_assert(object_property_set(target, "ver-edit", "33"),
-               "version target starts at 33");
-  tests_assert(object_property_set(intent, "base-ver-edit", "33"),
-               "intent records base version 33");
+  tests_assert(test_update_para_property(target,"ver-edit","33",false),
+               "version target starts at 33 through a transaction");
+  tests_assert(test_update_para_property(intent,"base-ver-edit","33",false),
+               "intent records base version 33 through a transaction");
   tests_assert_equal_num(para_intent_version_age(target, intent), 0,
                          "an intent based on the current version has age zero");
 
-  tests_assert(object_property_set(target, "ver-edit", "34"),
-               "version target advances once");
+  tests_assert(test_update_para_property(target,"ver-edit","34",false),
+               "version target advances once through a transaction");
   tests_assert_equal_num(para_intent_version_age(target, intent), 1,
                          "one intervening paragraph edit is within the freshness window");
 
-  tests_assert(object_property_set(target, "ver-edit", "35"),
-               "version target advances twice");
+  tests_assert(test_update_para_property(target,"ver-edit","35",false),
+               "version target advances twice through a transaction");
   tests_assert_equal_num(para_intent_version_age(target, intent), 2,
                          "two intervening paragraph edits put the intent outside the window");
 
-  tests_assert(object_property_set(intent, "base-ver-edit", "36"),
-               "future intent base can be represented");
+  tests_assert(test_update_para_property(intent,"base-ver-edit","36",false),
+               "future intent base can be represented through a transaction");
   tests_assert_equal_num(para_intent_version_age(target, intent), -1,
                          "an intent based on a future version is invalid");
 
   object* legacy_target = object_new(0, 0, "legacy para version target");
-  tests_assert(object_mark_helper(legacy_target),
-               "legacy version fixture is registered as a test helper");
-  tests_assert(object_property_set(intent, "base-ver-edit", "1"),
-               "legacy intent records the default base version");
+  tests_assert(test_update_para_property(intent,"base-ver-edit","1",false),
+               "legacy intent records the default base version through a transaction");
   tests_assert_equal_num(para_intent_version_age(legacy_target, intent), 0,
                          "a paragraph without ver-edit defaults to version one");
 }
@@ -452,15 +469,22 @@ void run_para_editor_tests(void) {
                "response map fixture is registered as an ONN helper");
 
   object* setwise_test = object_new(0, 0, "setwise test");
-  tests_assert(object_mark_helper(setwise_test),
-               "set-wise fixture is registered as a test helper");
-  tests_assert(object_property_set(setwise_test, "Tags", "one"),
+  tests_assert(test_update_para_property(setwise_test,"Tags","one",false),
                "set-wise test object starts with one list value");
-  tests_assert(object_property_setwise_insert(setwise_test, "Tags", "two"),
-               "set-wise insertion reports a successful new value");
+  object_edit_result setwise_edit_result=OBJECT_EDIT_FAILED;
+  tests_assert_equal_num(test_setwise_insert(setwise_test,"Tags","two",
+                                             &setwise_edit_result),
+                         OBJECT_TRANSACTION_CHANGED,
+                         "set-wise insertion uses an ordinary-object transaction");
+  tests_assert_equal_num(setwise_edit_result,OBJECT_EDIT_CHANGED,
+                         "set-wise insertion reports a successful new value");
   int32_t setwise_version=object_property_int32(setwise_test, "Ver");
-  tests_assert(object_property_setwise_insert(setwise_test, "Tags", "two"),
-               "duplicate set-wise insertion still reports success");
+  tests_assert_equal_num(test_setwise_insert(setwise_test,"Tags","two",
+                                             &setwise_edit_result),
+                         OBJECT_TRANSACTION_UNCHANGED,
+                         "duplicate set-wise insertion is an unchanged transaction");
+  tests_assert_equal_num(setwise_edit_result,OBJECT_EDIT_UNCHANGED,
+                         "duplicate set-wise insertion still reports success");
   tests_assert_equal_num(object_property_length(setwise_test, "Tags"), 2,
                          "ordinary set-wise insertion does not duplicate values");
   tests_assert_equal_num(object_property_int32(setwise_test, "Ver"),
