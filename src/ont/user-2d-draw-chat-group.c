@@ -57,7 +57,7 @@ static void chat_group_ev(bool down, int16_t dx, int16_t dy,
 
 static const text_wrap_style chat_message_text_style = {
   .x = CHAT_BUBBLE_PAD_X,
-  .y = CHAT_BUBBLE_PAD_Y,
+  .content_y = CHAT_BUBBLE_PAD_Y,
   .line_height = CHAT_LINE_HEIGHT,
   .font_size = CHAT_FONT_SIZE,
   .colour = G2D_BLACK
@@ -78,9 +78,9 @@ static uint16_t message_bubble_height(char* path, uint16_t max_chars){
   return lines * CHAT_LINE_HEIGHT + 2 * CHAT_BUBBLE_PAD_Y;
 }
 
-static void draw_chat_group_page(char* path, uint16_t container_node){
-  int16_t view_width = g2d_node_width(container_node);
-  int16_t view_height = g2d_node_height(container_node);
+static void draw_chat_group_page(char* path, uint16_t container_g2d_node){
+  int16_t view_width = g2d_node_width(container_g2d_node);
+  int16_t view_height = g2d_node_height(container_g2d_node);
   uint16_t bubble_width = message_bubble_width(view_width);
   uint16_t text_width = bubble_width > 2 * CHAT_BUBBLE_PAD_X?
                         bubble_width - 2 * CHAT_BUBBLE_PAD_X: 1;
@@ -88,73 +88,73 @@ static void draw_chat_group_page(char* path, uint16_t container_node){
   if(!max_chars) max_chars = 1;
   if(max_chars > TEXT_WRAP_LINE_BUF - 1) max_chars = TEXT_WRAP_LINE_BUF - 1;
 
-  uint16_t count = object_pathpair_length(user, path, "list");
-  if(count > CHAT_MAX_MESSAGES) count = CHAT_MAX_MESSAGES;
+  uint16_t item_count = object_pathpair_length(user, path, "list");
+  if(item_count > CHAT_MAX_MESSAGES) item_count = CHAT_MAX_MESSAGES;
 
   uint32_t content_height = CHAT_BOTTOM_MARGIN;
-  for(uint16_t i = 1; i <= count; i++){
+  for(uint16_t item_index = 1; item_index <= item_count; item_index++){
     char child_path[USER_2D_PATH_LEN];
-    uint16_t height = CHILD_HEIGHT - 10;
-    if(path_printf(child_path, sizeof child_path, "%s:list:%d", path, i) &&
+    uint16_t item_height_px = CHILD_HEIGHT - 10;
+    if(path_printf(child_path, sizeof child_path, "%s:list:%d", path, item_index) &&
        is_message(child_path)){
-      height = message_bubble_height(child_path, max_chars);
+      item_height_px = message_bubble_height(child_path, max_chars);
     }
-    message_heights[i-1] = height;
-    content_height += height;
-    if(i < count) content_height += CHAT_MESSAGE_GAP;
+    message_heights[item_index-1] = item_height_px;
+    content_height += item_height_px;
+    if(item_index < item_count) content_height += CHAT_MESSAGE_GAP;
   }
   if(content_height > CHAT_MAX_HEIGHT) content_height = CHAT_MAX_HEIGHT;
 
   int16_t bottom_limit = (int16_t)view_height - (int16_t)content_height;
   g2d_scroll_update(&page.scroll, bottom_limit < 0? bottom_limit: 0);
 
-  uint16_t chat_node = g2d_node_create(container_node, 0, 0,
+  uint16_t content_g2d_node = g2d_node_create(container_g2d_node, 0, 0,
                                        view_width, view_height,
                                        chat_group_ev, 0, 0);
-  if(!chat_node) return;
+  if(!content_g2d_node) return;
 
-  g2d_node_rectangle(chat_node, 0, 0, view_width, view_height,
+  g2d_node_rectangle(content_g2d_node, 0, 0, view_width, view_height,
                      G2D_WHITE, G2D_DEFAULT_CORNER_RADIUS);
 
-  int32_t y = page.scroll.offset;
+  int32_t content_y = page.scroll.offset;
 
-  for(uint16_t i = 1; i <= count; i++){
-    uint16_t height = message_heights[i-1];
-    if(height && y + height > 0){
+  for(uint16_t item_index = 1; item_index <= item_count; item_index++){
+    uint16_t item_height_px = message_heights[item_index-1];
+    if(item_height_px && content_y + item_height_px > 0){
       char child_path[USER_2D_PATH_LEN];
-      if(path_printf(child_path, sizeof child_path, "%s:list:%d", path, i)){
+      if(path_printf(child_path, sizeof child_path, "%s:list:%d", path, item_index)){
         if(is_message(child_path)){
-          bool right = (i & 1u) != 0;
+          bool right = (item_index & 1u) != 0;
           int16_t x = right?
             view_width - CHAT_SIDE_MARGIN - bubble_width:
             CHAT_SIDE_MARGIN;
-          uint16_t bubble_node = g2d_node_create(
-            chat_node, x, (int16_t)y, bubble_width, height,
-            chat_group_ev, 0, i
+          uint16_t bubble_g2d_node = g2d_node_create(
+            content_g2d_node, x, (int16_t)content_y, bubble_width, item_height_px,
+            chat_group_ev, 0, item_index
           );
-          if(bubble_node){
+          if(bubble_g2d_node){
             g2d_node_rectangle(
-              bubble_node, 0, 0, bubble_width, height,
+              bubble_g2d_node, 0, 0, bubble_width, item_height_px,
               right? G2D_GREY_1E: G2D_GREY_1D,
               G2D_DEFAULT_CORNER_RADIUS
             );
-            text_wrap_object(child_path, bubble_node, max_chars, &chat_message_text_style);
+            text_wrap_object(child_path, bubble_g2d_node, max_chars, &chat_message_text_style);
           }
         }
         else{
-          uint16_t item_node = g2d_node_create(
-            chat_node, CHAT_SIDE_MARGIN, (int16_t)y,
-            view_width - 2 * CHAT_SIDE_MARGIN, height,
-            chat_group_ev, 0, i
+          uint16_t item_g2d_node = g2d_node_create(
+            content_g2d_node, CHAT_SIDE_MARGIN, (int16_t)content_y,
+            view_width - 2 * CHAT_SIDE_MARGIN, item_height_px,
+            chat_group_ev, 0, item_index
           );
-          if(item_node) draw_by_type(child_path, item_node);
+          if(item_g2d_node) draw_by_type(child_path, item_g2d_node);
         }
       }
     }
 
-    y += height;
-    if(i < count) y += CHAT_MESSAGE_GAP;
-    if(y >= view_height) break;
+    content_y += item_height_px;
+    if(item_index < item_count) content_y += CHAT_MESSAGE_GAP;
+    if(content_y >= view_height) break;
   }
 }
 
@@ -170,6 +170,6 @@ void draw_chat_group(char* path, uint16_t g2d_node){
   }
 
   slidable page_view = draw_slidable_begin(path, g2d_node, false);
-  if(page_view.node) draw_chat_group_page(path, page_view.node);
+  if(page_view.g2d_node) draw_chat_group_page(path, page_view.g2d_node);
   draw_slidable_end_with(path, g2d_node, &page_view, draw_list);
 }
