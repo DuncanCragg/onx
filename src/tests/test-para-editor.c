@@ -94,13 +94,13 @@ static bool test_update_para_property(object* target, char* path,
          OBJECT_TRANSACTION_FAILED;
 }
 
+static bool set_test_user_viewing(object* shadow, void* context){
+  return object_property_set(shadow,"viewing",(char*)context);
+}
+
 static bool test_set_user_viewing(char* uid){
   return object_transaction(user,set_test_user_viewing,uid)!=
          OBJECT_TRANSACTION_FAILED;
-}
-
-static bool set_test_user_viewing(object* shadow, void* context){
-  return object_property_set(shadow,"viewing",(char*)context);
 }
 
 typedef struct {
