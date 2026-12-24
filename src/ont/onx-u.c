@@ -101,11 +101,41 @@ static char message_text_1[] = "Hope you're well?";
 static char message_text_2[] = "Yes, all good here.";
 static char message_text_3[] = "Great, see you soon!";
 
+/* Startup seeding is still ordinary object mutation: keep it on the same
+   transaction path as all later writes, even before an object is observed. */
+typedef struct {
+  char* path;
+  char* value;
+  bool append;
+} initial_property_update;
+
+static bool apply_initial_property_update(object* shadow, void* context){
+  const initial_property_update* update=context;
+  object_edit_result result=update->append?
+    object_property_add(shadow,update->path,update->value):
+    object_property_set(shadow,update->path,update->value);
+  return result!=OBJECT_EDIT_FAILED;
+}
+
+static object_edit_result seed_property(object* target, char* path,
+                                        char* value, bool append){
+  initial_property_update update={path,value,append};
+  return object_transaction(target,apply_initial_property_update,&update);
+}
+
+static object_edit_result seed_set(object* target, char* path, char* value){
+  return seed_property(target,path,value,false);
+}
+
+static object_edit_result seed_add(object* target, char* path, char* value){
+  return seed_property(target,path,value,true);
+}
+
 static void seed_message_text(object* message, char* text){
   char* state = 0;
   char* word = strtok_r(text, " ", &state);
   while(word){
-    object_property_add(message, "text", word);
+    seed_add(message, "text", word);
     word = strtok_r(0, " ", &state);
   }
 }
@@ -184,8 +214,8 @@ void init_onx(){
     para1     =object_new(0, "eval_para",      "para editable");
     para2     =object_new(0, "eval_para",      "para editable");
     notes     =object_new(0, "eval_default",   "para list editable");
-    object_property_set(para1, "ver-edit", "1");
-    object_property_set(para2, "ver-edit", "1");
+    seed_set(para1, "ver-edit", "1");
+    seed_set(para2, "ver-edit", "1");
     message1  =object_new(0, "eval_editable",  "message editable");
     message2  =object_new(0, "eval_editable",  "message editable");
     message3  =object_new(0, "eval_editable",  "message editable");
@@ -216,104 +246,104 @@ void init_onx(){
     chat_groupuid =object_property(chat_group, "UID");
     aboutuid      =object_property(about, "UID");
 
-    object_property_set(user, "responses", responsesuid);
-    object_property_set(user, "inventory", inventoryuid);
+    seed_set(user, "responses", responsesuid);
+    seed_set(user, "inventory", inventoryuid);
 
-    object_property_set(backlight, "light", "on");
-    object_property_set(backlight, "level", "high");
-    object_property_set(backlight, "timeout", "45000");
-    object_property_set(backlight, "touch", touchuid);
-    object_property_set(backlight, "motion", motionuid);
-    object_property_set(backlight, "button", buttonuid);
+    seed_set(backlight, "light", "on");
+    seed_set(backlight, "level", "high");
+    seed_set(backlight, "timeout", "45000");
+    seed_set(backlight, "touch", touchuid);
+    seed_set(backlight, "motion", motionuid);
+    seed_set(backlight, "button", buttonuid);
 
-    object_property_set(bcs, "brightness", "128");
-    object_property_set(bcs, "colour",     "128");
-    object_property_set(bcs, "softness",   "128");
+    seed_set(bcs, "brightness", "128");
+    seed_set(bcs, "colour",     "128");
+    seed_set(bcs, "softness",   "128");
 
-    object_property_set(oclock, "title", "ONX Clock");
-    object_property_set(oclock, "ts", "%unknown");
-    object_property_set(oclock, "tz", "%unknown");
-//  object_property_set(oclock, "device", deviceuid); // REVISIT: peer discovery isn't great
+    seed_set(oclock, "title", "ONX Clock");
+    seed_set(oclock, "ts", "%unknown");
+    seed_set(oclock, "tz", "%unknown");
+//  seed_set(oclock, "device", deviceuid); // REVISIT: peer discovery isn't great
 
-    object_property_set(watchface, "clock", clockuid);
-    object_property_set(watchface, "ampm-24hr", "ampm");
+    seed_set(watchface, "clock", clockuid);
+    seed_set(watchface, "ampm-24hr", "ampm");
 
     char* strtok_state = 0;
     char* word = strtok_r(para_text, " ", &strtok_state);
     while(word){
-      object_property_add(para1, "text", word);
+      seed_add(para1, "text", word);
       word = strtok_r(0, " ", &strtok_state);
     }
     strtok_state = 0;
     word = strtok_r(para_text_big, " ", &strtok_state);
     while(word){
-      object_property_add(para2, "text", word);
+      seed_add(para2, "text", word);
       word = strtok_r(0, " ", &strtok_state);
     }
     seed_message_text(message1, message_text_1);
     seed_message_text(message2, message_text_2);
     seed_message_text(message3, message_text_3);
 
-    object_property_set(notes, "title", "Notes");
-    object_property_add(notes, "list", para1uid);
-    object_property_add(notes, "list", para2uid);
+    seed_set(notes, "title", "Notes");
+    seed_add(notes, "list", para1uid);
+    seed_add(notes, "list", para2uid);
 
-    object_property_set(chat_group, "title", "Chat");
-    object_property_add(chat_group, "list", message1uid);
-    object_property_add(chat_group, "list", message2uid);
-    object_property_add(chat_group, "list", message3uid);
+    seed_set(chat_group, "title", "Chat");
+    seed_add(chat_group, "list", message1uid);
+    seed_add(chat_group, "list", message2uid);
+    seed_add(chat_group, "list", message3uid);
 
-    object_property_set(home, "title", "Home");
-    object_property_add(home, "list", bcsuid);
-    object_property_add(home, "list", allobjectsuid);
-    object_property_add(home, "list", notesuid);
-    object_property_add(home, "list", chat_groupuid);
+    seed_set(home, "title", "Home");
+    seed_add(home, "list", bcsuid);
+    seed_add(home, "list", allobjectsuid);
+    seed_add(home, "list", notesuid);
+    seed_add(home, "list", chat_groupuid);
 
-    object_property_set(allobjects, "title", "All objects");
-    object_property_add(allobjects, "list", deviceuid);
-    object_property_add(allobjects, "list", homeuid);
-    object_property_add(allobjects, "list", inventoryuid);
-    object_property_add(allobjects, "list", aboutuid);
-    object_property_add(allobjects, "list", watchuid);
-    object_property_add(allobjects, "list", clockuid);
-    object_property_add(allobjects, "list", batteryuid);
-    object_property_add(allobjects, "list", touchuid);
-    object_property_add(allobjects, "list", motionuid);
-    object_property_add(allobjects, "list", buttonuid);
-    object_property_add(allobjects, "list", watchfaceuid);
-    object_property_add(allobjects, "list", backlightuid);
-    object_property_add(allobjects, "list", useruid);
-    object_property_add(allobjects, "list", responsesuid);
+    seed_set(allobjects, "title", "All objects");
+    seed_add(allobjects, "list", deviceuid);
+    seed_add(allobjects, "list", homeuid);
+    seed_add(allobjects, "list", inventoryuid);
+    seed_add(allobjects, "list", aboutuid);
+    seed_add(allobjects, "list", watchuid);
+    seed_add(allobjects, "list", clockuid);
+    seed_add(allobjects, "list", batteryuid);
+    seed_add(allobjects, "list", touchuid);
+    seed_add(allobjects, "list", motionuid);
+    seed_add(allobjects, "list", buttonuid);
+    seed_add(allobjects, "list", watchfaceuid);
+    seed_add(allobjects, "list", backlightuid);
+    seed_add(allobjects, "list", useruid);
+    seed_add(allobjects, "list", responsesuid);
 
-    object_property_set(inventory, "title", "Inventory");
+    seed_set(inventory, "title", "Inventory");
 
-    object_property_set(watch, "battery",   batteryuid);
-    object_property_set(watch, "watchface", watchfaceuid);
+    seed_set(watch, "battery",   batteryuid);
+    seed_set(watch, "watchface", watchfaceuid);
 
-    object_property_set(user, "viewing", watchuid);
+    seed_set(user, "viewing", watchuid);
 
-    object_property_set(onn_device_object, "name", ONX_DEVICE_NAME);
-    object_property_add(onn_device_object, "user", useruid);
-    object_property_add(onn_device_object, "io",   batteryuid);
-    object_property_add(onn_device_object, "io",   touchuid);
-    object_property_add(onn_device_object, "io",   motionuid);
-    object_property_add(onn_device_object, "io",   buttonuid);
-    object_property_add(onn_device_object, "io",   backlightuid);
-    object_property_add(onn_device_object, "io",   clockuid);
+    seed_set(onn_device_object, "name", ONX_DEVICE_NAME);
+    seed_add(onn_device_object, "user", useruid);
+    seed_add(onn_device_object, "io",   batteryuid);
+    seed_add(onn_device_object, "io",   touchuid);
+    seed_add(onn_device_object, "io",   motionuid);
+    seed_add(onn_device_object, "io",   buttonuid);
+    seed_add(onn_device_object, "io",   backlightuid);
+    seed_add(onn_device_object, "io",   clockuid);
 
     uid_0=object_new("uid-0", 0, "config");
 
-    object_property_set(uid_0, "user",      useruid);
-    object_property_set(uid_0, "responses", responsesuid);
-    object_property_set(uid_0, "home",      homeuid);
-    object_property_set(uid_0, "inventory", inventoryuid);
-    object_property_set(uid_0, "button",    buttonuid);
-    object_property_set(uid_0, "battery",   batteryuid);
-    object_property_set(uid_0, "clock",     clockuid);
-    object_property_set(uid_0, "backlight", backlightuid);
-    object_property_set(uid_0, "about",     aboutuid);
-    object_property_set(uid_0, "motion",    motionuid);
-    object_property_set(uid_0, "touch",     touchuid);
+    seed_set(uid_0, "user",      useruid);
+    seed_set(uid_0, "responses", responsesuid);
+    seed_set(uid_0, "home",      homeuid);
+    seed_set(uid_0, "inventory", inventoryuid);
+    seed_set(uid_0, "button",    buttonuid);
+    seed_set(uid_0, "battery",   batteryuid);
+    seed_set(uid_0, "clock",     clockuid);
+    seed_set(uid_0, "backlight", backlightuid);
+    seed_set(uid_0, "about",     aboutuid);
+    seed_set(uid_0, "motion",    motionuid);
+    seed_set(uid_0, "touch",     touchuid);
 
   } else {
 
@@ -332,6 +362,11 @@ void init_onx(){
     user      = onn_get_from_cache(useruid);
     responses = onn_get_from_cache(responsesuid);
   }
+
+  /* Helper status is process-local, so restore it after loading the map. */
+  if(!object_mark_helper(responses))
+    log_write("could not register user responses as an ONN helper\\n");
+
   onn_run_evaluators(batteryuid, 0);
   onn_run_evaluators(clockuid, 0);
   onn_run_evaluators(backlightuid, 0);
