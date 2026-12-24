@@ -57,7 +57,7 @@ static void chat_group_ev(bool down, int16_t dx, int16_t dy,
 
 static const text_wrap_style chat_message_text_style = {
   .x = CHAT_BUBBLE_PAD_X,
-  .content_y = CHAT_BUBBLE_PAD_Y,
+  .y = CHAT_BUBBLE_PAD_Y,
   .line_height = CHAT_LINE_HEIGHT,
   .font_size = CHAT_FONT_SIZE,
   .colour = G2D_BLACK
