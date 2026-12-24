@@ -46,7 +46,19 @@
 typedef struct {
   uint16_t lines;
   uint16_t cursor_line;
-} para_metrics;
+} text_metrics;
+
+typedef char* (*text_word_getter)(char* path, uint16_t index, void* context);
+
+typedef struct {
+  uint16_t x;
+  uint16_t y;
+  uint16_t line_height;
+  uint8_t  font_size;
+  uint16_t colour;
+} text_wrap_style;
+
+#define TEXT_WRAP_LINE_BUF 128
 
 typedef struct {
 
@@ -61,7 +73,7 @@ typedef struct {
   bool     kbd_shift;
   bool     kbd_hidden;
 
-  para_metrics metrics;     // from the last measure pass
+  text_metrics metrics;     // from the last measure pass
   uint32_t     metrics_key; // what that was measured against; 0 = not yet
 
 } text_editor;
@@ -216,6 +228,18 @@ void editor_backspace(void);              // trims the pending word, or pulls th
 bool editor_commit(void);                 // pending word into the object; false if there wasn't one
 void editor_begin_title(char* title);
 void editor_place_cursor(uint16_t wi);    // commits first, then puts the cursor before word wi
+
+// -------------------- Shared text layout/drawing --------------------
+
+void         text_word_ev(bool down, int16_t dx, int16_t dy, uint16_t pending, uint16_t word_index);
+uint32_t     text_layout_key(int16_t width, uint32_t extra_key);
+text_metrics text_layout_words(char* path, uint16_t scroll_node, int16_t width,
+                               uint16_t word_count, uint16_t text_colour,
+                               bool editable, text_word_getter get_word, void* context);
+void         text_settle_scroll(text_editor* editor, text_metrics metrics, int16_t height);
+uint16_t     text_wrap_object(char* path, uint16_t node, uint16_t max_chars,
+                              const text_wrap_style* style);
+
 
 // -------------------- user-2d-widgets.c --------------------
 
