@@ -9,10 +9,14 @@ typedef struct {
 // Order matters: first matching entry wins, so more specific ones go first.
 // Anything unmatched falls through to draw_raw.
 static const draw_entry draw_table[] = {
-  { "document",  draw_document },
-  { "para list", draw_document },
-  { "list",      draw_list     },
-  { "para",      draw_para     },
+  { "chat group",   draw_chat_group },
+  { "message list", draw_chat_group },
+  { "document",     draw_document   },
+  { "para list",    draw_document   },
+  { "chat message", draw_message    },
+  { "message",      draw_message    },
+  { "list",         draw_list       },
+  { "para",         draw_para       },
   { "watch",     draw_watch    },
   { "about",     draw_about    },
   { "button",    draw_button   },
