@@ -2011,9 +2011,9 @@ static void commit_transaction_timer(object* n, uint8_t action){
   }
 }
 
-object_transaction_result object_transaction(object* n,
-                                               object_transaction_mutator mutate,
-                                               void* context){
+static object_transaction_result object_transaction_internal(
+    object* n, object_transaction_mutator mutate, void* context,
+    bool preserve_nested_reads){
   if(!n || !n->properties || !mutate) return OBJECT_TRANSACTION_FAILED;
 
   bool nested=n->transaction!=0;
@@ -2048,9 +2048,12 @@ object_transaction_result object_transaction(object* n,
     return OBJECT_TRANSACTION_FAILED;
   }
 
-  /* Evaluator transactions retain read-side observations. Explicit nested
-     transactions keep their original side-effect-free read behaviour. */
-  if(nested) transaction.observe_reads=false;
+  /* Ordinary nested savepoints suppress read-side effects. A caller may
+     explicitly retain the enclosing evaluator's read observations when the
+     savepoint wraps logic that performs dependency-tracking reads. */
+  if(nested)
+    transaction.observe_reads=preserve_nested_reads &&
+                              n->transaction->observe_reads;
 
   if(!mutate(&shadow,context)){
     transaction_shadow_discard(&shadow);
@@ -2149,6 +2152,17 @@ object_transaction_result object_transaction(object* n,
 
   transaction_shadow_discard(&shadow);
   return OBJECT_TRANSACTION_CHANGED;
+}
+
+object_transaction_result object_transaction(object* n,
+                                               object_transaction_mutator mutate,
+                                               void* context){
+  return object_transaction_internal(n,mutate,context,false);
+}
+
+object_transaction_result object_transaction_observing(
+    object* n, object_transaction_mutator mutate, void* context){
+  return object_transaction_internal(n,mutate,context,true);
 }
 
 void show_notifies(object* o) {
