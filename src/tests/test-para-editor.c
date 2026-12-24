@@ -254,6 +254,10 @@ static bool evaluate_para_test_driver(object* shadow, void* context){
   return true;
 }
 
+static bool evaluate_para_test_peer(object* shadow, void* context){
+  return object_property_set(shadow,"x",(char*)context);
+}
+
 static void run_para_test_action(para_test_action action){
   onn_run_evaluators(para_test_driver_uid,&action);
   onn_loop();
@@ -457,6 +461,7 @@ void run_para_editor_tests(void) {
                      evaluate_para_rules, 0);
   onn_set_evaluators("eval_onr_rule", evaluate_onr_rule, 0);
   onn_set_evaluators("eval_para_test_driver", evaluate_para_test_driver, 0);
+  onn_set_evaluators("eval_para_test_peer", evaluate_para_test_peer, 0);
 
   para_test_driver=object_new(0,"eval_para_test_driver","para editor test driver");
   snprintf(para_test_driver_uid,sizeof(para_test_driver_uid),"%s",
@@ -495,6 +500,33 @@ void run_para_editor_tests(void) {
   tests_assert_equal_num(object_property_int32(setwise_test, "Ver"),
                          setwise_version,
                          "duplicate set-wise insertion leaves Ver unchanged");
+
+  /* Paragraph rule evaluation runs inside a read-observing savepoint. The
+     @reference must still subscribe the paragraph to the linked peer. */
+  object* peer=object_new(0,"eval_para_test_peer","peer");
+  char peer_uid[MAX_UID_LEN], observed_para_uid[MAX_UID_LEN];
+  snprintf(peer_uid,sizeof(peer_uid),"%s",object_property(peer,"UID"));
+  tests_assert(test_update_para_property(peer,"x","20",false),
+               "initialise linked peer through a transaction");
+  object* observed_para=new_para("cat sat",observed_para_uid);
+  object* reference_rule=object_new(0,0,"onr test rule");
+  char reference_rule_uid[MAX_UID_LEN];
+  snprintf(reference_rule_uid,sizeof(reference_rule_uid),"%s",
+           object_property(reference_rule,"UID"));
+  tests_assert(test_update_para_property(reference_rule,"copied","=> @peer:x",false),
+               "initialise paragraph reference rule through a transaction");
+  tests_assert(test_update_para_property(observed_para,"peer",peer_uid,false),
+               "link paragraph to reference peer through a transaction");
+  tests_assert(test_update_para_property(observed_para,"Rules",reference_rule_uid,false),
+               "attach reference rule through a transaction");
+  onn_run_evaluators(observed_para_uid,0);
+  drain_para_test_onn();
+  tests_assert_equal(object_property(observed_para,"copied"),"20",
+                     "paragraph rule resolves linked peer reference");
+  onn_run_evaluators(peer_uid,"30");
+  drain_para_test_onn();
+  tests_assert_equal(object_property(observed_para,"copied"),"30",
+                     "paragraph re-evaluates when its linked peer changes");
 
   char para_uid[MAX_UID_LEN];
   object* para = new_para("cat sat mat", para_uid);
