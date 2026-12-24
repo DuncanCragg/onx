@@ -234,11 +234,11 @@ void editor_place_cursor(uint16_t wi);    // commits first, then puts the cursor
 
 void         text_word_ev(bool down, int16_t dx, int16_t dy, uint16_t pending, uint16_t word_index);
 uint32_t     text_layout_key(int16_t width, uint32_t extra_key);
-text_metrics text_layout_words(char* path, uint16_t scroll_node, int16_t width,
+text_metrics text_layout_words(char* path, uint16_t scroll_g2d_node, int16_t width,
                                uint16_t word_count, uint16_t text_colour,
                                bool editable, text_word_getter get_word, void* context);
 void         text_settle_scroll(text_editor* editor, text_metrics metrics, int16_t height);
-uint16_t     text_wrap_object(char* path, uint16_t node, uint16_t max_chars,
+uint16_t     text_wrap_object(char* path, uint16_t g2d_node, uint16_t max_chars,
                               const text_wrap_style* style);
 
 
@@ -280,7 +280,7 @@ void thumbnail_begin(uint16_t g2d_node, uint16_t colour, uint8_t* s, uint8_t* m)
 // left to reveal another view of the same object (the raw view by default).
 //
 //   slidable pg = draw_slidable_begin(path, g2d_node, true);
-//   uint16_t container_g2d_node = pg.node;
+//   uint16_t container_g2d_node = pg.g2d_node;
 //   if(container_g2d_node){
 //     ...draw the page into container_g2d_node...
 //   }
@@ -289,7 +289,7 @@ void thumbnail_begin(uint16_t g2d_node, uint16_t colour, uint8_t* s, uint8_t* m)
 //
 // with_links false means no links page below (and get_linktypes() isn't called).
 typedef struct {
-  uint16_t node;     // container node to draw the page into; 0 if it couldn't be made
+  uint16_t g2d_node; // container G2D node; 0 if it couldn't be made
   int16_t  offx;
   int16_t  offy;
   bool     with_links;
