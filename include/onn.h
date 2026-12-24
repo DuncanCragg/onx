@@ -69,12 +69,12 @@ object* object_new(char* uid, char* evaluator, char* is);
 /** create a new local Object from text. */
 object* object_new_from(char* text);
 
-/** Register a local, application-owned helper object. This is private ONN
-    metadata, is not persisted or replicated, and permits direct property
-    mutation only while the helper has no Notify subscribers. Use only for
-    internal helper structures (currently the user response map and its
-    per-target intent/rule objects); ordinary data objects always use
-    object_transaction(). Re-register helpers after loading them from storage. */
+/** Register a local, application-owned helper object. Only the "user
+    responses" map and objects typed as edit intents or edit rules are eligible.
+    This is private ONN metadata, is not persisted or replicated, and permits
+    direct property mutation only while the helper has no Notify subscribers.
+    Ordinary data objects always use object_transaction(). Re-register helpers
+    after loading them from storage. */
 bool object_mark_helper(object* n);
 
 /** re-set evaluator callback. */
