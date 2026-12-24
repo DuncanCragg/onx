@@ -507,7 +507,9 @@ void run_para_editor_tests(void) {
   char peer_uid[MAX_UID_LEN], observed_para_uid[MAX_UID_LEN];
   snprintf(peer_uid,sizeof(peer_uid),"%s",object_property(peer,"UID"));
   tests_assert(test_update_para_property(peer,"x","20",false),
-               "initialise linked peer through a transaction");
+               "initialise linked peer value through a transaction");
+  tests_assert(test_update_para_property(peer,"words","the dog sat",false),
+               "initialise linked peer text through a transaction");
   object* observed_para=new_para("cat sat",observed_para_uid);
   object* reference_rule=object_new(0,0,"onr test rule");
   char reference_rule_uid[MAX_UID_LEN];
@@ -515,14 +517,28 @@ void run_para_editor_tests(void) {
            object_property(reference_rule,"UID"));
   tests_assert(test_update_para_property(reference_rule,"copied","=> @peer:x",false),
                "initialise paragraph reference rule through a transaction");
+  object* text_rule=object_new(0,0,"onr test rule");
+  char text_rule_uid[MAX_UID_LEN];
+  snprintf(text_rule_uid,sizeof(text_rule_uid),"%s",
+           object_property(text_rule,"UID"));
+  tests_assert(test_update_para_property(text_rule,"text","cat sat => @peer:words",false),
+               "initialise paragraph text rule through a transaction");
+  tests_assert(test_update_para_property(text_rule,"edit-done","=> true",false),
+               "mark paragraph text rule for semantic version finalisation");
   tests_assert(test_update_para_property(observed_para,"peer",peer_uid,false),
                "link paragraph to reference peer through a transaction");
   tests_assert(test_update_para_property(observed_para,"Rules",reference_rule_uid,false),
                "attach reference rule through a transaction");
+  tests_assert(test_update_para_property(observed_para,"Rules",text_rule_uid,true),
+               "attach text rule through a transaction");
   onn_run_evaluators(observed_para_uid,0);
   drain_para_test_onn();
   tests_assert_equal(object_property(observed_para,"copied"),"20",
                      "paragraph rule resolves linked peer reference");
+  tests_assert_equal(object_property_get_n(observed_para,"text",1),"the",
+                     "paragraph text rule applies the linked words");
+  tests_assert_equal_num(object_property_int32(observed_para,"ver-edit"),2,
+                         "paragraph text rule advances ver-edit in the same commit");
   onn_run_evaluators(peer_uid,"30");
   drain_para_test_onn();
   tests_assert_equal(object_property(observed_para,"copied"),"30",
