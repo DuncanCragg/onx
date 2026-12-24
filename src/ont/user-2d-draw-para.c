@@ -56,7 +56,7 @@ void draw_para(char* path, uint16_t g2d_node) {
 
   uint16_t text_container_g2d_node = g2d_node_create(container_g2d_node,
                                                      SIDE_MARGIN, TOP_MARGIN, wd, ht,
-                                                     word_ev, 0, 0);
+                                                     text_word_ev, 0, 0);
   if(text_container_g2d_node){
 
   para_text_view_maintain(path);
@@ -94,105 +94,4 @@ void draw_para(char* path, uint16_t g2d_node) {
 
   draw_slidable_end(path, g2d_node, &pg);
 }
-
-/* One pass over the words: draws if given the scroll node, only measures if given 0
- */
-typedef struct {
-  uint16_t     scroll_node; // 0: only measuring
-  int16_t      wd;
-  uint16_t     k;           // across the line
-  uint16_t     j;           // down the lines
-  para_metrics m;
-} flow;
-
-// word: 0 for the stretch at the end. before: where the cursor would be to put it before this
-// word. tap: where a tap on it puts the cursor, 0 if it can't (a pending delete)
-
-static void flow_word(flow* f, char* word, uint16_t text_colour,
-                      uint16_t before, uint16_t tap,
-                      bool edit_slot, bool cursor_here){
-
-  text_editor* e = &page.editor;
-
-  int16_t  available_width = f->wd - f->k;
-  uint16_t word_width = word? WORD_SPACING + g2d_text_width(word, 2): available_width;
-
-  if(f->k && word_width > available_width){
-    if(f->scroll_node){
-      // not fab way to "extend" the prev word out to full width for cursor
-      g2d_node_create(f->scroll_node,
-                      f->k, f->j * LINE_HEIGHT,
-                      available_width, LINE_HEIGHT,
-                      word_ev, 0, before);
-    }
-    if(cursor_here && !edit_slot){
-      f->m.cursor_line = f->j;
-      draw_cursor(f->scroll_node, f->k, f->j);
-      cursor_here = false;
-    }
-    f->k = 0;
-    f->j++;
-  }
-  if(cursor_here){
-    f->m.cursor_line = f->j;
-    draw_cursor(f->scroll_node, edit_slot? f->k + 6 + g2d_text_width(e->word, 2): f->k, f->j);
-  }
-  if(f->scroll_node){
-
-    uint16_t word_g2d_node = g2d_node_create(f->scroll_node,
-                                             f->k, f->j * LINE_HEIGHT,
-                                             word_width, LINE_HEIGHT,
-                                             word_ev, edit_slot? 1: 0, tap);
-    g2d_node_text(word_g2d_node, 6, 2, text_colour, 2, "%s", word? word: "");
-  }
-  f->k += word_width;
-}
-
-/* One pass over the words, as they'll be once what's pending has landed: draws if given
- * the scroll node, only measures if given 0
- */
-static para_metrics lay_out(char* path, para_text_view* v, uint16_t text_scroll_g2d_node, int16_t wd){
-
-  text_editor* e = &page.editor;
-  flow f = { text_scroll_g2d_node, wd, 0, 0, { 0, 0 } };
-
-  uint16_t cur = e->word_index > v->n + 1? v->n + 1: e->word_index;
-  bool     typing = e->len > 0;
-  bool     typed = false; // the word being typed is already in
-  uint16_t seen = 0;      // words so far that aren't deleted
-
-  for(uint16_t i = 1; i <= v->n; i++){
-    uint16_t before = seen + 1;
-    if(typing && !typed && before == cur){
-      flow_word(&f, e->word, G2D_BLACK, cur, cur, true, true);
-      typed = true;
-    }
-    uint16_t text_colour = (v->conflict || v->error)? G2D_MAGENTA:
-                           (v->pending? PENDING_COLOUR: G2D_BLACK);
-    flow_word(&f, para_text_view_word(v, path, i), text_colour,
-              before, before, false, !typing && before == cur);
-    seen++;
-  }
-  uint16_t end = seen + 1;
-  if(typing && !typed) flow_word(&f, e->word, G2D_BLACK, end, end, true, true);
-  else                 flow_word(&f, 0, G2D_BLACK, end, end, false, !typing && cur == end);
-
-  f.m.lines = f.j + 1;
-  return f.m;
-}
-
-// Show the cursor if we're following it, then never let the text roll right off
-static void settle_scroll(text_editor* e, para_metrics m, int16_t ht){
-  int16_t cursor_y = m.cursor_line * LINE_HEIGHT;
-  int16_t min_y = ht - m.lines * LINE_HEIGHT;
-  if(min_y > 0) min_y = 0;
-  if(e->follow){
-    if(e->scroll_y + cursor_y < 0) e->scroll_y = -cursor_y;
-    else
-    if(e->scroll_y + cursor_y + LINE_HEIGHT > ht) e->scroll_y = ht - LINE_HEIGHT - cursor_y;
-  }
-  if(e->scroll_y < min_y) e->scroll_y = min_y;
-  if(e->scroll_y > 0) e->scroll_y = 0;
-}
-
 
