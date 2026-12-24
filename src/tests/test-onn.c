@@ -74,6 +74,11 @@ void test_object_set_up() {
   tests_assert(      object_property_is(    n1, "is",  "setup"),  "object_property_is says 'is' is 'setup'");
   tests_assert_equal_num(object_property_length(n1, "is"), 1,     "property 'is' is a single value");
 
+  tests_assert_equal_num(object_property_set(n1,"unwrapped","no"),
+                         OBJECT_EDIT_FAILED,
+                         "ordinary objects reject direct mutation even before observation");
+  tests_assert(object_mark_helper(n1),
+               "test fixture opts into the explicit unobserved-helper exception");
                     object_property_set(           n1, "state", "good");
   tests_assert(      object_property_is(            n1, "state", "good"), "object_property_is says 'state' is 'good'");
   tests_assert(      object_property_values_equal(n1, "state", "state:1"),
@@ -313,6 +318,7 @@ void test_object_set_up() {
   tests_assert(     !object_property_val(     n1, ":", 0),          "val of 0th item is 0");
 
   object* nv=object_new("uid-6", "eval_default", "varargs");
+  tests_assert(object_mark_helper(nv),"varargs test fixture is registered as a helper");
   tests_assert(      object_property_set(     nv, "v", "x"),                  "can set val");
   tests_assert(      object_property_add(     nv, "v", "y"),                  "can add val");
   tests_assert(      object_property_set_list(nv, "v", "a", "b", 0),          "can set two vals using varargs");
