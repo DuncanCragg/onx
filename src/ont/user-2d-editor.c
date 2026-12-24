@@ -9,22 +9,8 @@ static bool editor_is_message(void){
   return is_a("viewing", "message");
 }
 
-typedef struct {
-  const char* const* words;
-  size_t count;
-} message_text_update;
-
-/* Message text is single-user data. Apply each edit directly to its local
-   object in one transaction rather than reusing a coalescing ONR edit rule. */
-static const char* message_words[PARA_VIEW_MAX + 1];
-
-static bool set_message_text(object* shadow, void* context){
-  const message_text_update* update = context;
-  return object_property_set_values(shadow, "text",
-                                    update->words, update->count) !=
-         OBJECT_EDIT_FAILED;
-}
-
+/* Message text uses the same generic ONR edit rules as other editable
+   list-valued properties, so the request is visible under user responses. */
 static bool message_edit_word(const char* word, uint16_t index, bool deleting){
   char* uid = object_property(user, "viewing");
   object* target = uid? onn_get_from_cache(uid): 0;
@@ -32,32 +18,22 @@ static bool message_edit_word(const char* word, uint16_t index, bool deleting){
 
   uint16_t count = object_property_length(target, "text");
   if(count > PARA_VIEW_MAX || (!deleting && count >= PARA_VIEW_MAX)) return false;
-  if(deleting && (!index || index > count)) return false;
-
-  uint16_t next_count = deleting? count - 1: count + 1;
-
-  if(deleting && strcmp(object_property_get_n(target, "text", index), word))
-    return false;
 
   if(deleting){
-    for(uint16_t i = 0, out = 0; i < count; i++){
-      if(i == index - 1) continue;
-      message_words[out++] = object_property_get_n(target, "text", i + 1);
-    }
+    if(!index || index > count) return false;
+    char* current = object_property_get_n(target, "text", index);
+    if(!current || strcmp(current, word)) return false;
+    edit_delete_this(uid, "message", "text", index, (char*)word);
+  }
+  else if(index > count){
+    edit_list_append(uid, "message", "text", (char*)word);
   }
   else{
-    uint16_t at = index? index - 1: 0;
-    if(at > count) at = count;
-    for(uint16_t i = 0; i < at; i++)
-      message_words[i] = object_property_get_n(target, "text", i + 1);
-    message_words[at] = word;
-    for(uint16_t i = at; i < count; i++)
-      message_words[i + 1] = object_property_get_n(target, "text", i + 1);
+    if(!index) return false;
+    edit_list_insert(uid, "message", "text", index, (char*)word);
   }
 
-  message_text_update update = { message_words, next_count };
-  return object_transaction(target, set_message_text, &update) !=
-         OBJECT_TRANSACTION_FAILED;
+  return true;
 }
 
 bool editor_commit(void){
@@ -66,8 +42,9 @@ bool editor_commit(void){
 
   char* viewing_uid = object_property(user, "viewing");
   if(e->title){
-    edit_set(viewing_uid, object_property_get_n(user, "viewing:is", 1),
-             "title", e->word);
+    char* target_type = is_a("viewing", "chat group")?
+                        "chat group": object_property_get_n(user, "viewing:is", 1);
+    edit_set(viewing_uid, target_type, "title", e->word);
     e->title = false;
   }
   else if(editor_is_message()){
