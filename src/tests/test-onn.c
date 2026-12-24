@@ -1347,6 +1347,12 @@ void test_transactions(){
   tests_assert(target && watcher,"can create transaction test objects");
   if(!target || !watcher) return;
 
+  tests_assert_equal_num(object_transaction(target,transaction_change_many,0),
+                         OBJECT_TRANSACTION_CHANGED,
+                         "an ordinary unobserved object accepts explicit transactions");
+  tests_assert_equal(object_property(target,"alpha"),"one",
+                     "ordinary object transaction applies its property changes");
+
   tests_assert_equal_num(object_transaction(
                            target,apply_test_notify_subscription,
                            "uid-transaction-watcher"),
