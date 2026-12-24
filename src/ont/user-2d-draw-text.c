@@ -1,6 +1,5 @@
 #include "user-2d-internal.h"
 
-#define TEXT_EDIT_LINE_HEIGHT 20
 #define TEXT_EDIT_CURSOR_WIDTH 3
 
 static bool text_scrolled = false;
