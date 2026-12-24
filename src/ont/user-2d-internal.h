@@ -187,7 +187,7 @@ object* get_or_make_response_for(char*       target_uid,
 
 // -------------------- user-2d-edit.c --------------------
 //
-// Generic object edits: the caller supplies the target's primary is-token.
+// Generic object edits: the caller supplies the target's semantic type tokens.
 // These create typed ONR edit rules guarded by uid-match/ver-match.
 void edit_set(         char* target_uid, char* target_type, char* key,                 char* val);
 void edit_set_int(     char* target_uid, char* target_type, char* key,                 int   val);
