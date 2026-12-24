@@ -534,8 +534,11 @@ static void evaluate_rule(object* target, char* rulepath) {
      the shadow, where property reads deliberately suppress external effects. */
   observe_rhs_references(target, rulepath);
 
-  /* Conditions are checked against live state. The complete RHS then runs on
-     one shadow so a failed later operation discards all earlier RHS edits. */
+  /* This is a nested transaction on the target's current transaction
+     shadow. It is a savepoint for this one rule: a failed later RHS operation
+     discards the rule's earlier RHS edits, while a successful rule merges into
+     its parent shadow. Persistence and notification still happen only once,
+     when ONN commits the outer evaluator transaction. */
   rule_rhs_context context = { .rulepath = rulepath };
   (void)object_transaction(target, apply_rule_rhs_transaction, &context);
 }
