@@ -256,7 +256,7 @@ slidable draw_slidable_begin(char* path, uint16_t g2d_node, bool with_links){
   pg.offx = g2d_slide_x(&page.slide);
   pg.offy = g2d_slide_y(&page.slide);
 
-  pg.node = g2d_node_create(g2d_node, pg.offx, pg.offy,
+  pg.g2d_node = g2d_node_create(g2d_node, pg.offx, pg.offy,
                             g2d_node_width(g2d_node),
                             container_height,
                             view_ev,0,0);
@@ -287,7 +287,7 @@ void draw_aside_offset(char* path, uint16_t g2d_node, int16_t offx, draw_fn asid
 
 void draw_slidable_end_with(char* path, uint16_t g2d_node, slidable* pg, draw_fn aside){
 
-  if(pg->node && pg->with_links && pg->offy < 0) draw_links(path, pg->node);
+  if(pg->g2d_node && pg->with_links && pg->offy < 0) draw_links(path, pg->g2d_node);
 
   if(pg->offx < 0) draw_aside_offset(path, g2d_node, pg->offx, aside);
 }
