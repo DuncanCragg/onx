@@ -1312,6 +1312,12 @@ void test_transactions(){
   tests_assert(target && watcher,"can create transaction test objects");
   if(!target || !watcher) return;
 
+  tests_assert_equal_num(object_property_set(target,"initial-state","ready"),
+                         OBJECT_EDIT_CHANGED,
+                         "unobserved object permits direct initialisation mutation");
+  tests_assert_equal(object_property(target,"initial-state"),"ready",
+                     "direct initialisation mutation is applied");
+
   tests_assert_equal_num(object_property_setwise_insert(
                            target,"Notifying","uid-transaction-watcher"),
                          OBJECT_EDIT_CHANGED,
