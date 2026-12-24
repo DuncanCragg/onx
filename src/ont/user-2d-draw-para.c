@@ -3,8 +3,6 @@
 
 #define SIDE_MARGIN  20
 #define TOP_MARGIN   30
-#define LINE_HEIGHT  20
-#define CURSOR_WIDTH  3
 
 static void show_touch_point(uint16_t g2d_node){ // REVISIT: assumptions about "user_in"
   g2d_node_rectangle(g2d_node, 0,user_in.touch_y, G2D_WIDTH,1, G2D_MAGENTA, G2D_DEFAULT_CORNER_RADIUS);
@@ -74,7 +72,7 @@ void draw_para(char* path, uint16_t g2d_node) {
 
   uint16_t text_scroll_g2d_node = g2d_node_create(text_container_g2d_node,
                                                   0, e->scroll_y,
-                                                  wd, e->metrics.lines * LINE_HEIGHT,
+                                                  wd, e->metrics.lines * TEXT_EDIT_LINE_HEIGHT,
                                                   text_word_ev, 0, 0);
   if(text_scroll_g2d_node){
     text_layout_words(path, text_scroll_g2d_node, wd, v->n, text_colour,
