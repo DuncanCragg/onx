@@ -34,49 +34,49 @@ void draw_para(char* path, uint16_t g2d_node) {
     return;
   }
 
-  slidable pg = draw_slidable_begin(path, g2d_node, true);
-  text_editor* e = &page.editor;
+  slidable page_view = draw_slidable_begin(path, g2d_node, true);
+  text_editor* editor = &page.editor;
 
-  uint16_t container_g2d_node = pg.node;
+  uint16_t container_g2d_node = page_view.g2d_node;
   if(container_g2d_node){
 
   g2d_node_text(container_g2d_node, 10,5, G2D_BLUE, 2,
                 "fps: %02d (%d,%d)",
                       fps, user_in.touch_x, user_in.touch_y); // REVISIT: assumptions about "user_in"
 
-  int16_t wd=g2d_node_width(g2d_node) - 2 * SIDE_MARGIN;
-  int16_t ht=g2d_node_height(g2d_node) - TOP_MARGIN - keyboard_height();
+  int16_t width=g2d_node_width(g2d_node) - 2 * SIDE_MARGIN;
+  int16_t height=g2d_node_height(g2d_node) - TOP_MARGIN - keyboard_height();
 
-  if(wd <= 0 || ht <= 0){
-    draw_slidable_end(path, g2d_node, &pg);
+  if(width <= 0 || height <= 0){
+    draw_slidable_end(path, g2d_node, &page_view);
     return;
   }
 
   uint16_t text_container_g2d_node = g2d_node_create(container_g2d_node,
-                                                     SIDE_MARGIN, TOP_MARGIN, wd, ht,
+                                                     SIDE_MARGIN, TOP_MARGIN, width, height,
                                                      text_word_ev, 0, 0);
   if(text_container_g2d_node){
 
   para_text_view_maintain(path);
-  para_text_view* v = para_text_view_of(path);
+  para_text_view* para_view = para_text_view_of(path);
 
-  uint16_t text_colour = (v->conflict || v->error)? G2D_MAGENTA:
-                         (v->pending? PENDING_COLOUR: G2D_BLACK);
-  uint32_t key = text_layout_key(wd, para_edit_key(object_property(user, "viewing")));
-  if(key != e->metrics_key){
-    e->metrics = text_layout_words(path, 0, wd, v->n, text_colour,
-                                   true, para_word_at, v);
-    e->metrics_key = key;
+  uint16_t text_colour = (para_view->conflict || para_view->error)? G2D_MAGENTA:
+                         (para_view->pending? PENDING_COLOUR: G2D_BLACK);
+  uint32_t key = text_layout_key(width, para_edit_key(object_property(user, "viewing")));
+  if(key != editor->metrics_key){
+    editor->metrics = text_layout_words(path, 0, width, para_view->n, text_colour,
+                                   true, para_word_at, para_view);
+    editor->metrics_key = key;
   }
-  text_settle_scroll(e, e->metrics, ht);
+  text_settle_scroll(e, editor->metrics, height);
 
-  uint16_t text_scroll_g2d_node = g2d_node_create(text_container_g2d_node,
-                                                  0, e->scroll_y,
-                                                  wd, e->metrics.lines * TEXT_EDIT_LINE_HEIGHT,
+  uint16_t scroll_g2d_node = g2d_node_create(text_container_g2d_node,
+                                                  0, editor->scroll_y,
+                                                  width, editor->metrics.lines * TEXT_EDIT_LINE_HEIGHT,
                                                   text_word_ev, 0, 0);
-  if(text_scroll_g2d_node){
-    text_layout_words(path, text_scroll_g2d_node, wd, v->n, text_colour,
-                      true, para_word_at, v);
+  if(scroll_g2d_node){
+    text_layout_words(path, scroll_g2d_node, width, para_view->n, text_colour,
+                      true, para_word_at, para_view);
   }
 
   show_keyboard(container_g2d_node, g2d_node_height(g2d_node));
@@ -90,6 +90,6 @@ void draw_para(char* path, uint16_t g2d_node) {
 
   } // if(container_g2d_node)
 
-  draw_slidable_end(path, g2d_node, &pg);
+  draw_slidable_end(path, g2d_node, &page_view);
 }
 
