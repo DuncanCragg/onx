@@ -1,5 +1,5 @@
 
-#include "user-2d-internal.item_height_px"
+#include "user-2d-internal.h"
 
 /*
  * draw-document: "is: para list" or "is: document" (synonyms).
@@ -82,7 +82,7 @@ static void doc_ev(bool down, int16_t dx, int16_t dy, uint16_t control, uint16_t
 
 static const text_wrap_style document_text_style = {
   .x = DOC_SIDE_PAD,
-  .content_y = DOC_VERT_PAD,
+  .y = DOC_VERT_PAD,
   .line_height = DOC_LINE_HEIGHT,
   .font_size = DOC_FONT_SIZE,
   .colour = G2D_BLACK
