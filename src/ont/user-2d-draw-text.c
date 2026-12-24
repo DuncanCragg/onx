@@ -39,7 +39,7 @@ uint32_t text_layout_key(int16_t width, uint32_t extra_key){
 }
 
 typedef struct {
-  uint16_t     scroll_node;
+  uint16_t     scroll_g2d_node;
   int16_t      width;
   uint16_t     x;
   uint16_t     y;
@@ -48,9 +48,9 @@ typedef struct {
   text_metrics metrics;
 } text_flow;
 
-static void draw_text_cursor(uint16_t node, uint16_t x, uint16_t line){
-  if(node)
-    g2d_node_rectangle(node, x, line * TEXT_EDIT_LINE_HEIGHT,
+static void draw_text_cursor(uint16_t g2d_node, uint16_t x, uint16_t line){
+  if(g2d_node)
+    g2d_node_rectangle(g2d_node, x, line * TEXT_EDIT_LINE_HEIGHT,
                        TEXT_EDIT_CURSOR_WIDTH, TEXT_EDIT_LINE_HEIGHT,
                        G2D_MAGENTA, G2D_DEFAULT_CORNER_RADIUS);
 }
@@ -64,14 +64,14 @@ static void flow_text_word(text_flow* flow, char* word,
                              available_width;
 
   if(flow->x && word_width > available_width){
-    if(flow->scroll_node)
-      g2d_node_create(flow->scroll_node,
+    if(flow->scroll_g2d_node)
+      g2d_node_create(flow->scroll_g2d_node,
                       flow->x, flow->y * TEXT_EDIT_LINE_HEIGHT,
                       available_width, TEXT_EDIT_LINE_HEIGHT,
                       text_word_ev, flow->editable? 0: 2, before);
     if(cursor_here && !edit_slot){
       flow->metrics.cursor_line = flow->y;
-      draw_text_cursor(flow->scroll_node, flow->x, flow->y);
+      draw_text_cursor(flow->scroll_g2d_node, flow->x, flow->y);
       cursor_here = false;
     }
     flow->x = 0;
@@ -80,33 +80,33 @@ static void flow_text_word(text_flow* flow, char* word,
 
   if(cursor_here){
     flow->metrics.cursor_line = flow->y;
-    draw_text_cursor(flow->scroll_node,
+    draw_text_cursor(flow->scroll_g2d_node,
                      edit_slot? flow->x + 6 + g2d_text_width(editor->word, 2): flow->x,
                      flow->y);
   }
 
-  if(flow->scroll_node && (word || flow->editable)){
-    uint16_t word_node = g2d_node_create(
-      flow->scroll_node,
+  if(flow->scroll_g2d_node && (word || flow->editable)){
+    uint16_t word_g2d_node = g2d_node_create(
+      flow->scroll_g2d_node,
       flow->x, flow->y * TEXT_EDIT_LINE_HEIGHT,
       word_width, TEXT_EDIT_LINE_HEIGHT,
       text_word_ev,
       flow->editable? (edit_slot? 1: 0): 2,
       flow->editable? tap: 0
     );
-    if(word_node)
-      g2d_node_text(word_node, 6, 2, flow->text_colour, 2, "%s", word? word: "");
+    if(word_g2d_node)
+      g2d_node_text(word_g2d_node, 6, 2, flow->text_colour, 2, "%s", word? word: "");
   }
   flow->x += word_width;
 }
 
-text_metrics text_layout_words(char* path, uint16_t scroll_node, int16_t width,
+text_metrics text_layout_words(char* path, uint16_t scroll_g2d_node, int16_t width,
                                uint16_t word_count, uint16_t text_colour,
                                bool editable, text_word_getter get_word,
                                void* context){
   text_editor* editor = &page.editor;
   text_flow flow = {
-    .scroll_node = scroll_node,
+    .scroll_g2d_node = scroll_g2d_node,
     .width = width,
     .text_colour = text_colour,
     .editable = editable
@@ -152,8 +152,8 @@ void text_settle_scroll(text_editor* editor, text_metrics metrics, int16_t heigh
   if(editor->scroll_y > 0) editor->scroll_y = 0;
 }
 
-/* Shared collection-view word wrapping. A zero node measures only. */
-uint16_t text_wrap_object(char* path, uint16_t node, uint16_t max_chars,
+/* Shared collection-view word wrapping. A zero G2D node handle measures only. */
+uint16_t text_wrap_object(char* path, uint16_t g2d_node, uint16_t max_chars,
                           const text_wrap_style* style){
   if(!path || !style || !max_chars) return 0;
   if(max_chars >= TEXT_WRAP_LINE_BUF) max_chars = TEXT_WRAP_LINE_BUF - 1;
@@ -168,15 +168,15 @@ uint16_t text_wrap_object(char* path, uint16_t node, uint16_t max_chars,
     size_t word_length = strlen(word);
     while(word_length > max_chars){
       if(length){
-        if(node)
-          g2d_node_text(node, style->x, style->y + lines * style->line_height,
+        if(g2d_node)
+          g2d_node_text(g2d_node, style->x, style->y + lines * style->line_height,
                         style->colour, style->font_size, "%.*s",
                         (int)length, line);
         lines++;
         length = 0;
       }
-      if(node)
-        g2d_node_text(node, style->x, style->y + lines * style->line_height,
+      if(g2d_node)
+        g2d_node_text(g2d_node, style->x, style->y + lines * style->line_height,
                       style->colour, style->font_size, "%.*s",
                       max_chars, word);
       lines++;
@@ -184,8 +184,8 @@ uint16_t text_wrap_object(char* path, uint16_t node, uint16_t max_chars,
       word_length -= max_chars;
     }
     if(length && length + 1 + word_length > max_chars){
-      if(node)
-        g2d_node_text(node, style->x, style->y + lines * style->line_height,
+      if(g2d_node)
+        g2d_node_text(g2d_node, style->x, style->y + lines * style->line_height,
                       style->colour, style->font_size, "%.*s",
                       (int)length, line);
       lines++;
@@ -196,8 +196,8 @@ uint16_t text_wrap_object(char* path, uint16_t node, uint16_t max_chars,
     length += word_length;
   }
   if(length){
-    if(node)
-      g2d_node_text(node, style->x, style->y + lines * style->line_height,
+    if(g2d_node)
+      g2d_node_text(g2d_node, style->x, style->y + lines * style->line_height,
                     style->colour, style->font_size, "%.*s",
                     (int)length, line);
     lines++;
