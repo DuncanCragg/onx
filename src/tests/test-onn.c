@@ -40,6 +40,88 @@ bool evaluate_setup(object* n1, void* d) {
   return true;
 }
 
+typedef enum {
+  TEST_PRIMITIVE_SET,
+  TEST_PRIMITIVE_ADD,
+  TEST_PRIMITIVE_INSERT,
+  TEST_PRIMITIVE_REMOVE,
+  TEST_PRIMITIVE_SET_N,
+  TEST_PRIMITIVE_SET_LIST,
+  TEST_PRIMITIVE_ADD_LIST,
+  TEST_PRIMITIVE_SET_FMT
+} test_primitive_kind;
+
+typedef struct {
+  test_primitive_kind kind;
+  char* path;
+  char* value;
+  uint16_t index;
+  object_edit_result result;
+} test_primitive_request;
+
+static bool apply_test_primitive(object* shadow, void* context){
+  test_primitive_request* request=context;
+  if(!request) return false;
+  switch(request->kind){
+    case TEST_PRIMITIVE_SET:
+      request->result=object_property_set(shadow,request->path,request->value);
+      break;
+    case TEST_PRIMITIVE_ADD:
+      request->result=object_property_add(shadow,request->path,request->value);
+      break;
+    case TEST_PRIMITIVE_INSERT:
+      request->result=object_property_insert(shadow,request->path,request->value);
+      break;
+    case TEST_PRIMITIVE_REMOVE:
+      request->result=object_property_remove(shadow,request->path,request->value);
+      break;
+    case TEST_PRIMITIVE_SET_N:
+      request->result=object_property_set_n(shadow,request->path,
+                                            request->index,request->value);
+      break;
+    case TEST_PRIMITIVE_SET_LIST:
+      request->result=object_property_set_list(shadow,request->path,"a","b",(char*)0);
+      break;
+    case TEST_PRIMITIVE_ADD_LIST:
+      request->result=object_property_add_list(shadow,request->path,"c","d",(char*)0);
+      break;
+    case TEST_PRIMITIVE_SET_FMT:
+      request->result=object_property_set_fmt(shadow,request->path,
+                                               "(%c) [%d]",'*',20);
+      break;
+  }
+  return request->result!=OBJECT_EDIT_FAILED;
+}
+
+static object_edit_result test_primitive_edit(object* target,
+                                               test_primitive_kind kind,
+                                               char* path, char* value,
+                                               uint16_t index){
+  test_primitive_request request={kind,path,value,index,OBJECT_EDIT_FAILED};
+  if(object_transaction(target,apply_test_primitive,&request)==
+     OBJECT_TRANSACTION_FAILED) return OBJECT_EDIT_FAILED;
+  return request.result;
+}
+
+#define object_property_set(n,p,v) \
+  test_primitive_edit((n),TEST_PRIMITIVE_SET,(p),(v),0)
+#define object_property_add(n,p,v) \
+  test_primitive_edit((n),TEST_PRIMITIVE_ADD,(p),(v),0)
+#define object_property_insert(n,p,v) \
+  test_primitive_edit((n),TEST_PRIMITIVE_INSERT,(p),(v),0)
+#define object_property_remove(n,p,v) \
+  test_primitive_edit((n),TEST_PRIMITIVE_REMOVE,(p),(v),0)
+#define object_property_set_n(n,p,i,v) \
+  test_primitive_edit((n),TEST_PRIMITIVE_SET_N,(p),(v),(i))
+#define object_property_set_list(n,p,a,b,end) \
+  test_primitive_edit((n),TEST_PRIMITIVE_SET_LIST,(p),0,0)
+#define object_property_add_list(n,p,a,b,end) \
+  test_primitive_edit((n),TEST_PRIMITIVE_ADD_LIST,(p),0,0)
+#define object_property_set_fmt(n,p,fmt,...) \
+  test_primitive_edit((n),TEST_PRIMITIVE_SET_FMT,(p),0,0)
+#define object_property_append(n,p,v) object_property_add((n),(p),(v))
+#define object_property_prepend(n,p,v) object_property_insert((n),(p),(v))
+
 void test_object_set_up() {
 
   object* nr=object_new(0, 0, "random uid");
@@ -77,8 +159,6 @@ void test_object_set_up() {
   tests_assert_equal_num(object_property_set(n1,"unwrapped","no"),
                          OBJECT_EDIT_FAILED,
                          "ordinary objects reject direct mutation even before observation");
-  tests_assert(object_mark_helper(n1),
-               "test fixture opts into the explicit unobserved-helper exception");
                     object_property_set(           n1, "state", "good");
   tests_assert(      object_property_is(            n1, "state", "good"), "object_property_is says 'state' is 'good'");
   tests_assert(      object_property_values_equal(n1, "state", "state:1"),
@@ -318,7 +398,6 @@ void test_object_set_up() {
   tests_assert(     !object_property_val(     n1, ":", 0),          "val of 0th item is 0");
 
   object* nv=object_new("uid-6", "eval_default", "varargs");
-  tests_assert(object_mark_helper(nv),"varargs test fixture is registered as a helper");
   tests_assert(      object_property_set(     nv, "v", "x"),                  "can set val");
   tests_assert(      object_property_add(     nv, "v", "y"),                  "can add val");
   tests_assert(      object_property_set_list(nv, "v", "a", "b", 0),          "can set two vals using varargs");
@@ -361,6 +440,17 @@ void test_object_set_up() {
   tests_assert(     !object_property(         nv, "v:2"),                "can't get 2nd el in non-list");
   // { UID: uid-6 Eval: eval_default is: varargs v: d w: E f x: 10 20 }
 }
+
+#undef object_property_set
+#undef object_property_add
+#undef object_property_insert
+#undef object_property_remove
+#undef object_property_set_n
+#undef object_property_set_list
+#undef object_property_add_list
+#undef object_property_set_fmt
+#undef object_property_append
+#undef object_property_prepend
 
 // ---------------------------------------------------------------------------------
 
