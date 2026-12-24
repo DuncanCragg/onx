@@ -69,6 +69,14 @@ object* object_new(char* uid, char* evaluator, char* is);
 /** create a new local Object from text. */
 object* object_new_from(char* text);
 
+/** Register a local, application-owned helper object. This is private ONN
+    metadata, is not persisted or replicated, and permits direct property
+    mutation only while the helper has no Notify subscribers. Use only for
+    internal helper structures (currently the user response map and its
+    per-target intent/rule objects); ordinary data objects always use
+    object_transaction(). Re-register helpers after loading them from storage. */
+bool object_mark_helper(object* n);
+
 /** re-set evaluator callback. */
 void object_set_evaluator(object* n, char* evaluator);
 
@@ -88,11 +96,12 @@ void object_set_persist(object* n, char* persist);
 char* object_get_persist(object* n);
 
 /* ------------------- property mutation -------------------------------------- */
-/* While Notify is empty, properties may be mutated directly, including
-   during initialisation. Once observed, mutations must be made from within an
-   evaluator and through a transaction. ONN runs each observed object's
-   evaluator chain in a transaction; an evaluator may also transact other
-   observed objects. */
+/* Ordinary object properties are changed only through object_transaction().
+   Direct property mutation is reserved for explicitly registered, local helper
+   objects, and only while they have no Notify subscribers. Once a helper is
+   observed it must also be changed through a transaction. ONN runs each
+   observed object's evaluator chain in a transaction; an evaluator may also
+   transact other observed objects. */
 
 /** Set a property value; an empty value deletes at path. FAILED means invalid or
     unsuccessful, UNCHANGED means the requested state already holds, and
