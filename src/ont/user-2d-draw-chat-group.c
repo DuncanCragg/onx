@@ -14,7 +14,6 @@
 #define CHAT_BUBBLE_PAD_Y     8
 #define CHAT_MESSAGE_GAP     16
 #define CHAT_BOTTOM_MARGIN   20
-#define CHAT_LINE_BUF       128
 #define CHAT_MAX_MESSAGES   200
 #define CHAT_MAX_HEIGHT   30000
 
@@ -56,51 +55,13 @@ static void chat_group_ev(bool down, int16_t dx, int16_t dy,
   if(index) act_tap(0, 0, index);
 }
 
-static uint16_t emit_message_line(uint16_t node, uint16_t line,
-                                  const char* text, size_t length){
-  if(node){
-    g2d_node_text(node,
-                  CHAT_BUBBLE_PAD_X,
-                  CHAT_BUBBLE_PAD_Y + line * CHAT_LINE_HEIGHT,
-                  G2D_BLACK, CHAT_FONT_SIZE, "%.*s", (int)length, text);
-  }
-  return line + 1;
-}
-
-/* Count wrapped lines when node is zero; otherwise emit one text node per line. */
-static uint16_t wrap_message(char* path, uint16_t node, uint16_t max_chars){
-  uint16_t words = object_pathpair_length(user, path, "text");
-  char line[CHAT_LINE_BUF];
-  size_t length = 0;
-  uint16_t lines = 0;
-
-  for(uint16_t i = 1; i <= words; i++){
-    char* word = object_pathpair_get_n(user, path, "text", i);
-    if(!word || !*word) continue;
-    size_t word_length = strlen(word);
-
-    while(word_length > max_chars){
-      if(length){
-        lines = emit_message_line(node, lines, line, length);
-        length = 0;
-      }
-      lines = emit_message_line(node, lines, word, max_chars);
-      word += max_chars;
-      word_length -= max_chars;
-    }
-
-    if(length && length + 1 + word_length > max_chars){
-      lines = emit_message_line(node, lines, line, length);
-      length = 0;
-    }
-    if(length) line[length++] = ' ';
-    memcpy(line + length, word, word_length);
-    length += word_length;
-  }
-
-  if(length) lines = emit_message_line(node, lines, line, length);
-  return lines;
-}
+static const text_wrap_style chat_message_text_style = {
+  .x = CHAT_BUBBLE_PAD_X,
+  .y = CHAT_BUBBLE_PAD_Y,
+  .line_height = CHAT_LINE_HEIGHT,
+  .font_size = CHAT_FONT_SIZE,
+  .colour = G2D_BLACK
+};
 
 static uint16_t message_bubble_width(int16_t view_width){
   int16_t width = (int16_t)(view_width * 3 / 4);
@@ -112,7 +73,7 @@ static uint16_t message_bubble_width(int16_t view_width){
 }
 
 static uint16_t message_bubble_height(char* path, uint16_t max_chars){
-  uint16_t lines = wrap_message(path, 0, max_chars);
+  uint16_t lines = text_wrap_object(path, 0, max_chars, &chat_message_text_style);
   if(!lines) lines = 1;
   return lines * CHAT_LINE_HEIGHT + 2 * CHAT_BUBBLE_PAD_Y;
 }
@@ -125,7 +86,7 @@ static void draw_chat_group_page(char* path, uint16_t container_node){
                         bubble_width - 2 * CHAT_BUBBLE_PAD_X: 1;
   uint16_t max_chars = text_width / CHAT_CHAR_WIDTH;
   if(!max_chars) max_chars = 1;
-  if(max_chars > CHAT_LINE_BUF - 1) max_chars = CHAT_LINE_BUF - 1;
+  if(max_chars > TEXT_WRAP_LINE_BUF - 1) max_chars = TEXT_WRAP_LINE_BUF - 1;
 
   uint16_t count = object_pathpair_length(user, path, "list");
   if(count > CHAT_MAX_MESSAGES) count = CHAT_MAX_MESSAGES;
@@ -177,7 +138,7 @@ static void draw_chat_group_page(char* path, uint16_t container_node){
               right? G2D_GREY_1E: G2D_GREY_1D,
               G2D_DEFAULT_CORNER_RADIUS
             );
-            wrap_message(child_path, bubble_node, max_chars);
+            text_wrap_object(child_path, bubble_node, max_chars, &chat_message_text_style);
           }
         }
         else{
