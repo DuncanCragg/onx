@@ -100,6 +100,7 @@ typedef struct object {
   value*      persist;
   value*      timer;
   transaction_context* transaction; // borrowed stack context on transaction shadows
+  bool helper;                      // local, non-persisted helper capability
 } object;
 
 typedef struct evaluator_run {
@@ -187,6 +188,7 @@ static object* new_object(value* uid, value* version, char* evaluator, char* is)
   object* n=(object*)mem_alloc(sizeof(object));
   if(!n) return 0;
   n->transaction=0;
+  n->helper=false;
   n->uid=uid;
   n->version=version? version: value_new("1");
   n->properties=properties_new();
@@ -202,6 +204,14 @@ object* object_new(char* uid, char* evaluator, char* is) {
   }
   value* uid_v = uid? value_new(uid): random_uid(onn_test_uid_prefix);
   return object_new_with_uid(uid_v, evaluator, is);
+}
+
+/* Helper status is deliberately process-local metadata: a received or
+   reloaded object cannot grant itself the direct-mutation exception. */
+bool object_mark_helper(object* n) {
+  if(!n || n->transaction || !object_is_local(n)) return false;
+  n->helper=true;
+  return true;
 }
 
 void log_syntax_fl(char* fi, int li, char* t, char* p){
@@ -955,8 +965,8 @@ static bool transaction_metadata_path(char* path){
 }
 
 static bool object_mutation_allowed(object* n){
-  return n && (!list_size(n->notifies) ||
-               n->transaction);
+  return n && (n->transaction ||
+               (n->helper && !list_size(n->notifies)));
 }
 
 static list* transaction_value_list_copy(list* source){
