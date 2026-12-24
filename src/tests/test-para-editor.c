@@ -1032,7 +1032,8 @@ void run_para_editor_tests(void) {
                "attach typed rule through a target transaction");
   char amazing_ver[MAX_UID_LEN];
   snprintf(amazing_ver, sizeof(amazing_ver), "%s", object_property(amazing_bcs, "Ver"));
-  object_property_set(typed_rule, "ver-match", amazing_ver);
+  tests_assert(test_update_para_property(typed_rule,"ver-match",amazing_ver,false),
+               "set typed rule version through a transaction");
   onn_run_evaluators(amazing_uid, 0);
   onn_loop();
   tests_assert_equal(object_property(amazing_bcs, "colour"), "111",
