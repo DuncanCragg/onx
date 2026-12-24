@@ -68,7 +68,7 @@ void draw_para(char* path, uint16_t g2d_node) {
                                    true, para_word_at, para_view);
     editor->metrics_key = key;
   }
-  text_settle_scroll(e, editor->metrics, height);
+  text_settle_scroll(editor, editor->metrics, height);
 
   uint16_t scroll_g2d_node = g2d_node_create(text_container_g2d_node,
                                                   0, editor->scroll_y,
