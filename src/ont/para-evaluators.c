@@ -100,6 +100,10 @@ bool evaluate_para_requests(object* o, void* d) {
 bool evaluate_para_wrapup(object* o, void* d) {
   if(!o || !object_property_contains(o, "is", "para") ||
      !object_property_contains(o, "edit-done", "true")) return true;
+  /* This is a nested savepoint inside the evaluator's outer transaction.
+     Advancing ver-edit and clearing edit-done must succeed together: if either
+     mutation fails, neither should be committed. A successful savepoint merges
+     into the outer shadow, which ONN persists and notifies once. */
   (void)object_transaction(o, finish_para_edit, 0);
   return true;
 }
