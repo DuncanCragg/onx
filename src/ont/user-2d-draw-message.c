@@ -42,7 +42,7 @@ void draw_message(char* path, uint16_t g2d_node){
       uint16_t text_container = g2d_node_create(container_node,
                                                 MESSAGE_SIDE_MARGIN, MESSAGE_TOP_MARGIN,
                                                 width, height,
-                                                message_word_ev, 0, 0);
+                                                text_word_ev, 0, 0);
       if(text_container){
         uint16_t word_count = object_pathpair_length(user, path, "text");
         uint32_t key = text_layout_key(width, 0);
