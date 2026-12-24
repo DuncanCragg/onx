@@ -13,6 +13,7 @@
 #define CHAT_BUBBLE_PAD_X    10
 #define CHAT_BUBBLE_PAD_Y     8
 #define CHAT_MESSAGE_GAP     16
+#define CHAT_TOP_MARGIN      12
 #define CHAT_BOTTOM_MARGIN   20
 #define CHAT_MAX_MESSAGES   200
 #define CHAT_MAX_HEIGHT   30000
@@ -75,7 +76,8 @@ static uint16_t message_bubble_width(int16_t view_width){
 static uint16_t message_bubble_height(char* path, uint16_t max_chars){
   uint16_t lines = text_wrap_object(path, 0, max_chars, &chat_message_text_style);
   if(!lines) lines = 1;
-  return lines * CHAT_LINE_HEIGHT + 2 * CHAT_BUBBLE_PAD_Y;
+  uint16_t text_height = lines * CHAT_LINE_HEIGHT + 2 * CHAT_BUBBLE_PAD_Y;
+  return text_height > CHILD_HEIGHT - 10? text_height: CHILD_HEIGHT - 10;
 }
 
 static void draw_chat_group_page(char* path, uint16_t container_g2d_node){
@@ -91,7 +93,7 @@ static void draw_chat_group_page(char* path, uint16_t container_g2d_node){
   uint16_t item_count = object_pathpair_length(user, path, "list");
   if(item_count > CHAT_MAX_MESSAGES) item_count = CHAT_MAX_MESSAGES;
 
-  uint32_t content_height = CHAT_BOTTOM_MARGIN;
+  uint32_t content_height = CHAT_TOP_MARGIN + CHAT_BOTTOM_MARGIN;
   for(uint16_t item_index = 1; item_index <= item_count; item_index++){
     char child_path[USER_2D_PATH_LEN];
     uint16_t item_height_px = CHILD_HEIGHT - 10;
@@ -116,7 +118,7 @@ static void draw_chat_group_page(char* path, uint16_t container_g2d_node){
   g2d_node_rectangle(content_g2d_node, 0, 0, view_width, view_height,
                      G2D_WHITE, G2D_DEFAULT_CORNER_RADIUS);
 
-  int32_t content_y = page.scroll.offset;
+  int32_t content_y = CHAT_TOP_MARGIN + page.scroll.offset;
 
   for(uint16_t item_index = 1; item_index <= item_count; item_index++){
     uint16_t item_height_px = message_heights[item_index-1];
@@ -135,7 +137,7 @@ static void draw_chat_group_page(char* path, uint16_t container_g2d_node){
           if(bubble_g2d_node){
             g2d_node_rectangle(
               bubble_g2d_node, 0, 0, bubble_width, item_height_px,
-              right? G2D_GREY_1E: G2D_GREY_1D,
+              right? G2D_RGB256(220, 235, 255): G2D_RGB256(220, 245, 220),
               G2D_DEFAULT_CORNER_RADIUS
             );
             text_wrap_object(child_path, bubble_g2d_node, max_chars, &chat_message_text_style);
