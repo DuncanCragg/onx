@@ -53,9 +53,9 @@ static bool evaluate_para_edit_intent(object* o) {
   if(result != PARA_MERGE_OK || para_sequence_equal(merged, current))
     return true;
 
-  /* The dispatcher owns this target's evaluator transaction. Text and its
-     edit-done marker are staged together; evaluate_para_requests() advances
-     ver-edit in that same transaction. */
+  /* The paragraph request savepoint owns the complete edit finalisation.
+     Text and edit-done are staged together here; the callback then advances
+     ver-edit and clears the marker before any of this merges outward. */
   if(!object_property_set_values(o, "text", merged->words, merged->n) ||
      !object_property_set(o, "edit-done", "true"))
     return false;
@@ -84,17 +84,24 @@ static bool finish_para_edit(object* shadow, void* context) {
   return true;
 }
 
+static bool apply_para_requests_transaction(object* shadow, void* context){
+  (void)context;
+  if(!evaluate_para_edit_intent(shadow)) return false;
+  if(object_property_contains(shadow, "edit-done", "true"))
+    return finish_para_edit(shadow, 0);
+  return true;
+}
+
 bool evaluate_para_requests(object* o, void* d) {
   if(!o || !object_property_contains(o, "is", "para")) return true;
-  if(!evaluate_para_edit_intent(o)) return false;
-  /* The evaluator dispatcher already owns an outer transaction for this
-     callback. Finish our edit on that shadow so text and ver-edit still share
-     one outer commit. The nested transaction is a savepoint: incrementing
-     ver-edit and clearing edit-done must either both succeed or neither be
-     merged into the dispatcher shadow. */
-  if(object_property_contains(o, "edit-done", "true"))
-    return object_transaction(o, finish_para_edit, 0)!=OBJECT_TRANSACTION_FAILED;
-  return true;
+
+  /* The evaluator dispatcher already owns an outer transaction. This nested
+     transaction is the savepoint for the complete intent operation: applying
+     text, advancing ver-edit and clearing edit-done must all succeed together.
+     The savepoint merges into the dispatcher shadow, so ONN still commits,
+     persists and notifies the paragraph only once. */
+  return object_transaction(o, apply_para_requests_transaction, 0)!=
+         OBJECT_TRANSACTION_FAILED;
 }
 
 
