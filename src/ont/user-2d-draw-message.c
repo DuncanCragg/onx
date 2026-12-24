@@ -170,7 +170,7 @@ void draw_message(char* path, uint16_t g2d_node){
   text_editor* editor = &page.editor;
   uint16_t container_node = page_view.node;
   object* message = onn_get_from_cache(object_property(user, path));
-  bool editable = object_is_local(message);
+  bool editable = message && object_is_local(message);
 
   if(container_node){
     int16_t width = g2d_node_width(g2d_node) - 2 * MESSAGE_SIDE_MARGIN;
