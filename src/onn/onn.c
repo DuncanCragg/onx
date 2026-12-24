@@ -210,6 +210,14 @@ object* object_new(char* uid, char* evaluator, char* is) {
    reloaded object cannot grant itself the direct-mutation exception. */
 bool object_mark_helper(object* n) {
   if(!n || n->transaction || !object_is_local(n)) return false;
+
+  bool response_map=object_property_contains(n,"is","user") &&
+                    object_property_contains(n,"is","responses");
+  bool edit_helper=object_property_contains(n,"is","edit") &&
+                   (object_property_contains(n,"is","intent") ||
+                    object_property_contains(n,"is","rule"));
+  if(!response_map && !edit_helper) return false;
+
   n->helper=true;
   return true;
 }
