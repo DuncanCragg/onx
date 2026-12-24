@@ -55,7 +55,7 @@ static char* notesuid;
 static char* message1uid;
 static char* message2uid;
 static char* message3uid;
-static char* chat_groupuid;
+static char* chatgroupuid;
 
 object* user;
 object* responses;
@@ -131,6 +131,12 @@ static object_edit_result seed_add(object* target, char* path, char* value){
   return seed_property(target,path,value,true);
 }
 
+static bool seed_para_text_and_version(object* shadow, void* context){
+  char* text=(char*)context;
+  return object_property_set(shadow,"text",text) &&
+         object_property_set(shadow,"ver-edit","1");
+}
+
 static void seed_message_text(object* message, char* text){
   char* state = 0;
   char* word = strtok_r(text, " ", &state);
@@ -191,7 +197,7 @@ void init_onx(){
   object* message1;
   object* message2;
   object* message3;
-  object* chat_group;
+  object* chatgroup;
   object* about;
 
   object* uid_0=onn_get_from_cache("uid-0");
@@ -214,12 +220,10 @@ void init_onx(){
     para1     =object_new(0, "eval_para",      "para editable");
     para2     =object_new(0, "eval_para",      "para editable");
     notes     =object_new(0, "eval_default",   "para list editable");
-    seed_set(para1, "ver-edit", "1");
-    seed_set(para2, "ver-edit", "1");
     message1  =object_new(0, "eval_editable",  "message editable");
     message2  =object_new(0, "eval_editable",  "message editable");
     message3  =object_new(0, "eval_editable",  "message editable");
-    chat_group=object_new(0, "eval_editable",  "chat group editable");
+    chatgroup=object_new(0, "eval_editable",  "chat group editable");
     about     =object_new(0, "eval_about",     "about");
 
     deviceuid    =object_property(onn_device_object, "UID");
@@ -243,7 +247,7 @@ void init_onx(){
     message1uid   =object_property(message1, "UID");
     message2uid   =object_property(message2, "UID");
     message3uid   =object_property(message3, "UID");
-    chat_groupuid =object_property(chat_group, "UID");
+    chatgroupuid =object_property(chatgroup, "UID");
     aboutuid      =object_property(about, "UID");
 
     seed_set(user, "responses", responsesuid);
@@ -268,18 +272,11 @@ void init_onx(){
     seed_set(watchface, "clock", clockuid);
     seed_set(watchface, "ampm-24hr", "ampm");
 
-    char* strtok_state = 0;
-    char* word = strtok_r(para_text, " ", &strtok_state);
-    while(word){
-      seed_add(para1, "text", word);
-      word = strtok_r(0, " ", &strtok_state);
-    }
-    strtok_state = 0;
-    word = strtok_r(para_text_big, " ", &strtok_state);
-    while(word){
-      seed_add(para2, "text", word);
-      word = strtok_r(0, " ", &strtok_state);
-    }
+    if(object_transaction(para1,seed_para_text_and_version,para_text)==
+       OBJECT_TRANSACTION_FAILED ||
+       object_transaction(para2,seed_para_text_and_version,para_text_big)==
+       OBJECT_TRANSACTION_FAILED)
+      log_write("could not seed initial paragraphs atomically\\n");
     seed_message_text(message1, message_text_1);
     seed_message_text(message2, message_text_2);
     seed_message_text(message3, message_text_3);
@@ -288,21 +285,22 @@ void init_onx(){
     seed_add(notes, "list", para1uid);
     seed_add(notes, "list", para2uid);
 
-    seed_set(chat_group, "title", "Chat");
-    seed_add(chat_group, "list", message1uid);
-    seed_add(chat_group, "list", message2uid);
-    seed_add(chat_group, "list", message3uid);
+    seed_set(chatgroup, "title", "Chat");
+    seed_add(chatgroup, "list", message1uid);
+    seed_add(chatgroup, "list", message2uid);
+    seed_add(chatgroup, "list", message3uid);
 
     seed_set(home, "title", "Home");
     seed_add(home, "list", bcsuid);
     seed_add(home, "list", allobjectsuid);
     seed_add(home, "list", notesuid);
-    seed_add(home, "list", chat_groupuid);
+    seed_add(home, "list", chatgroupuid);
 
     seed_set(allobjects, "title", "All objects");
     seed_add(allobjects, "list", deviceuid);
     seed_add(allobjects, "list", homeuid);
     seed_add(allobjects, "list", inventoryuid);
+    seed_add(allobjects, "list", notesuid);
     seed_add(allobjects, "list", aboutuid);
     seed_add(allobjects, "list", watchuid);
     seed_add(allobjects, "list", clockuid);
