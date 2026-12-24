@@ -23,9 +23,13 @@ const bool     onn_test_clear_db    = false;
 const uint16_t onn_database_storage_sector_size  = 4096;
 const uint16_t onn_database_storage_sector_count =  512; // 2Mb
 
+static bool set_device_name(object* shadow, void* context){
+  return object_property_set(shadow, "name", (char*)context);
+}
+
 void startup_core0_init(){
   log_write("\n------ PCR e-dongle -----\n");
-  object_property_set(onn_device_object, "name", "Ada dongle");
+  (void)object_transaction(onn_device_object, set_device_name, "Ada dongle");
 }
 
 void startup_core0_loop(){
