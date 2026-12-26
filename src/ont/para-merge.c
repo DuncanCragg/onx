@@ -59,14 +59,9 @@ int32_t para_intent_version_age_at_target_path(object* root,
   if(!root || !target_path || !*target_path || !intent ||
      !object_property(intent, "base-ver-edit")) return -1;
 
-  char version_path[MAX_PATH_LEN];
-  int length = snprintf(version_path, sizeof(version_path), "%s:ver-edit",
-                        target_path);
-  if(length < 0 || (size_t)length >= sizeof(version_path)) return -1;
-
-  char* version = object_property(root, version_path);
-  int32_t target_version = version?
-    object_property_int32(root, version_path): 1;
+  uint16_t has_version = object_pathpair_length(root, target_path, "ver-edit");
+  int32_t target_version = has_version?
+    object_pathpair_int32(root, target_path, "ver-edit"): 1;
   return para_intent_version_age_values(target_version,
                                         object_property_int32(intent, "base-ver-edit"));
 }
