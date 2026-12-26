@@ -429,8 +429,6 @@ void para_edit_delete_this(object* root, char* target_path,
 
 // ------------------------------------------------------------
 
-// ------------------------------------------------------------
-
 object* para_edit_intent_for(char* target_uid) {
   return get_or_make_response_for(target_uid,
                                  "para-edit-intent-",
