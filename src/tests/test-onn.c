@@ -22,9 +22,12 @@ extern void onn_recv_object(object* n);
 char textbuff[TEXTBUFFLEN];
 
 uint8_t evaluate_setup_called=0;
+void* evaluate_setup_data=0;
+static int activation_data_marker;
 
 bool evaluate_setup(object* n1, void* d) {
   evaluate_setup_called++;
+  evaluate_setup_data=d;
   return true;
 }
 
@@ -68,6 +71,13 @@ void test_object_set_up() {
   tests_assert(      object_activate(n1),                     "local object can be explicitly activated");
   tests_assert(      object_is_live(n1),                      "explicit activation enters the live phase");
   tests_assert(      object_activate(n1),                     "object activation is idempotent");
+
+  object* n_data=object_new("uid-activation-data", "eval_default", "setup");
+  tests_assert(      n_data!=0,                               "object for initial evaluator data is created");
+  tests_assert(      object_activate_with_data(n_data,&activation_data_marker),
+                     "activation can supply initial evaluator data");
+  tests_assert(      object_activate_with_data(n_data,0),
+                     "activation with data remains idempotent");
   tests_assert(      object_property_is(            n1, "state", "good"), "object_property_is says 'state' is 'good'");
   tests_assert(      object_property_values_equal(n1, "state", "state:1"),
                      "a single value and its first indexed path compare equal");
@@ -1691,7 +1701,10 @@ void run_onn_tests() {
 
   tests_drain_onn();
 
-  tests_assert(         !evaluate_setup_called,              "evaluate_setup was not called");
+  tests_assert_equal_num(evaluate_setup_called,2,
+                         "activation queued one initial evaluator run per object");
+  tests_assert(evaluate_setup_data==&activation_data_marker,
+               "activation passed its supplied initial evaluator data");
   tests_assert_equal_num(evaluate_local_state_n2_called, 1,
                          "evaluate_local_state_n2 handled an explicit evaluator request");
   tests_assert_equal_num(evaluate_local_state_n3_called, 1,  "evaluate_local_state_n3 was called");
