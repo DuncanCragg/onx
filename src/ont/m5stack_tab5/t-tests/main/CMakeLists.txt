@@ -56,11 +56,14 @@ idf_component_register(
 
   INCLUDE_DIRS
     "../../../../../include"
-    "../../../../../src/onl/esp32"
-    "../../../../../src/onn"
-    "../../../../../src/onp"
+    "../../../../onl/esp32"
+    "../../../../onl/esp32/dsi-st7123"
+    "../../../../onn"
+    "../../../../onp"
     "../../../../ont"
-    "../../../../ont/g2d-disp-dsi"
+    "../../../g2d-disp-dsi"
+    "../"
+    "./"
 
   REQUIRES
 )

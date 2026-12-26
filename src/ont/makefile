@@ -131,6 +131,7 @@ INCLUDES_DONGLE = \
 -I../../include \
 -I../onl/nrf52/ \
 -I../onl/nrf52/nordic_nrf52840_dongle \
+-I../onl/display-st7789/ \
 -I../onl \
 -I../onn \
 -I../onp \
