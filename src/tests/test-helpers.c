@@ -31,14 +31,23 @@ bool tests_has_notify(object* o, const char* subscriber_uid) {
   char* notify = strstr(text, " Notify:");
   if(!notify) return false;
 
-  char* found = strstr(notify + 8, subscriber_uid);
-  if(!found) return false;
+  size_t uid_len = strlen(subscriber_uid);
+  char* cursor = notify + 8;
+  while(*cursor) {
+    while(*cursor && isspace((unsigned char)*cursor)) cursor++;
+    if(!*cursor) break;
 
-  size_t n = strlen(subscriber_uid);
-  return (found == notify + 8 || isspace((unsigned char)found[-1])) &&
-         (found[n] == 0 || isspace((unsigned char)found[n]));
+    char* token = cursor;
+    while(*cursor && !isspace((unsigned char)*cursor)) cursor++;
+    size_t token_len = (size_t)(cursor - token);
+
+    /* The next serialised field starts with a key ending in ':'. */
+    if(token_len && token[token_len - 1] == ':') break;
+    if(token_len == uid_len && !memcmp(token, subscriber_uid, uid_len))
+      return true;
+  }
+  return false;
 }
-
 bool tests_assert_property_values_equal(object* o, char* path,
                                         char* expected,
                                         const char* fail_message) {
