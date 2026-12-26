@@ -17,18 +17,20 @@ static bool para_intent_targets(object* o) {
          object_property_contains(o, "Alerted:is", "intent");
 }
 
-/* A paragraph intent is eligible while its declared base is at most one
-   accepted paragraph edit behind. The merge is deliberately still required:
-   the version window admits a concurrent request, not an unconditional write.
+/* Apply a notifying paragraph intent on its owning device. The declared base
+   may be at most one accepted edit behind, but the three-way merge is still
+   required: the version window admits concurrent requests, not unconditional
+   writes. Re-delivery after acceptance is a no-op; later text changes make the
+   old intent ineligible.
 
-   Re-delivery after this intent was accepted sees the resulting paragraph as
-   current, so the three-way merge is a no-op. Any subsequent text change moves
-   ver-edit far enough ahead to make this old intent ineligible. */
-static bool evaluate_para_edit_intent(object* o) {
-  /* A device may hold a remote replica of this paragraph. Its local intent
-     notification must not apply an edit before the authoritative device has
-     received it. Only the owning device evaluates intents. */
-  if(!para_intent_targets(o) || !object_is_local(o)) return true;
+   A device's remote paragraph replica must not apply an intent locally before
+   the authoritative device receives it. Every accepted text change advances
+   ver-edit in this evaluator transaction. Other text writers, including ONR
+   rules, must advance ver-edit in their own transaction. If either update
+   fails, returning false makes ONN discard this evaluator's transaction. */
+bool evaluate_para_requests(object* o, void* d) {
+  (void)d;
+  if(!o || !para_intent_targets(o) || !object_is_local(o)) return true;
 
   char* intent_uid = object_property(o, "Alerted:UID");
   if(!is_uid(intent_uid)) return true;
@@ -53,57 +55,14 @@ static bool evaluate_para_edit_intent(object* o) {
   if(result != PARA_MERGE_OK || para_sequence_equal(merged, current))
     return true;
 
-  /* The dispatcher owns this target's evaluator transaction. Text and its
-     edit-done marker are staged together; evaluate_para_requests() advances
-     ver-edit in that same transaction. */
-  if(!object_property_set_values(o, "text", merged->words, merged->n) ||
-     !object_property_set(o, "edit-done", "true"))
-    return false;
-  return true;
-}
+  object_edit_result edit=
+    object_property_set_values(o, "text", merged->words, merged->n);
+  if(edit == OBJECT_EDIT_FAILED) return false;
+  if(edit == OBJECT_EDIT_UNCHANGED) return true;
 
-/* Semantic-version invariant:
-   Every mutation of a paragraph's text must advance ver-edit in the same
-   object transaction. The freshness window in para_intent_version_age()
-   relies on this: a text writer that bypasses this finalisation path must
-   maintain ver-edit itself, atomically with the text change. Never write
-   paragraph text without also advancing its semantic edit version. */
-static bool finish_para_edit(object* shadow, void* context) {
-  (void)context;
-  bool edit_done = object_property_contains(shadow, "edit-done", "true");
-  int32_t version = object_property_int32(shadow, "ver-edit");
+  int32_t version = object_property_int32(o, "ver-edit");
   if(version < 1) version = 1;
-  if(edit_done) {
-    if(version == INT32_MAX) return false;
-    version++;
-  }
-  if(!object_property_set_fmt(shadow, "ver-edit", "%ld", (long)version))
-    return false;
-  if(edit_done && !object_property_set(shadow, "edit-done", 0))
-    return false;
-  return true;
-}
-
-bool evaluate_para_requests(object* o, void* d) {
-  if(!o || !object_property_contains(o, "is", "para")) return true;
-  if(!evaluate_para_edit_intent(o)) return false;
-  /* The evaluator dispatcher already owns an outer transaction for this
-     callback. Finish our own edit in that same shadow so text and ver-edit
-     become one version/persist/notify commit. The later generic wrap-up
-     evaluator remains for edit-done markers created by other rule callbacks. */
-  if(object_property_contains(o, "edit-done", "true"))
-    return finish_para_edit(o, 0);
-  return true;
-}
-
-
-bool evaluate_para_wrapup(object* o, void* d) {
-  if(!o || !object_property_contains(o, "is", "para") ||
-     !object_property_contains(o, "edit-done", "true")) return true;
-  /* This is a nested savepoint inside the evaluator's outer transaction.
-     Advancing ver-edit and clearing edit-done must succeed together: if either
-     mutation fails, neither should be committed. A successful savepoint merges
-     into the outer shadow, which ONN persists and notifies once. */
-  (void)object_transaction(o, finish_para_edit, 0);
-  return true;
+  if(version == INT32_MAX) return false;
+  return object_property_set_fmt(o, "ver-edit", "%ld", (long)(version+1))
+         != OBJECT_EDIT_FAILED;
 }

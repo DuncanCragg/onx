@@ -8,6 +8,7 @@
 
 #include "user-2d-internal.h"
 #include "para-merge.h"
+#include "test-helpers.h"
 
 
 typedef enum {
@@ -56,13 +57,6 @@ static int32_t para_test_rebase_intent_version=0;
 static object* new_para_intent(char* target_uid, const char* base,
                                const char* desired);
 
-static bool tests_assert_property_values_equal(object* n, char* path,
-                                                char* expected,
-                                                const char* fail_message){
-  char buffer[MAX_OBJ_TEXT_LEN];
-  return tests_assert_equal(object_property_values_into(n,path,buffer,sizeof(buffer)),
-                            expected,fail_message);
-}
 
 static int para_test_retry_delta_a=0;
 static int para_test_retry_delta_b=0;
@@ -216,16 +210,6 @@ static void run_para_test_action(para_test_action action){
   onn_loop();
 }
 
-/* A single onn_loop() scans the notification slots only once. Evaluators can
-   enqueue work into an earlier slot, so tests that require delivery to
-   quiescence must explicitly drain the queue. */
-static void drain_para_test_onn(void){
-  for(unsigned int i=0;i<64;i++){
-    onn_loop();
-    if(!onn_has_pending_evaluator_work()) return;
-  }
-  tests_assert(false,"paragraph test ONN queue did not become idle");
-}
 
 static void run_para_intent_age_tests(void) {
   object* target = object_new(0, 0, "para version target");
@@ -394,13 +378,6 @@ static object* new_para_intent(char* target_uid, const char* base,
   return new_para_intent_at(target_uid, "1", base, desired);
 }
 
-/* Notifying is ONN metadata; inspect its serialised Notify header in tests. */
-static bool has_notify(object* o, char* target_uid) {
-  char text[MAX_OBJ_TEXT_LEN], marker[MAX_UID_LEN + 16];
-  object_to_text(o, text, sizeof(text), OBJECT_TO_TEXT_PERSIST);
-  snprintf(marker, sizeof(marker), "Notify: %s", target_uid);
-  return strstr(text, marker) != 0;
-}
 
 void run_para_editor_tests(void) {
   log_write("------paragraph edit intent tests-----\n");
@@ -408,7 +385,7 @@ void run_para_editor_tests(void) {
   run_para_intent_age_tests();
 
   onn_set_evaluators("eval_para_editor_test", evaluate_para_requests,
-                     evaluate_onr_rule, evaluate_para_wrapup, 0);
+                     evaluate_onr_rule, 0);
   onn_set_evaluators("eval_onr_rule", evaluate_onr_rule, 0);
   onn_set_evaluators("eval_para_test_driver", evaluate_para_test_driver, 0);
 
@@ -445,7 +422,7 @@ void run_para_editor_tests(void) {
   snprintf(intent_key, sizeof(intent_key), "para-edit-intent-%s", para_uid);
   object* intent = onn_get_from_cache(object_property(responses, intent_key));
   tests_assert(intent != 0, "paragraph edit creates a semantic intent object");
-  tests_assert(has_notify(intent, para_uid),
+  tests_assert(tests_has_notify(intent, para_uid),
                "submitted paragraph intent subscribes its target");
   tests_assert(object_property_contains(intent, "is", "para") &&
                object_property_contains(intent, "is", "edit") &&
@@ -484,8 +461,6 @@ void run_para_editor_tests(void) {
 
   tests_assert_property_values_equal(intent, "base-text", "cat sat mat",
                      "target does not write back into the origin-owned intent");
-  tests_assert(!object_property(para, "edit-done"),
-               "wrap-up removes the transient edit marker");
   int32_t intent_version_before_read = object_property_int32(intent, "Ver");
   for(int i=0;i<5;i++) view = para_text_view_of("viewing");
   tests_assert_equal_num(object_property_int32(intent, "Ver"),intent_version_before_read,
@@ -557,7 +532,7 @@ void run_para_editor_tests(void) {
                      "originator rebases its intent to the visible paragraph");
   tests_assert_property_values_equal(rebase_intent, "text", "the wild crazy fat cat sat on me",
                      "originator preserves the complete desired insertion");
-  drain_para_test_onn();
+  tests_drain_onn();
   tests_assert_property_values_equal(rebase, "text", "the wild crazy fat cat sat on me",
                      "target applies the rebased intent without duplicating its prefix");
 
@@ -584,7 +559,7 @@ void run_para_editor_tests(void) {
                      "satisfied intent base follows the visible paragraph");
   tests_assert_property_values_equal(satisfied_intent, "text", "the wild fat cat sat on me",
                      "satisfied intent desired text follows the visible paragraph");
-  tests_assert(has_notify(satisfied_intent, satisfied_uid),
+  tests_assert(tests_has_notify(satisfied_intent, satisfied_uid),
                "satisfied local intent retains its target subscription");
 
   run_para_test_action((para_test_action){.type=PARA_TEST_APPEND,.uid=satisfied_uid,.value="again"});
@@ -606,17 +581,17 @@ void run_para_editor_tests(void) {
 
   /* Re-deliver an immutable intent after its first application. There is no
      origin-side reconciler in this fixture to retire it before the replay. */
-  drain_para_test_onn();
+  tests_drain_onn();
   char replay_uid[MAX_UID_LEN];
   object* replay = new_para("cat sat mat", replay_uid);
   object* replay_intent = new_para_intent(replay_uid,
     "cat sat mat", "cat sat mat rug");
-  drain_para_test_onn();
+  tests_drain_onn();
   tests_assert_property_values_equal(replay, "text", "cat sat mat rug",
                      "initial immutable intent is accepted");
   run_para_test_action((para_test_action){.type=PARA_TEST_INTENT_REALERT,
     .uid=object_property(replay_intent,"UID"),.value=replay_uid});
-  drain_para_test_onn();
+  tests_drain_onn();
   tests_assert_property_values_equal(replay, "text", "cat sat mat rug",
                      "re-delivery at age one does not duplicate an accepted insertion");
   tests_assert_equal(object_property(replay, "ver-edit"), "2",
@@ -646,7 +621,7 @@ void run_para_editor_tests(void) {
   object_property_set(user,"viewing",superseded_uid);
   run_para_test_action((para_test_action){.type=PARA_TEST_APPEND,
     .uid=superseded_uid,.value="rug"});
-  drain_para_test_onn();
+  tests_drain_onn();
   tests_assert_property_values_equal(superseded, "text", "cat sat mat rug",
                      "first edit intent is accepted");
   run_para_test_action((para_test_action){.type=PARA_TEST_TARGET_UPDATE,
@@ -663,7 +638,7 @@ void run_para_editor_tests(void) {
                      "automatic rebase uses the latest visible paragraph as its base");
   tests_assert_property_values_equal(superseded_intent,"text","cat sat mat rug",
                      "automatic rebase preserves the outstanding desired edit");
-  drain_para_test_onn();
+  tests_drain_onn();
   tests_assert_property_values_equal(superseded, "text", "cat sat mat rug",
                      "the rebased intent is accepted by the target");
   tests_assert_equal(object_property(superseded,"ver-edit"),"8",
@@ -675,7 +650,7 @@ void run_para_editor_tests(void) {
 
   run_para_test_action((para_test_action){.type=PARA_TEST_APPEND,
     .uid=superseded_uid,.value="hat"});
-  drain_para_test_onn();
+  tests_drain_onn();
   tests_assert_property_values_equal(superseded, "text", "cat sat mat rug hat",
                      "a subsequent edit starts from the newly accepted state");
 
@@ -704,10 +679,10 @@ void run_para_editor_tests(void) {
   object* reverse_disjoint = new_para("cat sat mat", reverse_disjoint_uid);
   object* reverse_replace = new_para_intent(reverse_disjoint_uid, "cat sat mat",
                                             "cat sat rug");
-  drain_para_test_onn();
+  tests_drain_onn();
   object* reverse_insert = new_para_intent(reverse_disjoint_uid, "cat sat mat",
                                            "cat quickly sat mat");
-  drain_para_test_onn();
+  tests_drain_onn();
   tests_assert_property_values_equal(reverse_disjoint, "text", "cat quickly sat rug",
                      "independent immutable intents merge in reverse delivery order");
   tests_assert_property_values_equal(reverse_replace, "text", "cat sat rug",
@@ -721,10 +696,10 @@ void run_para_editor_tests(void) {
   object* immutable_retry_target = new_para("cat sat mat", immutable_retry_uid);
   object* immutable_original = new_para_intent(immutable_retry_uid, "cat sat mat",
                                                "cat quickly sat mat");
-  drain_para_test_onn();
+  tests_drain_onn();
   object* immutable_other = new_para_intent(immutable_retry_uid, "cat sat mat",
                                             "cat sat rug");
-  drain_para_test_onn();
+  tests_drain_onn();
   tests_assert_property_values_equal(immutable_retry_target, "text",
                                      "cat quickly sat rug",
                      "separate immutable edits are both accepted from one base");
@@ -732,7 +707,7 @@ void run_para_editor_tests(void) {
     .uid=immutable_retry_uid,.value="cat sat rug",.expected="4"});
   run_para_test_action((para_test_action){.type=PARA_TEST_INTENT_REALERT,
     .uid=object_property(immutable_original,"UID"),.value=immutable_retry_uid});
-  drain_para_test_onn();
+  tests_drain_onn();
   tests_assert_property_values_equal(immutable_retry_target, "text", "cat sat rug",
                      "the old immutable attempt is rejected after it ages out");
   tests_assert_equal(object_property(immutable_original,"base-ver-edit"),"1",
@@ -746,7 +721,7 @@ void run_para_editor_tests(void) {
 
   object* immutable_retry = new_para_intent_at(immutable_retry_uid,"4",
     "cat sat rug","cat quickly sat rug");
-  drain_para_test_onn();
+  tests_drain_onn();
   tests_assert_property_values_equal(immutable_retry_target,"text",
                                      "cat quickly sat rug",
                      "a new immutable attempt reapplies the original edit on the latest base");
@@ -762,7 +737,7 @@ void run_para_editor_tests(void) {
   for(int i=0;i<5;i++){
     run_para_test_action((para_test_action){.type=PARA_TEST_INTENT_REALERT,
       .uid=object_property(immutable_retry,"UID"),.value=immutable_retry_uid});
-    drain_para_test_onn();
+    tests_drain_onn();
   }
   tests_assert_equal_num(object_property_int32(immutable_retry_target,"ver-edit"),
                          immutable_retry_version,
@@ -774,12 +749,12 @@ void run_para_editor_tests(void) {
     .uid=immutable_retry_uid,.value="cat sat rug",.expected="6"});
   run_para_test_action((para_test_action){.type=PARA_TEST_INTENT_REALERT,
     .uid=object_property(immutable_retry,"UID"),.value=immutable_retry_uid});
-  drain_para_test_onn();
+  tests_drain_onn();
   tests_assert_property_values_equal(immutable_retry_target,"text","cat sat rug",
                      "an aged immutable retry cannot bypass the freshness window");
   object* immutable_retry_again = new_para_intent_at(immutable_retry_uid,"6",
     "cat sat rug","cat quickly sat rug");
-  drain_para_test_onn();
+  tests_drain_onn();
   tests_assert_property_values_equal(immutable_retry_target,"text",
                                      "cat quickly sat rug",
                      "a second immutable attempt reapplies the edit after reversion");
@@ -819,10 +794,10 @@ void run_para_editor_tests(void) {
   object_property_set(user,"viewing",visible_conflict_uid);
   run_para_test_action((para_test_action){.type=PARA_TEST_SETUP_CONFLICT,
     .uid=visible_conflict_uid});
-  drain_para_test_onn();
+  tests_drain_onn();
   run_para_test_action((para_test_action){.type=PARA_TEST_SETUP_LOCAL_CONFLICT,
     .uid=visible_conflict_uid});
-  drain_para_test_onn();
+  tests_drain_onn();
   view = para_text_view_of("viewing");
   tests_assert(para_test_local_conflict!=0,
                "local paragraph intent fixture was created");
@@ -830,7 +805,7 @@ void run_para_editor_tests(void) {
                "an overlapping remote edit is surfaced as a visible conflict");
   run_para_test_action((para_test_action){.type=PARA_TEST_APPEND,
     .uid=visible_conflict_uid,.value="again"});
-  drain_para_test_onn();
+  tests_drain_onn();
   tests_assert_property_values_equal(visible_conflict, "text", "the dog sat again",
                      "a new explicit edit resolves conflict from current target text");
 
@@ -854,8 +829,6 @@ void run_para_editor_tests(void) {
                      "target leaves the user's desired text untouched");
   tests_assert_equal(object_property(prefix, "ver-edit"), "7",
                      "already-satisfied paragraph state does not increment its version");
-  tests_assert(!object_property(prefix, "edit-done"),
-               "already-satisfied intent does not leave an edit marker");
 
   /* Empty text is represented as an absent property throughout the intent,
      merge and commit path. */
@@ -957,7 +930,7 @@ void run_para_editor_tests(void) {
                      "generic edit rule matches target Ver metadata");
   tests_assert_equal(object_property(bcs_rule, "onr-ping"), "1",
                      "generic edit rule retains its ONR ping field");
-  tests_assert(has_notify(bcs_rule, bcs_uid),
+  tests_assert(tests_has_notify(bcs_rule, bcs_uid),
                "generic edit rule subscribes its target");
   onn_loop();
   tests_assert_equal(object_property(bcs, "colour"), "111",
@@ -976,7 +949,7 @@ void run_para_editor_tests(void) {
                      "a new simple edit uses the latest target version");
   tests_assert_equal(object_property(bcs_rule, "onr-ping"), "2",
                      "a reused edit rule advances its ONR ping");
-  tests_assert(has_notify(bcs_rule, bcs_uid),
+  tests_assert(tests_has_notify(bcs_rule, bcs_uid),
                "a reused edit rule has its target subscription");
 
   /* A bcs edit rule matches the bcs type token even when another is-token
@@ -1034,48 +1007,104 @@ void run_para_editor_tests(void) {
   onn_loop();
   tests_assert_equal(object_property(amazing_bcs, "colour"), "55",
                      "generic edit rule applies after refreshing ver-match");
-  /* Attached paragraph rules carry edit-done as an RHS marker. Multiple
-     rules may run, but wrap-up advances the semantic version only once. */
+  /* A rule that changes paragraph text also updates ver-edit in the same
+     rule RHS. Separate attached rules can still change unrelated properties. */
   char rule_para_uid[MAX_UID_LEN];
   object* rule_para = new_para("the cat sat", rule_para_uid);
   object_property_set(rule_para, "title", "old");
 
   object* title_rule = object_new(0, 0, "para rule");
   object_property_set(title_rule, "title", "old => new");
-  object_property_set(title_rule, "edit-done", "=> true");
   object_property_add(rule_para, "Rules", object_property(title_rule, "UID"));
 
   object* text_rule = object_new(0, 0, "para rule");
   object_property_set(text_rule, "text", "the cat => the dog");
-  object_property_set(text_rule, "edit-done", "=> true");
+  object_property_set(text_rule, "ver-edit", "1 => 2");
   object_property_add(rule_para, "Rules", object_property(text_rule, "UID"));
 
+  int32_t rule_para_version_before=object_property_int32(rule_para,"Ver");
   onn_run_evaluators(rule_para_uid, 0);
-  onn_loop();
+  tests_drain_onn();
   tests_assert_equal(object_property(rule_para, "title"), "new",
                      "attached paragraph rule changes the title");
   tests_assert_property_values_equal(rule_para, "text", "the dog sat",
                      "attached paragraph rule changes the text");
   tests_assert_equal(object_property(rule_para, "ver-edit"), "2",
-                     "multiple attached rules advance ver-edit only once");
-  tests_assert(!object_property(rule_para, "edit-done"),
-               "attached-rule marker is removed before observers see the paragraph");
+                     "the text-changing rule advances ver-edit with the text");
+  tests_assert_equal_num(object_property_int32(rule_para,"Ver"),
+                         rule_para_version_before+1,
+                         "all ONR rule changes commit in one evaluator transaction");
 
-  /* Alerted paragraph edit rules have the same marker, plus their ONN guards. */
+  /* Alerted paragraph edit rules update text and ver-edit together, with
+     their ONN compare-and-set guards. */
   char alerted_para_uid[MAX_UID_LEN];
   object* alerted_para = new_para("the dog sat", alerted_para_uid);
   object* alerted_rule = object_new(0, 0, "para edit rule");
   object_property_set(alerted_rule, "uid-match", alerted_para_uid);
   object_property_set(alerted_rule, "ver-match", object_property(alerted_para, "Ver"));
   object_property_set(alerted_rule, "text", "the dog => the fox");
-  object_property_set(alerted_rule, "edit-done", "=> true");
+  object_property_set(alerted_rule, "ver-edit", "1 => 2");
   object_property_add(alerted_rule, "Notifying", alerted_para_uid);
   onn_loop();
   tests_assert_property_values_equal(alerted_para, "text", "the fox sat",
                      "Alerted paragraph rule changes the text");
   tests_assert_equal(object_property(alerted_para, "ver-edit"), "2",
                      "Alerted paragraph rule advances ver-edit");
-  tests_assert(!object_property(alerted_para, "edit-done"),
-               "Alerted-rule marker is removed before observers see the paragraph");
+  /* Linked RHS reads observe their targets from inside the per-rule savepoint. */
+  char reference_para_uid[MAX_UID_LEN];
+  object* reference_para=new_para("reference target",reference_para_uid);
+  object* peer=object_new(0,0,"para rule peer");
+  char peer_uid[MAX_UID_LEN];
+  snprintf(peer_uid,sizeof(peer_uid),"%s",object_property(peer,"UID"));
+  object_property_set(peer,"x","20");
+  object* reference_rule=object_new(0,0,"para rule");
+  char reference_rule_uid[MAX_UID_LEN];
+  snprintf(reference_rule_uid,sizeof(reference_rule_uid),"%s",
+           object_property(reference_rule,"UID"));
+  object_property_set(reference_rule,"y","=> @peer:x");
+  object_property_set(reference_para,"peer",peer_uid);
+  object_property_add(reference_para,"Rules",reference_rule_uid);
+  onn_run_evaluators(reference_para_uid,0);
+  tests_drain_onn();
+  tests_assert_equal(object_property(reference_para,"y"),"20",
+                     "paragraph rule resolves a linked RHS reference");
+  run_para_test_action((para_test_action){.type=PARA_TEST_PROPERTY_SET,
+    .uid=peer_uid,.key="x",.value="30"});
+  tests_drain_onn();
+  tests_assert_equal(object_property(reference_para,"y"),"30",
+                     "paragraph rule retains its linked-object subscription");
+
+  /* If the semantic version cannot advance, the intent edit must roll back. */
+  char overflow_intent_uid[MAX_UID_LEN];
+  object* overflow_intent_para=new_para("the cat sat",overflow_intent_uid);
+  tests_assert(object_property_set(overflow_intent_para,"ver-edit","2147483647"),
+               "intent overflow fixture reaches maximum semantic version");
+  (void)new_para_intent_at(overflow_intent_uid,"2147483647",
+                           "the cat sat","the dog sat");
+  tests_drain_onn();
+  tests_assert_property_values_equal(overflow_intent_para,"text","the cat sat",
+                     "failed semantic-version update rolls back the text change");
+  tests_assert_equal(object_property(overflow_intent_para,"ver-edit"),"2147483647",
+                     "failed semantic-version update preserves the old version");
+
+  /* ONR's per-rule savepoint keeps a paragraph's text and semantic version
+     together when a later RHS operation in the same rule fails. */
+  char failed_rule_para_uid[MAX_UID_LEN];
+  object* failed_rule_para=new_para("the cat sat",failed_rule_para_uid);
+  object* failed_rule=object_new(0,0,"para rule");
+  object_property_set(failed_rule_para,"peer",peer_uid);
+  object_property_set(failed_rule,"text","the cat => the dog");
+  object_property_set(failed_rule,"ver-edit","1 => 2");
+  object_property_set(failed_rule,"source-copy","=> @peer:x");
+  object_property_set(failed_rule,"failure","=> @missing");
+  object_property_add(failed_rule_para,"Rules",object_property(failed_rule,"UID"));
+  onn_run_evaluators(failed_rule_para_uid,0);
+  tests_drain_onn();
+  tests_assert_property_values_equal(failed_rule_para,"text","the cat sat",
+                     "failed rule rolls back its paragraph text edit");
+  tests_assert_equal(object_property(failed_rule_para,"ver-edit"),"1",
+                     "failed rule also rolls back its semantic version update");
+  tests_assert(tests_has_notify(peer, failed_rule_para_uid),
+               "linked read observation survives its rule savepoint rollback");
 
 }

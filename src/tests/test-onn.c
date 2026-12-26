@@ -12,27 +12,14 @@
 #include <onp.h>
 
 #include <lib/tests.h>
+#include "test-helpers.h"
 
 extern void onn_recv_object(object* n);
 
 // ---------------------------------------------------------------------------------
 
 #define TEXTBUFFLEN 256
-#define TEST_ONN_DRAIN_LIMIT 64
 char textbuff[TEXTBUFFLEN];
-
-/* Drain queued evaluator work to quiescence. A single onn_loop() only scans
-   the notification slots once; callbacks can enqueue work in an earlier slot,
-   which is then deferred until the next call. onn_loop() also reports platform
-   keep-awake activity, so use the ONN queue query rather than its return value
-   to decide when evaluator work is drained. Future timers are excluded. */
-static void drain_onn(void){
-  for(unsigned int i=0;i<TEST_ONN_DRAIN_LIMIT;i++){
-    onn_loop();
-    if(!onn_has_pending_evaluator_work()) return;
-  }
-  tests_assert(false,"ONN evaluator queue did not become idle");
-}
 
 uint8_t evaluate_setup_called=0;
 
@@ -412,7 +399,7 @@ void test_device() {
 
   test_device_update update={"uid-incomingdevice"};
   onn_run_evaluators(driver_uid,&update);
-  drain_onn();
+  tests_drain_onn();
 
   tests_assert_equal(object_property(onn_device_object, "peers"),
                      "uid-incomingdevice",
@@ -454,7 +441,7 @@ static bool apply_test_property_update(object* n, void* data){
 
 static void run_test_property_update(char* uid, test_property_update* update){
   onn_run_evaluators(uid,update);
-  drain_onn();
+  tests_drain_onn();
 }
 
 typedef struct {
@@ -490,7 +477,7 @@ static void run_test_property_update_from_evaluator(object* target,
 
   test_property_update_request request={target,update};
   onn_run_evaluators(driver_uid,&request);
-  drain_onn();
+  tests_drain_onn();
 }
 
 uint8_t evaluate_local_state_n2_called=0;
@@ -773,7 +760,7 @@ void test_remote_object() {
       tests_assert(strstr(merged_text,
                           "Notify: uid-observer-a uid-observer-b uid-observer-c")!=0,
                    "merges remote Notify metadata without losing existing subscribers");
-      drain_onn(); /* discard the deliberately inert observer notifications */
+      tests_drain_onn(); /* discard the deliberately inert observer notifications */
     }
   }
 }
@@ -1079,7 +1066,7 @@ void test_persistence() {
   onn_set_evaluators("eval_persistence_n4", evaluate_persistence_n4_after, 0);
   onn_set_evaluators("eval_persistence_n1", evaluate_persistence_n1, 0);
   onn_run_evaluators("uid-1",0);
-  drain_onn();
+  tests_drain_onn();
 
   // not currently testing anything here REVISIT
 //object* nn=object_new("uid-n", "eval_default", "volatile");
@@ -1329,17 +1316,6 @@ static bool evaluate_transaction_after_abort(object* shadow, void* data){
   return true;
 }
 
-static bool test_has_notify(object* o, const char* target_uid){
-  char text[MAX_OBJ_TEXT_LEN];
-  object_to_text(o,text,sizeof(text),OBJECT_TO_TEXT_PERSIST);
-  char* notify=strstr(text," Notify:");
-  if(!notify) return false;
-  char* found=strstr(notify+8,target_uid);
-  if(!found) return false;
-  size_t n=strlen(target_uid);
-  return (found==notify+8 || isspace((unsigned char)found[-1])) &&
-         (found[n]==0 || isspace((unsigned char)found[n]));
-}
 
 void test_transactions(){
 
@@ -1570,7 +1546,7 @@ void test_transactions(){
                          "copying a linked property succeeds");
   tests_assert_equal(object_property(copy_target,"copied"),"linked-value",
                      "copying a linked property reads the peer value");
-  tests_assert(test_has_notify(linked_peer,copy_target_uid),
+  tests_assert(tests_has_notify(linked_peer,copy_target_uid),
                "copying a linked property observes its source object");
 
   object* compare_target=object_new(0,0,"linked-compare-target");
@@ -1581,7 +1557,7 @@ void test_transactions(){
   object_property_set(compare_target,"expected","linked-value");
   tests_assert(object_property_values_equal(compare_target,"peer:x","expected"),
                "linked path compares equal to its local value");
-  tests_assert(test_has_notify(linked_peer,compare_target_uid),
+  tests_assert(tests_has_notify(linked_peer,compare_target_uid),
                "comparing a linked path observes its source object");
 
   object* peek_target=object_new(0,0,"linked-peek-target");
@@ -1591,7 +1567,7 @@ void test_transactions(){
   object_property_set(peek_target,"peer",linked_peer_uid);
   tests_assert_equal(object_property_peek(peek_target,"peer:x"),"linked-value",
                      "peek reads a linked property value");
-  tests_assert(!test_has_notify(linked_peer,peek_target_uid),
+  tests_assert(!tests_has_notify(linked_peer,peek_target_uid),
                "peek does not observe its linked source object");
 
   /* A linked read inside a failed nested savepoint still subscribes to the peer. */
@@ -1611,12 +1587,12 @@ void test_transactions(){
     .result=OBJECT_TRANSACTION_UNCHANGED
   };
   onn_run_evaluators(nested_read_target_uid,&nested_request);
-  drain_onn();
+  tests_drain_onn();
   tests_assert_equal(read_request.value,"linked-value",
                      "nested transaction can read a linked peer");
   tests_assert_equal_num(nested_request.result,OBJECT_TRANSACTION_FAILED,
                          "failed nested savepoint reports failure");
-  tests_assert(test_has_notify(linked_peer,nested_read_target_uid),
+  tests_assert(tests_has_notify(linked_peer,nested_read_target_uid),
                "linked read observation survives nested savepoint rollback");
 
   /* Returning false from an evaluator rolls back it and prevents later callbacks. */
@@ -1631,7 +1607,7 @@ void test_transactions(){
            object_property(abort_target,"UID"));
   int32_t abort_version=object_property_int32(abort_target,"Ver");
   onn_run_evaluators(abort_target_uid,0);
-  drain_onn();
+  tests_drain_onn();
   tests_assert(!object_property(abort_target,"aborted-evaluator-edit"),
                "false evaluator result rolls back its staged property edit");
   tests_assert_equal_num(object_property_int32(abort_target,"Ver"),abort_version,
@@ -1650,11 +1626,11 @@ void run_onn_tests() {
 
   test_device();
 
-  drain_onn();
+  tests_drain_onn();
 
   test_local_state();
 
-  drain_onn();
+  tests_drain_onn();
 
   tests_assert(         !evaluate_setup_called,              "evaluate_setup was not called");
   tests_assert_equal_num(evaluate_local_state_n2_called, 1,
@@ -1663,7 +1639,7 @@ void run_onn_tests() {
 
   test_local_notify();
 
-  drain_onn();
+  tests_drain_onn();
 
   tests_assert_equal_num(pre_evaluate_n2_called, 2,           "pre_evaluate_n2 was called twice");
   tests_assert_equal_num(evaluate_local_notify_n2_called, 2,  "evaluate_local_notify_n2 was called twice");
@@ -1675,7 +1651,7 @@ void run_onn_tests() {
 
   test_remote_object();
 
-  drain_onn();
+  tests_drain_onn();
 
   tests_assert_equal_num(evaluate_remote_notify_n1_called, 1, "evaluate_remote_notify_n1 was called");
   tests_assert_equal_num(evaluate_remote_notify_n2_called, 2, "evaluate_remote_notify_n2 was called twice");
@@ -1689,7 +1665,7 @@ void run_onn_tests() {
   start_persist_timer=(uint32_t)time_ms(); // restart from the reload
   uint32_t e;
 
-  drain_onn();
+  tests_drain_onn();
 
   tests_assert_equal_num(evaluate_persistence_n1_called,        1, "evaluate_persistence_n1 was called");
   tests_assert_equal_num(evaluate_persistence_n4_before_called, 1, "evaluate_persistence_n4_before was called");
@@ -1719,7 +1695,7 @@ void run_onn_tests() {
   uint64_t before_deadline=timer_set_at+150;
   uint64_t now=time_ms();
   if(now<before_deadline) time_delay_ms((uint32_t)(before_deadline-now));
-  drain_onn();
+  tests_drain_onn();
   tests_assert_equal_num(evaluate_timer_n4_called, 1,
                          "timer evaluator has not run before its deadline");
   tests_assert_equal_num(evaluate_timer_observer_called,0,
@@ -1728,7 +1704,7 @@ void run_onn_tests() {
   uint64_t after_deadline=timer_set_at+350;
   now=time_ms();
   if(now<after_deadline) time_delay_ms((uint32_t)(after_deadline-now));
-  drain_onn();
+  tests_drain_onn();
   tests_assert_equal_num(evaluate_timer_n4_called, 2,
                          "timer evaluator ran on expiry");
   tests_assert_equal_num(evaluate_timer_observer_called,1,

@@ -133,7 +133,7 @@ void init_onx(){
   onn_set_evaluators("eval_editable",  evaluate_onr_rule, 0);
   onn_set_evaluators("eval_clock",     evaluate_clock_sync_logic, evaluate_clock_logic, 0);
   onn_set_evaluators("eval_user",      evaluate_user, 0);
-  onn_set_evaluators("eval_para",      evaluate_para_requests, evaluate_onr_rule, evaluate_para_wrapup, 0);
+  onn_set_evaluators("eval_para",      evaluate_para_requests, evaluate_onr_rule, 0);
   onn_set_evaluators("eval_battery",   evaluate_battery_in, 0);
   onn_set_evaluators("eval_touch",     evaluate_touch_in, 0);
   onn_set_evaluators("eval_button",    evaluate_button_in, 0);
@@ -425,7 +425,7 @@ void onx_u_init(){
 }
 
 uint32_t loop_time=0;
- 
+
 void onx_u_loop(){
 
   uint64_t ct=time_ms();

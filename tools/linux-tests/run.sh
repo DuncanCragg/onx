@@ -28,6 +28,7 @@ cc "${CFLAGS[@]}" \
   "$ROOT/src/onp/logic-evaluators.c" \
   "$ROOT/src/onr/rules.c" \
   "$ROOT/src/tests/test-onn.c" \
+  "$ROOT/src/tests/test-helpers.c" \
   "$ROOT/src/ont/para-evaluators.c" \
   "$ROOT/src/ont/para-merge.c" \
   "$ROOT/src/ont/user-2d-edit.c" \
