@@ -307,6 +307,13 @@ static void run_para_intent_age_tests(void) {
                          "pathpair version read preserves the default version one");
   tests_assert(tests_has_notify(legacy_target, target_reader_uid),
                "legacy paragraph version read observes its target");
+
+  char overlong_target_path[MAX_PATH_LEN];
+  memset(overlong_target_path, 'x', sizeof(overlong_target_path) - 1);
+  overlong_target_path[sizeof(overlong_target_path) - 1] = 0;
+  tests_assert_equal_num(para_intent_version_age_at_target_path(
+                           target_reader, overlong_target_path, intent), -1,
+                         "linked version path rejects an overlong appended property");
 }
 
 static void run_para_merge_unit_tests(void) {
