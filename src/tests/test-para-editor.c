@@ -297,6 +297,8 @@ static void run_para_intent_age_tests(void) {
   tests_assert(tests_has_notify(linked_target, target_reader_uid),
                "nested target read observes the paragraph");
 
+  tests_assert(object_property_set(intent, "base-ver-edit", "1"),
+               "legacy target age check uses base version one");
   tests_assert(object_property_set(target_holder, "legacy-target",
                                    object_property(legacy_target, "UID")),
                "target holder links to a legacy paragraph without ver-edit");
