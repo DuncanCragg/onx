@@ -305,7 +305,6 @@ void act_grab_control(void){
 
 // Swiping an item left puts it in the inventory, and further left deletes it
 void act_grab_index(uint16_t index, bool delete_too){
-  char* viewing_uid=object_property(user, "viewing");
   char* grab_uid=viewing_item_uid(index);
   if(grab_uid){
     edit_list_prepend(user, "inventory", inventory_object_type(), "list", grab_uid);
@@ -338,7 +337,6 @@ static void sprintf_propname_from_inv_is(char* propname, uint16_t len){
 void act_drop_control(uint16_t control){
   char* drop_uid = object_property_get_n(user, "inventory:list", 1);
   if(drop_uid){
-    char* viewing_uid=object_property(user, "viewing");
     if(control==LIST_ADD_NEW_TOP) edit_list_prepend(user, "viewing", viewing_object_type(), "list", drop_uid);
     else
     if(control==LIST_ADD_NEW_BOT) edit_list_append( user, "viewing", viewing_object_type(), "list", drop_uid);
@@ -363,24 +361,24 @@ void act_drop_index(uint16_t index){
   if(drop_uid){
     char* into_uid = viewing_item_uid(index);
     if(into_uid){
-      char targetis[64];
-      if(page.links.num) snprintf(targetis, 64, "viewing:%s:is",      page.links.types[index-1]);
-      else             snprintf(targetis, 64, "viewing:list:%d:is", index);
-
-      char propname[128];
-      if(object_property_contains(user, targetis, "list")){
-        snprintf(propname, 128, "list");
-      }
-      else sprintf_propname_from_inv_is(propname, 128);
-
-      char into_path[MAX_PATH_LEN];
+      char into_path[MAX_PATH_LEN], targetis[MAX_PATH_LEN];
       bool path_ok = page.links.num?
         snprintf_ok(into_path, sizeof(into_path), "viewing:%s",
                     page.links.types[index-1]):
         snprintf_ok(into_path, sizeof(into_path), "viewing:list:%u", index);
-      char* into_type = object_property_get_n(user, targetis, 1);
-      if(path_ok)
+      path_ok = path_ok &&
+                snprintf_ok(targetis, sizeof(targetis), "%s:is", into_path);
+
+      if(path_ok){
+        char propname[128];
+        if(object_property_contains(user, targetis, "list"))
+          snprintf(propname, sizeof(propname), "list");
+        else
+          sprintf_propname_from_inv_is(propname, sizeof(propname));
+
+        char* into_type = object_property_get_n(user, targetis, 1);
         edit_list_prepend(user, into_path, into_type, propname, drop_uid);
+      }
       edit_delete_at(user, "inventory", inventory_object_type(), "list", 1);
     }
   }
@@ -394,7 +392,6 @@ void act_drop_index(uint16_t index){
 
 static void apply_bcs_set(void){
   if(!page.bcs_set.control) return;
-  char* viewing_uid=object_property(user, "viewing");
   if(page.bcs_set.control == BCS_B) edit_set_int(user, "viewing", viewing_object_type(), "brightness", page.bcs_set.brightness);
   if(page.bcs_set.control == BCS_C) edit_set_int(user, "viewing", viewing_object_type(), "colour",     page.bcs_set.colour);
   if(page.bcs_set.control == BCS_S) edit_set_int(user, "viewing", viewing_object_type(), "softness",   page.bcs_set.softness);
