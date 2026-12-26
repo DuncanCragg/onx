@@ -33,9 +33,6 @@ bool evaluate_para_requests(object* o, void* d) {
   (void)d;
   if(!o || !para_intent_targets(o)) return true;
 
-  char* intent_uid = object_property(o, "Alerted:UID");
-  if(!is_uid(intent_uid)) return true;
-
   /* Alerted is ONN's reference to the object that raised this evaluation.
      Read the intent through that path rather than resolving its UID via cache. */
   int32_t age = para_intent_version_age_at_path(o, "Alerted");
