@@ -62,6 +62,18 @@ The local metadata setters `object_set_evaluator()`, `object_set_cache()` and `o
 
 Existing ONN tests already cover transaction commit/rollback, nested savepoints, linked observations during savepoints, and evaluator abort semantics. The newer ownership and lifecycle invariants still need dedicated tests.
 
+### Direct mutation call-site classification
+
+The production mutation call-site review found these broad groups:
+
+- Startup/build-time graph seeding: `src/ont/onx-u.c`, the board-specific `onx.c` files for the Moon and i-remote builds, and the Nordic dongle startup hook. These writes populate newly created application/device objects before normal operation.
+- Evaluator-owned writes: `src/ont/para-evaluators.c`, `src/ont/logic-evaluators.c`, `src/onp/logic-evaluators.c`, and the board-specific `io-evaluators.c` files predominantly mutate the evaluator's supplied object. The user UI evaluator mutates its own transaction shadow; its helper functions currently obtain that shadow through the temporary global `user` rebinding described below.
+- UI helper writes: `src/ont/user-2d-edit.c` and `src/ont/user-2d-para-edit.c` update generic edit-rule and paragraph-intent objects through `object_transaction()`. `src/ont/responses.c` creates response objects and updates the responses registry. These are the principal production cases that need explicit helper ownership under the proposed model.
+- Construction-time object seeding: `src/ont/user-2d.c` creates new list items/paragraphs, assigns evaluators and seeds initial properties before scheduling their evaluator.
+- Tests: `src/tests/test-onn.c`, `src/tests/test-rules.c` and `src/tests/test-para-editor.c` deliberately exercise cross-object transaction patterns. These are test drivers, not production authority models; their positive cross-object cases will need to be revised when ownership enforcement is introduced.
+
+No additional production path that writes an unrelated evaluator-bearing object was found in this pass. This is a source-level call-site classification, not a claim that enforcement has already been added.
+
 ### Global application object pointers
 
 `src/ont/onx-u.c` defines `object* user` and `object* responses`; `src/ont/onx-u.h` exports them.
@@ -71,6 +83,8 @@ The `user` pointer is not merely a convenient cache of the user object. `evaluat
 The `responses` pointer is used by `src/ont/responses.c` as a registry mapping keys to response UIDs. Startup also records the responses UID on the user and in the `uid-0` configuration object. The existing responses registry is created with `eval_default`; whether it should become an evaluator-less helper under the proposed ownership model needs to be decided during migration.
 
 ## Stages
+
+**Stage 1 — inventory and baseline review: complete.** The audit has classified the current cache access, construction, mutation and evaluator-transaction call sites. Existing tests already cover direct mutation before observation, rejection of direct writes after observation, transaction commit/rollback, nested savepoints, linked-read observation and `peek`. The main missing protection is the new policy itself: lifecycle-aware enforcement, evaluator-to-target authority and helper ownership are not implemented yet.
 
 ### 1. Inventory and baseline tests
 
@@ -89,6 +103,8 @@ The `responses` pointer is used by `src/ont/responses.c` as a registry mapping k
 - Restored persisted objects and remotely received replicas must be live; they must not become permissive merely because they are being loaded.
 - Initially use lifecycle state for tracking and tests, without changing unrelated access behaviour.
 - Resolve how construction interacts with cache publication, persistence and rollback.
+
+**Progress:** the local-only `live` flag and public `object_activate()` / `object_is_live()` API are introduced in PR #30. New local objects start constructing; parsed remote replicas, remote shells, network-received objects and objects loaded from persistence start live. The flag is runtime lifecycle state and is not serialised. This PR does not yet change read or mutation permissions.
 
 **Exit condition:** lifecycle transitions are explicit and tested, including restored and remote objects.
 
