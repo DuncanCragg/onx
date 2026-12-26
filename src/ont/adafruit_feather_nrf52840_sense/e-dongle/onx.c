@@ -26,6 +26,7 @@ const uint16_t onn_database_storage_sector_count =  512; // 2Mb
 void startup_core0_init(){
   log_write("\n------ PCR e-dongle -----\n");
   object_property_set(onn_device_object, "name", "Ada dongle");
+  object_activate(onn_device_object);
 }
 
 void startup_core0_loop(){
