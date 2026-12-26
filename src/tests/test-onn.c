@@ -54,6 +54,7 @@ void test_object_set_up() {
   object* n1=object_new("uid-1", "eval_default", "setup");
   // UID: uid-1  is: setup
   tests_assert(      n1,                                     "object_new created an object");
+  tests_assert(     !object_is_live(n1),                      "new local object starts in construction state");
   tests_assert(      onn_get_from_cache("uid-1")==n1,        "onn_get_from_cache can find uid-1");
   tests_assert(     !onn_get_from_cache("uid-2"),            "onn_get_from_cache can't find uid-2");
 
@@ -63,6 +64,10 @@ void test_object_set_up() {
   tests_assert_equal_num(object_property_length(n1, "is"), 1,     "property 'is' is a single value");
 
                     object_property_set(           n1, "state", "good");
+  tests_assert(     !object_is_live(n1),                      "initial property edits do not activate an object");
+  tests_assert(      object_activate(n1),                     "local object can be explicitly activated");
+  tests_assert(      object_is_live(n1),                      "explicit activation enters the live phase");
+  tests_assert(      object_activate(n1),                     "object activation is idempotent");
   tests_assert(      object_property_is(            n1, "state", "good"), "object_property_is says 'state' is 'good'");
   tests_assert(      object_property_values_equal(n1, "state", "state:1"),
                      "a single value and its first indexed path compare equal");
@@ -781,6 +786,8 @@ void test_remote_object() {
     "UID: uid-remote-evaluator-guard Ver: 1 Devices: uid-remote-owner Eval: eval_remote_replica_test is: test replica");
   tests_assert(remote_with_eval && object_is_remote(remote_with_eval),
                "remote evaluator fixture is recognised as a remote replica");
+  tests_assert(remote_with_eval && object_is_live(remote_with_eval),
+               "remote replicas are live when parsed");
   if(remote_with_eval) {
     char network_text[MAX_OBJ_TEXT_LEN];
     object_to_text(remote_with_eval,network_text,sizeof(network_text),
@@ -1526,6 +1533,8 @@ void test_transactions(){
   target=onn_get_from_cache("uid-transaction-target");
   tests_assert(target!=0,"transaction target reloads from persistence");
   if(!target) return;
+  tests_assert(object_is_live(target),
+               "objects loaded from persistence enter the live phase");
   tests_assert_equal(object_property(target,"alpha"),"one",
                      "persisted transaction retains first property");
   tests_assert_equal(object_property(target,"beta"),"two",
