@@ -143,6 +143,15 @@ void startup_core0_init(){
     compass = onn_get_from_cache(compassuid);
     ledmx   = onn_get_from_cache(ledmxuid);
   }
+
+  /* Both fresh and restored objects are live before evaluators are scheduled. */
+  object_activate(battery);
+  object_activate(bcs);
+  object_activate(compass);
+  object_activate(ledmx);
+  object_activate(uid_0);
+  object_activate(onn_device_object);
+
   time_tick(poll_input_evaluators, 0, 50);
   onn_run_evaluators(ledmxuid, 0);
 }
