@@ -54,6 +54,7 @@ void test_object_set_up() {
   object* n1=object_new("uid-1", "eval_default", "setup");
   // UID: uid-1  is: setup
   tests_assert(      n1,                                     "object_new created an object");
+  tests_assert(     !object_is_live(n1),                      "new local object starts in construction state");
   tests_assert(      onn_get_from_cache("uid-1")==n1,        "onn_get_from_cache can find uid-1");
   tests_assert(     !onn_get_from_cache("uid-2"),            "onn_get_from_cache can't find uid-2");
 
@@ -63,6 +64,10 @@ void test_object_set_up() {
   tests_assert_equal_num(object_property_length(n1, "is"), 1,     "property 'is' is a single value");
 
                     object_property_set(           n1, "state", "good");
+  tests_assert(     !object_is_live(n1),                      "initial property edits do not activate an object");
+  tests_assert(      object_activate(n1),                     "local object can be explicitly activated");
+  tests_assert(      object_is_live(n1),                      "explicit activation enters the live phase");
+  tests_assert(      object_activate(n1),                     "object activation is idempotent");
   tests_assert(      object_property_is(            n1, "state", "good"), "object_property_is says 'state' is 'good'");
   tests_assert(      object_property_values_equal(n1, "state", "state:1"),
                      "a single value and its first indexed path compare equal");
@@ -742,6 +747,7 @@ void test_remote_object() {
   tests_assert(     !object_property(n3, "n*:5:x"), "n3: n*:5:x is null");
 
   object* n5=onn_get_from_cache("uid-5");
+  tests_assert(n5 && object_is_live(n5),"remote shells enter the live phase when created");
   char* n5text="UID: uid-5 Ver: 0 Devices: shell Notify: uid-2 uid-3";
 
   tests_assert_equal(object_to_text(n5,textbuff,TEXTBUFFLEN,OBJECT_TO_TEXT_PERSIST), n5text, "converts remote shell uid-5 to correct text");
@@ -752,6 +758,8 @@ void test_remote_object() {
   object* merge_target=object_new_from(
     "UID: uid-merge-test Ver: 0 Devices: shell Notify: uid-observer-a uid-observer-b");
   tests_assert(merge_target!=0,"creates a remote shell for metadata merge testing");
+  tests_assert(merge_target && object_is_live(merge_target),
+               "parsed remote shells are live before receiving an update");
   if(merge_target){
     char* update_text="UID: uid-merge-test Ver: 1 Devices: uid-x Notify: uid-observer-b uid-observer-c is: remote state: updated";
     object* incoming=object_from_text(update_text,true);
@@ -764,6 +772,8 @@ void test_remote_object() {
                          "replaces the remote Devices metadata");
       tests_assert_equal(object_property(merge_target,"state"),"updated",
                          "replaces remote object properties");
+      tests_assert(object_is_live(merge_target),
+                   "received remote updates leave their replica live");
       char merged_text[MAX_OBJ_TEXT_LEN];
       object_to_text(merge_target,merged_text,sizeof(merged_text),OBJECT_TO_TEXT_PERSIST);
       tests_assert(strstr(merged_text,
@@ -781,6 +791,8 @@ void test_remote_object() {
     "UID: uid-remote-evaluator-guard Ver: 1 Devices: uid-remote-owner Eval: eval_remote_replica_test is: test replica");
   tests_assert(remote_with_eval && object_is_remote(remote_with_eval),
                "remote evaluator fixture is recognised as a remote replica");
+  tests_assert(remote_with_eval && object_is_live(remote_with_eval),
+               "remote replicas are live when parsed");
   if(remote_with_eval) {
     char network_text[MAX_OBJ_TEXT_LEN];
     object_to_text(remote_with_eval,network_text,sizeof(network_text),
@@ -928,6 +940,8 @@ void test_from_text() {
   object* n4=object_new_from(text);
   tests_assert(!!n4, "input text was parsed into an object 1");
   if(!n4) return;
+  tests_assert(!object_is_live(n4),
+               "locally parsed text remains in construction until activated");
 
   tests_assert_equal(    object_property(         n4, "UID"), "uid-4",     "object_new_from parses uid");
   tests_assert_equal_num(object_property_int32(   n4, "Ver"), 321,         "object_new_from parses version");
@@ -1209,6 +1223,12 @@ static bool evaluate_transaction_watcher(object* o, void* data){
   return true;
 }
 
+static bool transaction_attempt_activate(object* shadow, void* context){
+  bool* activated=(bool*)context;
+  *activated=object_activate(shadow);
+  return true;
+}
+
 static bool transaction_abort_after_edit(object* shadow, void* context){
   (void)context;
   static const char* const invalid_values[]={"valid","not valid"};
@@ -1416,6 +1436,14 @@ void test_transactions(){
                          OBJECT_TRANSACTION_FAILED,
                          "observed object rejects a transaction outside its evaluator");
 
+  bool shadow_activated=true;
+  tests_assert_equal_num(run_transaction_in_evaluator(
+                           transaction_attempt_activate,&shadow_activated),
+                         OBJECT_TRANSACTION_UNCHANGED,
+                         "lifecycle activation does not change transaction properties");
+  tests_assert(!shadow_activated && !object_is_live(target),
+               "transaction shadows cannot activate their owning object");
+
   transaction_evaluator_request notify_request={
     .notify_uid="uid-transaction-watcher",
     .notify_result=OBJECT_EDIT_FAILED
@@ -1526,6 +1554,8 @@ void test_transactions(){
   target=onn_get_from_cache("uid-transaction-target");
   tests_assert(target!=0,"transaction target reloads from persistence");
   if(!target) return;
+  tests_assert(object_is_live(target),
+               "objects loaded from persistence enter the live phase");
   tests_assert_equal(object_property(target,"alpha"),"one",
                      "persisted transaction retains first property");
   tests_assert_equal(object_property(target,"beta"),"two",
