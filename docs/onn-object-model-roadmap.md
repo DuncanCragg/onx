@@ -37,18 +37,18 @@ Nested property traversal is already the ONN observation mechanism. A linked pat
 
 The existing ONN tests cover ordinary linked-read observation, `peek` not observing its target, and a linked observation surviving a failed nested savepoint (`src/tests/test-onn.c`, around the linked-read tests near lines 1561–1625).
 
-The initial production call-site scan found these application-level uses of `onn_get_from_cache()` that need individual treatment:
+The production application-level uses still requiring individual treatment are:
 
 - `src/ont/para-evaluators.c`: resolves the intent UID carried by `Alerted:UID`.
-- `src/ont/responses.c`: resolves a response object from the response registry.
+- `src/ont/responses.c`: resolves a response object from the response registry. The caller returns and mutates this object, so replacing the lookup cleanly depends on the helper-ownership/transaction API work.
 - `src/ont/user-2d-para-edit.c`: resolves paragraph targets for edit/reconciliation and view operations.
-- `src/ont/user-2d-editor.c`: resolves the currently viewed object for direct editing.
-- `src/ont/user-2d-draw-message.c`: resolves the selected message to determine whether it is editable.
 - `src/ont/user-2d-edit.c`: resolves an edit target to obtain its current version before submitting an edit request.
+
+PR #32 removes the two UI message call sites: `user-2d-draw-message.c` now checks locality through the linked `Devices` path, and `user-2d-editor.c` reads message text and locality through the `viewing` link. The ONN regression test verifies that reading the terminal `Devices` metadata through a lower-case link still observes the linked object.
 
 There are also uses that belong to ONN internals or explicit startup/restore paths, including UID existence checks during creation, linked-path resolution, locality/shell helpers, evaluator dispatch, network receive/merge, and initial restoration in `src/ont/onx-u.c` and board-specific `onx.c` files. Those should be classified explicitly rather than mechanically replaced.
 
-This is an initial call-site map, not yet a final allow-list. In particular, `onn_get_from_cache()` is more than a memory lookup: it can load an object from persistence and cache it.
+This is a source-level call-site map, not yet a final allow-list. In particular, `onn_get_from_cache()` is more than a memory lookup: it can load an object from persistence and cache it.
 
 ### Mutation and transaction authority
 
@@ -115,6 +115,8 @@ The `responses` pointer is used by `src/ont/responses.c` as a registry mapping k
 - Ensure normal linked reads establish observations for the objects traversed by multi-hop paths.
 - Restrict `onn_get_from_cache()` to ONN internals, initialisation and tests, with enforcement and regression tests.
 - Check that the migration does not accidentally suppress required Notify subscriptions or introduce unwanted ones.
+
+**Progress:** PR #32 begins the migration in UI message handling. Locality is determined by reading `Devices` through the existing user-to-message link; message text is read through `viewing:text` rather than resolving the target object from its UID. The new test covers observation when the terminal property is ONN metadata (`Devices`). Remaining application call sites are listed above.
 
 **Exit condition:** production code no longer uses unrestricted cache lookup outside the declared privileged areas.
 
