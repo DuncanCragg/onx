@@ -747,6 +747,7 @@ void test_remote_object() {
   tests_assert(     !object_property(n3, "n*:5:x"), "n3: n*:5:x is null");
 
   object* n5=onn_get_from_cache("uid-5");
+  tests_assert(n5 && object_is_live(n5),"remote shells enter the live phase when created");
   char* n5text="UID: uid-5 Ver: 0 Devices: shell Notify: uid-2 uid-3";
 
   tests_assert_equal(object_to_text(n5,textbuff,TEXTBUFFLEN,OBJECT_TO_TEXT_PERSIST), n5text, "converts remote shell uid-5 to correct text");
@@ -757,6 +758,8 @@ void test_remote_object() {
   object* merge_target=object_new_from(
     "UID: uid-merge-test Ver: 0 Devices: shell Notify: uid-observer-a uid-observer-b");
   tests_assert(merge_target!=0,"creates a remote shell for metadata merge testing");
+  tests_assert(merge_target && object_is_live(merge_target),
+               "parsed remote shells are live before receiving an update");
   if(merge_target){
     char* update_text="UID: uid-merge-test Ver: 1 Devices: uid-x Notify: uid-observer-b uid-observer-c is: remote state: updated";
     object* incoming=object_from_text(update_text,true);
@@ -769,6 +772,8 @@ void test_remote_object() {
                          "replaces the remote Devices metadata");
       tests_assert_equal(object_property(merge_target,"state"),"updated",
                          "replaces remote object properties");
+      tests_assert(object_is_live(merge_target),
+                   "received remote updates leave their replica live");
       char merged_text[MAX_OBJ_TEXT_LEN];
       object_to_text(merge_target,merged_text,sizeof(merged_text),OBJECT_TO_TEXT_PERSIST);
       tests_assert(strstr(merged_text,
@@ -935,6 +940,8 @@ void test_from_text() {
   object* n4=object_new_from(text);
   tests_assert(!!n4, "input text was parsed into an object 1");
   if(!n4) return;
+  tests_assert(!object_is_live(n4),
+               "locally parsed text remains in construction until activated");
 
   tests_assert_equal(    object_property(         n4, "UID"), "uid-4",     "object_new_from parses uid");
   tests_assert_equal_num(object_property_int32(   n4, "Ver"), 321,         "object_new_from parses version");
