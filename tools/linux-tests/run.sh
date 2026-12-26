@@ -16,10 +16,14 @@ cc "${CFLAGS[@]}" \
   "$ROOT/src/lib/properties.c" \
   "$ROOT/src/lib/value.c" \
   "$ROOT/src/lib/database.c" \
+  "$ROOT/src/lib/chunkbuf.c" \
   "$ROOT/src/lib/tests.c" \
   "$ROOT/src/tests/test-list.c" \
   "$ROOT/src/tests/test-properties.c" \
   "$ROOT/src/tests/test-value.c" \
+  "$ROOT/src/tests/test-database.c" \
+  "$ROOT/src/tests/database-storage-test.c" \
+  "$ROOT/src/tests/test-chunkbuf.c" \
   "$ROOT/src/onn/onn.c" \
   "$ROOT/src/onp/logic-evaluators.c" \
   "$ROOT/src/onr/rules.c" \
