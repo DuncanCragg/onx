@@ -360,7 +360,7 @@ void init_onx(){
     responses = onn_get_from_cache(responsesuid);
   }
 
-  /* The device object is recreated by device_init() on each boot. */
+  /* The device object also needs activation when the app graph was restored. */
   object_activate(onn_device_object);
 
   onn_run_evaluators(batteryuid, 0);
