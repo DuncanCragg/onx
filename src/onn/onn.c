@@ -528,6 +528,24 @@ char* object_property_peek(object* n, char* path) {
   return object_property_observe(n, path, false);
 }
 
+bool object_path_is_local(object* n, char* path) {
+  if(!n || !path || !*path) return false;
+
+  char* uid=object_property(n,path);
+  if(!is_uid(uid)) return false;
+
+  object* target=0;
+  if(n->transaction && value_is(n->uid,uid)) {
+    /* As in nested_property_item(), stage self-observation on the shadow so
+       the transaction commit does not overwrite an update to the cached object. */
+    list_vals_set_add(n->notifies,value_string(n->uid));
+    target=n;
+  }
+  else target=find_object(uid,value_string(n->uid),true);
+
+  return object_is_local(target);
+}
+
 char* object_property_values_into(object* n, char* path,
                                    char* buffer, size_t size) {
   if(!buffer || !size) return 0;
