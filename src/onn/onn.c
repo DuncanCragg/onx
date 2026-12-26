@@ -2689,6 +2689,7 @@ void onn_recv_object(object* n) {
 
     object_free(n);
   }
+  o->live=true;
   if(object_is_remote_device(o)){
     add_notify(o, value_string(onn_device_object->uid));
     add_notify(onn_device_object, value_string(o->uid));
