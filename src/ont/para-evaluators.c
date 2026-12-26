@@ -35,10 +35,10 @@ bool evaluate_para_requests(object* o, void* d) {
 
   char* intent_uid = object_property(o, "Alerted:UID");
   if(!is_uid(intent_uid)) return true;
-  object* intent = onn_get_from_cache(intent_uid);
-  if(!intent) return true;
 
-  int32_t age = para_intent_version_age(o, intent);
+  /* Alerted is ONN's reference to the object that raised this evaluation.
+     Read the intent through that path rather than resolving its UID via cache. */
+  int32_t age = para_intent_version_age_at_path(o, "Alerted");
   if(age < 0 || age > PARA_INTENT_MAX_AGE) return true;
 
   para_sequence_workspace* work = para_sequence_work();
@@ -47,8 +47,8 @@ bool evaluate_para_requests(object* o, void* d) {
   para_sequence* current = &work->current;
   para_sequence* merged = &work->merged;
 
-  if(!para_sequence_from_property(base, intent, "base-text") ||
-     !para_sequence_from_property(desired, intent, "text") ||
+  if(!para_sequence_from_property(base, o, "Alerted:base-text") ||
+     !para_sequence_from_property(desired, o, "Alerted:text") ||
      !para_sequence_from_property(current, o, "text"))
     return true;
 
