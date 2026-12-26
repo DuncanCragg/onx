@@ -66,4 +66,9 @@ int32_t para_intent_version_age(object* target, object* intent);
 /* As above, but read base-ver-edit through a link path rooted at target. */
 int32_t para_intent_version_age_at_path(object* target, char* intent_path);
 
+/* As above, but resolve the paragraph itself through a linked path rooted
+   at root; the intent remains an explicitly supplied local helper object. */
+int32_t para_intent_version_age_at_target_path(object* root, char* target_path,
+                                                object* intent);
+
 #endif
