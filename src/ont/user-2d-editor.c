@@ -11,7 +11,7 @@ static bool editor_is_message(void){
 
 static bool message_edit_word(const char* word, uint16_t index, bool deleting){
   char* uid = object_property(user, "viewing");
-  if(!is_uid(uid) || object_property_length(user, "viewing:Devices") ||
+  if(!is_uid(uid) || !object_path_is_local(user, "viewing") ||
      (deleting && !word)) return false;
 
   uint16_t count = object_pathpair_length(user, "viewing", "text");
