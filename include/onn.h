@@ -70,6 +70,14 @@ object* object_new(char* uid, char* evaluator, char* is);
 /** create a new local Object from text. */
 object* object_new_from(char* text);
 
+/** Mark a newly created object live after its initial properties are set.
+    Activation is one-way and idempotent. Restored and remote objects are live
+    automatically. */
+bool object_activate(object* n);
+
+/** Query whether an object has entered its live phase. */
+bool object_is_live(object* n);
+
 /** re-set evaluator callback. */
 void object_set_evaluator(object* n, char* evaluator);
 
