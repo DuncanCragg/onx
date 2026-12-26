@@ -40,9 +40,12 @@ idf_component_register(
     "../../../../ont/user-2d-para-edit.c"
     "../../../../ont/responses.c"
 
+    "../../../../tests/test-value.c"
     "../../../../tests/test-list.c"
     "../../../../tests/test-properties.c"
-    "../../../../tests/test-value.c"
+    "../../../../tests/test-database.c"
+    "../../../../tests/database-storage-test.c"
+    "../../../../tests/test-chunkbuf.c"
     "../../../../tests/test-onn.c"
     "../../../../tests/test-rules.c"
     "../../../../tests/test-para-editor.c"
