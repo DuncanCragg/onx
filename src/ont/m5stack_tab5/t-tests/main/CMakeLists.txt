@@ -47,6 +47,7 @@ idf_component_register(
     "../../../../tests/database-storage-test.c"
     "../../../../tests/test-chunkbuf.c"
     "../../../../tests/test-onn.c"
+    "../../../../tests/test-helpers.c"
     "../../../../tests/test-rules.c"
     "../../../../tests/test-para-editor.c"
     "../../../../tests/test-ui-state.c"
