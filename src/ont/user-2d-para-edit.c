@@ -152,10 +152,18 @@ static void para_mark_edit_error(object* request, const char* error) {
   (void)object_transaction(request, set_para_edit_error, &update);
 }
 
+static bool para_pathpair_fits(const char* target_path, const char* property) {
+  if(!target_path || !property) return false;
+  size_t path_len = strlen(target_path);
+  size_t property_len = strlen(property);
+  return property_len + 1 < MAX_PATH_LEN &&
+         path_len < MAX_PATH_LEN - property_len - 1;
+}
+
 static bool para_sequence_from_target_path(para_sequence* sequence,
                                            object* root,
                                            char* target_path) {
-  if(!sequence || !root || !target_path) return false;
+  if(!sequence || !root || !para_pathpair_fits(target_path, "text")) return false;
   sequence->n = object_pathpair_length(root, target_path, "text");
   if(sequence->n > PARA_MERGE_MAX) return false;
   for(uint16_t i = 0; i < sequence->n; i++) {
@@ -167,7 +175,7 @@ static bool para_sequence_from_target_path(para_sequence* sequence,
 }
 
 static char* para_target_version_at_path(object* root, char* target_path) {
-  if(!root || !target_path) return 0;
+  if(!root || !para_pathpair_fits(target_path, "ver-edit")) return 0;
   char* version = object_pathpair_get_n(root, target_path, "ver-edit", 1);
   return version? version: "1";
 }
