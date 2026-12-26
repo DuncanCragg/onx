@@ -341,7 +341,6 @@ void init_onx(){
     object_activate(message3);
     object_activate(about);
     object_activate(uid_0);
-    object_activate(onn_device_object);
 
   } else {
 
@@ -360,6 +359,10 @@ void init_onx(){
     user      = onn_get_from_cache(useruid);
     responses = onn_get_from_cache(responsesuid);
   }
+
+  /* The device object is recreated by device_init() on each boot. */
+  object_activate(onn_device_object);
+
   onn_run_evaluators(batteryuid, 0);
   onn_run_evaluators(clockuid, 0);
   onn_run_evaluators(backlightuid, 0);
