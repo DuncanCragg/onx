@@ -319,6 +319,7 @@ void init_onx(){
 
     /* The initial object graph is complete. From here on these objects are live. */
     object_activate(responses);
+    object_activate(user);
     object_activate(battery);
     object_activate(touch);
     object_activate(motion);
