@@ -1176,6 +1176,8 @@ void test_persistence() {
      retrieves it from the database, without application-side activation. */
   onn_set_evaluators("eval_restored_activation", evaluate_restored_activation, 0);
   object* restore_target=object_new(0,"eval_restored_activation","restored-activation");
+  tests_assert(restore_target!=0,"activation test object is created");
+  if(!restore_target) return;
   char restore_uid[MAX_UID_LEN];
   snprintf(restore_uid,sizeof(restore_uid),"%s",object_property(restore_target,"UID"));
   onn_persist_flush();
