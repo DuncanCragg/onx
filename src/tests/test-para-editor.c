@@ -218,18 +218,31 @@ static void run_para_intent_age_tests(void) {
                "version target starts at 33");
   tests_assert(object_property_set(intent, "base-ver-edit", "33"),
                "intent records base version 33");
+  char target_uid[MAX_UID_LEN], intent_uid[MAX_UID_LEN];
+  snprintf(target_uid, sizeof(target_uid), "%s", object_property(target, "UID"));
+  snprintf(intent_uid, sizeof(intent_uid), "%s", object_property(intent, "UID"));
+  tests_assert(object_property_set(target, "intent", intent_uid),
+               "version target links to its intent");
   tests_assert_equal_num(para_intent_version_age(target, intent), 0,
                          "an intent based on the current version has age zero");
+  tests_assert_equal_num(para_intent_version_age_at_path(target, "intent"), 0,
+                         "intent age can be read through a linked path");
+  tests_assert(tests_has_notify(intent, target_uid),
+               "reading linked intent version observes the intent");
 
   tests_assert(object_property_set(target, "ver-edit", "34"),
                "version target advances once");
   tests_assert_equal_num(para_intent_version_age(target, intent), 1,
                          "one intervening paragraph edit is within the freshness window");
+  tests_assert_equal_num(para_intent_version_age_at_path(target, "intent"), 1,
+                         "linked intent age reflects the updated target version");
 
   tests_assert(object_property_set(target, "ver-edit", "35"),
                "version target advances twice");
   tests_assert_equal_num(para_intent_version_age(target, intent), 2,
                          "two intervening paragraph edits put the intent outside the window");
+  tests_assert_equal_num(para_intent_version_age_at_path(target, "intent"), 2,
+                         "linked intent age also rejects an over-age base");
 
   tests_assert(object_property_set(intent, "base-ver-edit", "36"),
                "future intent base can be represented");
