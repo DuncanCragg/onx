@@ -875,11 +875,11 @@ void run_para_editor_tests(void) {
   tests_assert_property_values_equal(long_input, "text", "short text",
                      "overlong incoming word does not partially alter the paragraph");
 
-  /* A disconnected sender must not treat its remote replica as the
-     authoritative paragraph. The intent remains pending until the owner
-     processes it and syncs the changed paragraph back. */
+  /* A disconnected sender has only a remote paragraph replica. Its local
+     intent is forwarded through ONP to the owning device; the sender keeps
+     the edit pending until the owner's updated paragraph comes back. */
   object* offline_para=object_new_from(
-    "UID: uid-para-offline-target Ver: 1 Devices: uid-offline-owner Eval: eval_para_editor_test is: para editable ver-edit: 1 text: cat sat mat");
+    "UID: uid-para-offline-target Ver: 1 Devices: uid-offline-owner is: para editable ver-edit: 1 text: cat sat mat");
   tests_assert(offline_para && object_is_remote(offline_para),
                "offline paragraph fixture is a remote replica");
   if(offline_para) {
