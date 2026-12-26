@@ -152,11 +152,36 @@ static void para_mark_edit_error(object* request, const char* error) {
   (void)object_transaction(request, set_para_edit_error, &update);
 }
 
-static bool para_reset_base(object* request, object* target, char* target_uid) {
+static bool para_linked_property_path(char* output, size_t size,
+                                      const char* target_path,
+                                      const char* property) {
+  return output && target_path && property &&
+         snprintf_ok(output, size, "%s:%s", target_path, property);
+}
+
+static bool para_sequence_from_target_path(para_sequence* sequence,
+                                           object* root,
+                                           const char* target_path) {
+  char text_path[MAX_PATH_LEN];
+  return root && para_linked_property_path(text_path, sizeof(text_path),
+                                           target_path, "text") &&
+         para_sequence_from_property(sequence, root, text_path);
+}
+
+static char* para_target_version_at_path(object* root, const char* target_path) {
+  char version_path[MAX_PATH_LEN];
+  if(!root || !para_linked_property_path(version_path, sizeof(version_path),
+                                          target_path, "ver-edit")) return 0;
+  char* version = object_property(root, version_path);
+  return version? version: "1";
+}
+
+static bool para_reset_base(object* root, char* target_path,
+                            object* request, char* target_uid) {
   para_sequence text = {0};
-  if(!para_sequence_from_property(&text, target, "text")) return false;
-  char* version = object_property(target, "ver-edit");
-  if(!version) version = "1";
+  if(!para_sequence_from_target_path(&text, root, target_path)) return false;
+  char* version = para_target_version_at_path(root, target_path);
+  if(!version) return false;
   return para_update_intent(request, &text, &text, version, target_uid);
 }
 
@@ -172,17 +197,19 @@ typedef enum {
 /* Inspect the local intent against the paragraph visible on this device.
    The shared merge workspace is consumed immediately by the caller. */
 static para_local_intent_state para_inspect_intent(
-    object* target, object* request, para_sequence_workspace** workspace) {
-  if(!target || !request || !object_property(request, "base-ver-edit"))
+    object* root, char* target_path, object* request,
+    para_sequence_workspace** workspace) {
+  if(!root || !target_path || !request ||
+     !object_property(request, "base-ver-edit"))
     return PARA_LOCAL_INTENT_LIMIT;
 
   para_sequence_workspace* work = para_sequence_work();
   if(workspace) *workspace = work;
 
-  int32_t age = para_intent_version_age(target, request);
+  int32_t age = para_intent_version_age_at_target_path(root, target_path, request);
   if(!para_sequence_from_property(&work->base, request, "base-text") ||
      !para_sequence_from_property(&work->desired, request, "text") ||
-     !para_sequence_from_property(&work->current, target, "text"))
+     !para_sequence_from_target_path(&work->current, root, target_path))
     return PARA_LOCAL_INTENT_LIMIT;
 
   para_merge_result result = para_sequence_merge3(
@@ -245,12 +272,11 @@ static void para_request_send(object* request, char* target_uid,
   (void)object_transaction(request, increment_para_notify_ping, &update);
 }
 
-static void para_request_finish_update(object* request, char* target_uid,
-                                       object* target) {
+static void para_request_finish_update(object* root, char* target_path,
+                                       object* request, char* target_uid) {
   if(object_property_values_equal(request, "base-text", "text")) return;
-  char* version = object_property(target, "ver-edit");
-  if(!version) version = "1";
-  para_request_send(request, target_uid, version, true);
+  char* version = para_target_version_at_path(root, target_path);
+  if(version) para_request_send(request, target_uid, version, true);
 }
 
 /* Reconcile the UI-owned intent against the paragraph currently visible here.
@@ -258,15 +284,17 @@ static void para_request_finish_update(object* request, char* target_uid,
    local request. Any compatible unsatisfied request is rebased onto the latest
    visible version and retried; the target still enforces its N=1 acceptance
    window on each individual delivery. */
-static void para_reconcile_intent(char* target_uid, object* target,
-                                  object* request, bool send) {
-  if(!target_uid || !target || !request ||
+static void para_reconcile_intent(char* target_uid, object* root,
+                                  char* target_path, object* request,
+                                  bool send) {
+  if(!target_uid || !root || !target_path || !request ||
      !object_property(request, "base-ver-edit")) return;
 
   para_sequence_workspace* work = 0;
-  para_local_intent_state state = para_inspect_intent(target, request, &work);
-  char* version = object_property(target, "ver-edit");
-  if(!version) version = "1";
+  para_local_intent_state state =
+    para_inspect_intent(root, target_path, request, &work);
+  char* version = para_target_version_at_path(root, target_path);
+  if(!version) return;
 
   switch(state) {
     case PARA_LOCAL_INTENT_SATISFIED:
@@ -304,11 +332,12 @@ static void para_reconcile_intent(char* target_uid, object* target,
   }
 }
 
-static void submit_para_edit(char* target_uid,
+static void submit_para_edit(object* root, char* target_path,
                              para_text_operation operation, uint16_t index,
                              const char* value, const char* expected) {
-  object* target = target_uid? onn_get_from_cache(target_uid): 0;
-  if(!target) return;
+  if(!root || !target_path) return;
+  char* target_uid = object_property(root, target_path);
+  if(!target_uid) return;
   object* request = get_or_make_response_for(target_uid,
                                             "para-edit-intent-",
                                             "para edit intent",
@@ -317,7 +346,8 @@ static void submit_para_edit(char* target_uid,
 
   bool reset = object_property(request, "edit-error") != 0;
   if(!reset && object_property(request, "base-ver-edit")) {
-    para_local_intent_state state = para_inspect_intent(target, request, 0);
+    para_local_intent_state state =
+      para_inspect_intent(root, target_path, request, 0);
     reset = state == PARA_LOCAL_INTENT_CONFLICT ||
             state == PARA_LOCAL_INTENT_STALE ||
             state == PARA_LOCAL_INTENT_LIMIT;
@@ -326,16 +356,16 @@ static void submit_para_edit(char* target_uid,
   if(reset) {
     /* A new explicit user action resolves a failed, stale or conflicted
        intent by starting afresh from the paragraph as it exists now. */
-    if(!para_reset_base(request, target, target_uid)) {
+    if(!para_reset_base(root, target_path, request, target_uid)) {
       para_mark_edit_error(request, "limit");
       return;
     }
   }
   else {
-    para_reconcile_intent(target_uid, target, request, false);
+    para_reconcile_intent(target_uid, root, target_path, request, false);
     /* Reconciliation may have discovered a stale or unrepresentable intent. */
     if(object_property(request, "edit-error") &&
-       !para_reset_base(request, target, target_uid)) {
+       !para_reset_base(root, target_path, request, target_uid)) {
       para_mark_edit_error(request, "limit");
       return;
     }
@@ -343,7 +373,7 @@ static void submit_para_edit(char* target_uid,
 
   bool fresh = !object_property(request, "base-ver-edit") ||
                object_property_values_equal(request, "base-text", "text");
-  if(fresh && !para_reset_base(request, target, target_uid)) {
+  if(fresh && !para_reset_base(root, target_path, request, target_uid)) {
     para_mark_edit_error(request, "limit");
     return;
   }
@@ -352,7 +382,7 @@ static void submit_para_edit(char* target_uid,
     return;
   }
 
-  para_request_finish_update(request, target_uid, target);
+  para_request_finish_update(root, target_path, request, target_uid);
 }
 
 /* Explicit maintenance belongs to the UI evaluation/draw pass, not the
@@ -360,42 +390,44 @@ static void submit_para_edit(char* target_uid,
 void para_text_view_maintain(char* path) {
   char* target_uid = object_property(user, path);
   object* request = target_uid? para_edit_intent_for(target_uid): 0;
-  object* target = target_uid? onn_get_from_cache(target_uid): 0;
-  if(request && target)
-    para_reconcile_intent(target_uid, target, request, true);
+  if(request && target_uid)
+    para_reconcile_intent(target_uid, user, path, request, true);
 }
 
 // ------------------------------------------------------------
 
-void para_edit_set(char* target_uid, char* val) {
-  if(!target_uid || !val) return;
-  submit_para_edit(target_uid, PARA_SET_TEXT, 0, val, 0);
+void para_edit_set(object* root, char* target_path, char* val) {
+  if(!root || !target_path || !val) return;
+  submit_para_edit(root, target_path, PARA_SET_TEXT, 0, val, 0);
 }
 
-void para_edit_prepend(char* target_uid, char* val) {
-  if(!target_uid || !val) return;
-  submit_para_edit(target_uid, PARA_PREPEND_TEXT, 0, val, 0);
+void para_edit_prepend(object* root, char* target_path, char* val) {
+  if(!root || !target_path || !val) return;
+  submit_para_edit(root, target_path, PARA_PREPEND_TEXT, 0, val, 0);
 }
 
-void para_edit_append(char* target_uid, char* val) {
-  if(!target_uid || !val) return;
-  submit_para_edit(target_uid, PARA_APPEND_TEXT, 0, val, 0);
+void para_edit_append(object* root, char* target_path, char* val) {
+  if(!root || !target_path || !val) return;
+  submit_para_edit(root, target_path, PARA_APPEND_TEXT, 0, val, 0);
 }
 
-void para_edit_insert(char* target_uid, uint16_t index, char* val) {
-  if(!target_uid || !val) return;
-  submit_para_edit(target_uid, PARA_INSERT_TEXT, index, val, 0);
+void para_edit_insert(object* root, char* target_path, uint16_t index, char* val) {
+  if(!root || !target_path || !val) return;
+  submit_para_edit(root, target_path, PARA_INSERT_TEXT, index, val, 0);
 }
 
-void para_edit_delete_at(char* target_uid, uint16_t index) {
-  if(!target_uid) return;
-  submit_para_edit(target_uid, PARA_DELETE_TEXT, index, 0, 0);
+void para_edit_delete_at(object* root, char* target_path, uint16_t index) {
+  if(!root || !target_path) return;
+  submit_para_edit(root, target_path, PARA_DELETE_TEXT, index, 0, 0);
 }
 
-void para_edit_delete_this(char* target_uid, uint16_t index, char* val) {
-  if(!target_uid || !val) return;
-  submit_para_edit(target_uid, PARA_DELETE_EXPECTING_TEXT, index, 0, val);
+void para_edit_delete_this(object* root, char* target_path,
+                           uint16_t index, char* val) {
+  if(!root || !target_path || !val) return;
+  submit_para_edit(root, target_path, PARA_DELETE_EXPECTING_TEXT, index, 0, val);
 }
+
+// ------------------------------------------------------------
 
 // ------------------------------------------------------------
 
@@ -411,15 +443,15 @@ static para_text_view the_para_view;
 para_text_view* para_text_view_of(char* path) {
   char* target_uid = object_property(user, path);
   object* request = target_uid? para_edit_intent_for(target_uid): 0;
-  object* target = target_uid? onn_get_from_cache(target_uid): 0;
 
   bool error = request && object_property(request, "edit-error");
   bool conflict = false;
   bool pending = request && !error &&
                  !object_property_values_equal(request, "base-text", "text");
 
-  if(request && target && pending && !error) {
-    para_local_intent_state state = para_inspect_intent(target, request, 0);
+  if(request && target_uid && pending && !error) {
+    para_local_intent_state state =
+      para_inspect_intent(user, path, request, 0);
     conflict = state == PARA_LOCAL_INTENT_CONFLICT;
     if(state == PARA_LOCAL_INTENT_STALE ||
        state == PARA_LOCAL_INTENT_LIMIT)
