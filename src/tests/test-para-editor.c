@@ -94,28 +94,37 @@ static bool set_para_test_response_mapping(object* shadow, void* context){
 /* Simulate UI events from an evaluator. These handlers transact other
    observed objects, just as the real user evaluator does. */
 static bool evaluate_para_test_driver(object* shadow, void* context){
-  (void)shadow;
   const para_test_action* action=context;
   if(!action) return true;
 
   switch(action->type){
     case PARA_TEST_APPEND:
-      para_edit_append(action->uid,action->value);
+      tests_assert(object_property_set(shadow,"edit-target",action->uid),
+                   "paragraph edit driver links to its target");
+      para_edit_append(shadow,"edit-target",action->value);
       break;
     case PARA_TEST_APPEND_AND_VIEW:
-      para_edit_append(action->uid,action->value);
+      tests_assert(object_property_set(shadow,"edit-target",action->uid),
+                   "paragraph edit driver links to its target");
+      para_edit_append(shadow,"edit-target",action->value);
       /* Capture the optimistic view before the queued target notification is
          dispatched by the next ONN loop. */
       para_test_view_result=para_text_view_of("viewing");
       break;
     case PARA_TEST_INSERT:
-      para_edit_insert(action->uid,action->index,action->value);
+      tests_assert(object_property_set(shadow,"edit-target",action->uid),
+                   "paragraph edit driver links to its target");
+      para_edit_insert(shadow,"edit-target",action->index,action->value);
       break;
     case PARA_TEST_DELETE_THIS:
-      para_edit_delete_this(action->uid,action->index,action->expected);
+      tests_assert(object_property_set(shadow,"edit-target",action->uid),
+                   "paragraph edit driver links to its target");
+      para_edit_delete_this(shadow,"edit-target",action->index,action->expected);
       break;
     case PARA_TEST_SET:
-      para_edit_set(action->uid,action->value);
+      tests_assert(object_property_set(shadow,"edit-target",action->uid),
+                   "paragraph edit driver links to its target");
+      para_edit_set(shadow,"edit-target",action->value);
       break;
     case PARA_TEST_EDIT_INT:
       tests_assert(object_property_set(shadow, "edit-target", action->uid),
@@ -151,7 +160,9 @@ static bool evaluate_para_test_driver(object* shadow, void* context){
       para_test_view_result=para_text_view_of("viewing");
       break;
     case PARA_TEST_REBASE_SETUP: {
-      para_edit_insert(action->uid,action->index,action->value);
+      tests_assert(object_property_set(shadow,"edit-target",action->uid),
+                   "paragraph edit driver links to its target");
+      para_edit_insert(shadow,"edit-target",action->index,action->value);
       object* target=onn_get_from_cache(action->uid);
       para_test_target_update update={"the wild fat cat sat on me","2"};
       tests_assert(object_transaction(target,apply_para_test_target_update,&update)!=
@@ -164,8 +175,12 @@ static bool evaluate_para_test_driver(object* shadow, void* context){
       break;
     }
     case PARA_TEST_RETRY_THROTTLE: {
-      para_edit_append(action->uid,"x");
-      para_edit_append(action->value,"y");
+      tests_assert(object_property_set(shadow,"edit-target",action->uid),
+                   "paragraph edit driver links to first retry target");
+      para_edit_append(shadow,"edit-target","x");
+      tests_assert(object_property_set(shadow,"edit-target",action->value),
+                   "paragraph edit driver links to second retry target");
+      para_edit_append(shadow,"edit-target","y");
       object* a=para_edit_intent_for(action->uid);
       object* b=para_edit_intent_for(action->value);
       int a0=object_property_int32(a,"notify-ping");
@@ -262,6 +277,18 @@ static void run_para_intent_age_tests(void) {
                          "linked intent age is read through its path");
   tests_assert(tests_has_notify(intent, linked_target_uid),
                "linked intent age read observes the intent");
+
+  object* target_reader = object_new(0, 0, "linked paragraph target reader");
+  char target_reader_uid[MAX_UID_LEN];
+  snprintf(target_reader_uid, sizeof(target_reader_uid), "%s",
+           object_property(target_reader, "UID"));
+  tests_assert(object_property_set(target_reader, "target", linked_target_uid),
+               "target reader links to the paragraph");
+  tests_assert_equal_num(para_intent_version_age_at_target_path(
+                           target_reader, "target", intent), 1,
+                         "paragraph version age can read its target through a link");
+  tests_assert(tests_has_notify(linked_target, target_reader_uid),
+               "linked target version read observes the paragraph");
 }
 
 static void run_para_merge_unit_tests(void) {
@@ -439,6 +466,10 @@ void run_para_editor_tests(void) {
                      "paragraph starts with ver-edit 1");
 
   run_para_test_action((para_test_action){.type=PARA_TEST_APPEND_AND_VIEW,.uid=para_uid,.value="rug"});
+  tests_assert(tests_has_notify(para, para_test_driver_uid),
+               "paragraph edit submission observes its linked target");
+  tests_assert(tests_has_notify(para, useruid),
+               "paragraph view observes its linked target");
   char intent_key[MAX_UID_LEN + 32];
   snprintf(intent_key, sizeof(intent_key), "para-edit-intent-%s", para_uid);
   object* intent = onn_get_from_cache(object_property(responses, intent_key));
