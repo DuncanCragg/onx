@@ -22,9 +22,12 @@ extern void onn_recv_object(object* n);
 char textbuff[TEXTBUFFLEN];
 
 uint8_t evaluate_setup_called=0;
+void* evaluate_setup_data=0;
+static int activation_data_marker;
 
 bool evaluate_setup(object* n1, void* d) {
   evaluate_setup_called++;
+  evaluate_setup_data=d;
   return true;
 }
 
@@ -68,6 +71,13 @@ void test_object_set_up() {
   tests_assert(      object_activate(n1),                     "local object can be explicitly activated");
   tests_assert(      object_is_live(n1),                      "explicit activation enters the live phase");
   tests_assert(      object_activate(n1),                     "object activation is idempotent");
+
+  object* n_data=object_new(0, "eval_default", "setup");
+  tests_assert(      n_data!=0,                               "object for initial evaluator data is created");
+  tests_assert(      object_activate_with_data(n_data,&activation_data_marker),
+                     "activation can supply initial evaluator data");
+  tests_assert(      object_activate_with_data(n_data,&activation_data_marker),
+                     "repeated activation queues the same evaluator request only once");
   tests_assert(      object_property_is(            n1, "state", "good"), "object_property_is says 'state' is 'good'");
   tests_assert(      object_property_values_equal(n1, "state", "state:1"),
                      "a single value and its first indexed path compare equal");
@@ -1079,6 +1089,15 @@ bool evaluate_persistence_timer(object* n4, void* d) {
   return true;
 }
 
+static uint8_t evaluate_restored_activation_called=0;
+
+bool evaluate_restored_activation(object* n, void* d) {
+  (void)n;
+  (void)d;
+  evaluate_restored_activation_called++;
+  return true;
+}
+
 void test_persistence() {
 
   log_write("\n------------ Persistence ----------------\n\n");
@@ -1152,6 +1171,25 @@ void test_persistence() {
   onn_persist_reload();
   onn_show_cache();
   onn_show_notify();
+
+  /* A persisted local object is activated and evaluated as soon as ONN
+     retrieves it from the database, without application-side activation. */
+  onn_set_evaluators("eval_restored_activation", evaluate_restored_activation, 0);
+  object* restore_target=object_new(0,"eval_restored_activation","restored-activation");
+  tests_assert(restore_target!=0,"activation test object is created");
+  if(!restore_target) return;
+  char restore_uid[MAX_UID_LEN];
+  snprintf(restore_uid,sizeof(restore_uid),"%s",object_property(restore_target,"UID"));
+  onn_persist_flush();
+  onn_un_cache(restore_uid);
+  onn_persist_reload();
+  restore_target=onn_get_from_cache(restore_uid);
+  tests_assert(restore_target!=0,"activation test object reloads from persistence");
+  tests_assert(object_is_live(restore_target),
+               "loading from persistence activates the object automatically");
+  tests_drain_onn();
+  tests_assert_equal_num(evaluate_restored_activation_called,1,
+                         "loading from persistence queues the evaluator automatically");
 
   e=(uint32_t)time_ms() - start_persist_timer; log_write(">>>> time passed after persist reload %lu\n", e);
 }
@@ -1691,7 +1729,10 @@ void run_onn_tests() {
 
   tests_drain_onn();
 
-  tests_assert(         !evaluate_setup_called,              "evaluate_setup was not called");
+  tests_assert_equal_num(evaluate_setup_called,2,
+                         "activation queued one initial evaluator run per object");
+  tests_assert(evaluate_setup_data==&activation_data_marker,
+               "activation passed its supplied initial evaluator data");
   tests_assert_equal_num(evaluate_local_state_n2_called, 1,
                          "evaluate_local_state_n2 handled an explicit evaluator request");
   tests_assert_equal_num(evaluate_local_state_n3_called, 1,  "evaluate_local_state_n3 was called");

@@ -70,11 +70,15 @@ object* object_new(char* uid, char* evaluator, char* is);
 /** create a new local Object from text. */
 object* object_new_from(char* text);
 
-/** Mark a newly created object live after its initial properties are set.
-    Activation is one-way and idempotent. It must be called on the owning
-    object, not a transaction shadow. Restored and remote objects are live
-    automatically. */
+/** Mark an object live and request an evaluator run.
+    The request is coalesced with an identical pending request, so callers may
+    use activation to ensure an evaluation is queued even when the object is
+    already live. It must be called on the owning object, not a transaction
+    shadow. Objects restored from persistence are activated by ONN. */
 bool object_activate(object* n);
+
+/** As above, but pass caller-supplied data to the evaluator run. */
+bool object_activate_with_data(object* n, void* data);
 
 /** Query whether an object has entered its live phase. */
 bool object_is_live(object* n);
