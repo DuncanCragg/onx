@@ -494,29 +494,6 @@ static bool apply_rule_rhs(object* target, char* rulepath) {
   return true;
 }
 
-/* RHS @references historically observe linked objects as they are read.
-   Do those reads against the live target before entering the side-effect-free
-   shadow, so peer changes continue to re-evaluate this rule. Missing values
-   are not errors here: an earlier RHS may create them before a later read. */
-static void observe_rhs_references(object* target, char* rulepath) {
-  int16_t size = object_property_size(target, rulepath);
-  if(size < 0) return;
-
-  rule_key k;
-  for(int16_t i = 1; i <= size; i++) {
-    char* key = object_property_key(target, rulepath, i);
-    if(!key || starts_with(key, "onr-") || is_reserved_rule_key(key)) continue;
-    if(!parse_rule_key(target, rulepath, (uint16_t)i, &k) || !k.arrow) continue;
-
-    for(uint16_t j = k.arrow + 1; j <= k.len; j++) {
-      if(j == k.atdot) continue;
-      char* raw = rule_token(target, &k, j);
-      if(raw && raw[0] == '@' && raw[1] && !sym(raw, "@."))
-        (void)object_property(target, raw + 1);
-    }
-  }
-}
-
 typedef struct {
   char* rulepath;
 } rule_rhs_context;
@@ -530,15 +507,12 @@ static bool apply_rule_rhs_transaction(object* shadow, void* data) {
 static void evaluate_rule(object* target, char* rulepath) {
   if(!scan_rule_conditions(target, rulepath)) return;
 
-  /* Preserve read-side observations for linked RHS references before entering
-     the shadow, where property reads deliberately suppress external effects. */
-  observe_rhs_references(target, rulepath);
-
   /* This is a nested transaction on the target's current transaction
      shadow. It is a savepoint for this one rule: a failed later RHS operation
      discards the rule's earlier RHS edits, while a successful rule merges into
-     its parent shadow. Persistence and notification still happen only once,
-     when ONN commits the outer evaluator transaction. */
+     its parent shadow. Linked-object reads observe their targets independently
+     of whether this savepoint succeeds. Persistence and target notification
+     still happen only once, when ONN commits the outer evaluator transaction. */
   rule_rhs_context context = { .rulepath = rulepath };
   (void)object_transaction(target, apply_rule_rhs_transaction, &context);
 }
