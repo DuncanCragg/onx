@@ -79,7 +79,6 @@ static void    device_init();
 // ---------------------------------
 
 typedef struct {
-  bool      observe_reads;
   uint8_t   timer_action;
   uint32_t  timer_revision;
   bool      timer_expired;
@@ -574,7 +573,6 @@ item* nested_property_item(object* n, char* path, object* t, bool notify) {
   char* c=find_unescaped_colon(p);
   *c=0; c++;
   bool notify2=notify &&
-               (!t->transaction || t->transaction->observe_reads) &&
                (!isupper((unsigned char)(*p)) || !strcmp(p,"Rules"));
   item* i=property_item(n,p,t,notify2);
   if(!i) return 0;
@@ -586,7 +584,6 @@ item* nested_property_item(object* n, char* path, object* t, bool notify) {
       c+=2; // skip '1:' to next bit
     }
     if(is_uid(uid)){
-      if(t->transaction && !t->transaction->observe_reads && !onn_get_from_cache(uid)) return 0;
       if(t->transaction && value_is(t->uid,uid)){
         /* Self-observation must be staged with the evaluator shadow. Updating
            the cached object's Notify list here would be overwritten when the
@@ -605,7 +602,6 @@ item* nested_property_item(object* n, char* path, object* t, bool notify) {
     item* r=list_get_n((list*)i,in);
     if(!(r && r->type==ITEM_VALUE && *e==':')) return r;
     char* uid=value_string((value*)r);
-    if(t->transaction && !t->transaction->observe_reads && is_uid(uid) && !onn_get_from_cache(uid)) return 0;
     if(t->transaction && is_uid(uid) && value_is(t->uid,uid)){
       if(notify2) list_vals_set_add(t->notifies,value_string(t->uid));
       return property_item(t,e+1,t,notify2);
@@ -1073,7 +1069,7 @@ object_edit_result object_property_copy(object* n, char* source_path, char* dest
     NOT_IN_EVAL(n, "Editing", "E!", destination_path, source_path)
     return OBJECT_EDIT_FAILED;
   }
-  item* source=property_item(n,source_path,n,false);
+  item* source=property_item(n,source_path,n,true);
   if(!item_is_type(source,ITEM_VALUE) && !item_is_type(source,ITEM_LIST))
     return OBJECT_EDIT_FAILED;
   item* replacement=item_copy(source);
@@ -1136,8 +1132,8 @@ object_edit_result object_property_set_values(object* n, char* path,
    resolve to the same value; two absent properties also compare equal. */
 bool object_property_values_equal(object* n, char* path1, char* path2){
   if(!n || !path1 || !path2) return false;
-  item* left=property_item(n,path1,n,false);
-  item* right=property_item(n,path2,n,false);
+  item* left=property_item(n,path1,n,true);
+  item* right=property_item(n,path2,n,true);
   if(!left || !right) return left==right;
 
   size_t left_size=property_value_count(left);
@@ -1993,9 +1989,8 @@ static void commit_transaction_timer(object* n, uint8_t action){
   }
 }
 
-object_transaction_result object_transaction(object* n,
-                                               object_transaction_mutator mutate,
-                                               void* context){
+object_transaction_result object_transaction(
+    object* n, object_transaction_mutator mutate, void* context){
   if(!n || !n->properties || !mutate) return OBJECT_TRANSACTION_FAILED;
 
   bool nested=n->transaction!=0;
@@ -2010,9 +2005,6 @@ object_transaction_result object_transaction(object* n,
     if(n->transaction->notify_actions)
       transaction.notify_actions=
         transaction_value_list_copy(n->transaction->notify_actions);
-  }
-  else{
-    transaction.observe_reads=evaluator_is_running(n);
   }
 
   object shadow=*n;
@@ -2029,10 +2021,6 @@ object_transaction_result object_transaction(object* n,
     transaction_shadow_discard(&shadow);
     return OBJECT_TRANSACTION_FAILED;
   }
-
-  /* Evaluator transactions retain read-side observations. Explicit nested
-     transactions keep their original side-effect-free read behaviour. */
-  if(nested) transaction.observe_reads=false;
 
   if(!mutate(&shadow,context)){
     transaction_shadow_discard(&shadow);
@@ -2391,13 +2379,11 @@ void onn_run_evaluators(char* uid, void* data){
 typedef struct {
   onn_evaluator evaluator;
   void* data;
-  bool continue_chain;
 } evaluator_transaction_context;
 
 static bool run_evaluator_transaction(object* shadow, void* context){
   evaluator_transaction_context* run=(evaluator_transaction_context*)context;
-  run->continue_chain=run->evaluator(shadow,run->data);
-  return true;
+  return run->evaluator(shadow,run->data);
 }
 
 static bool expire_timer_transaction(object* shadow, void* context){
@@ -2427,8 +2413,7 @@ void run_evaluators(object* o, void* data, value* alerted, bool timedout){
   for(int i=1; i<=list_size(evals); i++){
     evaluator_transaction_context run={
       .evaluator=(onn_evaluator)list_get_n(evals,i),
-      .data=data,
-      .continue_chain=true
+      .data=data
     };
     object_transaction_result result=
       object_transaction(o,run_evaluator_transaction,&run);
@@ -2436,7 +2421,6 @@ void run_evaluators(object* o, void* data, value* alerted, bool timedout){
       log_write("ONN evaluator transaction failed for %s\n",value_string(o->uid));
       break;
     }
-    if(!run.continue_chain) break;
   }
 
   o->alerted=0;

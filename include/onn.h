@@ -48,7 +48,7 @@ typedef object_result object_transaction_result;
 /** Mutate the supplied working copy; return false to discard the transaction. */
 typedef bool (*object_transaction_mutator)(object* shadow, void* context);
 
-/** this is the sig for your Object evaluator callback. */
+/** Return false to roll back this evaluator transaction and stop the chain. */
 typedef bool (*onn_evaluator)(struct object* n, void* data);
 
 /** value struct for passing around OBS: message data. */
@@ -143,7 +143,8 @@ object_edit_result object_property_set_values(object* n, char* path,
     Timer and Notifying edits are staged and applied when the transaction commits;
     subscription actions are coalesced at commit. A successful no-op does not
     commit; ordinary property changes increment Ver once and are persisted/notified
-    once. Nested transactions are savepoints. */
+    once. Nested transactions are savepoints; linked-object reads observe
+    their targets at every transaction depth unless an explicit peek API is used. */
 object_transaction_result object_transaction(object* n,
                                              object_transaction_mutator mutate,
                                              void* context);
