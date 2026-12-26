@@ -41,11 +41,12 @@ The production application-level uses still requiring individual treatment are:
 
 - `src/ont/responses.c`: resolves a response object from the response registry. The caller returns and mutates this object, so replacing the lookup cleanly depends on the helper-ownership/transaction API work.
 - `src/ont/user-2d-para-edit.c`: resolves paragraph targets for edit/reconciliation and view operations.
-- `src/ont/user-2d-edit.c`: resolves an edit target to obtain its current version before submitting an edit request.
 
 PR #32 removes the two UI message call sites. Both use the ONN semantic query `object_path_is_local()` rather than inspecting the `Devices` representation. The API resolves and observes the referenced object internally. `user-2d-editor.c` also reads message text through the `viewing:text` linked path. The ONN regression test verifies that the locality query identifies both local and remote linked objects and observes each target.
 
 PR #33 removes the paragraph evaluator's intent-object cache lookup. The evaluator now reads the intent's merge base, desired text and base version through the ONN-provided `Alerted` path. The paragraph already subscribes to that intent through its `Notifying` relationship, which delivers the alert; the evaluator no longer needs a separate object pointer. The version-age helper also supports linked paths, with a test confirming ordinary linked-path observation.
+
+PR #34 removes the generic edit helper's target cache lookup. Generic edit APIs now take a root object and linked target path, read UID and `Ver` through ONN, and therefore establish the target observation before building the same compare-and-set edit rule. UI operations pass `viewing`, `inventory`, or a nested linked/list path. The test driver exercises the API through its own linked target.
 
 There are also uses that belong to ONN internals or explicit startup/restore paths, including UID existence checks during creation, linked-path resolution, locality/shell helpers, evaluator dispatch, network receive/merge, and initial restoration in `src/ont/onx-u.c` and board-specific `onx.c` files. Those should be classified explicitly rather than mechanically replaced.
 
@@ -117,7 +118,7 @@ The `responses` pointer is used by `src/ont/responses.c` as a registry mapping k
 - Restrict `onn_get_from_cache()` to ONN internals, initialisation and tests, with enforcement and regression tests.
 - Check that the migration does not accidentally suppress required Notify subscriptions or introduce unwanted ones.
 
-**Progress:** PR #32 migrates UI message locality and text reads to linked ONN paths. PR #33 migrates paragraph-intent reads from `onn_get_from_cache()` to the `Alerted` path and adds linked-path support to the version-age helper. The remaining application cache lookups are in response-object management and UI paragraph/generic-edit handling; these still need more deliberate restructuring.
+**Progress:** PR #32 migrates UI message locality and text reads to linked ONN paths. PR #33 migrates paragraph-intent reads from `onn_get_from_cache()` to the `Alerted` path and adds linked-path support to the version-age helper. PR #34 migrates generic edit target UID/version reads to caller-supplied linked paths. The remaining application cache lookups are in response-object management and UI paragraph-intent reconciliation/view handling.
 
 **Exit condition:** production code no longer uses unrestricted cache lookup outside the declared privileged areas.
 

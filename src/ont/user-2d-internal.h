@@ -187,15 +187,16 @@ object* get_or_make_response_for(char*       target_uid,
 
 // -------------------- user-2d-edit.c --------------------
 //
-// Generic object edits: the caller supplies the target's semantic type tokens.
-// These create typed ONR edit rules guarded by uid-match/ver-match.
-void edit_set(         char* target_uid, char* target_type, char* key,                 char* val);
-void edit_set_int(     char* target_uid, char* target_type, char* key,                 int   val);
-void edit_list_prepend(char* target_uid, char* target_type, char* key,                 char* val);
-void edit_list_append( char* target_uid, char* target_type, char* key,                 char* val);
-void edit_list_insert( char* target_uid, char* target_type, char* key, uint16_t index, char* val);
-void edit_delete_at(   char* target_uid, char* target_type, char* key, uint16_t index);
-void edit_delete_this( char* target_uid, char* target_type, char* key, uint16_t index, char* val);
+// Generic object edits: pass the root object and a linked path to the target.
+// These create typed ONR edit rules guarded by uid-match/ver-match. Reading
+// the target UID and version through the path establishes the normal observation.
+void edit_set(         object* root, char* target_path, char* target_type, char* key,                 char* val);
+void edit_set_int(     object* root, char* target_path, char* target_type, char* key,                 int   val);
+void edit_list_prepend(object* root, char* target_path, char* target_type, char* key,                 char* val);
+void edit_list_append( object* root, char* target_path, char* target_type, char* key,                 char* val);
+void edit_list_insert( object* root, char* target_path, char* target_type, char* key, uint16_t index, char* val);
+void edit_delete_at(   object* root, char* target_path, char* target_type, char* key, uint16_t index);
+void edit_delete_this( object* root, char* target_path, char* target_type, char* key, uint16_t index, char* val);
 
 // ------------------- user-2d-para-edit.c ----------------------------
 //
