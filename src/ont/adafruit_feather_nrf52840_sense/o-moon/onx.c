@@ -95,7 +95,6 @@ void startup_core0_init(){
   onn_set_evaluators("eval_ledmx",   evaluate_onr_rule, evaluate_light_logic, evaluate_ledmx_out, 0);
 
   object* uid_0=onn_get_from_cache("uid-0");
-  bool new_device_graph=!uid_0;
   if(!uid_0){
 
     battery=object_new(0, "eval_battery", "battery",        4);
@@ -152,11 +151,8 @@ void startup_core0_init(){
     ledmx   = onn_get_from_cache(ledmxuid);
   }
 
-  /* device_init() creates this object afresh on every boot. */
-  object_activate(onn_device_object);
-
   time_tick(poll_input_evaluators, 0, 50);
-  if(!new_device_graph) onn_run_evaluators(ledmxuid, 0);
+  onn_run_evaluators(ledmxuid, 0);
 }
 
 void startup_core0_loop(){
