@@ -209,7 +209,6 @@ object* object_new(char* uid, char* evaluator, char* is) {
    marked live by their respective publication paths below. */
 bool object_activate_with_data(object* n, void* data){
   if(!n || n->transaction) return false;
-  if(n->live) return true;
   n->live=true;
   if(n->evaluator) set_to_notify(n->uid,data,0,0);
   return true;
@@ -870,6 +869,7 @@ void device_init() {
   value* uid_v = random_device_uid(onn_test_uid_prefix);
   onn_device_object=object_new_with_uid(uid_v, "eval_device", "device");
   object_set_cache(onn_device_object, "keep-active");
+  object_activate(onn_device_object);
 }
 
 // ----------------------------------------------
@@ -2340,12 +2340,13 @@ object* onn_get_from_cache(char* uid) {
   if(!persistence_get(uid, obj_text, MAX_OBJ_TEXT_LEN)) return 0;
 
   o=object_from_text(obj_text, true);
-  if(o) o->live=true; // persisted objects re-enter the live world on restore
-
   if(!o || !add_to_cache(o)){
     object_free(o);
     return 0;
   }
+  /* Local objects re-enter through the same activation path as new objects.
+     Remote replicas are already live from their Devices metadata. */
+  if(object_is_local(o)) object_activate(o);
   return o;
 }
 
