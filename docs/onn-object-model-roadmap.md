@@ -104,7 +104,7 @@ The `responses` pointer is used by `src/ont/responses.c` as a registry mapping k
 - Initially use lifecycle state for tracking and tests, without changing unrelated access behaviour.
 - Resolve how construction interacts with cache publication, persistence and rollback.
 
-**Progress:** the local-only `live` flag and public `object_activate()` / `object_is_live()` API are introduced in PR #30. New local objects start constructing; parsed remote replicas, remote shells, network-received objects and objects loaded from persistence start live. The flag is runtime lifecycle state and is not serialised. This PR does not yet change read or mutation permissions, and application construction call sites have not yet been migrated to call `object_activate()`.
+**Progress:** PR #30 introduced the local-only `live` flag and public `object_activate()` / `object_is_live()` API. This PR migrates the production construction boundaries: the common UI object graph, Moon and i-remote device graphs, e-dongle device objects, dynamically created UI objects and response objects are activated after their initial properties/evaluator metadata are set. Restored objects remain automatically live. This still does not change read or mutation permissions.
 
 **Exit condition:** lifecycle transitions are explicit and tested, including restored and remote objects.
 
