@@ -165,7 +165,6 @@ void init_onx(){
   object* about;
 
   object* uid_0=onn_get_from_cache("uid-0");
-  bool new_app_graph=!uid_0;
   if(!uid_0){
 
     user      =object_new(0, "eval_user",      "user");
@@ -360,21 +359,14 @@ void init_onx(){
     responses = onn_get_from_cache(responsesuid);
   }
 
-  /* device_init() creates this object afresh, even when the app graph is restored. */
-  object_activate(onn_device_object);
-
-  if(new_app_graph){
-    /* Queue the user's initial event after the rest of the new graph. */
-    object_activate_with_data(user, (void*)USER_EVENT_INITIAL);
-  } else {
-    /* Restored objects are already live, so request their startup evaluations. */
-    onn_run_evaluators(batteryuid, 0);
-    onn_run_evaluators(clockuid, 0);
-    onn_run_evaluators(backlightuid, 0);
-    onn_run_evaluators(aboutuid, 0);
-    onn_run_evaluators(motionuid, 0);
-    onn_run_evaluators(useruid, (void*)USER_EVENT_INITIAL);
-  }
+  /* Activation and these startup requests coalesce for objects which
+     have already queued the same initial evaluation. */
+  onn_run_evaluators(batteryuid, 0);
+  onn_run_evaluators(clockuid, 0);
+  onn_run_evaluators(backlightuid, 0);
+  onn_run_evaluators(aboutuid, 0);
+  onn_run_evaluators(motionuid, 0);
+  onn_run_evaluators(useruid, 0);
 }
 
 // ------------------------------------------------------------------------
