@@ -207,10 +207,16 @@ object* object_new(char* uid, char* evaluator, char* is) {
 
 /* Construction is explicit and one-way. Restored and remote objects are
    marked live by their respective publication paths below. */
-bool object_activate(object* n){
+bool object_activate_with_data(object* n, void* data){
   if(!n || n->transaction) return false;
+  if(n->live) return true;
   n->live=true;
+  if(n->evaluator) set_to_notify(n->uid,data,0,0);
   return true;
+}
+
+bool object_activate(object* n){
+  return object_activate_with_data(n,0);
 }
 
 bool object_is_live(object* n){
