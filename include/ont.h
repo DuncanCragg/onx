@@ -13,8 +13,8 @@ bool evaluate_clock_sync_logic(object* o, void* d);
 
 bool evaluate_clock_logic(object* o, void* d);
 
-/* Paragraph-specific evaluator lifecycle. */
+/* Apply a paragraph's user-owned edit intent. Other evaluators that change
+   paragraph text must update ver-edit in the same transaction themselves. */
 bool evaluate_para_requests(object* o, void* d);
-bool evaluate_para_wrapup(object* o, void* d);
 
 #endif

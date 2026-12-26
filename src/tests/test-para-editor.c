@@ -408,7 +408,7 @@ void run_para_editor_tests(void) {
   run_para_intent_age_tests();
 
   onn_set_evaluators("eval_para_editor_test", evaluate_para_requests,
-                     evaluate_onr_rule, evaluate_para_wrapup, 0);
+                     evaluate_onr_rule, 0);
   onn_set_evaluators("eval_onr_rule", evaluate_onr_rule, 0);
   onn_set_evaluators("eval_para_test_driver", evaluate_para_test_driver, 0);
 
@@ -484,8 +484,6 @@ void run_para_editor_tests(void) {
 
   tests_assert_property_values_equal(intent, "base-text", "cat sat mat",
                      "target does not write back into the origin-owned intent");
-  tests_assert(!object_property(para, "edit-done"),
-               "wrap-up removes the transient edit marker");
   int32_t intent_version_before_read = object_property_int32(intent, "Ver");
   for(int i=0;i<5;i++) view = para_text_view_of("viewing");
   tests_assert_equal_num(object_property_int32(intent, "Ver"),intent_version_before_read,
@@ -854,8 +852,6 @@ void run_para_editor_tests(void) {
                      "target leaves the user's desired text untouched");
   tests_assert_equal(object_property(prefix, "ver-edit"), "7",
                      "already-satisfied paragraph state does not increment its version");
-  tests_assert(!object_property(prefix, "edit-done"),
-               "already-satisfied intent does not leave an edit marker");
 
   /* Empty text is represented as an absent property throughout the intent,
      merge and commit path. */
@@ -1034,48 +1030,104 @@ void run_para_editor_tests(void) {
   onn_loop();
   tests_assert_equal(object_property(amazing_bcs, "colour"), "55",
                      "generic edit rule applies after refreshing ver-match");
-  /* Attached paragraph rules carry edit-done as an RHS marker. Multiple
-     rules may run, but wrap-up advances the semantic version only once. */
+  /* A rule that changes paragraph text also updates ver-edit in the same
+     rule RHS. Separate attached rules can still change unrelated properties. */
   char rule_para_uid[MAX_UID_LEN];
   object* rule_para = new_para("the cat sat", rule_para_uid);
   object_property_set(rule_para, "title", "old");
 
   object* title_rule = object_new(0, 0, "para rule");
   object_property_set(title_rule, "title", "old => new");
-  object_property_set(title_rule, "edit-done", "=> true");
   object_property_add(rule_para, "Rules", object_property(title_rule, "UID"));
 
   object* text_rule = object_new(0, 0, "para rule");
   object_property_set(text_rule, "text", "the cat => the dog");
-  object_property_set(text_rule, "edit-done", "=> true");
+  object_property_set(text_rule, "ver-edit", "1 => 2");
   object_property_add(rule_para, "Rules", object_property(text_rule, "UID"));
 
+  int32_t rule_para_version_before=object_property_int32(rule_para,"Ver");
   onn_run_evaluators(rule_para_uid, 0);
-  onn_loop();
+  drain_para_test_onn();
   tests_assert_equal(object_property(rule_para, "title"), "new",
                      "attached paragraph rule changes the title");
   tests_assert_property_values_equal(rule_para, "text", "the dog sat",
                      "attached paragraph rule changes the text");
   tests_assert_equal(object_property(rule_para, "ver-edit"), "2",
-                     "multiple attached rules advance ver-edit only once");
-  tests_assert(!object_property(rule_para, "edit-done"),
-               "attached-rule marker is removed before observers see the paragraph");
+                     "the text-changing rule advances ver-edit with the text");
+  tests_assert_equal_num(object_property_int32(rule_para,"Ver"),
+                         rule_para_version_before+1,
+                         "all ONR rule changes commit in one evaluator transaction");
 
-  /* Alerted paragraph edit rules have the same marker, plus their ONN guards. */
+  /* Alerted paragraph edit rules update text and ver-edit together, with
+     their ONN compare-and-set guards. */
   char alerted_para_uid[MAX_UID_LEN];
   object* alerted_para = new_para("the dog sat", alerted_para_uid);
   object* alerted_rule = object_new(0, 0, "para edit rule");
   object_property_set(alerted_rule, "uid-match", alerted_para_uid);
   object_property_set(alerted_rule, "ver-match", object_property(alerted_para, "Ver"));
   object_property_set(alerted_rule, "text", "the dog => the fox");
-  object_property_set(alerted_rule, "edit-done", "=> true");
+  object_property_set(alerted_rule, "ver-edit", "1 => 2");
   object_property_add(alerted_rule, "Notifying", alerted_para_uid);
   onn_loop();
   tests_assert_property_values_equal(alerted_para, "text", "the fox sat",
                      "Alerted paragraph rule changes the text");
   tests_assert_equal(object_property(alerted_para, "ver-edit"), "2",
                      "Alerted paragraph rule advances ver-edit");
-  tests_assert(!object_property(alerted_para, "edit-done"),
-               "Alerted-rule marker is removed before observers see the paragraph");
+  /* Linked RHS reads observe their targets from inside the per-rule savepoint. */
+  char reference_para_uid[MAX_UID_LEN];
+  object* reference_para=new_para("reference target",reference_para_uid);
+  object* peer=object_new(0,0,"para rule peer");
+  char peer_uid[MAX_UID_LEN];
+  snprintf(peer_uid,sizeof(peer_uid),"%s",object_property(peer,"UID"));
+  object_property_set(peer,"x","20");
+  object* reference_rule=object_new(0,0,"para rule");
+  char reference_rule_uid[MAX_UID_LEN];
+  snprintf(reference_rule_uid,sizeof(reference_rule_uid),"%s",
+           object_property(reference_rule,"UID"));
+  object_property_set(reference_rule,"y","=> @peer:x");
+  object_property_set(reference_para,"peer",peer_uid);
+  object_property_add(reference_para,"Rules",reference_rule_uid);
+  onn_run_evaluators(reference_para_uid,0);
+  drain_para_test_onn();
+  tests_assert_equal(object_property(reference_para,"y"),"20",
+                     "paragraph rule resolves a linked RHS reference");
+  run_para_test_action((para_test_action){.type=PARA_TEST_PROPERTY_SET,
+    .uid=peer_uid,.key="x",.value="30"});
+  drain_para_test_onn();
+  tests_assert_equal(object_property(reference_para,"y"),"30",
+                     "paragraph rule retains its linked-object subscription");
+
+  /* If the semantic version cannot advance, the intent edit must roll back. */
+  char overflow_intent_uid[MAX_UID_LEN];
+  object* overflow_intent_para=new_para("the cat sat",overflow_intent_uid);
+  tests_assert(object_property_set(overflow_intent_para,"ver-edit","2147483647"),
+               "intent overflow fixture reaches maximum semantic version");
+  (void)new_para_intent_at(overflow_intent_uid,"2147483647",
+                           "the cat sat","the dog sat");
+  drain_para_test_onn();
+  tests_assert_property_values_equal(overflow_intent_para,"text","the cat sat",
+                     "failed semantic-version update rolls back the text change");
+  tests_assert_equal(object_property(overflow_intent_para,"ver-edit"),"2147483647",
+                     "failed semantic-version update preserves the old version");
+
+  /* ONR's per-rule savepoint keeps a paragraph's text and semantic version
+     together when a later RHS operation in the same rule fails. */
+  char failed_rule_para_uid[MAX_UID_LEN];
+  object* failed_rule_para=new_para("the cat sat",failed_rule_para_uid);
+  object* failed_rule=object_new(0,0,"para rule");
+  object_property_set(failed_rule_para,"peer",peer_uid);
+  object_property_set(failed_rule,"text","the cat => the dog");
+  object_property_set(failed_rule,"ver-edit","1 => 2");
+  object_property_set(failed_rule,"source-copy","=> @peer:x");
+  object_property_set(failed_rule,"failure","=> @missing");
+  object_property_add(failed_rule_para,"Rules",object_property(failed_rule,"UID"));
+  onn_run_evaluators(failed_rule_para_uid,0);
+  drain_para_test_onn();
+  tests_assert_property_values_equal(failed_rule_para,"text","the cat sat",
+                     "failed rule rolls back its paragraph text edit");
+  tests_assert_equal(object_property(failed_rule_para,"ver-edit"),"1",
+                     "failed rule also rolls back its semantic version update");
+  tests_assert(object_property_contains(peer,"Notify",failed_rule_para_uid),
+               "linked read observation survives its rule savepoint rollback");
 
 }
