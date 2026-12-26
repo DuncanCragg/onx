@@ -1301,6 +1301,33 @@ static object_transaction_result run_transaction_in_evaluator(
   return request.result;
 }
 
+typedef struct {
+  const char* path;
+  char* value;
+} linked_read_request;
+
+static bool transaction_read_link_then_abort(object* shadow, void* context){
+  linked_read_request* request=(linked_read_request*)context;
+  request->value=object_property(shadow,(char*)request->path);
+  return false;
+}
+
+static uint8_t transaction_after_abort_calls=0;
+
+static bool evaluate_transaction_abort_after_edit(object* shadow, void* data){
+  (void)data;
+  if(object_property_set(shadow,"aborted-evaluator-edit","temporary")==
+     OBJECT_EDIT_FAILED) return false;
+  return false;
+}
+
+static bool evaluate_transaction_after_abort(object* shadow, void* data){
+  (void)shadow;
+  (void)data;
+  transaction_after_abort_calls++;
+  return true;
+}
+
 void test_transactions(){
 
   onn_set_evaluators("eval_transaction_watcher",evaluate_transaction_watcher,0);
@@ -1512,6 +1539,92 @@ void test_transactions(){
     tests_assert_equal(object_property(target,"metadata-save-property"),"persisted",
                        "metadata-triggered save serialises the committed object state");
   }
+
+  /* Ordinary linked reads observe their peer. Peek is the explicit opt-out. */
+  object* linked_peer=object_new(0,0,"linked-read-peer");
+  char linked_peer_uid[MAX_UID_LEN];
+  snprintf(linked_peer_uid,sizeof(linked_peer_uid),"%s",
+           object_property(linked_peer,"UID"));
+  object_property_set(linked_peer,"x","linked-value");
+
+  object* copy_target=object_new(0,0,"linked-copy-target");
+  char copy_target_uid[MAX_UID_LEN];
+  snprintf(copy_target_uid,sizeof(copy_target_uid),"%s",
+           object_property(copy_target,"UID"));
+  object_property_set(copy_target,"peer",linked_peer_uid);
+  tests_assert_equal_num(object_property_copy(copy_target,"peer:x","copied"),
+                         OBJECT_EDIT_CHANGED,
+                         "copying a linked property succeeds");
+  tests_assert_equal(object_property(copy_target,"copied"),"linked-value",
+                     "copying a linked property reads the peer value");
+  tests_assert(object_property_contains(linked_peer,"Notify",copy_target_uid),
+               "copying a linked property observes its source object");
+
+  object* compare_target=object_new(0,0,"linked-compare-target");
+  char compare_target_uid[MAX_UID_LEN];
+  snprintf(compare_target_uid,sizeof(compare_target_uid),"%s",
+           object_property(compare_target,"UID"));
+  object_property_set(compare_target,"peer",linked_peer_uid);
+  object_property_set(compare_target,"expected","linked-value");
+  tests_assert(object_property_values_equal(compare_target,"peer:x","expected"),
+               "linked path compares equal to its local value");
+  tests_assert(object_property_contains(linked_peer,"Notify",compare_target_uid),
+               "comparing a linked path observes its source object");
+
+  object* peek_target=object_new(0,0,"linked-peek-target");
+  char peek_target_uid[MAX_UID_LEN];
+  snprintf(peek_target_uid,sizeof(peek_target_uid),"%s",
+           object_property(peek_target,"UID"));
+  object_property_set(peek_target,"peer",linked_peer_uid);
+  tests_assert_equal(object_property_peek(peek_target,"peer:x"),"linked-value",
+                     "peek reads a linked property value");
+  tests_assert(!object_property_contains(linked_peer,"Notify",peek_target_uid),
+               "peek does not observe its linked source object");
+
+  /* A linked read inside a failed nested savepoint still subscribes to the peer. */
+  object* nested_read_target=object_new(0,"eval_transaction_target",
+                                        "nested-linked-read-target");
+  char nested_read_target_uid[MAX_UID_LEN];
+  snprintf(nested_read_target_uid,sizeof(nested_read_target_uid),"%s",
+           object_property(nested_read_target,"UID"));
+  object_property_set(nested_read_target,"peer",linked_peer_uid);
+  linked_read_request read_request={
+    .path="peer:x",
+    .value=0
+  };
+  transaction_evaluator_request nested_request={
+    .mutate=transaction_read_link_then_abort,
+    .context=&read_request,
+    .result=OBJECT_TRANSACTION_UNCHANGED
+  };
+  onn_run_evaluators(nested_read_target_uid,&nested_request);
+  drain_onn();
+  tests_assert_equal(read_request.value,"linked-value",
+                     "nested transaction can read a linked peer");
+  tests_assert_equal_num(nested_request.result,OBJECT_TRANSACTION_FAILED,
+                         "failed nested savepoint reports failure");
+  tests_assert(object_property_contains(linked_peer,"Notify",nested_read_target_uid),
+               "linked read observation survives nested savepoint rollback");
+
+  /* Returning false from an evaluator rolls back it and prevents later callbacks. */
+  transaction_after_abort_calls=0;
+  onn_set_evaluators("eval_transaction_abort",
+                     evaluate_transaction_abort_after_edit,
+                     evaluate_transaction_after_abort,0);
+  object* abort_target=object_new(0,"eval_transaction_abort",
+                                  "evaluator-abort-target");
+  char abort_target_uid[MAX_UID_LEN];
+  snprintf(abort_target_uid,sizeof(abort_target_uid),"%s",
+           object_property(abort_target,"UID"));
+  int32_t abort_version=object_property_int32(abort_target,"Ver");
+  onn_run_evaluators(abort_target_uid,0);
+  drain_onn();
+  tests_assert(!object_property(abort_target,"aborted-evaluator-edit"),
+               "false evaluator result rolls back its staged property edit");
+  tests_assert_equal_num(object_property_int32(abort_target,"Ver"),abort_version,
+                         "rolled-back evaluator does not advance Ver");
+  tests_assert_equal_num(transaction_after_abort_calls,0,
+                         "false evaluator result stops the remaining chain");
 }
 
 void run_onn_tests() {
