@@ -102,6 +102,12 @@ void startup_core0_init(){
     object_property_set(uid_0, "bcs",     bcsuid);
     object_property_set(uid_0, "gamepad", gamepaduid);
 
+    /* Restored objects are already live; activate only this new graph. */
+    object_activate(battery);
+    object_activate(bcs);
+    object_activate(gamepad);
+    object_activate(uid_0);
+
   } else {
 
     batteryuid = object_property(uid_0, "battery");
@@ -113,11 +119,7 @@ void startup_core0_init(){
     gamepad = onn_get_from_cache(gamepaduid);
   }
 
-  /* Both fresh and restored objects are live before evaluators are scheduled. */
-  object_activate(battery);
-  object_activate(bcs);
-  object_activate(gamepad);
-  object_activate(uid_0);
+  /* device_init() creates this object afresh on every boot. */
   object_activate(onn_device_object);
 
   time_tick(poll_input_evaluators, 0, 50);
