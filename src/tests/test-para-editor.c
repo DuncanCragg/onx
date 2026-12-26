@@ -118,7 +118,10 @@ static bool evaluate_para_test_driver(object* shadow, void* context){
       para_edit_set(action->uid,action->value);
       break;
     case PARA_TEST_EDIT_INT:
-      edit_set_int(action->uid,action->target_type,action->key,action->number);
+      tests_assert(object_property_set(shadow, "edit-target", action->uid),
+                   "generic edit test links to its target");
+      edit_set_int(shadow, "edit-target", action->target_type,
+                   action->key, action->number);
       break;
     case PARA_TEST_TARGET_UPDATE: {
       object* target=onn_get_from_cache(action->uid);
@@ -951,6 +954,8 @@ void run_para_editor_tests(void) {
                      "generic edit rule retains its ONR ping field");
   tests_assert(tests_has_notify(bcs_rule, bcs_uid),
                "generic edit rule subscribes its target");
+  tests_assert(tests_has_notify(bcs, para_test_driver_uid),
+               "generic edit target is observed through the test driver's linked path");
   onn_loop();
   tests_assert_equal(object_property(bcs, "colour"), "111",
                      "generic BCS edit rule applies with matching version");
