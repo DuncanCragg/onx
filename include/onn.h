@@ -71,7 +71,8 @@ object* object_new(char* uid, char* evaluator, char* is);
 object* object_new_from(char* text);
 
 /** Mark a newly created object live after its initial properties are set.
-    Activation is one-way and idempotent. Restored and remote objects are live
+    Activation is one-way and idempotent. It must be called on the owning
+    object, not a transaction shadow. Restored and remote objects are live
     automatically. */
 bool object_activate(object* n);
 
