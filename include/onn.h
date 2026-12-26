@@ -48,7 +48,8 @@ typedef object_result object_transaction_result;
 /** Mutate the supplied working copy; return false to discard the transaction. */
 typedef bool (*object_transaction_mutator)(object* shadow, void* context);
 
-/** Return false to roll back this evaluator transaction and stop the chain. */
+/** Return false to roll back this evaluator transaction and stop the chain.
+    Evaluators run only for objects owned by this ONX. */
 typedef bool (*onn_evaluator)(struct object* n, void* data);
 
 /** value struct for passing around OBS: message data. */
@@ -268,9 +269,8 @@ extern object* onn_device_object;
 /** set things up. */
 void onn_init();
 
-/** call when you want your evaluator run
-    can be used to set some state within a transaction etc with given data arg
-    which is passed to each evaluator in the chain. */
+/** Request an object's evaluator chain, passing data to each evaluator.
+    Remote replicas are not evaluated on this ONX. */
 void onn_run_evaluators(char* uid, void* data);
 
 /** True when an ONN notification is ready for dispatch. Future timers and
