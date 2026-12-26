@@ -131,6 +131,7 @@ INCLUDES_DONGLE = \
 -I../../include \
 -I../onl/nrf52/ \
 -I../onl/nrf52/nordic_nrf52840_dongle \
+-I../onl/display-st7789/ \
 -I../onl \
 -I../onn \
 -I../onp \
@@ -192,6 +193,7 @@ $(INCLUDES_FEATHER_SENSE) \
 DONGLE_TESTS_INCLUDES = \
 $(INCLUDES_DONGLE) \
 -I. \
+-I./g2d-disp-lcd \
 -I./nordic_nrf52840_dongle/t-tests \
 
 
@@ -310,7 +312,12 @@ $(TESTS_SOURCES) \
 
 DONGLE_TEST_SOURCES = \
 $(TESTS_SOURCES) \
+../tests/test-para-editor.c \
+../tests/test-ui-state.c \
 ../tests/database-storage-test.c \
+./user-2d-edit.c \
+./user-2d-para-edit.c \
+./responses.c \
 ./nordic_nrf52840_dongle/t-tests/onx.c \
 
 #-------------------------------------------------------------------------------

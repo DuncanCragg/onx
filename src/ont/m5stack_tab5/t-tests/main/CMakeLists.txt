@@ -36,6 +36,9 @@ idf_component_register(
     "../../../../onr/rules.c"
     "../../../../ont/para-evaluators.c"
     "../../../../ont/para-merge.c"
+    "../../../../ont/user-2d-edit.c"
+    "../../../../ont/user-2d-para-edit.c"
+    "../../../../ont/responses.c"
 
     "../../../../tests/test-value.c"
     "../../../../tests/test-list.c"
@@ -43,17 +46,24 @@ idf_component_register(
     "../../../../tests/test-database.c"
     "../../../../tests/database-storage-test.c"
     "../../../../tests/test-chunkbuf.c"
-    "../../../../tests/test-colours.c"
     "../../../../tests/test-onn.c"
     "../../../../tests/test-rules.c"
+    "../../../../tests/test-para-editor.c"
+    "../../../../tests/test-ui-state.c"
+    "../../../../tests/test-colours.c"
 
     "onx.c"
 
   INCLUDE_DIRS
     "../../../../../include"
-    "../../../../../src/onl/esp32"
-    "../../../../../src/onn"
-    "../../../../../src/onp"
+    "../../../../onl/esp32"
+    "../../../../onl/esp32/dsi-st7123"
+    "../../../../onn"
+    "../../../../onp"
+    "../../../../ont"
+    "../../../g2d-disp-dsi"
+    "../"
+    "./"
 
   REQUIRES
 )
