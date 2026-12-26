@@ -28,11 +28,7 @@ void draw_message(char* path, uint16_t g2d_node){
   slidable page_view = draw_slidable_begin(path, g2d_node, true);
   text_editor* editor = &page.editor;
   uint16_t container_g2d_node = page_view.g2d_node;
-  char devices_path[MAX_PATH_LEN];
-  bool editable = is_uid(object_property(user, path)) &&
-                  snprintf_ok(devices_path, sizeof(devices_path),
-                              "%s:Devices", path) &&
-                  object_property_length(user, devices_path) == 0;
+  bool editable = object_path_is_local(user, path);
 
   if(container_g2d_node){
     int16_t width = g2d_node_width(g2d_node) - 2 * MESSAGE_SIDE_MARGIN;
