@@ -310,13 +310,8 @@ $(TESTS_SOURCES) \
 
 
 DONGLE_TEST_SOURCES = \
-../tests/test-list.c \
-../tests/test-properties.c \
-../tests/test-value.c \
-../tests/test-onn.c \
-../tests/test-rules.c \
+$(TESTS_SOURCES) \
 ../tests/test-para-editor.c \
-../tests/test-colours.c \
 ../tests/test-ui-state.c \
 ../tests/database-storage-test.c \
 ./user-2d-edit.c \
