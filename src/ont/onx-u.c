@@ -317,6 +317,32 @@ void init_onx(){
     object_property_set(uid_0, "motion",    motionuid);
     object_property_set(uid_0, "touch",     touchuid);
 
+    /* The initial object graph is complete. From here on these objects are live. */
+    object_activate(user);
+    object_activate(responses);
+    object_activate(battery);
+    object_activate(touch);
+    object_activate(motion);
+    object_activate(button);
+    object_activate(backlight);
+    object_activate(bcs);
+    object_activate(oclock);
+    object_activate(watchface);
+    object_activate(home);
+    object_activate(allobjects);
+    object_activate(inventory);
+    object_activate(watch);
+    object_activate(notes);
+    object_activate(para1);
+    object_activate(para2);
+    object_activate(chatgroup);
+    object_activate(message1);
+    object_activate(message2);
+    object_activate(message3);
+    object_activate(about);
+    object_activate(uid_0);
+    object_activate(onn_device_object);
+
   } else {
 
     useruid      = object_property(uid_0, "user");
