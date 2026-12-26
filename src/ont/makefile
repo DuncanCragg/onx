@@ -299,6 +299,7 @@ TESTS_SOURCES = \
 ../tests/test-value.c \
 ../tests/test-database.c \
 ../tests/test-onn.c \
+../tests/test-helpers.c \
 ../tests/test-chunkbuf.c \
 ../tests/test-colours.c \
 ../tests/test-rules.c \
