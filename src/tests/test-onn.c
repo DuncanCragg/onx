@@ -1223,6 +1223,12 @@ static bool evaluate_transaction_watcher(object* o, void* data){
   return true;
 }
 
+static bool transaction_attempt_activate(object* shadow, void* context){
+  bool* activated=(bool*)context;
+  *activated=object_activate(shadow);
+  return true;
+}
+
 static bool transaction_abort_after_edit(object* shadow, void* context){
   (void)context;
   static const char* const invalid_values[]={"valid","not valid"};
@@ -1429,6 +1435,14 @@ void test_transactions(){
   tests_assert_equal_num(object_transaction(target,transaction_change_many,0),
                          OBJECT_TRANSACTION_FAILED,
                          "observed object rejects a transaction outside its evaluator");
+
+  bool shadow_activated=true;
+  tests_assert_equal_num(run_transaction_in_evaluator(
+                           transaction_attempt_activate,&shadow_activated),
+                         OBJECT_TRANSACTION_UNCHANGED,
+                         "lifecycle activation does not change transaction properties");
+  tests_assert(!shadow_activated && !object_is_live(target),
+               "transaction shadows cannot activate their owning object");
 
   transaction_evaluator_request notify_request={
     .notify_uid="uid-transaction-watcher",
