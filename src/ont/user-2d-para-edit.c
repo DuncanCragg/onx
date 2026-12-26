@@ -152,27 +152,23 @@ static void para_mark_edit_error(object* request, const char* error) {
   (void)object_transaction(request, set_para_edit_error, &update);
 }
 
-static bool para_linked_property_path(char* output, size_t size,
-                                      const char* target_path,
-                                      const char* property) {
-  return output && target_path && property &&
-         snprintf_ok(output, size, "%s:%s", target_path, property);
-}
-
 static bool para_sequence_from_target_path(para_sequence* sequence,
                                            object* root,
-                                           const char* target_path) {
-  char text_path[MAX_PATH_LEN];
-  return root && para_linked_property_path(text_path, sizeof(text_path),
-                                           target_path, "text") &&
-         para_sequence_from_property(sequence, root, text_path);
+                                           char* target_path) {
+  if(!sequence || !root || !target_path) return false;
+  sequence->n = object_pathpair_length(root, target_path, "text");
+  if(sequence->n > PARA_MERGE_MAX) return false;
+  for(uint16_t i = 0; i < sequence->n; i++) {
+    char* word = object_pathpair_get_n(root, target_path, "text", i + 1);
+    if(!word) { sequence->n = 0; return false; }
+    sequence->words[i] = word;
+  }
+  return true;
 }
 
-static char* para_target_version_at_path(object* root, const char* target_path) {
-  char version_path[MAX_PATH_LEN];
-  if(!root || !para_linked_property_path(version_path, sizeof(version_path),
-                                          target_path, "ver-edit")) return 0;
-  char* version = object_property(root, version_path);
+static char* para_target_version_at_path(object* root, char* target_path) {
+  if(!root || !target_path) return 0;
+  char* version = object_pathpair_get_n(root, target_path, "ver-edit", 1);
   return version? version: "1";
 }
 
