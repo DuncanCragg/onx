@@ -278,17 +278,24 @@ static void run_para_intent_age_tests(void) {
   tests_assert(tests_has_notify(intent, linked_target_uid),
                "linked intent age read observes the intent");
 
+  object* target_holder = object_new(0, 0, "linked paragraph target holder");
   object* target_reader = object_new(0, 0, "linked paragraph target reader");
-  char target_reader_uid[MAX_UID_LEN];
+  char target_holder_uid[MAX_UID_LEN], target_reader_uid[MAX_UID_LEN];
+  snprintf(target_holder_uid, sizeof(target_holder_uid), "%s",
+           object_property(target_holder, "UID"));
   snprintf(target_reader_uid, sizeof(target_reader_uid), "%s",
            object_property(target_reader, "UID"));
-  tests_assert(object_property_set(target_reader, "target", linked_target_uid),
-               "target reader links to the paragraph");
+  tests_assert(object_property_set(target_holder, "target", linked_target_uid),
+               "target holder links to the paragraph");
+  tests_assert(object_property_set(target_reader, "holder", target_holder_uid),
+               "target reader links to the holder");
   tests_assert_equal_num(para_intent_version_age_at_target_path(
-                           target_reader, "target", intent), 1,
-                         "paragraph version age can read its target through a link");
+                           target_reader, "holder:target", intent), 1,
+                         "paragraph version age can read through a nested linked path");
+  tests_assert(tests_has_notify(target_holder, target_reader_uid),
+               "nested target read observes its intermediate object");
   tests_assert(tests_has_notify(linked_target, target_reader_uid),
-               "linked target version read observes the paragraph");
+               "nested target read observes the paragraph");
 }
 
 static void run_para_merge_unit_tests(void) {
