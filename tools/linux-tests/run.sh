@@ -17,9 +17,13 @@ cc "${CFLAGS[@]}" \
   "$ROOT/src/lib/value.c" \
   "$ROOT/src/lib/database.c" \
   "$ROOT/src/lib/tests.c" \
+  "$ROOT/src/tests/test-list.c" \
+  "$ROOT/src/tests/test-properties.c" \
+  "$ROOT/src/tests/test-value.c" \
   "$ROOT/src/onn/onn.c" \
   "$ROOT/src/onp/logic-evaluators.c" \
   "$ROOT/src/onr/rules.c" \
+  "$ROOT/src/tests/test-onn.c" \
   "$ROOT/src/ont/para-evaluators.c" \
   "$ROOT/src/ont/para-merge.c" \
   "$ROOT/src/ont/user-2d-edit.c" \
@@ -27,8 +31,8 @@ cc "${CFLAGS[@]}" \
   "$ROOT/src/ont/responses.c" \
   "$ROOT/src/tests/test-rules.c" \
   "$ROOT/src/tests/test-para-editor.c" \
+  "$ROOT/src/tests/test-ui-state.c" \
   "$(dirname "$0")/support/host-platform.c" \
-  "$(dirname "$0")/support/ui-state.c" \
   "$(dirname "$0")/support/main.c" \
   -lm -o "$OUT/onx-tests"
 exec "$OUT/onx-tests"
