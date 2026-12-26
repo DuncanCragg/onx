@@ -1,0 +1,151 @@
+# ONN object-model migration roadmap
+
+**Baseline:** `main` at `eabc5b11f2f2b7d80f4e978abd91b21715e480c2` (26 December 2026).
+
+## Goal
+
+Move ONN towards an explicit object lifecycle and enforceable read/write authority in small, reviewable steps. Keep the repository working after each step; do not attempt a big-bang rewrite.
+
+## Working approach
+
+- Work in small PR-sized increments.
+- Keep the Linux, Dongle and Tab5 test suites passing at each stage before proceeding.
+- Add regression tests before or alongside behaviour changes.
+- Preserve existing behaviour where possible until the relevant restriction is ready to be enforced.
+- Do not merge without explicit instruction. Prefer squash merges.
+- Treat this roadmap as a working plan, not an immutable specification; inspect current code before finalising design details.
+
+## Current implementation inventory
+
+### Object lifecycle and publication
+
+There is not yet a constructing/live state on `object`. The current structure in `src/onn/onn.c` holds wire properties, local metadata (including evaluator, cache, persist and timer), and a borrowed transaction context.
+
+Creation and loading currently publish objects immediately:
+
+- `object_new()` builds a local object through `object_new_with_uid()`, which calls `add_to_cache_and_persist()`.
+- `object_new_from()` parses text, checks for a duplicate UID, then also calls `add_to_cache_and_persist()`.
+- `onn_get_from_cache()` first checks the in-memory cache; on a miss it loads persisted text, parses it and inserts the object into the cache.
+- `find_object()`, used by linked property traversal, creates and caches/persists a remote shell when a referenced UID is not yet known locally.
+- The ONP receive path parses network text with `object_from_text()` and passes the result to `onn_recv_object()`. A first-seen incoming object is inserted into the cache; later versions are merged into the existing replica.
+
+Consequently, lifecycle activation cannot simply be added as a flag to `object_new()`: construction and publication are currently coupled. Staging a newly created helper until its owner's outer transaction commits will require separating those operations.
+
+### Linked reads and unrestricted cache access
+
+Nested property traversal is already the ONN observation mechanism. A linked path can resolve a UID through `find_object()`; ordinary traversal establishes a Notify subscription and, for remote objects, requests observation through ONP. The explicit `object_property_peek()` path suppresses those observations.
+
+The existing ONN tests cover ordinary linked-read observation, `peek` not observing its target, and a linked observation surviving a failed nested savepoint (`src/tests/test-onn.c`, around the linked-read tests near lines 1561–1625).
+
+The initial production call-site scan found these application-level uses of `onn_get_from_cache()` that need individual treatment:
+
+- `src/ont/para-evaluators.c`: resolves the intent UID carried by `Alerted:UID`.
+- `src/ont/responses.c`: resolves a response object from the response registry.
+- `src/ont/user-2d-para-edit.c`: resolves paragraph targets for edit/reconciliation and view operations.
+- `src/ont/user-2d-editor.c`: resolves the currently viewed object for direct editing.
+- `src/ont/user-2d-draw-message.c`: resolves the selected message to determine whether it is editable.
+- `src/ont/user-2d-edit.c`: resolves an edit target to obtain its current version before submitting an edit request.
+
+There are also uses that belong to ONN internals or explicit startup/restore paths, including UID existence checks during creation, linked-path resolution, locality/shell helpers, evaluator dispatch, network receive/merge, and initial restoration in `src/ont/onx-u.c` and board-specific `onx.c` files. Those should be classified explicitly rather than mechanically replaced.
+
+This is an initial call-site map, not yet a final allow-list. In particular, `onn_get_from_cache()` is more than a memory lookup: it can load an object from persistence and cache it.
+
+### Mutation and transaction authority
+
+The property mutation API family funnels through `object_property_edit()` or related guarded helpers. The current guard, `object_mutation_allowed()`, allows mutation when the target has no Notify subscribers **or** when the target is a transaction shadow. This is the existing empty-Notify exception; it is not a lifecycle rule.
+
+At the outer transaction boundary, `object_transaction()` rejects a transaction on an observed object only when there is no active evaluator. It does not currently verify that the target is the active evaluator's own object. Thus an evaluator running on one object can start a transaction on another observed object. Nested savepoints are attached to the target object's transaction shadow.
+
+The evaluator stack records the live object currently being evaluated, while callbacks receive a transaction shadow. Any ownership enforcement must account for both identities and nested transactions; merely checking that an evaluator is active is insufficient.
+
+The local metadata setters `object_set_evaluator()`, `object_set_cache()` and `object_set_persist()` are separate from ordinary property mutation and reject calls on transaction shadows. They will need an explicit policy under the lifecycle model.
+
+Existing ONN tests already cover transaction commit/rollback, nested savepoints, linked observations during savepoints, and evaluator abort semantics. The newer ownership and lifecycle invariants still need dedicated tests.
+
+### Global application object pointers
+
+`src/ont/onx-u.c` defines `object* user` and `object* responses`; `src/ont/onx-u.h` exports them.
+
+The `user` pointer is not merely a convenient cache of the user object. `evaluate_user_2d()` temporarily rebinds it to the evaluator's transaction shadow while the UI evaluator runs, then restores the previous pointer. Several `user-2d*.c` helpers rely on this implicit evaluator context. Removing the global therefore needs a deliberate way to pass or obtain the current user shadow; replacing reads with a UID lookup alone will not preserve write behaviour.
+
+The `responses` pointer is used by `src/ont/responses.c` as a registry mapping keys to response UIDs. Startup also records the responses UID on the user and in the `uid-0` configuration object. The existing responses registry is created with `eval_default`; whether it should become an evaluator-less helper under the proposed ownership model needs to be decided during migration.
+
+## Stages
+
+### 1. Inventory and baseline tests
+
+- Complete the production-use inventory for `onn_get_from_cache()`, direct mutation APIs, object creation, restoration and remote-replica creation.
+- Identify all uses of the global `user` and `responses` pointers, including the temporary rebinding to the user evaluator shadow.
+- Map transaction, nested-savepoint and object-publication behaviour.
+- Confirm which existing tests already protect linked reads, peek semantics, savepoints and direct mutation before observation.
+- Add any missing baseline tests that can be expressed against current APIs without prematurely enforcing the new policy.
+
+**Exit condition:** the relevant call sites and existing behaviours are understood, and baseline tests cover the invariants that can be tested before introducing lifecycle state.
+
+### 2. Explicit object lifecycle
+
+- Introduce a per-object constructing/live state and a one-way activation operation.
+- Newly created local objects begin in the constructing state.
+- Restored persisted objects and remotely received replicas must be live; they must not become permissive merely because they are being loaded.
+- Initially use lifecycle state for tracking and tests, without changing unrelated access behaviour.
+- Resolve how construction interacts with cache publication, persistence and rollback.
+
+**Exit condition:** lifecycle transitions are explicit and tested, including restored and remote objects.
+
+### 3. Read discipline
+
+- Migrate production cache lookups to linked property paths, or to the explicit ONN `peek` API where observation is deliberately unwanted.
+- Ensure normal linked reads establish observations for the objects traversed by multi-hop paths.
+- Restrict `onn_get_from_cache()` to ONN internals, initialisation and tests, with enforcement and regression tests.
+- Check that the migration does not accidentally suppress required Notify subscriptions or introduce unwanted ones.
+
+**Exit condition:** production code no longer uses unrestricted cache lookup outside the declared privileged areas.
+
+### 4. Mutation authority
+
+- Enforce mutation authority centrally through the existing `object_transaction()` path rather than introducing a parallel family of setters.
+- In the live phase, an evaluator may mutate its own object, but not an unrelated live object.
+- Add direct tests of `object_transaction()` for unauthorised targets, including nested-transaction attempts to bypass the rule.
+- Preserve construction/test privileges explicitly rather than relying on the current empty-Notify exception.
+
+**Exit condition:** unauthorised direct and nested mutations are rejected, with authorised self-mutation still working.
+
+### 5. Helper ownership and mutation
+
+- Add persisted `Sub-Of` metadata for helper objects, managed through ONN APIs.
+- `Sub-Of` always identifies the direct evaluator-owner, not an intermediate helper.
+- A helper must not have an evaluator of its own.
+- Allow an evaluator to mutate its own helper objects, but no other evaluator's helpers.
+- Keep the owner's inverse/reference link as an ordinary lower-case application property (for example, `user:responses`), not ONN metadata.
+- Make helper creation, `Sub-Of` assignment and insertion of the owner's link one logical transaction.
+- Ensure a helper created during an evaluator transaction is not published, cached or persisted until the outer transaction commits. Rollback must discard the staged helper and all associated metadata/link changes.
+- Test ownership, reachability, nested transactions and rollback.
+
+**Exit condition:** helpers can be created and mutated by their owner, while cross-owner and unreachable-helper mutation is rejected; rollback leaves no published artefacts.
+
+### 6. Remove global object pointers
+
+- Replace the global `object* user` and `object* responses` with ordinary object links.
+- Migrate all consumers and remove the globals and their special handling.
+- Preserve access to the active user evaluator shadow without a process-global pointer.
+- Verify persistence, replication and startup behaviour after the migration.
+
+**Exit condition:** no production dependency remains on the globals; all three test suites pass.
+
+## Design agreements and open questions
+
+Agreed direction:
+
+- No device-wide/global bootstrap permission mode is proposed. The relevant distinction is per-object constructing versus live.
+- Restored and remote objects are live.
+- `Sub-Of` points directly to the evaluator-owner, even when the helper is linked through another helper.
+- The existing `object_transaction(target, callback, context)` API remains the mutation entry point; enforce policy centrally rather than adding a second helper-setter family.
+- Construction/test privileges should be explicit. The empty-Notify mutation exception is not the intended long-term policy.
+
+Questions to resolve against implementation:
+
+- The exact lifecycle API and when a constructing object becomes visible in cache or persistence.
+- How transaction authorisation identifies the active evaluator across live objects, transaction shadows and nested savepoints.
+- How helper reachability is checked without creating Notify observations or allowing transient/uncommitted links to grant authority.
+- How local-only `Sub-Of` metadata behaves across persistence and network replication.
+- Which existing metadata setters should be available during construction and which require a dedicated ONN operation once live.
