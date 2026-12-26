@@ -1633,17 +1633,31 @@ void test_transactions(){
            object_property(linked_peer,"UID"));
   object_property_set(linked_peer,"x","linked-value");
 
-  /* Reading object metadata through a normal lower-case link still observes
-     the linked object, even though the terminal Devices property is uppercase. */
+  /* Locality is an ONN-level query and observes the referenced object. */
   object* locality_reader=object_new(0,0,"linked-locality-reader");
   char locality_reader_uid[MAX_UID_LEN];
   snprintf(locality_reader_uid,sizeof(locality_reader_uid),"%s",
            object_property(locality_reader,"UID"));
   object_property_set(locality_reader,"peer",linked_peer_uid);
-  tests_assert_equal_num(object_property_length(locality_reader,"peer:Devices"),0,
-                         "linked Devices path identifies a local object");
+  tests_assert(object_path_is_local(locality_reader,"peer"),
+               "linked local object is identified as local");
   tests_assert(tests_has_notify(linked_peer,locality_reader_uid),
-               "reading linked Devices metadata observes the linked object");
+               "checking linked locality observes the local object");
+
+  object* remote_peer=object_new_from(
+    "UID: uid-linked-locality-remote Ver: 1 Devices: uid-linked-locality-device is: test replica");
+  tests_assert(remote_peer && object_is_remote(remote_peer),
+               "linked locality remote fixture is recognised as remote");
+  if(remote_peer){
+    char remote_peer_uid[MAX_UID_LEN];
+    snprintf(remote_peer_uid,sizeof(remote_peer_uid),"%s",
+             object_property(remote_peer,"UID"));
+    object_property_set(locality_reader,"remote_peer",remote_peer_uid);
+    tests_assert(!object_path_is_local(locality_reader,"remote_peer"),
+                 "linked remote object is identified as non-local");
+    tests_assert(tests_has_notify(remote_peer,locality_reader_uid),
+                 "checking linked locality observes the remote object");
+  }
 
   object* copy_target=object_new(0,0,"linked-copy-target");
   char copy_target_uid[MAX_UID_LEN];
