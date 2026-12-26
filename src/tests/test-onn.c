@@ -72,7 +72,7 @@ void test_object_set_up() {
   tests_assert(      object_is_live(n1),                      "explicit activation enters the live phase");
   tests_assert(      object_activate(n1),                     "object activation is idempotent");
 
-  object* n_data=object_new("uid-activation-data", "eval_default", "setup");
+  object* n_data=object_new(0, "eval_default", "setup");
   tests_assert(      n_data!=0,                               "object for initial evaluator data is created");
   tests_assert(      object_activate_with_data(n_data,&activation_data_marker),
                      "activation can supply initial evaluator data");
