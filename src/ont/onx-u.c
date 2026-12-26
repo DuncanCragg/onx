@@ -317,6 +317,31 @@ void init_onx(){
     object_property_set(uid_0, "motion",    motionuid);
     object_property_set(uid_0, "touch",     touchuid);
 
+    /* The initial object graph is complete. From here on these objects are live. */
+    object_activate(responses);
+    object_activate(user);
+    object_activate(battery);
+    object_activate(touch);
+    object_activate(motion);
+    object_activate(button);
+    object_activate(backlight);
+    object_activate(bcs);
+    object_activate(oclock);
+    object_activate(watchface);
+    object_activate(home);
+    object_activate(allobjects);
+    object_activate(inventory);
+    object_activate(watch);
+    object_activate(notes);
+    object_activate(para1);
+    object_activate(para2);
+    object_activate(chatgroup);
+    object_activate(message1);
+    object_activate(message2);
+    object_activate(message3);
+    object_activate(about);
+    object_activate(uid_0);
+
   } else {
 
     useruid      = object_property(uid_0, "user");
@@ -334,12 +359,15 @@ void init_onx(){
     user      = onn_get_from_cache(useruid);
     responses = onn_get_from_cache(responsesuid);
   }
+
+  /* Activation and these startup requests coalesce for objects which
+     have already queued the same initial evaluation. */
   onn_run_evaluators(batteryuid, 0);
   onn_run_evaluators(clockuid, 0);
   onn_run_evaluators(backlightuid, 0);
   onn_run_evaluators(aboutuid, 0);
   onn_run_evaluators(motionuid, 0);
-  onn_run_evaluators(useruid, (void*)USER_EVENT_INITIAL);
+  onn_run_evaluators(useruid, 0);
 }
 
 // ------------------------------------------------------------------------

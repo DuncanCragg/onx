@@ -239,7 +239,7 @@ static object* create_new_object_like_others() {
     object_set_evaluator(r, "eval_editable");
   }
 
-  if(r) onn_run_evaluators(object_property(r, "UID"), 0);
+  if(r) object_activate(r);
 
   return r;
 }

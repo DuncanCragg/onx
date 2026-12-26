@@ -30,6 +30,7 @@ object* get_or_make_response_for(char*       target_uid,
     response_mapping mapping = { key, response_uid };
     if(object_transaction(responses, set_response_mapping, &mapping) ==
        OBJECT_TRANSACTION_FAILED) return 0;
+    if(!object_activate(response)) return 0;
   }
   return response;
 }

@@ -131,6 +131,13 @@ void startup_core0_init(){
     object_property_set(uid_0, "compass", compassuid);
     object_property_set(uid_0, "ledmx",   ledmxuid);
 
+    /* Restored objects are already live; activate only this new graph. */
+    object_activate(battery);
+    object_activate(bcs);
+    object_activate(compass);
+    object_activate(ledmx);
+    object_activate(uid_0);
+
   } else {
 
     batteryuid = object_property(uid_0, "battery");
@@ -143,6 +150,7 @@ void startup_core0_init(){
     compass = onn_get_from_cache(compassuid);
     ledmx   = onn_get_from_cache(ledmxuid);
   }
+
   time_tick(poll_input_evaluators, 0, 50);
   onn_run_evaluators(ledmxuid, 0);
 }
