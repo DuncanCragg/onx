@@ -296,6 +296,15 @@ static void run_para_intent_age_tests(void) {
                "nested target read observes its intermediate object");
   tests_assert(tests_has_notify(linked_target, target_reader_uid),
                "nested target read observes the paragraph");
+
+  tests_assert(object_property_set(target_holder, "legacy-target",
+                                   object_property(legacy_target, "UID")),
+               "target holder links to a legacy paragraph without ver-edit");
+  tests_assert_equal_num(para_intent_version_age_at_target_path(
+                           target_reader, "holder:legacy-target", intent), 0,
+                         "pathpair version read preserves the default version one");
+  tests_assert(tests_has_notify(legacy_target, target_reader_uid),
+               "legacy paragraph version read observes its target");
 }
 
 static void run_para_merge_unit_tests(void) {
