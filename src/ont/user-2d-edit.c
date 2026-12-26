@@ -66,9 +66,32 @@ static bool update_generic_edit_request(object* shadow, void* context) {
   return object_property_set_fmt(shadow, "onr-ping", "%lu", (unsigned long)ping);
 }
 
-static void submit_generic_edit(char* target_uid, object* target,
+static bool edit_target_details(object* root, char* target_path,
+                                 char** target_uid, char** target_version) {
+  if(!root || !target_path || !*target_path || !target_uid || !target_version)
+    return false;
+
+  char version_path[MAX_PATH_LEN];
+  if(!snprintf_ok(version_path, sizeof(version_path), "%s:Ver", target_path))
+    return false;
+
+  *target_uid = object_property(root, target_path);
+  if(!is_uid(*target_uid)) return false;
+
+  /* Both UID and Ver are read through the same link. This observes the target
+     without exposing or retrieving its object pointer in application code. */
+  *target_version = object_property(root, version_path);
+  if(!*target_version) *target_version = "1";
+  return true;
+}
+
+static void submit_generic_edit(object* root, char* target_path,
                                 const char* target_type,
                                 char* keypath, char* operation) {
+  char* target_uid = 0;
+  char* version = 0;
+  if(!edit_target_details(root, target_path, &target_uid, &version)) return;
+
   char type[EDIT_KEYPATH_LEN];
   if(!generic_edit_rule_type(target_type, type, sizeof(type))) return;
 
@@ -78,69 +101,69 @@ static void submit_generic_edit(char* target_uid, object* target,
                                              true);
   if(!request) return;
 
-  char* version = object_property(target, "Ver");
-  if(!version) version = "1";
   generic_edit_update update = { type, target_uid, version, keypath, operation };
   (void)object_transaction(request, update_generic_edit_request, &update);
 }
 
-static void submit_edit_rule(char* target_uid, char* target_type, char* keypath, char* operation) {
-  object* target = onn_get_from_cache(target_uid);
-  if(target) submit_generic_edit(target_uid, target, target_type, keypath, operation);
-}
-
-void edit_set(char* target_uid, char* target_type, char* key, char* val) {
-  if(!target_uid || !target_type || !key || !val) return;
+void edit_set(object* root, char* target_path, char* target_type,
+              char* key, char* val) {
+  if(!root || !target_path || !target_type || !key || !val) return;
   char escaped[EDIT_RULE_LEN], rule[EDIT_RULE_LEN];
   if(!edit_escape_tokens(val, escaped, sizeof(escaped)) ||
      !snprintf_ok(rule, sizeof(rule), "=> %s", escaped)) return;
-  submit_edit_rule(target_uid, target_type, key, rule);
+  submit_generic_edit(root, target_path, target_type, key, rule);
 }
 
-void edit_set_int(char* target_uid, char* target_type, char* key, int val) {
+void edit_set_int(object* root, char* target_path, char* target_type,
+                  char* key, int val) {
   char number[16];
   snprintf(number, sizeof(number), "%d", val);
-  edit_set(target_uid, target_type, key, number);
+  edit_set(root, target_path, target_type, key, number);
 }
 
-void edit_list_prepend(char* target_uid, char* target_type, char* key, char* val) {
-  if(!target_uid || !target_type || !key || !val) return;
+void edit_list_prepend(object* root, char* target_path,
+                       char* target_type, char* key, char* val) {
+  if(!root || !target_path || !target_type || !key || !val) return;
   char escaped[EDIT_RULE_LEN], rule[EDIT_RULE_LEN];
   if(!edit_escape_tokens(val, escaped, sizeof(escaped)) ||
      !snprintf_ok(rule, sizeof(rule), "=> %s @.", escaped)) return;
-  submit_edit_rule(target_uid, target_type, key, rule);
+  submit_generic_edit(root, target_path, target_type, key, rule);
 }
 
-void edit_list_append(char* target_uid, char* target_type, char* key, char* val) {
-  if(!target_uid || !target_type || !key || !val) return;
+void edit_list_append(object* root, char* target_path,
+                      char* target_type, char* key, char* val) {
+  if(!root || !target_path || !target_type || !key || !val) return;
   char escaped[EDIT_RULE_LEN], rule[EDIT_RULE_LEN];
   if(!edit_escape_tokens(val, escaped, sizeof(escaped)) ||
      !snprintf_ok(rule, sizeof(rule), "=> @. %s", escaped)) return;
-  submit_edit_rule(target_uid, target_type, key, rule);
+  submit_generic_edit(root, target_path, target_type, key, rule);
 }
 
-void edit_list_insert(char* target_uid, char* target_type, char* key, uint16_t index, char* val) {
-  if(!target_uid || !target_type || !key || !val) return;
+void edit_list_insert(object* root, char* target_path,
+                      char* target_type, char* key, uint16_t index, char* val) {
+  if(!root || !target_path || !target_type || !key || !val) return;
   char escaped[EDIT_RULE_LEN], rule[EDIT_RULE_LEN], keypath[EDIT_KEYPATH_LEN];
   if(!edit_escape_tokens(val, escaped, sizeof(escaped)) ||
      !snprintf_ok(rule, sizeof(rule), "=> %s @.", escaped) ||
      !edit_keypath(keypath, key, index)) return;
-  submit_edit_rule(target_uid, target_type, keypath, rule);
+  submit_generic_edit(root, target_path, target_type, keypath, rule);
 }
 
-void edit_delete_at(char* target_uid, char* target_type, char* key, uint16_t index) {
-  if(!target_uid || !target_type || !key) return;
+void edit_delete_at(object* root, char* target_path,
+                    char* target_type, char* key, uint16_t index) {
+  if(!root || !target_path || !target_type || !key) return;
   char keypath[EDIT_KEYPATH_LEN];
   if(!edit_keypath(keypath, key, index)) return;
-  submit_edit_rule(target_uid, target_type, keypath, "=>");
+  submit_generic_edit(root, target_path, target_type, keypath, "=>");
 }
 
-void edit_delete_this(char* target_uid, char* target_type, char* key, uint16_t index, char* val){
-  if(!target_uid || !target_type || !key || !val) return;
+void edit_delete_this(object* root, char* target_path,
+                      char* target_type, char* key, uint16_t index, char* val){
+  if(!root || !target_path || !target_type || !key || !val) return;
   char escaped[EDIT_RULE_LEN], rule[EDIT_RULE_LEN], keypath[EDIT_KEYPATH_LEN];
   if(!edit_escape_tokens(val, escaped, sizeof(escaped)) ||
      !snprintf_ok(rule, sizeof(rule), "%s =>", escaped) ||
      !edit_keypath(keypath, key, index)) return;
-  submit_edit_rule(target_uid, target_type, keypath, rule);
+  submit_generic_edit(root, target_path, target_type, keypath, rule);
 }
 
