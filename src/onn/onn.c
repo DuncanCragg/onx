@@ -1789,7 +1789,9 @@ bool run_any_evaluators() {
         if(object_is_local(o)){
           run_evaluators(o, 0, alerted, false);
         }
-        else{ // REVISIT: remote if !o
+        else{
+          /* Remote targets are owned elsewhere. Forward the changed object
+             instead of evaluating this device's replica. */
           onp_send_object(value_string(alerted), o? value_string(list_get_n(o->devices, 1)): "all");
         }
         value_free(alerted);
@@ -2395,7 +2397,9 @@ static bool expire_timer_transaction(object* shadow, void* context){
 }
 
 void run_evaluators(object* o, void* data, value* alerted, bool timedout){
-  if(!o || !o->evaluator) return;
+  /* Evaluators belong to the owning ONX. Remote replicas are data only;
+     ALERTED notifications for them are forwarded to the owner through ONP. */
+  if(!o || !o->evaluator || !object_is_local(o)) return;
   if(evaluator_is_running(o)){
     IN_EVAL(o);
     return;

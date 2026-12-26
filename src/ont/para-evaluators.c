@@ -17,20 +17,21 @@ static bool para_intent_targets(object* o) {
          object_property_contains(o, "Alerted:is", "intent");
 }
 
-/* Apply a notifying paragraph intent on its owning device. The declared base
-   may be at most one accepted edit behind, but the three-way merge is still
-   required: the version window admits concurrent requests, not unconditional
-   writes. Re-delivery after acceptance is a no-op; later text changes make the
-   old intent ineligible.
+/* Apply a notifying paragraph intent to the locally owned paragraph. ONN
+   forwards ALERTED notifications for remote targets through ONP, and its
+   evaluator dispatcher rejects remote replicas. The declared base may be at
+   most one accepted edit behind, but the three-way merge is still required:
+   the version window admits concurrent requests, not unconditional writes.
+   Re-delivery after acceptance is a no-op; later text changes make the old
+   intent ineligible.
 
-   A device's remote paragraph replica must not apply an intent locally before
-   the authoritative device receives it. Every accepted text change advances
-   ver-edit in this evaluator transaction. Other text writers, including ONR
-   rules, must advance ver-edit in their own transaction. If either update
-   fails, returning false makes ONN discard this evaluator's transaction. */
+   Every accepted text change advances ver-edit in this evaluator transaction.
+   Other text writers, including ONR rules, must advance ver-edit in their own
+   transaction. If either update fails, returning false makes ONN discard this
+   evaluator's transaction. */
 bool evaluate_para_requests(object* o, void* d) {
   (void)d;
-  if(!o || !para_intent_targets(o) || !object_is_local(o)) return true;
+  if(!o || !para_intent_targets(o)) return true;
 
   char* intent_uid = object_property(o, "Alerted:UID");
   if(!is_uid(intent_uid)) return true;
