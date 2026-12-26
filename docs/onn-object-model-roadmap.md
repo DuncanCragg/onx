@@ -19,13 +19,13 @@ Move ONN towards an explicit object lifecycle and enforceable read/write authori
 
 ### Object lifecycle and publication
 
-There is not yet a constructing/live state on `object`. The current structure in `src/onn/onn.c` holds wire properties, local metadata (including evaluator, cache, persist and timer), and a borrowed transaction context.
+The `object` structure in `src/onn/onn.c` now has a local-only constructing/live state alongside its wire properties, local metadata (including evaluator, cache, persist and timer), and borrowed transaction context. Newly created local objects start constructing; activation is explicit, while persisted local objects are activated during restoration.
 
 Creation and loading currently publish objects immediately:
 
 - `object_new()` builds a local object through `object_new_with_uid()`, which calls `add_to_cache_and_persist()`.
 - `object_new_from()` parses text, checks for a duplicate UID, then also calls `add_to_cache_and_persist()`.
-- `onn_get_from_cache()` first checks the in-memory cache; on a miss it loads persisted text, parses it and inserts the object into the cache.
+- `onn_get_from_cache()` first checks the in-memory cache; on a miss it loads persisted text, parses it and inserts the object into the cache. A restored local object is then activated through the normal API, which queues its evaluator; a remote replica is already live from its `Devices` metadata and is not evaluated locally.
 - `find_object()`, used by linked property traversal, creates and caches/persists a remote shell when a referenced UID is not yet known locally.
 - The ONP receive path parses network text with `object_from_text()` and passes the result to `onn_recv_object()`. A first-seen incoming object is inserted into the cache; later versions are merged into the existing replica.
 
@@ -101,10 +101,11 @@ The `responses` pointer is used by `src/ont/responses.c` as a registry mapping k
 - Introduce a per-object constructing/live state and a one-way activation operation.
 - Newly created local objects begin in the constructing state.
 - Restored persisted objects and remotely received replicas must be live; they must not become permissive merely because they are being loaded.
-- Initially use lifecycle state for tracking and tests, without changing unrelated access behaviour.
+- Route explicit activation and local persistence restoration through the same evaluator-scheduling path. Identical pending requests are coalesced, so startup may make the request unconditionally.
+- Keep remote replicas live without running their evaluators locally.
 - Resolve how construction interacts with cache publication, persistence and rollback.
 
-**Progress:** PR #30 introduced the local-only `live` flag and public `object_activate()` / `object_is_live()` API. This PR migrates the production construction boundaries: the common UI object graph, Moon and i-remote device graphs, e-dongle device objects, dynamically created UI objects and response objects are activated after their initial properties/evaluator metadata are set. Activation queues one initial evaluator run when an evaluator is assigned; `object_activate_with_data()` supports an initial event payload. Restored objects remain automatically live and continue to receive their explicit startup evaluator requests. This still does not change read or mutation permissions.
+**Progress:** PR #30 introduced the local-only `live` flag and public `object_activate()` / `object_is_live()` API. PR #31 routes production construction boundaries through activation: the common UI graph, Moon and i-remote graphs, dynamically created UI objects and response objects are activated after their initial properties/evaluator metadata are set. ONN activates its own `onn_device_object` in `device_init()`. Loading a persisted local object now uses the same activation path and queues its evaluator automatically; remote replicas remain live without local evaluation. Repeated activation or startup evaluator requests are safe because identical pending notifications are coalesced. `object_activate_with_data()` supports a caller-supplied event payload. This still does not change read or mutation permissions.
 
 **Exit condition:** lifecycle transitions are explicit and tested, including restored and remote objects.
 
