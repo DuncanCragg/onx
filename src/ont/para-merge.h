@@ -23,9 +23,9 @@ typedef struct {
 
 para_sequence_workspace* para_sequence_work(void);
 
-/* Read an ONN property sequence without serialising it through text.
-   Word pointers borrow interned values from the source object; consume/copy
-   them before mutating or releasing that object. */
+/* Read an ONN property sequence without serialising it through text. Path may
+   traverse linked objects. Word pointers borrow interned values; consume/copy
+   them before mutating or releasing the source object. */
 bool para_sequence_from_property(para_sequence* sequence, object* o, char* path);
 
 typedef enum {
@@ -62,5 +62,8 @@ bool para_sequence_equal(const para_sequence* a, const para_sequence* b);
 /* Returns target ver-edit minus intent base-ver-edit, or -1 if either version
    is missing/invalid or the intent claims a future base. */
 int32_t para_intent_version_age(object* target, object* intent);
+
+/* As above, but read base-ver-edit through a link path rooted at target. */
+int32_t para_intent_version_age_at_path(object* target, char* intent_path);
 
 #endif

@@ -241,6 +241,24 @@ static void run_para_intent_age_tests(void) {
                "legacy intent records the default base version");
   tests_assert_equal_num(para_intent_version_age(legacy_target, intent), 0,
                          "a paragraph without ver-edit defaults to version one");
+
+  /* The linked-path variant reads the same intent without retrieving its
+     object pointer, and establishes the usual Notify observation. */
+  object* linked_target = object_new(0, 0, "linked para version target");
+  char linked_target_uid[MAX_UID_LEN], intent_uid[MAX_UID_LEN];
+  snprintf(linked_target_uid, sizeof(linked_target_uid), "%s",
+           object_property(linked_target, "UID"));
+  snprintf(intent_uid, sizeof(intent_uid), "%s", object_property(intent, "UID"));
+  tests_assert(object_property_set(linked_target, "ver-edit", "34"),
+               "linked version target starts one version ahead");
+  tests_assert(object_property_set(intent, "base-ver-edit", "33"),
+               "linked intent base is set before it is observed");
+  tests_assert(object_property_set(linked_target, "intent", intent_uid),
+               "linked version target points to the intent");
+  tests_assert_equal_num(para_intent_version_age_at_path(linked_target, "intent"), 1,
+                         "linked intent age is read through its path");
+  tests_assert(tests_has_notify(intent, linked_target_uid),
+               "linked intent age read observes the intent");
 }
 
 static void run_para_merge_unit_tests(void) {
