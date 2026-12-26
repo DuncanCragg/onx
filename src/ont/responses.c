@@ -25,12 +25,12 @@ object* get_or_make_response_for(char*       target_uid,
     response = object_new(0, 0, (char*)type);
     if(!response) return 0;
     if(!object_property_setwise_insert(response, "Notifying", target_uid)) return 0;
-    if(!object_activate(response)) return 0;
     char response_uid[MAX_UID_LEN];
     snprintf(response_uid, sizeof(response_uid), "%s", object_property(response, "UID"));
     response_mapping mapping = { key, response_uid };
     if(object_transaction(responses, set_response_mapping, &mapping) ==
        OBJECT_TRANSACTION_FAILED) return 0;
+    if(!object_activate(response)) return 0;
   }
   return response;
 }
