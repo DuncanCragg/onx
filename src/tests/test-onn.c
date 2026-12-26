@@ -1505,9 +1505,9 @@ void test_transactions(){
   version++;
   tests_assert_equal_num(object_property_int32(target,"Ver"),version,
                          "insertion-order change increments Ver once");
-  tests_assert_equal(object_property_key(target,"",5),"list-wrapper",
+  tests_assert_equal(object_property_key(target,"",6),"list-wrapper",
                      "transaction preserves preceding property insertion order");
-  tests_assert_equal(object_property_key(target,"",6),"alpha",
+  tests_assert_equal(object_property_key(target,"",7),"alpha",
                      "transaction preserves changed property insertion order");
   onn_loop();
   tests_assert_equal_num(transaction_watcher_calls,1,
