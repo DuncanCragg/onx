@@ -47,6 +47,8 @@ const uint16_t onn_database_storage_sector_count =    4;
 extern void run_value_tests();
 extern void run_list_tests();
 extern void run_properties_tests();
+extern void run_database_tests();
+extern void run_chunkbuf_tests();
 extern void run_onn_tests();
 extern void run_evaluate_edit_rule_tests();
 extern void run_evaluate_onr_rule_tests();
@@ -59,9 +61,12 @@ void run_tests() {
 
   log_write("----------------- Tests ------------------------\n");
 
+  run_value_tests();
   run_list_tests();
   run_properties_tests();
-  run_value_tests();
+
+  run_database_tests();
+  run_chunkbuf_tests();
 
   run_onn_tests();
   run_evaluate_edit_rule_tests();
