@@ -172,6 +172,11 @@ char* object_pathpair(object* n, char* path1, char* path2);
 /** return property value or nothing if it's a list; don't observe any sub-objects on the path. */
 char* object_property_peek(object* n, char* path);
 
+/** Return whether the object referenced at path is local. This is a normal
+    linked read and observes the referenced object. Returns false when path
+    does not resolve to an object UID. */
+bool object_path_is_local(object* n, char* path);
+
 /** return whether property at path is a single value and it matches supplied string. */
 bool  object_property_is(object* n, char* path, char* expected);
 
