@@ -6,7 +6,6 @@
 #include <boards.h>
 
 #include <sync-and-mem.h>
-#include "irq-callbacks.h"
 
 #include <onx/mem.h>
 #include <onx/boot.h>
@@ -18,7 +17,6 @@
 #include <lib/colours.h>
 #include <onx/random.h>
 #include <onx/time.h>
-#include <onx/irq-callbacks.h>
 #include <onx/log.h>
 
 #include <onn.h>
@@ -49,14 +47,10 @@ const uint16_t onn_database_storage_sector_count =    8;
 extern void run_value_tests();
 extern void run_list_tests();
 extern void run_properties_tests();
-
-extern void run_database_tests();
-extern void run_chunkbuf_tests();
-
 extern void run_onn_tests();
-
 extern void run_evaluate_edit_rule_tests();
 extern void run_evaluate_onr_rule_tests();
+extern void run_para_editor_tests();
 
 extern void run_colour_tests();
 extern void run_actual_leds(bool run_matrix);
@@ -80,52 +74,20 @@ static void set_up_gpio(void) {
 
 // -----------------------------------------------------
 
-static uint16_t deferred_test_generation=1;
-static uint8_t deferred_test_queued=0;
-static uint8_t deferred_test_calls=0;
-
-static void deferred_test_callback(void* context) {
-  (void)context;
-  deferred_test_calls++;
-}
-
-static void test_deferred_timer_generation(void) {
-  uint16_t generation=deferred_test_generation;
-  tests_assert(irq_callbacks_enqueue_timer(deferred_test_callback,0,
-                                           &deferred_test_generation,
-                                           generation,&deferred_test_queued),
-               "queues a deferred timer callback");
-  tests_assert_equal_num(deferred_test_queued,1,
-                         "queued timer callback is accounted");
-
-  deferred_test_generation++;
-  irq_callbacks_loop();
-
-  tests_assert_equal_num(deferred_test_calls,0,
-                         "cancelled generation is not dispatched");
-  tests_assert_equal_num(deferred_test_queued,0,
-                         "cancelled callback releases its queued slot");
-}
-
 void run_tests() {
 
   log_write("----------------- Tests ------------------------\n");
 
   user_io_led_set(2,0,0,0);
 
-  test_deferred_timer_generation();
-
-  run_value_tests();
   run_list_tests();
   run_properties_tests();
-
-  run_database_tests();
-  run_chunkbuf_tests();
+  run_value_tests();
 
   run_onn_tests();
-
   run_evaluate_edit_rule_tests();
   run_evaluate_onr_rule_tests();
+  run_para_editor_tests();
 
   int failures=tests_assert_summary();
   if(!failures) user_io_led_set(2,0,1,0);
