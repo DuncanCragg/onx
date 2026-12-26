@@ -1329,10 +1329,15 @@ static bool evaluate_transaction_after_abort(object* shadow, void* data){
 }
 
 static bool test_has_notify(object* o, const char* target_uid){
-  char text[MAX_OBJ_TEXT_LEN], marker[MAX_UID_LEN+16];
+  char text[MAX_OBJ_TEXT_LEN];
   object_to_text(o,text,sizeof(text),OBJECT_TO_TEXT_PERSIST);
-  snprintf(marker,sizeof(marker),"Notify: %s",target_uid);
-  return strstr(text,marker)!=0;
+  char* notify=strstr(text," Notify:");
+  if(!notify) return false;
+  char* found=strstr(notify+8,target_uid);
+  if(!found) return false;
+  size_t n=strlen(target_uid);
+  return (found==notify+8 || isspace((unsigned char)found[-1])) &&
+         (found[n]==0 || isspace((unsigned char)found[n]));
 }
 
 void test_transactions(){
