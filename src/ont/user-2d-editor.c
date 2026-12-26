@@ -11,15 +11,15 @@ static bool editor_is_message(void){
 
 static bool message_edit_word(const char* word, uint16_t index, bool deleting){
   char* uid = object_property(user, "viewing");
-  object* target = uid? onn_get_from_cache(uid): 0;
-  if(!target || !object_is_local(target) || (deleting && !word)) return false;
+  if(!is_uid(uid) || !object_path_is_local(user, "viewing") ||
+     (deleting && !word)) return false;
 
-  uint16_t count = object_property_length(target, "text");
+  uint16_t count = object_pathpair_length(user, "viewing", "text");
   if(count > PARA_VIEW_MAX || (!deleting && count >= PARA_VIEW_MAX)) return false;
 
   if(deleting){
     if(!index || index > count) return false;
-    char* current = object_property_get_n(target, "text", index);
+    char* current = object_pathpair_get_n(user, "viewing", "text", index);
     if(!current || strcmp(current, word)) return false;
     edit_delete_this(uid, "message", "text", index, (char*)word);
   }

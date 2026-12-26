@@ -28,8 +28,7 @@ void draw_message(char* path, uint16_t g2d_node){
   slidable page_view = draw_slidable_begin(path, g2d_node, true);
   text_editor* editor = &page.editor;
   uint16_t container_g2d_node = page_view.g2d_node;
-  object* message = onn_get_from_cache(object_property(user, path));
-  bool editable = message && object_is_local(message);
+  bool editable = object_path_is_local(user, path);
 
   if(container_g2d_node){
     int16_t width = g2d_node_width(g2d_node) - 2 * MESSAGE_SIDE_MARGIN;
