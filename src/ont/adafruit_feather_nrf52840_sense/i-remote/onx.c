@@ -112,6 +112,14 @@ void startup_core0_init(){
     bcs     = onn_get_from_cache(bcsuid);
     gamepad = onn_get_from_cache(gamepaduid);
   }
+
+  /* Both fresh and restored objects are live before evaluators are scheduled. */
+  object_activate(battery);
+  object_activate(bcs);
+  object_activate(gamepad);
+  object_activate(uid_0);
+  object_activate(onn_device_object);
+
   time_tick(poll_input_evaluators, 0, 50);
   onn_run_evaluators(bcsuid, 0);
 }
