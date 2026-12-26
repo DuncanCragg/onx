@@ -60,9 +60,9 @@ int32_t para_intent_version_age_at_target_path(object* root,
      !object_property(intent, "base-ver-edit")) return -1;
 
   size_t path_len = strlen(target_path);
-  const size_t version_path_len = sizeof(":ver-edit") - 1;
-  if(version_path_len + 1 >= MAX_PATH_LEN ||
-     path_len >= MAX_PATH_LEN - version_path_len - 1) return -1;
+  const size_t version_property_len = sizeof("ver-edit") - 1;
+  if(version_property_len + 1 >= MAX_PATH_LEN ||
+     path_len >= MAX_PATH_LEN - version_property_len - 1) return -1;
 
   uint16_t has_version = object_pathpair_length(root, target_path, "ver-edit");
   int32_t target_version = has_version?
