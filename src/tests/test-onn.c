@@ -782,6 +782,11 @@ void test_remote_object() {
   tests_assert(remote_with_eval && object_is_remote(remote_with_eval),
                "remote evaluator fixture is recognised as a remote replica");
   if(remote_with_eval) {
+    char network_text[MAX_OBJ_TEXT_LEN];
+    object_to_text(remote_with_eval,network_text,sizeof(network_text),
+                   OBJECT_TO_TEXT_NETWORK);
+    tests_assert(!strstr(network_text," Eval:"),
+                 "ONP object records do not transmit evaluator assignments");
     onn_run_evaluators("uid-remote-evaluator-guard", 0);
     tests_drain_onn();
   }
