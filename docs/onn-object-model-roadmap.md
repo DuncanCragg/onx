@@ -104,7 +104,7 @@ The `responses` pointer is used by `src/ont/responses.c` as a registry mapping k
 - Initially use lifecycle state for tracking and tests, without changing unrelated access behaviour.
 - Resolve how construction interacts with cache publication, persistence and rollback.
 
-**Progress:** the local-only `live` flag and public `object_activate()` / `object_is_live()` API are introduced in PR #30. New local objects start constructing; parsed remote replicas, remote shells, network-received objects and objects loaded from persistence start live. The flag is runtime lifecycle state and is not serialised. This PR does not yet change read or mutation permissions.
+**Progress:** the local-only `live` flag and public `object_activate()` / `object_is_live()` API are introduced in PR #30. New local objects start constructing; parsed remote replicas, remote shells, network-received objects and objects loaded from persistence start live. The flag is runtime lifecycle state and is not serialised. This PR does not yet change read or mutation permissions, and application construction call sites have not yet been migrated to call `object_activate()`.
 
 **Exit condition:** lifecycle transitions are explicit and tested, including restored and remote objects.
 
@@ -160,7 +160,7 @@ Agreed direction:
 
 Questions to resolve against implementation:
 
-- The exact lifecycle API and when a constructing object becomes visible in cache or persistence.
+- `object_new()` still caches and persists a constructing object immediately; this first lifecycle slice does not defer publication. Decide whether ordinary construction should also be unpublished until activation, or whether deferred publication is needed only for helpers created inside evaluator transactions. A persisted constructing object is intentionally restored as live.
 - How transaction authorisation identifies the active evaluator across live objects, transaction shadows and nested savepoints.
 - How helper reachability is checked without creating Notify observations or allowing transient/uncommitted links to grant authority.
 - How local-only `Sub-Of` metadata behaves across persistence and network replication.
