@@ -1328,6 +1328,13 @@ static bool evaluate_transaction_after_abort(object* shadow, void* data){
   return true;
 }
 
+static bool test_has_notify(object* o, const char* target_uid){
+  char text[MAX_OBJ_TEXT_LEN], marker[MAX_UID_LEN+16];
+  object_to_text(o,text,sizeof(text),OBJECT_TO_TEXT_PERSIST);
+  snprintf(marker,sizeof(marker),"Notify: %s",target_uid);
+  return strstr(text,marker)!=0;
+}
+
 void test_transactions(){
 
   onn_set_evaluators("eval_transaction_watcher",evaluate_transaction_watcher,0);
@@ -1557,7 +1564,7 @@ void test_transactions(){
                          "copying a linked property succeeds");
   tests_assert_equal(object_property(copy_target,"copied"),"linked-value",
                      "copying a linked property reads the peer value");
-  tests_assert(object_property_contains(linked_peer,"Notify",copy_target_uid),
+  tests_assert(test_has_notify(linked_peer,copy_target_uid),
                "copying a linked property observes its source object");
 
   object* compare_target=object_new(0,0,"linked-compare-target");
@@ -1568,7 +1575,7 @@ void test_transactions(){
   object_property_set(compare_target,"expected","linked-value");
   tests_assert(object_property_values_equal(compare_target,"peer:x","expected"),
                "linked path compares equal to its local value");
-  tests_assert(object_property_contains(linked_peer,"Notify",compare_target_uid),
+  tests_assert(test_has_notify(linked_peer,compare_target_uid),
                "comparing a linked path observes its source object");
 
   object* peek_target=object_new(0,0,"linked-peek-target");
@@ -1578,7 +1585,7 @@ void test_transactions(){
   object_property_set(peek_target,"peer",linked_peer_uid);
   tests_assert_equal(object_property_peek(peek_target,"peer:x"),"linked-value",
                      "peek reads a linked property value");
-  tests_assert(!object_property_contains(linked_peer,"Notify",peek_target_uid),
+  tests_assert(!test_has_notify(linked_peer,peek_target_uid),
                "peek does not observe its linked source object");
 
   /* A linked read inside a failed nested savepoint still subscribes to the peer. */
@@ -1603,7 +1610,7 @@ void test_transactions(){
                      "nested transaction can read a linked peer");
   tests_assert_equal_num(nested_request.result,OBJECT_TRANSACTION_FAILED,
                          "failed nested savepoint reports failure");
-  tests_assert(object_property_contains(linked_peer,"Notify",nested_read_target_uid),
+  tests_assert(test_has_notify(linked_peer,nested_read_target_uid),
                "linked read observation survives nested savepoint rollback");
 
   /* Returning false from an evaluator rolls back it and prevents later callbacks. */
