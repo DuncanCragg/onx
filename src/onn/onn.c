@@ -93,6 +93,7 @@ typedef struct object {
   list*       notifies;
   properties* properties;
   // --------- local props ---------
+  bool        live; // local lifecycle state; never serialised
   value*      evaluator;
   value*      alerted;
   value*      cache;
@@ -186,6 +187,7 @@ static object* new_object(value* uid, value* version, char* evaluator, char* is)
   object* n=(object*)mem_alloc(sizeof(object));
   if(!n) return 0;
   n->transaction=0;
+  n->live=false;
   n->uid=uid;
   n->version=version? version: value_new("1");
   n->properties=properties_new();
@@ -201,6 +203,18 @@ object* object_new(char* uid, char* evaluator, char* is) {
   }
   value* uid_v = uid? value_new(uid): random_uid(onn_test_uid_prefix);
   return object_new_with_uid(uid_v, evaluator, is);
+}
+
+/* Construction is explicit and one-way. Restored and remote objects are
+   marked live by their respective publication paths below. */
+bool object_activate(object* n){
+  if(!n) return false;
+  n->live=true;
+  return true;
+}
+
+bool object_is_live(object* n){
+  return n && n->live;
 }
 
 void log_syntax_fl(char* fi, int li, char* t, char* p){
@@ -241,6 +255,7 @@ static object* object_from_parts(value* uid,
   object* n=new_object(uid, version, 0, 0);
 
   if(devices)   n->devices  = list_vals_new_from(devices);
+  if(list_size(n->devices)) n->live=true;
   ;             n->notifies = list_vals_new_from(notifies);
   if(evaluator) n->evaluator=evaluator;
   if(cache)     n->cache=cache;
@@ -365,6 +380,7 @@ object* new_shell(value* uid){
   n->uid=uid;
   n->version=value_new("0");
   n->devices  = list_vals_new_from("shell");
+  n->live=true;
   n->notifies = list_new();
   n->properties=properties_new();
   return n;
@@ -2318,6 +2334,7 @@ object* onn_get_from_cache(char* uid) {
   if(!persistence_get(uid, obj_text, MAX_OBJ_TEXT_LEN)) return 0;
 
   o=object_from_text(obj_text, true);
+  if(o) o->live=true; // persisted objects re-enter the live world on restore
 
   if(!o || !add_to_cache(o)){
     object_free(o);
@@ -2629,6 +2646,8 @@ void onn_recv_observe(observe obs){
 }
 
 void onn_recv_object(object* n) {
+  if(!n) return;
+  n->live=true; // network-received objects are replicas, never construction drafts
   object* o=onn_get_from_cache(value_string(n->uid));
   if(!o){
     if(!add_to_cache(n)){ object_free(n); return; }
