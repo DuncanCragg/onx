@@ -716,6 +716,15 @@ bool evaluate_local_notify_n3(object* n3, void* d) {
   return true;
 }
 
+static uint8_t remote_replica_evaluator_called=0;
+
+static bool evaluate_remote_replica_test(object* o, void* data) {
+  (void)o;
+  (void)data;
+  remote_replica_evaluator_called++;
+  return true;
+}
+
 void test_remote_object() {
 
   object* n2=onn_get_from_cache("uid-2");
@@ -763,6 +772,21 @@ void test_remote_object() {
       tests_drain_onn(); /* discard the deliberately inert observer notifications */
     }
   }
+
+  /* Eval is not carried in ONP object records. Even if a remote replica has
+     a stale or synthetic evaluator assignment, ONN must not execute it here. */
+  onn_set_evaluators("eval_remote_replica_test",
+                     evaluate_remote_replica_test, 0);
+  object* remote_with_eval=object_new_from(
+    "UID: uid-remote-evaluator-guard Ver: 1 Devices: uid-remote-owner Eval: eval_remote_replica_test is: test replica");
+  tests_assert(remote_with_eval && object_is_remote(remote_with_eval),
+               "remote evaluator fixture is recognised as a remote replica");
+  if(remote_with_eval) {
+    onn_run_evaluators("uid-remote-evaluator-guard", 0);
+    tests_drain_onn();
+  }
+  tests_assert_equal_num(remote_replica_evaluator_called, 0,
+                         "ONN does not run an evaluator on a remote replica");
 }
 
 void test_local_notify() {
