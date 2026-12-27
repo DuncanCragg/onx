@@ -392,7 +392,7 @@ static bool evaluate_test_device_driver(object* shadow, void* context){
 
 void test_device() {
 
-  log_write("------device behaviour tests-----\\n");
+  log_write("------device behaviour tests-----\n");
 
   object* nd=onn_device_object;
   tests_assert(!!nd,                                             "device object is set");
