@@ -86,7 +86,8 @@ bool object_is_live(object* n);
 /** re-set or clear the evaluator callback. */
 void object_set_evaluator(object* n, char* evaluator);
 
-/** Assign the immutable local owner UID of an evaluator-less helper object. */
+/** Assign immutable, persisted local ownership to an evaluator-less local helper.
+    Sub-Of is excluded from network serialisation. */
 bool object_set_sub_of(object* n, char* owner_uid);
 
 /** Return the helper's direct evaluator-owner UID, or null. */
