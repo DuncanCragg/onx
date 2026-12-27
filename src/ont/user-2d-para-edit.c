@@ -392,7 +392,7 @@ static void submit_para_edit(object* root, char* target_path,
 /* Explicit maintenance belongs to the UI evaluation/draw pass, not the
    read-only para_text_view_of() accessor. */
 void para_text_view_maintain(char* path) {
-  char* target_uid = object_pathpair(user, path, "UID");
+  char* target_uid = object_property(user, path);
   object* request = target_uid? para_edit_intent_for(target_uid): 0;
   if(request && target_uid)
     para_reconcile_intent(target_uid, user, path, request, true);
@@ -443,7 +443,7 @@ object* para_edit_intent_for(char* target_uid) {
 static para_text_view the_para_view;
 
 para_text_view* para_text_view_of(char* path) {
-  char* target_uid = object_pathpair(user, path, "UID");
+  char* target_uid = object_property(user, path);
   object* request = target_uid? para_edit_intent_for(target_uid): 0;
 
   bool error = request && object_property(request, "edit-error");
@@ -473,7 +473,7 @@ para_text_view* para_text_view_of(char* path) {
 char* para_text_view_word(para_text_view* view, char* path, uint16_t index) {
   if(!view || !index || index > view->n) return 0;
   if(view->pending) {
-    char* target_uid = object_pathpair(user, path, "UID");
+    char* target_uid = object_property(user, path);
     object* request = target_uid? para_edit_intent_for(target_uid): 0;
     return request? object_property_get_n(request, "text", index): 0;
   }
