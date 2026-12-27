@@ -362,12 +362,6 @@ void test_object_set_up() {
 // ---------------------------------------------------------------------------------
 
 typedef struct {
-  object* target;
-  char* path;
-  char* value;
-} test_device_property_update;
-
-typedef struct {
   char* device_uid;
 } test_device_update;
 
