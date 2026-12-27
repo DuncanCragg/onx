@@ -59,8 +59,7 @@ bool evaluate_para_requests(object* o, void* d) {
   if(edit == OBJECT_EDIT_UNCHANGED) return true;
 
   int32_t version = object_property_int32(o, "ver-edit");
-  if(version < 1) version = 1;
-  if(version == INT32_MAX) return false;
+  if(version < 1 || version == INT32_MAX) return false;
   return object_property_set_fmt(o, "ver-edit", "%ld", (long)(version+1))
          != OBJECT_EDIT_FAILED;
 }
