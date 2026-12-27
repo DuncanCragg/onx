@@ -25,7 +25,8 @@ typedef enum {
   PARA_TEST_RETRY_THROTTLE,
   PARA_TEST_REBASE_SETUP,
   PARA_TEST_SETUP_CONFLICT,
-  PARA_TEST_SETUP_LOCAL_CONFLICT
+  PARA_TEST_SETUP_LOCAL_CONFLICT,
+  PARA_TEST_SET_VIEWING
 } para_test_action_type;
 
 typedef struct {
@@ -96,6 +97,8 @@ static bool set_para_test_response_mapping(object* shadow, void* context){
 static bool evaluate_para_test_driver(object* shadow, void* context){
   const para_test_action* action=context;
   if(!action) return true;
+  object* previous_user=user;
+  user=shadow;
 
   switch(action->type){
     case PARA_TEST_APPEND:
@@ -209,6 +212,7 @@ static bool evaluate_para_test_driver(object* shadow, void* context){
       object_property_set(local,"base-text","the cat sat");
       object_property_set(local,"text","the fox sat");
       if(!object_property_setwise_insert(local,"Notifying",action->uid)) break;
+      if(!object_set_sub_of(local,useruid) || !object_activate(local)) break;
       char key[MAX_UID_LEN+32];
       char local_uid[MAX_UID_LEN];
       if(!snprintf_ok(key,sizeof(key),"para-edit-intent-%s",action->uid)) break;
@@ -219,13 +223,22 @@ static bool evaluate_para_test_driver(object* shadow, void* context){
       para_test_local_conflict=local;
       break;
     }
+    case PARA_TEST_SET_VIEWING:
+      tests_assert(object_property_set(shadow,"viewing",action->uid),
+                   "test user changes its viewed paragraph");
+      break;
   }
+  user=previous_user;
   return true;
 }
 
 static void run_para_test_action(para_test_action action){
   onn_run_evaluators(para_test_driver_uid,&action);
   onn_loop();
+}
+
+static void set_para_test_viewing(char* uid){
+  run_para_test_action((para_test_action){.type=PARA_TEST_SET_VIEWING,.uid=uid});
 }
 
 
@@ -437,11 +450,13 @@ static object* new_para_intent_at(char* target_uid,
                                   const char* base,
                                   const char* desired) {
   object* intent = object_new(0, 0, "para edit intent");
+  if(!intent) return 0;
   object_property_set(intent, "target-uid", target_uid);
   object_property_set(intent, "base-ver-edit", (char*)base_version);
   object_property_set(intent, "base-text", (char*)base);
   object_property_set(intent, "text", (char*)desired);
   object_property_setwise_insert(intent, "Notifying", target_uid);
+  if(!object_set_sub_of(intent,useruid) || !object_activate(intent)) return 0;
   return intent;
 }
 
@@ -461,13 +476,19 @@ void run_para_editor_tests(void) {
   onn_set_evaluators("eval_onr_rule", evaluate_onr_rule, 0);
   onn_set_evaluators("eval_para_test_driver", evaluate_para_test_driver, 0);
 
-  para_test_driver=object_new(0,"eval_para_test_driver","para editor test driver");
+  user = object_new(0,"eval_para_test_driver","user");
+  para_test_driver=user;
   snprintf(para_test_driver_uid,sizeof(para_test_driver_uid),"%s",
            object_property(para_test_driver,"UID"));
-
-  user = object_new(0, 0, "user");
   useruid = object_property(user, "UID");
   responses = object_new(0, 0, "user responses");
+  char* responses_uid=object_property(responses,"UID");
+  tests_assert(object_set_sub_of(responses,useruid),
+               "response registry is owned by the test user");
+  tests_assert(object_property_set(user,"responses",responses_uid),
+               "test user links to its response registry");
+  tests_assert(object_activate(responses),
+               "response registry enters the live phase");
 
   object* setwise_test = object_new(0, 0, "setwise test");
   tests_assert(object_property_set(setwise_test, "Tags", "one"),
@@ -486,6 +507,9 @@ void run_para_editor_tests(void) {
   char para_uid[MAX_UID_LEN];
   object* para = new_para("cat sat mat", para_uid);
   object_property_set(user, "viewing", para_uid);
+  tests_assert(object_activate(user),
+               "test user enters the live phase");
+  tests_drain_onn();
   tests_assert_equal(object_property(para, "ver-edit"), "1",
                      "paragraph starts with ver-edit 1");
 
@@ -591,7 +615,7 @@ void run_para_editor_tests(void) {
      independently acquired a prefix of the requested same-anchor insertion. */
   char rebase_uid[MAX_UID_LEN];
   object* rebase = new_para("the fat cat sat on me", rebase_uid);
-  object_property_set(user, "viewing", rebase_uid);
+  set_para_test_viewing(rebase_uid);
   run_para_test_action((para_test_action){.type=PARA_TEST_REBASE_SETUP,
     .uid=rebase_uid,.index=2,.value="wild crazy"});
   char rebase_key[MAX_UID_LEN + 32];
@@ -616,7 +640,7 @@ void run_para_editor_tests(void) {
      the pending edit but retains the subscription for later edits on this UID. */
   char satisfied_uid[MAX_UID_LEN];
   object* satisfied = new_para("the fat cat sat on me", satisfied_uid);
-  object_property_set(user, "viewing", satisfied_uid);
+  set_para_test_viewing(satisfied_uid);
   run_para_test_action((para_test_action){.type=PARA_TEST_INSERT,.uid=satisfied_uid,.index=2,.value="wild"});
   char satisfied_key[MAX_UID_LEN + 32];
   snprintf(satisfied_key, sizeof(satisfied_key), "para-edit-intent-%s", satisfied_uid);
@@ -694,7 +718,7 @@ void run_para_editor_tests(void) {
      retried from the latest visible paragraph rather than abandoned. */
   char superseded_uid[MAX_UID_LEN];
   object* superseded = new_para("cat sat mat",superseded_uid);
-  object_property_set(user,"viewing",superseded_uid);
+  set_para_test_viewing(superseded_uid);
   run_para_test_action((para_test_action){.type=PARA_TEST_APPEND,
     .uid=superseded_uid,.value="rug"});
   tests_drain_onn();
@@ -702,7 +726,7 @@ void run_para_editor_tests(void) {
                      "first edit intent is accepted");
   run_para_test_action((para_test_action){.type=PARA_TEST_TARGET_UPDATE,
     .uid=superseded_uid,.value="cat sat mat",.expected="7"});
-  object_property_set(user,"viewing",superseded_uid);
+  set_para_test_viewing(superseded_uid);
   run_para_test_action((para_test_action){.type=PARA_TEST_VIEW_RECONCILE});
   view = para_test_view_result;
   object* superseded_intent = para_edit_intent_for(superseded_uid);
@@ -867,7 +891,7 @@ void run_para_editor_tests(void) {
      actual target state instead of silently retrying the old desired text. */
   char visible_conflict_uid[MAX_UID_LEN];
   object* visible_conflict = new_para("the cat sat", visible_conflict_uid);
-  object_property_set(user,"viewing",visible_conflict_uid);
+  set_para_test_viewing(visible_conflict_uid);
   run_para_test_action((para_test_action){.type=PARA_TEST_SETUP_CONFLICT,
     .uid=visible_conflict_uid});
   tests_drain_onn();
@@ -928,7 +952,7 @@ void run_para_editor_tests(void) {
   for(int i=0;i<300;i++) strcat(oversized_paragraph,"w ");
   char oversized_uid[MAX_UID_LEN];
   object* oversized = new_para(oversized_paragraph,oversized_uid);
-  object_property_set(user,"viewing",oversized_uid);
+  set_para_test_viewing(oversized_uid);
   run_para_test_action((para_test_action){.type=PARA_TEST_APPEND,
     .uid=oversized_uid,.value="extra"});
   view = para_text_view_of("viewing");
@@ -942,7 +966,7 @@ void run_para_editor_tests(void) {
   oversized_word[sizeof(oversized_word)-1]=0;
   char long_input_uid[MAX_UID_LEN];
   object* long_input = new_para("short text",long_input_uid);
-  object_property_set(user,"viewing",long_input_uid);
+  set_para_test_viewing(long_input_uid);
   run_para_test_action((para_test_action){.type=PARA_TEST_APPEND,
     .uid=long_input_uid,.value=oversized_word});
   view = para_text_view_of("viewing");
@@ -960,7 +984,7 @@ void run_para_editor_tests(void) {
   tests_assert(offline_para && object_is_remote(offline_para),
                "offline paragraph fixture is a remote replica");
   if(offline_para) {
-    object_property_set(user, "viewing", "uid-para-offline-target");
+    set_para_test_viewing("uid-para-offline-target");
     run_para_test_action((para_test_action){.type=PARA_TEST_APPEND,
       .uid="uid-para-offline-target",.value="rug"});
     object* offline_intent=para_edit_intent_for("uid-para-offline-target");
