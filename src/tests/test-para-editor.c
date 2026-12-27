@@ -267,12 +267,23 @@ static void run_para_intent_age_tests(void) {
   tests_assert_equal_num(para_intent_version_age(target, intent), -1,
                          "an intent based on a future version is invalid");
 
-  object* legacy_target = object_new(0, 0, "legacy para version target");
-  object* legacy_intent = object_new(0, 0, "legacy para version intent");
-  tests_assert(object_property_set(legacy_intent, "base-ver-edit", "1"),
-               "legacy intent records the default base version");
-  tests_assert_equal_num(para_intent_version_age(legacy_target, legacy_intent), 0,
-                         "a paragraph without ver-edit defaults to version one");
+  object* unversioned_target = object_new(0, 0, "unversioned para target");
+  object* unversioned_intent = object_new(0, 0, "para version intent");
+  char unversioned_target_uid[MAX_UID_LEN], unversioned_intent_uid[MAX_UID_LEN];
+  snprintf(unversioned_target_uid, sizeof(unversioned_target_uid), "%s",
+           object_property(unversioned_target, "UID"));
+  snprintf(unversioned_intent_uid, sizeof(unversioned_intent_uid), "%s",
+           object_property(unversioned_intent, "UID"));
+  tests_assert(object_property_set(unversioned_intent, "base-ver-edit", "1"),
+               "intent records base version one");
+  tests_assert_equal_num(para_intent_version_age(unversioned_target, unversioned_intent), -1,
+                         "a paragraph without ver-edit has an invalid semantic version");
+  tests_assert(object_property_set(unversioned_target, "intent", unversioned_intent_uid),
+               "unversioned target links to its intent");
+  tests_assert_equal_num(para_intent_version_age_at_path(unversioned_target, "intent"), -1,
+                         "linked intent age rejects a target without ver-edit");
+  tests_assert(tests_has_notify(unversioned_intent, unversioned_target_uid),
+               "linked intent age still observes the intent");
 
   /* The linked-path variant reads the same intent without retrieving its
      object pointer, and establishes the usual Notify observation. */
@@ -301,9 +312,9 @@ static void run_para_intent_age_tests(void) {
            object_property(target_reader, "UID"));
   tests_assert(object_property_set(target_holder, "target", linked_target_uid),
                "target holder links to the paragraph");
-  tests_assert(object_property_set(target_holder, "legacy-target",
-                                   object_property(legacy_target, "UID")),
-               "target holder links to a legacy paragraph without ver-edit");
+  tests_assert(object_property_set(target_holder, "unversioned-target",
+                                   unversioned_target_uid),
+               "target holder links to a paragraph without ver-edit");
   tests_assert(object_property_set(target_reader, "holder", target_holder_uid),
                "target reader links to the holder");
   tests_assert_equal_num(para_intent_version_age_at_target_path(
@@ -315,10 +326,10 @@ static void run_para_intent_age_tests(void) {
                "nested target read observes the paragraph");
 
   tests_assert_equal_num(para_intent_version_age_at_target_path(
-                           target_reader, "holder:legacy-target", legacy_intent), 0,
-                         "pathpair version read preserves the default version one");
-  tests_assert(tests_has_notify(legacy_target, target_reader_uid),
-               "legacy paragraph version read observes its target");
+                           target_reader, "holder:unversioned-target", unversioned_intent), -1,
+                         "linked target version read rejects missing ver-edit");
+  tests_assert(tests_has_notify(unversioned_target, target_reader_uid),
+               "unversioned paragraph version read observes its target");
 
   char overlong_target_path[MAX_PATH_LEN];
   memset(overlong_target_path, 'x', sizeof(overlong_target_path) - 1);
