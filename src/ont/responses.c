@@ -36,8 +36,10 @@ bool get_or_make_response_path(object* root,
   if(!object_property_setwise_insert(response, "Notifying", target_uid)) return false;
 
   char new_response_uid[MAX_UID_LEN];
-  if(!snprintf_ok(new_response_uid, sizeof(new_response_uid), "%s",
-                  object_property(response, "UID"))) return false;
+  char* new_uid=object_property(response,"UID");
+  if(!is_uid(new_uid) ||
+     !snprintf_ok(new_response_uid,sizeof(new_response_uid),"%s",new_uid))
+    return false;
   response_mapping mapping = { key, new_response_uid };
   if(object_transaction_linked(root, "responses", set_response_mapping, &mapping) ==
      OBJECT_TRANSACTION_FAILED) return false;
