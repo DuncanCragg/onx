@@ -1,4 +1,3 @@
-#include <stdio.h>
 #include <string.h>
 
 #include "para-merge.h"
@@ -41,16 +40,30 @@ int32_t para_intent_version_age(object* target, object* intent) {
 }
 
 int32_t para_intent_version_age_at_path(object* target, char* intent_path) {
-  if(!target || !intent_path || !*intent_path) return -1;
+  if(!target || !intent_path || !*intent_path ||
+     !object_pathpair(target, intent_path, "base-ver-edit")) return -1;
 
-  char base_version_path[MAX_PATH_LEN];
-  int length = snprintf(base_version_path, sizeof(base_version_path),
-                        "%s:base-ver-edit", intent_path);
-  if(length < 0 || (size_t)length >= sizeof(base_version_path) ||
-     !object_property(target, base_version_path)) return -1;
+  return para_intent_version_age_values(
+    para_target_version(target),
+    object_pathpair_int32(target, intent_path, "base-ver-edit"));
+}
 
-  return para_intent_version_age_values(para_target_version(target),
-                                        object_property_int32(target, base_version_path));
+int32_t para_intent_version_age_at_target_path(object* root,
+                                                char* target_path,
+                                                object* intent) {
+  if(!root || !target_path || !*target_path || !intent ||
+     !object_property(intent, "base-ver-edit")) return -1;
+
+  size_t path_len = strlen(target_path);
+  const size_t version_property_len = sizeof("ver-edit") - 1;
+  if(version_property_len + 1 >= MAX_PATH_LEN ||
+     path_len >= MAX_PATH_LEN - version_property_len - 1) return -1;
+
+  char* version = object_pathpair(root, target_path, "ver-edit");
+  int32_t target_version = version?
+    object_pathpair_int32(root, target_path, "ver-edit"): 1;
+  return para_intent_version_age_values(target_version,
+                                        object_property_int32(intent, "base-ver-edit"));
 }
 
 #define DIFF_MAX_HUNKS (PARA_MERGE_MAX + 1)

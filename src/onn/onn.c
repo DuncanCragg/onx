@@ -518,9 +518,15 @@ char* object_property(object* n, char* path) {
   return object_property_observe(n, path, true);
 }
 
+static bool object_pathpair_build(char* pathbuf, char* path1, char* path2) {
+  if(!pathbuf || !path1 || !*path1 || !path2 || !*path2) return false;
+  int length = snprintf(pathbuf, MAX_PATH_LEN, "%s:%s", path1, path2);
+  return length >= 0 && (size_t)length < MAX_PATH_LEN;
+}
+
 char* object_pathpair(object* n, char* path1, char* path2){
   char pathbuf[MAX_PATH_LEN];
-  snprintf(pathbuf, MAX_PATH_LEN, "%s:%s", path1, path2);
+  if(!object_pathpair_build(pathbuf, path1, path2)) return 0;
   return object_property_observe(n, pathbuf, true);
 }
 
@@ -676,7 +682,7 @@ int32_t object_property_int32(object* n, char* path){
 
 int32_t object_pathpair_int32(object* n, char* path1, char* path2){
   char pathbuf[MAX_PATH_LEN];
-  snprintf(pathbuf, MAX_PATH_LEN, "%s:%s", path1, path2);
+  if(!object_pathpair_build(pathbuf, path1, path2)) return 0;
   return object_property_int32(n, pathbuf);
 }
 
@@ -693,7 +699,7 @@ uint16_t object_property_length(object* n, char* path) {
 
 uint16_t object_pathpair_length(object* n, char* path1, char* path2){
   char pathbuf[MAX_PATH_LEN];
-  snprintf(pathbuf, MAX_PATH_LEN, "%s:%s", path1, path2);
+  if(!object_pathpair_build(pathbuf, path1, path2)) return 0;
   return object_property_length(n, pathbuf);
 }
 
@@ -712,7 +718,7 @@ char* object_property_get_n(object* n, char* path, uint16_t index) {
 
 char* object_pathpair_get_n(object* n, char* path1, char* path2, uint16_t index){
   char pathbuf[MAX_PATH_LEN];
-  snprintf(pathbuf, MAX_PATH_LEN, "%s:%s", path1, path2);
+  if(!object_pathpair_build(pathbuf, path1, path2)) return 0;
   return object_property_get_n(n, pathbuf, index);
 }
 
@@ -804,7 +810,7 @@ bool object_property_is_peek(object* n, char* path, char* expected) {
 
 bool object_pathpair_is(object* n, char* path1, char* path2, char* expected){
   char pathbuf[MAX_PATH_LEN];
-  snprintf(pathbuf, MAX_PATH_LEN, "%s:%s", path1, path2);
+  if(!object_pathpair_build(pathbuf, path1, path2)) return false;
   return object_property_is_observe(n, pathbuf, expected, true);
 }
 
@@ -833,7 +839,7 @@ bool object_property_contains(object* n, char* path, char* expected) {
 
 bool object_pathpair_contains(object* n, char* path1, char* path2, char* expected){
   char pathbuf[MAX_PATH_LEN];
-  snprintf(pathbuf, MAX_PATH_LEN, "%s:%s", path1, path2);
+  if(!object_pathpair_build(pathbuf, path1, path2)) return false;
   return object_property_contains_observe(n, pathbuf, expected, true);
 }
 

@@ -71,19 +71,12 @@ static bool edit_target_details(object* root, char* target_path,
   if(!root || !target_path || !*target_path || !target_uid || !target_version)
     return false;
 
-  char uid_path[MAX_PATH_LEN], version_path[MAX_PATH_LEN];
-  if(!snprintf_ok(uid_path, sizeof(uid_path), "%s:UID", target_path) ||
-     !snprintf_ok(version_path, sizeof(version_path), "%s:Ver", target_path))
-    return false;
-
-  /* The terminal metadata fields force traversal through the link; merely
-     reading the UID stored in the root property would not observe its target. */
-  *target_uid = object_property(root, uid_path);
+  /* The link value gives us the UID without observing the target.
+     Reading Ver below establishes the observation needed by the edit rule. */
+  *target_uid = object_property(root, target_path);
   if(!is_uid(*target_uid)) return false;
 
-  /* Both UID and Ver are read through the same link, observing the target
-     without exposing or retrieving its object pointer in application code. */
-  *target_version = object_property(root, version_path);
+  *target_version = object_pathpair(root, target_path, "Ver");
   if(!*target_version) *target_version = "1";
   return true;
 }

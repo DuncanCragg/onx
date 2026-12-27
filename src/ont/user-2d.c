@@ -361,22 +361,20 @@ void act_drop_index(uint16_t index){
   if(drop_uid){
     char* into_uid = viewing_item_uid(index);
     if(into_uid){
-      char into_path[MAX_PATH_LEN], targetis[MAX_PATH_LEN];
+      char into_path[MAX_PATH_LEN];
       bool path_ok = page.links.num?
         snprintf_ok(into_path, sizeof(into_path), "viewing:%s",
                     page.links.types[index-1]):
         snprintf_ok(into_path, sizeof(into_path), "viewing:list:%u", index);
-      path_ok = path_ok &&
-                snprintf_ok(targetis, sizeof(targetis), "%s:is", into_path);
 
       if(path_ok){
         char propname[128];
-        if(object_property_contains(user, targetis, "list"))
+        if(object_pathpair_contains(user, into_path, "is", "list"))
           snprintf(propname, sizeof(propname), "list");
         else
           sprintf_propname_from_inv_is(propname, sizeof(propname));
 
-        char* into_type = object_property_get_n(user, targetis, 1);
+        char* into_type = object_pathpair_get_n(user, into_path, "is", 1);
         edit_list_prepend(user, into_path, into_type, propname, drop_uid);
       }
       edit_delete_at(user, "inventory", inventory_object_type(), "list", 1);

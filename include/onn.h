@@ -166,7 +166,9 @@ object_transaction_result object_transaction(object* n,
 /** return single property value or nothing if it's a list. */
 char* object_property(object* n, char* path);
 
-/** return single property value or nothing if it's a list; two-part path list */
+/** Path-pair variants combine non-empty path1:path2 and fail closed if
+    either component is null/empty or the complete path cannot fit in
+    MAX_PATH_LEN. Invalid paths return the neutral result for the return type. */
 char* object_pathpair(object* n, char* path1, char* path2);
 
 /** return property value or nothing if it's a list; don't observe any sub-objects on the path. */

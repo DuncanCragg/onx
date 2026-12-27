@@ -201,14 +201,14 @@ void edit_delete_this( object* root, char* target_path, char* target_type, char*
 // ------------------- user-2d-para-edit.c ----------------------------
 //
 // Paragraph text edits use persistent semantic intent, not generic ONR rules.
-// user-2d-editor.c is currently the only user of this para_edit API, and only
-// uses para_edit_append(); para_edit_insert(); and para_edit_delete_this();
-void     para_edit_set(        char* target_uid,                 char* val);
-void     para_edit_prepend(    char* target_uid,                 char* val);
-void     para_edit_append(     char* target_uid,                 char* val);
-void     para_edit_insert(     char* target_uid, uint16_t index, char* val);
-void     para_edit_delete_at(  char* target_uid, uint16_t index);
-void     para_edit_delete_this(char* target_uid, uint16_t index, char* val);
+// Pass the root object and linked target path so target reads establish the
+// normal ONN observation without resolving the paragraph through the cache.
+void     para_edit_set(        object* root, char* target_path,                 char* val);
+void     para_edit_prepend(    object* root, char* target_path,                 char* val);
+void     para_edit_append(     object* root, char* target_path,                 char* val);
+void     para_edit_insert(     object* root, char* target_path, uint16_t index, char* val);
+void     para_edit_delete_at(  object* root, char* target_path, uint16_t index);
+void     para_edit_delete_this(object* root, char* target_path, uint16_t index, char* val);
 object*  para_edit_intent_for( char* target_uid);
 
 typedef struct {

@@ -40,13 +40,15 @@ The existing ONN tests cover ordinary linked-read observation, `peek` not observ
 The production application-level uses still requiring individual treatment are:
 
 - `src/ont/responses.c`: resolves a response object from the response registry. The caller returns and mutates this object, so replacing the lookup cleanly depends on the helper-ownership/transaction API work.
-- `src/ont/user-2d-para-edit.c`: resolves paragraph targets for edit/reconciliation and view operations.
+- `src/ont/user-2d-para-edit.c`: paragraph targets are now resolved through caller-supplied linked paths; its response-intent lookup is part of the response/helper registry work above.
 
 PR #32 removes the two UI message call sites. Both use the ONN semantic query `object_path_is_local()` rather than inspecting the `Devices` representation. The API resolves and observes the referenced object internally. `user-2d-editor.c` also reads message text through the `viewing:text` linked path. The ONN regression test verifies that the locality query identifies both local and remote linked objects and observes each target.
 
 PR #33 removes the paragraph evaluator's intent-object cache lookup. The evaluator now reads the intent's merge base, desired text and base version through the ONN-provided `Alerted` path. The paragraph already subscribes to that intent through its `Notifying` relationship, which delivers the alert; the evaluator no longer needs a separate object pointer. The version-age helper also supports linked paths, with a test confirming ordinary linked-path observation.
 
 PR #34 removes the generic edit helper's target cache lookup. Generic edit APIs now take a root object and linked target path, read UID and `Ver` through ONN, and therefore establish the target observation before building the same compare-and-set edit rule. UI operations pass `viewing`, `inventory`, or a nested linked/list path. The test driver exercises the API through its own linked target.
+
+All six ONN path-pair wrappers now validate the complete combined path and return a neutral failure result rather than silently reading a truncated path; regression tests cover each wrapper, including null inputs. PR #33 reads the `Alerted` intent fields through ordinary linked property paths. PR #34 reads target `UID`/`Ver` and nested `is` metadata through path-pair calls. PR #35 resolves paragraph UI target UIDs from the root link value without creating a UID-only observation; subsequent text and version reads traverse the linked target and establish the required Notify subscription. It retains explicit length checks where an absent property must remain distinct from an invalid overlong path. The remaining application-level cache lookup is response-object resolution, whose returned helper object is also mutated and therefore belongs with the helper-ownership work.
 
 There are also uses that belong to ONN internals or explicit startup/restore paths, including UID existence checks during creation, linked-path resolution, locality/shell helpers, evaluator dispatch, network receive/merge, and initial restoration in `src/ont/onx-u.c` and board-specific `onx.c` files. Those should be classified explicitly rather than mechanically replaced.
 
@@ -118,7 +120,7 @@ The `responses` pointer is used by `src/ont/responses.c` as a registry mapping k
 - Restrict `onn_get_from_cache()` to ONN internals, initialisation and tests, with enforcement and regression tests.
 - Check that the migration does not accidentally suppress required Notify subscriptions or introduce unwanted ones.
 
-**Progress:** PR #32 migrates UI message locality and text reads to linked ONN paths. PR #33 migrates paragraph-intent reads from `onn_get_from_cache()` to the `Alerted` path and adds linked-path support to the version-age helper. PR #34 migrates generic edit target UID/version reads to caller-supplied linked paths. The remaining application cache lookups are in response-object management and UI paragraph-intent reconciliation/view handling.
+**Progress:** PR #32 migrates UI message locality and text reads to linked ONN paths. PR #33 migrates paragraph-intent reads through the `Alerted` linked path. PR #34 migrates generic edit target metadata and nested UI `is` reads to path-pair calls. PR #35 migrates paragraph UI target text/version reads for submission, reconciliation and view handling to linked paths, while resolving target UIDs directly from the root link without a redundant UID-only observation. The path-pair wrappers now reject null or overlong combined paths rather than silently truncating them. The remaining application-level cache lookup is response-object management; its helper ownership and mutation semantics are addressed in Stage 5.
 
 **Exit condition:** production code no longer uses unrestricted cache lookup outside the declared privileged areas.
 
