@@ -107,6 +107,7 @@ void startup_core0_init(){
     object_activate(bcs);
     object_activate(gamepad);
     object_activate(uid_0);
+    object_activate(onn_device_object);
 
   } else {
 
@@ -119,7 +120,6 @@ void startup_core0_init(){
     gamepad = onn_get_from_cache(gamepaduid);
   }
 
-  object_activate(onn_device_object);
   time_tick(poll_input_evaluators, 0, 50);
   onn_run_evaluators(bcsuid, 0);
 }
