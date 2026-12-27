@@ -2435,8 +2435,12 @@ static void object_reachability_scan_item(item* i, object_reachability* reachabi
     case ITEM_PROPERTIES: {
       properties* values=(properties*)i;
       for(size_t j=1;j<=properties_size(values) &&
-          !reachability->found && !reachability->full;j++)
+          !reachability->found && !reachability->full;j++){
+        char* key=properties_key_n(values,j);
+        if(!key || (isupper((unsigned char)*key) && strcmp(key,"Rules")))
+          continue;
         object_reachability_scan_item((item*)properties_get_n(values,j),reachability);
+      }
       break;
     }
   }
