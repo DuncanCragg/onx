@@ -84,7 +84,7 @@ No additional production path that writes an unrelated evaluator-bearing object 
 
 The `user` pointer is not merely a convenient cache of the user object. `evaluate_user_2d()` temporarily rebinds it to the evaluator's transaction shadow while the UI evaluator runs, then restores the previous pointer. Several `user-2d*.c` helpers rely on this implicit evaluator context. Removing the global therefore needs a deliberate way to pass or obtain the current user shadow; replacing reads with a UID lookup alone will not preserve write behaviour.
 
-The `responses` pointer is used by `src/ont/responses.c` as a registry mapping keys to response UIDs. Startup also records the responses UID on the user and in the `uid-0` configuration object. The current branch creates the registry without an evaluator and assigns it directly to the user evaluator through `Sub-Of`; restored registries have their legacy `eval_default` evaluator cleared.
+The `responses` pointer is used by `src/ont/responses.c` as a registry mapping keys to response UIDs. Startup records the responses UID on the user and in the `uid-0` configuration object. The registry is created without an evaluator and assigned directly to the user evaluator through `Sub-Of`.
 
 ## Stages
 
