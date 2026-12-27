@@ -76,6 +76,7 @@ static bool    persistence_loop();
 static void    persistence_flush();
 
 static void    device_init();
+static bool    device_activation_deferred=true;
 
 // ---------------------------------
 
@@ -914,11 +915,11 @@ static bool stop_timer(object* n) {
 
 void device_init() {
   onn_set_evaluators("eval_device", evaluate_device_logic, 0);
+  device_activation_deferred=true;
   if(onn_device_object) return;
   value* uid_v = random_device_uid(onn_test_uid_prefix);
   onn_device_object=object_new_with_uid(uid_v, "eval_device", "device");
   object_set_cache(onn_device_object, "keep-active");
-  object_activate(onn_device_object);
 }
 
 // ----------------------------------------------
@@ -2340,6 +2341,12 @@ bool onn_loop() {
     return true;
   }
 
+  if(device_activation_deferred){
+    device_activation_deferred=false;
+    if(!object_activate(onn_device_object))
+      log_write("ONN could not activate the local device object\n");
+  }
+
   irq_callbacks_loop();
 
   bool lka=false, pka=false, oka=false, eka=false;
@@ -2480,9 +2487,8 @@ object* onn_get_from_cache(char* uid) {
     object_free(o);
     return 0;
   }
-  /* Local objects re-enter through the same activation path as new objects.
-     Remote replicas are already live from their Devices metadata. */
-  if(object_is_local(o)) object_activate(o);
+  if(object_is_local(o) &&
+     !(device_activation_deferred && object_is_device(o))) object_activate(o);
   return o;
 }
 
