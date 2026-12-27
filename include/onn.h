@@ -111,7 +111,7 @@ char* object_get_persist(object* n);
 /* ------------------- property mutation -------------------------------------- */
 /* Direct property edits are permitted while an object is constructing. Once
    live, edits require a transaction on the object's own evaluator target, or
-   on an evaluator-less helper owned by and reachable from that evaluator. */
+   on an evaluator-less helper owned by that evaluator through Sub-Of. */
 
 /** Set a property value; an empty value deletes at path. FAILED means invalid or
     unsuccessful, UNCHANGED means the requested state already holds, and
