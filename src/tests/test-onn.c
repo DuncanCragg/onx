@@ -27,7 +27,7 @@ static int activation_data_marker;
 
 bool evaluate_setup(object* n1, void* d) {
   evaluate_setup_called++;
-  evaluate_setup_data=d;
+  if(d) evaluate_setup_data=d;
   return true;
 }
 
