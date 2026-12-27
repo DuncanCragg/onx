@@ -27,9 +27,6 @@ para_sequence_workspace* para_sequence_work(void);
    traverse linked objects. Word pointers borrow interned values; consume/copy
    them before mutating or releasing the source object. */
 bool para_sequence_from_property(para_sequence* sequence, object* o, char* path);
-/* As above, but form the linked property path from two caller-supplied parts. */
-bool para_sequence_from_pathpair(para_sequence* sequence, object* o,
-                                 char* path1, char* path2);
 
 typedef enum {
   PARA_MERGE_OK,
