@@ -538,6 +538,10 @@ void run_para_editor_tests(void) {
   snprintf(intent_key, sizeof(intent_key), "para-edit-intent-%s", para_uid);
   object* intent = onn_get_from_cache(object_property(responses, intent_key));
   tests_assert(intent != 0, "paragraph edit creates a semantic intent object");
+  tests_assert(tests_has_notify(responses,useruid),
+               "response registry is observed through the user's linked path");
+  tests_assert(tests_has_notify(intent,useruid),
+               "response helper is observed through the registry's linked path");
   tests_assert(tests_has_notify(intent, para_uid),
                "submitted paragraph intent subscribes its target");
   tests_assert(object_property_contains(intent, "is", "para") &&
