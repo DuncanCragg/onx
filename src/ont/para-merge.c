@@ -59,11 +59,10 @@ int32_t para_intent_version_age_at_target_path(object* root,
   if(version_property_len + 1 >= MAX_PATH_LEN ||
      path_len >= MAX_PATH_LEN - version_property_len - 1) return -1;
 
-  char* version = object_pathpair(root, target_path, "ver-edit");
-  int32_t target_version = version?
-    object_pathpair_int32(root, target_path, "ver-edit"): 1;
-  return para_intent_version_age_values(target_version,
-                                        object_property_int32(intent, "base-ver-edit"));
+  if(!object_pathpair(root, target_path, "ver-edit")) return -1;
+  return para_intent_version_age_values(
+    object_pathpair_int32(root, target_path, "ver-edit"),
+    object_property_int32(intent, "base-ver-edit"));
 }
 
 #define DIFF_MAX_HUNKS (PARA_MERGE_MAX + 1)
