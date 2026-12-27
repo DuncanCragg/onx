@@ -63,6 +63,7 @@ static void    show_notifies(object* o);
 static object* object_new_with_uid(value* uid, char* evaluator, char* is);
 static object* new_object(value* uid, value* version, char* evaluator, char* is);
 static object* new_shell(value* uid);
+static object* object_from_text_internal(char* obj_text, bool need_uid_ver, bool local_metadata);
 static void    run_evaluators(object* o, void* data, value* alerted, bool timedout);
 static bool    run_any_evaluators();
 static void    set_to_notify(value* uid, void* data, value* alerted, uint64_t timeout);
@@ -275,7 +276,7 @@ static object* object_from_parts(value* uid,
   return n;
 }
 
-object* object_from_text(char* obj_text, bool need_uid_ver){
+static object* object_from_text_internal(char* obj_text, bool need_uid_ver, bool local_metadata){
 
   object* n=0;
   bool    failed=false;
@@ -318,7 +319,7 @@ object* object_from_text(char* obj_text, bool need_uid_ver){
     else
     if(!strcmp(key,"Timer")) timer=value_new(val);
     else
-    if(!strcmp(key,"Sub-Of") && need_uid_ver) sub_of=value_new(val);
+    if(!strcmp(key,"Sub-Of") && local_metadata) sub_of=value_new(val);
     else
     if(isupper((unsigned char)(*key)));
     else {
@@ -345,6 +346,10 @@ object* object_from_text(char* obj_text, bool need_uid_ver){
   mem_freestr(devices);
   mem_freestr(notifies);
   return n;
+}
+
+object* object_from_text(char* obj_text, bool need_uid_ver){
+  return object_from_text_internal(obj_text,need_uid_ver,false);
 }
 
 observe observe_from_text(char* u){
@@ -2486,7 +2491,7 @@ object* onn_get_from_cache(char* uid) {
 
   if(!persistence_get(uid, obj_text, MAX_OBJ_TEXT_LEN)) return 0;
 
-  o=object_from_text(obj_text, true);
+  o=object_from_text_internal(obj_text, true, true);
   if(!o || !add_to_cache(o)){
     object_free(o);
     return 0;
