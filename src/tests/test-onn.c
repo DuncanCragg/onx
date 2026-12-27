@@ -1420,6 +1420,7 @@ static bool try_transaction_helper_from_nested_shadow(object* shadow, void* cont
 
 static bool evaluate_transaction_helper_owner(object* shadow, void* context){
   helper_transaction_request* request=(helper_transaction_request*)context;
+  if(!request) return true;
   if(object_property_set(shadow,"self-edit","yes")==OBJECT_EDIT_FAILED)
     return false;
   request->direct_result=object_transaction(request->helper,
