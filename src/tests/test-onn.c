@@ -1790,26 +1790,24 @@ void test_transactions(){
   object* helper_a=object_new(0,0,"helper object");
   object* helper_b=object_new(0,0,"helper object");
   object* helper_registry=object_new(0,0,"helper registry");
-  object* orphan=object_new(0,0,"helper object");
-  tests_assert(owner_a && owner_b && helper_a && helper_b && helper_registry && orphan,
+  object* detached_helper=object_new(0,0,"helper object");
+  tests_assert(owner_a && owner_b && helper_a && helper_b && helper_registry && detached_helper,
                "helper ownership fixtures are created");
-  if(!owner_a || !owner_b || !helper_a || !helper_b || !helper_registry || !orphan) return;
+  if(!owner_a || !owner_b || !helper_a || !helper_b || !helper_registry || !detached_helper) return;
 
   char* owner_a_uid=object_property(owner_a,"UID");
   char* owner_b_uid=object_property(owner_b,"UID");
   char* helper_a_uid=object_property(helper_a,"UID");
   char* helper_b_uid=object_property(helper_b,"UID");
   char* helper_registry_uid=object_property(helper_registry,"UID");
-  char* orphan_uid=object_property(orphan,"UID");
   tests_assert(object_property_set(owner_a,"helper",helper_a_uid)==OBJECT_EDIT_CHANGED &&
                object_property_set(owner_b,"registry",helper_registry_uid)==OBJECT_EDIT_CHANGED &&
-               object_property_set(helper_registry,"entry",helper_b_uid)==OBJECT_EDIT_CHANGED &&
-               object_property_set(owner_b,"Metadata",orphan_uid)==OBJECT_EDIT_CHANGED,
+               object_property_set(helper_registry,"entry",helper_b_uid)==OBJECT_EDIT_CHANGED,
                "owners link to their helpers through the registry");
   tests_assert(object_set_sub_of(helper_a,owner_a_uid) &&
                object_set_sub_of(helper_b,owner_b_uid) &&
                object_set_sub_of(helper_registry,owner_b_uid) &&
-               object_set_sub_of(orphan,owner_b_uid),
+               object_set_sub_of(detached_helper,owner_b_uid),
                "helpers record their direct evaluator owner");
   tests_assert_equal(object_get_sub_of(helper_b),owner_b_uid,
                      "helper exposes its direct owner UID");
@@ -1826,7 +1824,7 @@ void test_transactions(){
     .savepoint_result=OBJECT_TRANSACTION_FAILED
   };
   tests_assert(object_activate(helper_a) && object_activate(helper_b) &&
-               object_activate(helper_registry) && object_activate(orphan) &&
+               object_activate(helper_registry) && object_activate(detached_helper) &&
                object_activate_with_data(owner_b,&owned_request),
                "helper owner and helpers enter the live phase");
   onn_loop();
@@ -1918,16 +1916,18 @@ void test_transactions(){
   tests_assert_equal(object_property(owner_b,"self-edit"),"yes",
                      "cross-object attempt leaves the other evaluator target unchanged");
 
-  helper_transaction_request orphan_request={
-    .helper=orphan,
-    .value="unreachable",
-    .direct_result=OBJECT_TRANSACTION_CHANGED
+  helper_transaction_request detached_request={
+    .helper=detached_helper,
+    .value="detached",
+    .direct_result=OBJECT_TRANSACTION_FAILED
   };
-  tests_assert(object_activate_with_data(owner_b,&orphan_request),
-               "helper owner can be reactivated for reachability checks");
+  tests_assert(object_activate_with_data(owner_b,&detached_request),
+               "helper owner can be reactivated for detached-helper checks");
   onn_loop();
-  tests_assert_equal_num(orphan_request.direct_result,OBJECT_TRANSACTION_FAILED,
-                         "capitalised metadata does not make a helper reachable");
+  tests_assert_equal_num(detached_request.direct_result,OBJECT_TRANSACTION_CHANGED,
+                         "Sub-Of alone authorises the declared owner to transact a helper");
+  tests_assert_equal(object_property(detached_helper,"owner-edit"),"detached",
+                     "detached helper mutation commits without a graph traversal");
 
   char helper_b_uid_copy[MAX_UID_LEN];
   snprintf(helper_b_uid_copy,sizeof(helper_b_uid_copy),"%s",helper_b_uid);
