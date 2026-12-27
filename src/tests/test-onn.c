@@ -1411,8 +1411,10 @@ static uint8_t transaction_after_abort_calls=0;
 
 typedef struct {
   object* helper;
+  object* secondary_helper;
   const char* value;
   object_transaction_result direct_result;
+  object_transaction_result secondary_result;
   object_transaction_result nested_result;
   object_transaction_result savepoint_result;
   bool try_nested;
@@ -1438,6 +1440,10 @@ static bool evaluate_transaction_helper_owner(object* shadow, void* context){
   request->direct_result=object_transaction(request->helper,
                                              set_transaction_helper_value,
                                              (void*)request->value);
+  if(request->secondary_helper)
+    request->secondary_result=object_transaction(
+      request->secondary_helper,set_transaction_helper_value,
+      (void*)request->value);
   if(request->try_nested)
     request->savepoint_result=object_transaction(
       shadow,try_transaction_helper_from_nested_shadow,request);
@@ -1802,8 +1808,9 @@ void test_transactions(){
   object* owner_b=object_new(0,"eval_transaction_helper_owner","helper owner");
   object* helper_a=object_new(0,0,"helper object");
   object* helper_b=object_new(0,0,"helper object");
+  object* helper_registry=object_new(0,0,"helper registry");
   object* orphan=object_new(0,0,"helper object");
-  tests_assert(owner_a && owner_b && helper_a && helper_b && orphan,
+  tests_assert(owner_a && owner_b && helper_a && helper_b && helper_registry && orphan,
                "helper ownership fixtures are created");
   if(!owner_a || !owner_b || !helper_a || !helper_b || !orphan) return;
 
@@ -1811,11 +1818,14 @@ void test_transactions(){
   char* owner_b_uid=object_property(owner_b,"UID");
   char* helper_a_uid=object_property(helper_a,"UID");
   char* helper_b_uid=object_property(helper_b,"UID");
+  char* helper_registry_uid=object_property(helper_registry,"UID");
   tests_assert(object_property_set(owner_a,"helper",helper_a_uid)==OBJECT_EDIT_CHANGED &&
-               object_property_set(owner_b,"helper",helper_b_uid)==OBJECT_EDIT_CHANGED,
-               "owners link to their helpers");
+               object_property_set(owner_b,"registry",helper_registry_uid)==OBJECT_EDIT_CHANGED &&
+               object_property_set(helper_registry,"entry",helper_b_uid)==OBJECT_EDIT_CHANGED,
+               "owners link to their helpers through the registry");
   tests_assert(object_set_sub_of(helper_a,owner_a_uid) &&
                object_set_sub_of(helper_b,owner_b_uid) &&
+               object_set_sub_of(helper_registry,owner_b_uid) &&
                object_set_sub_of(orphan,owner_b_uid),
                "helpers record their direct evaluator owner");
   tests_assert_equal(object_get_sub_of(helper_b),owner_b_uid,
@@ -1825,13 +1835,14 @@ void test_transactions(){
 
   helper_transaction_request owned_request={
     .helper=helper_b,
+    .secondary_helper=helper_registry,
     .value="owned",
     .direct_result=OBJECT_TRANSACTION_FAILED,
     .nested_result=OBJECT_TRANSACTION_FAILED,
     .savepoint_result=OBJECT_TRANSACTION_FAILED
   };
   tests_assert(object_activate(helper_a) && object_activate(helper_b) &&
-               object_activate(orphan) &&
+               object_activate(helper_registry) && object_activate(orphan) &&
                object_activate_with_data(owner_b,&owned_request),
                "helper owner and helpers enter the live phase");
   onn_loop();
@@ -1839,6 +1850,10 @@ void test_transactions(){
                          "evaluator can transact its linked helper");
   tests_assert_equal(object_property(helper_b,"owner-edit"),"owned",
                      "owned helper transaction commits its property edit");
+  tests_assert_equal_num(owned_request.secondary_result,OBJECT_TRANSACTION_CHANGED,
+                         "evaluator can transact its directly linked helper registry");
+  tests_assert_equal(object_property(helper_registry,"owner-edit"),"owned",
+                     "helper registry transaction commits its property edit");
   tests_assert_equal(object_property(owner_b,"self-edit"),"yes",
                      "live object evaluator can mutate its own object");
   tests_assert_equal_num(object_property_set(owner_b,"direct-write","no"),
