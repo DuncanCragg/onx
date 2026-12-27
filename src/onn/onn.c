@@ -2240,7 +2240,13 @@ object_transaction_result object_transaction_linked(
     return OBJECT_TRANSACTION_FAILED;
   char* uid=object_property(root,path);
   if(!is_uid(uid)) return OBJECT_TRANSACTION_FAILED;
-  object* target=find_object(uid,value_string(root->uid),true);
+  object* target=0;
+  if(root->transaction && value_is(root->uid,uid)){
+    if(!list_vals_set_add(root->notifies,value_string(root->uid)))
+      return OBJECT_TRANSACTION_FAILED;
+    target=root;
+  }
+  else target=find_object(uid,value_string(root->uid),true);
   if(!target) return OBJECT_TRANSACTION_FAILED;
   return object_transaction(target,mutate,context);
 }
