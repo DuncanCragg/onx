@@ -44,8 +44,8 @@ bool evaluate_para_requests(object* o, void* d) {
   para_sequence* current = &work->current;
   para_sequence* merged = &work->merged;
 
-  if(!para_sequence_from_property(base, o, "Alerted:base-text") ||
-     !para_sequence_from_property(desired, o, "Alerted:text") ||
+  if(!para_sequence_from_pathpair(base, o, "Alerted", "base-text") ||
+     !para_sequence_from_pathpair(desired, o, "Alerted", "text") ||
      !para_sequence_from_property(current, o, "text"))
     return true;
 
