@@ -378,6 +378,7 @@ void test_device() {
 
   object* nd=onn_device_object;
   tests_assert(!!nd,                                             "device object is set");
+  tests_assert(object_is_live(nd),                               "local device object is live");
   tests_assert(object_property_contains(nd, "is", "device"),     "it's a device");
 
   onn_set_evaluators("eval_test_incoming_device",
@@ -1946,6 +1947,8 @@ void run_onn_tests() {
 
   test_object_set_up();
 
+  tests_assert(object_activate(onn_device_object),
+               "ONN test setup activates the local device object");
   onn_loop();
 
   test_device();
