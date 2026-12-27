@@ -1387,8 +1387,10 @@ static uint8_t transaction_after_abort_calls=0;
 typedef struct {
   object* helper;
   object* secondary_helper;
+  object* root_target;
   const char* value;
   object_transaction_result direct_result;
+  object_transaction_result root_result;
   object_transaction_result secondary_result;
   object_transaction_result nested_result;
   object_transaction_result savepoint_result;
@@ -1415,6 +1417,10 @@ static bool evaluate_transaction_helper_owner(object* shadow, void* context){
   request->direct_result=object_transaction(request->helper,
                                              set_transaction_helper_value,
                                              (void*)request->value);
+  if(request->root_target)
+    request->root_result=object_transaction(request->root_target,
+                                              set_transaction_helper_value,
+                                              (void*)request->value);
   if(request->secondary_helper)
     request->secondary_result=object_transaction(
       request->secondary_helper,set_transaction_helper_value,
@@ -1813,6 +1819,7 @@ void test_transactions(){
   helper_transaction_request owned_request={
     .helper=helper_b,
     .secondary_helper=helper_registry,
+    .root_target=owner_b,
     .value="owned",
     .direct_result=OBJECT_TRANSACTION_FAILED,
     .nested_result=OBJECT_TRANSACTION_FAILED,
@@ -1831,6 +1838,8 @@ void test_transactions(){
                          "evaluator can transact its directly linked helper registry");
   tests_assert_equal(object_property(helper_registry,"owner-edit"),"owned",
                      "helper registry transaction commits its property edit");
+  tests_assert_equal_num(owned_request.root_result,OBJECT_TRANSACTION_FAILED,
+                         "evaluator cannot start a second outer transaction through its live object pointer");
   tests_assert_equal(object_property(owner_b,"self-edit"),"yes",
                      "live object evaluator can mutate its own object");
   tests_assert_equal_num(object_property_set(owner_b,"direct-write","no"),
