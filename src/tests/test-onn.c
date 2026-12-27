@@ -369,6 +369,7 @@ typedef struct {
 
 typedef struct {
   char* incoming_uid;
+  object_transaction_result result;
 } test_device_update;
 
 static bool apply_test_device_property_update(object* shadow, void* context){
@@ -384,22 +385,14 @@ static bool evaluate_test_device_driver(object* shadow, void* context){
 
   test_device_property_update incoming={onn_device_object,"incoming",
                                          update->incoming_uid};
-  if(object_transaction(incoming.target,apply_test_device_property_update,
-                        &incoming)==OBJECT_TRANSACTION_FAILED) return false;
-
-  /* This read creates the incoming object's subscription to the local device. */
-  (void)object_property(onn_device_object,"incoming:UID");
-  object* incomingdevice=onn_get_from_cache(update->incoming_uid);
-  if(!incomingdevice) return false;
-
-  test_device_property_update device={incomingdevice,"is","device"};
-  return object_transaction(device.target,apply_test_device_property_update,
-                            &device)!=OBJECT_TRANSACTION_FAILED;
+  update->result=object_transaction(incoming.target,apply_test_device_property_update,
+                                    &incoming);
+  return true;
 }
 
 void test_device() {
 
-  log_write("------device behaviour tests-----\n");
+  log_write("------device behaviour tests-----\\n");
 
   object* nd=onn_device_object;
   tests_assert(!!nd,                                             "device object is set");
@@ -407,20 +400,20 @@ void test_device() {
 
   onn_set_evaluators("eval_test_device_driver",evaluate_test_device_driver,0);
   object* driver=object_new(0,"eval_test_device_driver","device test driver");
-  tests_assert(!!driver,"device test driver is created");
+  tests_assert(!!driver,"test device driver is created");
   if(!driver) return;
   char driver_uid[MAX_UID_LEN];
   snprintf(driver_uid,sizeof(driver_uid),"%s",object_property(driver,"UID"));
 
-  test_device_update update={"uid-incomingdevice"};
+  test_device_update update={"uid-incomingdevice",OBJECT_TRANSACTION_CHANGED};
   onn_run_evaluators(driver_uid,&update);
   tests_drain_onn();
 
-  tests_assert_equal(object_property(onn_device_object, "peers"),
-                     "uid-incomingdevice",
-                     "device evaluator adds incoming device to peers");
+  tests_assert_equal_num(update.result,OBJECT_TRANSACTION_FAILED,
+                         "unrelated evaluator cannot mutate the local device object");
+  tests_assert(!object_property(onn_device_object,"incoming"),
+               "rejected cross-object write leaves the device unchanged");
 }
-
 
 // ---------------------------------------------------------------------------------
 
