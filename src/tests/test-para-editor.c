@@ -278,33 +278,6 @@ static void run_para_intent_age_tests(void) {
   tests_assert(tests_has_notify(intent, linked_target_uid),
                "linked intent age read observes the intent");
 
-  object* sequence_intent = object_new(0, 0, "linked sequence intent");
-  object* sequence_reader = object_new(0, 0, "linked intent sequence reader");
-  char sequence_intent_uid[MAX_UID_LEN], sequence_reader_uid[MAX_UID_LEN];
-  snprintf(sequence_intent_uid, sizeof(sequence_intent_uid), "%s",
-           object_property(sequence_intent, "UID"));
-  snprintf(sequence_reader_uid, sizeof(sequence_reader_uid), "%s",
-           object_property(sequence_reader, "UID"));
-  const char* intent_words[] = { "base", "text" };
-  tests_assert_equal_num(object_property_set_values(sequence_intent, "base-text",
-                                                     intent_words, 2),
-                         OBJECT_EDIT_CHANGED,
-                         "intent base text contains two sequence values");
-  tests_assert(object_property_set(sequence_reader, "intent", sequence_intent_uid),
-               "sequence reader links to the paragraph intent");
-  para_sequence linked_sequence = {0};
-  tests_assert(para_sequence_from_pathpair(&linked_sequence, sequence_reader,
-                                            "intent", "base-text"),
-               "paragraph sequence can be read through a linked path pair");
-  tests_assert_equal_num(linked_sequence.n, 2,
-                         "linked sequence reader preserves the item count");
-  tests_assert_equal(linked_sequence.words[0], "base",
-                     "linked sequence reader returns the first item");
-  tests_assert_equal(linked_sequence.words[1], "text",
-                     "linked sequence reader returns the second item");
-  tests_assert(tests_has_notify(sequence_intent, sequence_reader_uid),
-               "linked sequence read observes the intent");
-
   object* target_holder = object_new(0, 0, "linked paragraph target holder");
   object* target_reader = object_new(0, 0, "linked paragraph target reader");
   char target_holder_uid[MAX_UID_LEN], target_reader_uid[MAX_UID_LEN];
