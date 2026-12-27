@@ -2076,7 +2076,7 @@ static void commit_transaction_timer(object* n, uint8_t action){
 }
 
 static bool evaluator_owns_object(object* target){
-  return active_evaluators &&
+  return target && object_is_local(target) && active_evaluators &&
          value_equal(active_evaluators->target->uid,target->uid);
 }
 
