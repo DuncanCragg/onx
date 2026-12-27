@@ -279,7 +279,7 @@ object* object_from_text(char* obj_text, bool need_uid_ver){
 
   object* n=0;
   bool    failed=false;
-  bool    owned=false;      // true once n owns uid/version/evaluator/cache/persist
+  bool    owned=false;
 
   value* uid=0;
   value* version=0;
