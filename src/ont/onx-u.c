@@ -342,6 +342,7 @@ void init_onx(){
     object_activate(message3);
     object_activate(about);
     object_activate(uid_0);
+    object_activate(onn_device_object);
 
   } else {
 
@@ -362,8 +363,6 @@ void init_onx(){
     object_set_evaluator(responses, 0);
     object_set_sub_of(responses, useruid);
   }
-
-  object_activate(onn_device_object);
 
   /* Activation and these startup requests coalesce for objects which
      have already queued the same initial evaluation. */
