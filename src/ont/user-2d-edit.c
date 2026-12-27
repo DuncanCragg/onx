@@ -71,12 +71,11 @@ static bool edit_target_details(object* root, char* target_path,
   if(!root || !target_path || !*target_path || !target_uid || !target_version)
     return false;
 
-  /* Reading target metadata through the linked path observes the target. */
-  *target_uid = object_pathpair(root, target_path, "UID");
+  /* The link value gives us the UID without observing the target.
+     Reading Ver below establishes the observation needed by the edit rule. */
+  *target_uid = object_property(root, target_path);
   if(!is_uid(*target_uid)) return false;
 
-  /* Both UID and Ver are read through the same link, observing the target
-     without exposing or retrieving its object pointer in application code. */
   *target_version = object_pathpair(root, target_path, "Ver");
   if(!*target_version) *target_version = "1";
   return true;
