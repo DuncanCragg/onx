@@ -176,7 +176,7 @@ static bool para_sequence_from_target_path(para_sequence* sequence,
 
 static char* para_target_version_at_path(object* root, char* target_path) {
   if(!root || !para_pathpair_fits(target_path, "ver-edit")) return 0;
-  char* version = object_pathpair_get_n(root, target_path, "ver-edit", 1);
+  char* version = object_pathpair(root, target_path, "ver-edit");
   return version? version: "1";
 }
 
@@ -340,7 +340,7 @@ static void submit_para_edit(object* root, char* target_path,
                              para_text_operation operation, uint16_t index,
                              const char* value, const char* expected) {
   if(!root || !target_path) return;
-  char* target_uid = object_property(root, target_path);
+  char* target_uid = object_pathpair(root, target_path, "UID");
   if(!target_uid) return;
   object* request = get_or_make_response_for(target_uid,
                                             "para-edit-intent-",
@@ -392,7 +392,7 @@ static void submit_para_edit(object* root, char* target_path,
 /* Explicit maintenance belongs to the UI evaluation/draw pass, not the
    read-only para_text_view_of() accessor. */
 void para_text_view_maintain(char* path) {
-  char* target_uid = object_property(user, path);
+  char* target_uid = object_pathpair(user, path, "UID");
   object* request = target_uid? para_edit_intent_for(target_uid): 0;
   if(request && target_uid)
     para_reconcile_intent(target_uid, user, path, request, true);
@@ -443,7 +443,7 @@ object* para_edit_intent_for(char* target_uid) {
 static para_text_view the_para_view;
 
 para_text_view* para_text_view_of(char* path) {
-  char* target_uid = object_property(user, path);
+  char* target_uid = object_pathpair(user, path, "UID");
   object* request = target_uid? para_edit_intent_for(target_uid): 0;
 
   bool error = request && object_property(request, "edit-error");
@@ -473,7 +473,7 @@ para_text_view* para_text_view_of(char* path) {
 char* para_text_view_word(para_text_view* view, char* path, uint16_t index) {
   if(!view || !index || index > view->n) return 0;
   if(view->pending) {
-    char* target_uid = object_property(user, path);
+    char* target_uid = object_pathpair(user, path, "UID");
     object* request = target_uid? para_edit_intent_for(target_uid): 0;
     return request? object_property_get_n(request, "text", index): 0;
   }
