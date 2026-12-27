@@ -70,5 +70,7 @@ int32_t para_intent_version_age_at_path(object* target, char* intent_path);
    at root; the intent remains an explicitly supplied local helper object. */
 int32_t para_intent_version_age_at_target_path(object* root, char* target_path,
                                                 object* intent);
+int32_t para_intent_version_age_at_paths(object* root, char* target_path,
+                                          char* intent_path);
 
 #endif

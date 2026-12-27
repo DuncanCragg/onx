@@ -1392,6 +1392,8 @@ typedef struct {
   object* root_target;
   const char* value;
   object_transaction_result direct_result;
+  object_transaction_result linked_result;
+  const char* linked_path;
   object_transaction_result root_result;
   object_transaction_result secondary_result;
   object_transaction_result nested_result;
@@ -1401,6 +1403,10 @@ typedef struct {
 
 static bool set_transaction_helper_value(object* shadow, void* context){
   return object_property_set(shadow,"owner-edit",(char*)context)!=OBJECT_EDIT_FAILED;
+}
+
+static bool set_transaction_linked_helper_value(object* shadow, void* context){
+  return object_property_set(shadow,"linked-edit",(char*)context)!=OBJECT_EDIT_FAILED;
 }
 
 static bool try_transaction_helper_from_nested_shadow(object* shadow, void* context){
@@ -1414,11 +1420,16 @@ static bool try_transaction_helper_from_nested_shadow(object* shadow, void* cont
 
 static bool evaluate_transaction_helper_owner(object* shadow, void* context){
   helper_transaction_request* request=(helper_transaction_request*)context;
+  if(!request) return true;
   if(object_property_set(shadow,"self-edit","yes")==OBJECT_EDIT_FAILED)
     return false;
   request->direct_result=object_transaction(request->helper,
                                              set_transaction_helper_value,
                                              (void*)request->value);
+  if(request->linked_path)
+    request->linked_result=object_transaction_linked(
+      shadow,(char*)request->linked_path,set_transaction_linked_helper_value,
+      (void*)request->value);
   if(request->root_target)
     request->root_result=object_transaction(request->root_target,
                                               set_transaction_helper_value,
@@ -1820,8 +1831,10 @@ void test_transactions(){
     .helper=helper_b,
     .secondary_helper=helper_registry,
     .root_target=owner_b,
+    .linked_path="registry:entry",
     .value="owned",
     .direct_result=OBJECT_TRANSACTION_FAILED,
+    .linked_result=OBJECT_TRANSACTION_FAILED,
     .nested_result=OBJECT_TRANSACTION_FAILED,
     .savepoint_result=OBJECT_TRANSACTION_FAILED
   };
@@ -1834,6 +1847,13 @@ void test_transactions(){
                          "evaluator can transact a helper linked through its registry");
   tests_assert_equal(object_property(helper_b,"owner-edit"),"owned",
                      "owned helper transaction commits its property edit");
+  tests_assert_equal_num(owned_request.linked_result,OBJECT_TRANSACTION_CHANGED,
+                         "evaluator can transact a helper resolved through a linked path");
+  tests_assert_equal(object_property(helper_b,"linked-edit"),"owned",
+                     "linked-path helper transaction commits its property edit");
+  tests_assert(tests_has_notify(helper_registry,owner_b_uid) &&
+               tests_has_notify(helper_b,owner_b_uid),
+               "linked helper transaction observes every object along its path");
   tests_assert_equal_num(owned_request.secondary_result,OBJECT_TRANSACTION_CHANGED,
                          "evaluator can transact its directly linked helper registry");
   tests_assert_equal(object_property(helper_registry,"owner-edit"),"owned",

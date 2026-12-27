@@ -63,6 +63,13 @@ static int para_test_retry_delta_a=0;
 static int para_test_retry_delta_b=0;
 static object* para_test_local_conflict=0;
 
+static object* test_para_edit_intent_lookup(char* target_uid) {
+  char key[MAX_UID_LEN + 32];
+  if(!snprintf_ok(key,sizeof(key),"para-edit-intent-%s",target_uid)) return 0;
+  char* uid=responses? object_property(responses,key): 0;
+  return uid? onn_get_from_cache(uid): 0;
+}
+
 static bool apply_para_test_target_update(object* shadow, void* context){
   const para_test_target_update* update=context;
   return object_property_set(shadow,"text",update->text) &&
@@ -171,7 +178,7 @@ static bool evaluate_para_test_driver(object* shadow, void* context){
       tests_assert(object_transaction(target,apply_para_test_target_update,&update)!=
                    OBJECT_TRANSACTION_FAILED,
                    "test target update runs inside an evaluator transaction");
-      object* intent=para_edit_intent_for(action->uid);
+      object* intent=test_para_edit_intent_lookup(action->uid);
       para_test_rebase_intent_version=object_property_int32(intent,"Ver");
       para_text_view_maintain("viewing");
       para_test_view_result=para_text_view_of("viewing");
@@ -184,8 +191,8 @@ static bool evaluate_para_test_driver(object* shadow, void* context){
       tests_assert(object_property_set(shadow,"edit-target",action->value),
                    "paragraph edit driver links to second retry target");
       para_edit_append(shadow,"edit-target","y");
-      object* a=para_edit_intent_for(action->uid);
-      object* b=para_edit_intent_for(action->value);
+      object* a=test_para_edit_intent_lookup(action->uid);
+      object* b=test_para_edit_intent_lookup(action->value);
       int a0=object_property_int32(a,"notify-ping");
       int b0=object_property_int32(b,"notify-ping");
       for(int i=0;i<20;i++){
@@ -531,6 +538,10 @@ void run_para_editor_tests(void) {
   snprintf(intent_key, sizeof(intent_key), "para-edit-intent-%s", para_uid);
   object* intent = onn_get_from_cache(object_property(responses, intent_key));
   tests_assert(intent != 0, "paragraph edit creates a semantic intent object");
+  tests_assert(tests_has_notify(responses,useruid),
+               "response registry is observed through the user's linked path");
+  tests_assert(tests_has_notify(intent,useruid),
+               "response helper is observed through the registry's linked path");
   tests_assert(tests_has_notify(intent, para_uid),
                "submitted paragraph intent subscribes its target");
   tests_assert(object_property_contains(intent, "is", "para") &&
@@ -738,7 +749,7 @@ void run_para_editor_tests(void) {
   set_para_test_viewing(superseded_uid);
   run_para_test_action((para_test_action){.type=PARA_TEST_VIEW_RECONCILE});
   view = para_test_view_result;
-  object* superseded_intent = para_edit_intent_for(superseded_uid);
+  object* superseded_intent = test_para_edit_intent_lookup(superseded_uid);
   tests_assert(view->pending && !view->error,
                "an older compatible intent remains pending for automatic rebase");
   tests_assert_equal(object_property(superseded_intent,"base-ver-edit"),"7",
@@ -996,7 +1007,7 @@ void run_para_editor_tests(void) {
     set_para_test_viewing("uid-para-offline-target");
     run_para_test_action((para_test_action){.type=PARA_TEST_APPEND,
       .uid="uid-para-offline-target",.value="rug"});
-    object* offline_intent=para_edit_intent_for("uid-para-offline-target");
+    object* offline_intent=test_para_edit_intent_lookup("uid-para-offline-target");
     tests_assert(offline_intent!=0,"offline edit creates a local intent");
     if(offline_intent) {
       tests_assert_equal_num(para_intent_version_age(offline_para, offline_intent), 0,

@@ -90,14 +90,13 @@ static void submit_generic_edit(object* root, char* target_path,
   char type[EDIT_KEYPATH_LEN];
   if(!generic_edit_rule_type(target_type, type, sizeof(type))) return;
 
-  object* request = get_or_make_response_for(target_uid,
-                                            "edit-rule-",
-                                             type,
-                                             true);
-  if(!request) return;
+  char request_path[MAX_PATH_LEN];
+  if(!get_or_make_response_path(root,target_uid,"edit-rule-",type,true,
+                                request_path,sizeof(request_path))) return;
 
   generic_edit_update update = { type, target_uid, version, keypath, operation };
-  (void)object_transaction(request, update_generic_edit_request, &update);
+  (void)object_transaction_linked(root,request_path,
+                                  update_generic_edit_request,&update);
 }
 
 void edit_set(object* root, char* target_path, char* target_type,

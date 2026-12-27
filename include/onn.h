@@ -170,6 +170,15 @@ object_transaction_result object_transaction(object* n,
                                              object_transaction_mutator mutate,
                                              void* context);
 
+/** Resolve a UID-valued link from the active evaluator object and transact
+    on its target. The path traversal and target resolution establish the
+    normal ONN observations. root must be the active evaluator object or
+    its transaction shadow. */
+object_transaction_result object_transaction_linked(object* root,
+                                                    char* path,
+                                                    object_transaction_mutator mutate,
+                                                    void* context);
+
 /** return single property value or nothing if it's a list. */
 char* object_property(object* n, char* path);
 
