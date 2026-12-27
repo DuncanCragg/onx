@@ -1812,9 +1812,11 @@ void test_transactions(){
   char* helper_a_uid=object_property(helper_a,"UID");
   char* helper_b_uid=object_property(helper_b,"UID");
   char* helper_registry_uid=object_property(helper_registry,"UID");
+  char* orphan_uid=object_property(orphan,"UID");
   tests_assert(object_property_set(owner_a,"helper",helper_a_uid)==OBJECT_EDIT_CHANGED &&
                object_property_set(owner_b,"registry",helper_registry_uid)==OBJECT_EDIT_CHANGED &&
-               object_property_set(helper_registry,"entry",helper_b_uid)==OBJECT_EDIT_CHANGED,
+               object_property_set(helper_registry,"entry",helper_b_uid)==OBJECT_EDIT_CHANGED &&
+               object_property_set(owner_b,"Metadata",orphan_uid)==OBJECT_EDIT_CHANGED,
                "owners link to their helpers through the registry");
   tests_assert(object_set_sub_of(helper_a,owner_a_uid) &&
                object_set_sub_of(helper_b,owner_b_uid) &&
@@ -1925,7 +1927,7 @@ void test_transactions(){
                "helper owner can be reactivated for reachability checks");
   onn_loop();
   tests_assert_equal_num(orphan_request.direct_result,OBJECT_TRANSACTION_FAILED,
-                         "Sub-Of alone does not authorise an unreachable helper");
+                         "capitalised metadata does not make a helper reachable");
 
   char helper_b_uid_copy[MAX_UID_LEN];
   snprintf(helper_b_uid_copy,sizeof(helper_b_uid_copy),"%s",helper_b_uid);
