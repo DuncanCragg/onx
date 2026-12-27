@@ -1866,6 +1866,10 @@ void test_transactions(){
   tests_assert_equal_num(object_property_set(helper_b,"direct-write","no"),
                          OBJECT_EDIT_FAILED,
                          "live helper rejects direct property mutation");
+  tests_assert_equal_num(object_transaction(helper_b,set_transaction_helper_value,
+                                            "outside"),
+                         OBJECT_TRANSACTION_FAILED,
+                         "live helper rejects transactions outside its owner evaluator");
 
   char persisted_helper[MAX_OBJ_TEXT_LEN];
   object_to_text(helper_b,persisted_helper,sizeof(persisted_helper),
