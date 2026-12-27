@@ -337,49 +337,45 @@ static void para_request_finish_update(object* root, char* target_path,
    visible version and retried; the target still enforces its N=1 acceptance
    window on each individual delivery. */
 static void para_reconcile_intent(char* target_uid, object* root,
-                                  char* target_path, object* request,
+                                  char* target_path, char* request_path,
                                   bool send) {
-  if(!target_uid || !root || !target_path || !request ||
-     !object_property(request, "base-ver-edit")) return;
+  if(!target_uid || !root || !target_path || !request_path ||
+     !object_pathpair(root,request_path,"base-ver-edit")) return;
 
   para_sequence_workspace* work = 0;
   para_local_intent_state state =
-    para_inspect_intent(root, target_path, request, &work);
-  char* version = para_target_version_at_path(root, target_path);
+    para_inspect_intent(root,target_path,request_path,&work);
+  char* version = para_target_version_at_path(root,target_path);
   if(!version) return;
 
   switch(state) {
     case PARA_LOCAL_INTENT_SATISFIED:
-      if(!para_update_intent(request, &work->current, &work->current, version, 0))
-        para_mark_edit_error(request, "update-failed");
+      if(!para_update_intent(root,request_path,&work->current,&work->current,version,0))
+        para_mark_edit_error(root,request_path,"update-failed");
       return;
 
     case PARA_LOCAL_INTENT_STALE:
-      para_mark_edit_error(request, "stale");
+      para_mark_edit_error(root,request_path,"stale");
       return;
 
     case PARA_LOCAL_INTENT_LIMIT:
-      para_mark_edit_error(request, "limit");
+      para_mark_edit_error(root,request_path,"limit");
       return;
 
     case PARA_LOCAL_INTENT_CONFLICT:
-      /* The read-only view derives conflict from the same merge. A new
-         explicit user edit will rebase from the current paragraph. */
       return;
 
     case PARA_LOCAL_INTENT_REBASE:
-      /* This intent is still within the freshness window. Preserve its edit
-         while advancing its base to the paragraph currently visible here. */
-      if(!para_update_intent(request, &work->current, &work->merged, version, 0)) {
-        para_mark_edit_error(request, "update-failed");
+      if(!para_update_intent(root,request_path,&work->current,&work->merged,version,0)) {
+        para_mark_edit_error(root,request_path,"update-failed");
         return;
       }
-      if(send) para_request_send(request, target_uid, version, true);
+      if(send) para_request_send(root,request_path,target_uid,version,true);
       return;
 
     case PARA_LOCAL_INTENT_PENDING:
-      if(send && para_retry_due(request, version))
-        para_request_send(request, target_uid, version, false);
+      if(send && para_retry_due(root,request_path,version))
+        para_request_send(root,request_path,target_uid,version,false);
       return;
   }
 }
@@ -388,53 +384,50 @@ static void submit_para_edit(object* root, char* target_path,
                              para_text_operation operation, uint16_t index,
                              const char* value, const char* expected) {
   if(!root || !target_path) return;
-  char* target_uid = object_property(root, target_path);
-  if(!target_uid) return;
-  object* request = get_or_make_response_for(target_uid,
-                                            "para-edit-intent-",
-                                            "para edit intent",
-                                             true);
-  if(!request) return;
+  char* target_uid = object_property(root,target_path);
+  if(!is_uid(target_uid)) return;
 
-  bool reset = object_property(request, "edit-error") != 0;
-  if(!reset && object_property(request, "base-ver-edit")) {
+  char request_path[MAX_PATH_LEN];
+  if(!get_or_make_response_path(root,target_uid,"para-edit-intent-",
+                                "para edit intent",true,
+                                request_path,sizeof(request_path))) return;
+
+  bool reset = object_pathpair(root,request_path,"edit-error") != 0;
+  if(!reset && object_pathpair(root,request_path,"base-ver-edit")) {
     para_local_intent_state state =
-      para_inspect_intent(root, target_path, request, 0);
+      para_inspect_intent(root,target_path,request_path,0);
     reset = state == PARA_LOCAL_INTENT_CONFLICT ||
             state == PARA_LOCAL_INTENT_STALE ||
             state == PARA_LOCAL_INTENT_LIMIT;
   }
 
   if(reset) {
-    /* A new explicit user action resolves a failed, stale or conflicted
-       intent by starting afresh from the paragraph as it exists now. */
-    if(!para_reset_base(root, target_path, request, target_uid)) {
-      para_mark_edit_error(request, "limit");
+    if(!para_reset_base(root,target_path,request_path,target_uid)) {
+      para_mark_edit_error(root,request_path,"limit");
       return;
     }
   }
   else {
-    para_reconcile_intent(target_uid, root, target_path, request, false);
-    /* Reconciliation may have discovered a stale or unrepresentable intent. */
-    if(object_property(request, "edit-error") &&
-       !para_reset_base(root, target_path, request, target_uid)) {
-      para_mark_edit_error(request, "limit");
+    para_reconcile_intent(target_uid,root,target_path,request_path,false);
+    if(object_pathpair(root,request_path,"edit-error") &&
+       !para_reset_base(root,target_path,request_path,target_uid)) {
+      para_mark_edit_error(root,request_path,"limit");
       return;
     }
   }
 
-  bool fresh = !object_property(request, "base-ver-edit") ||
-               object_property_values_equal(request, "base-text", "text");
-  if(fresh && !para_reset_base(root, target_path, request, target_uid)) {
-    para_mark_edit_error(request, "limit");
+  bool fresh = !object_pathpair(root,request_path,"base-ver-edit") ||
+               para_request_values_equal(root,request_path,"base-text","text");
+  if(fresh && !para_reset_base(root,target_path,request_path,target_uid)) {
+    para_mark_edit_error(root,request_path,"limit");
     return;
   }
-  if(!para_apply_ui_edit(request, operation, index, value, expected)) {
-    para_mark_edit_error(request, "limit");
+  if(!para_apply_ui_edit(root,request_path,operation,index,value,expected)) {
+    para_mark_edit_error(root,request_path,"limit");
     return;
   }
 
-  para_request_finish_update(root, target_path, request, target_uid);
+  para_request_finish_update(root,target_path,request_path,target_uid);
 }
 
 /* Explicit maintenance belongs to the UI evaluation/draw pass, not the
