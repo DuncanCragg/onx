@@ -180,10 +180,13 @@ void act_back(void);                                                   // as the
 
 // --------------------------------------------------------
 
-object* get_or_make_response_for(char*       target_uid,
-                                 const char* prefix,
-                                 const char* type,
-                                 bool        create    );
+bool get_or_make_response_path(object* root,
+                                char* target_uid,
+                                const char* prefix,
+                                const char* type,
+                                bool create,
+                                char* path,
+                                size_t path_size);
 
 // -------------------- user-2d-edit.c --------------------
 //
