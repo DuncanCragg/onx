@@ -926,7 +926,7 @@ void device_init() {
 #define NOT_IN_EVAL(o,action,act,p,v) \
   if(!log_to_g2d){ \
     log_write("--------------------------\n" \
-              action " property in an object but not running in an evaluator!\n" \
+              action " property directly outside its transaction!\n" \
               "uid: %s is: %s @ %s: '%s'\n" \
               "--------------------------\n", \
               value_string(o->uid), \
