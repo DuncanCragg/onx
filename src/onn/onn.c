@@ -111,7 +111,13 @@ typedef struct evaluator_run {
   struct evaluator_run* previous;
 } evaluator_run;
 
+typedef struct active_transaction {
+  object* target;
+  struct active_transaction* previous;
+} active_transaction;
+
 static evaluator_run* active_evaluators=0;
+static active_transaction* active_transactions=0;
 
 static bool evaluator_is_running(object* o){
   for(evaluator_run* run=active_evaluators; run; run=run->previous)
@@ -2087,12 +2093,20 @@ static bool object_transaction_allowed(object* target){
   return evaluator_owns_object(target) || evaluator_owns_helper(target);
 }
 
+static bool object_transaction_is_active(object* target){
+  for(active_transaction* run=active_transactions; run; run=run->previous)
+    if(value_equal(run->target->uid,target->uid)) return true;
+  return false;
+}
+
 object_transaction_result object_transaction(
     object* n, object_transaction_mutator mutate, void* context){
   if(!n || !n->properties || !mutate || !object_transaction_allowed(n))
     return OBJECT_TRANSACTION_FAILED;
 
   bool nested=n->transaction!=0;
+  if(!nested && object_transaction_is_active(n))
+    return OBJECT_TRANSACTION_FAILED;
 
   transaction_context transaction={0};
   if(nested){
@@ -2119,7 +2133,11 @@ object_transaction_result object_transaction(
     return OBJECT_TRANSACTION_FAILED;
   }
 
-  if(!mutate(&shadow,context)){
+  active_transaction frame={n,active_transactions};
+  active_transactions=&frame;
+  bool mutation_succeeded=mutate(&shadow,context);
+  active_transactions=frame.previous;
+  if(!mutation_succeeded){
     transaction_shadow_discard(&shadow);
     return OBJECT_TRANSACTION_FAILED;
   }
