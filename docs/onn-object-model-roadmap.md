@@ -60,7 +60,7 @@ The property mutation API family funnels through `object_property_edit()` or rel
 
 `object_transaction()` authorises a live target only when it is the active evaluator's own object or an evaluator-less helper whose local `Sub-Of` metadata names that evaluator and which is reachable through the owner's cached local object graph. Evaluator identity is compared by UID so transaction shadows and nested savepoints retain the same authority. Unowned, unreachable and cross-owner targets are rejected.
 
-The evaluator stack records the live object currently being evaluated, while callbacks receive a transaction shadow. Mutation authority is bound to the top active evaluator's target UID, so the original object and its transaction shadows share identity without allowing an outer evaluator frame to retain authority during a nested evaluator run.
+The evaluator stack records the live object currently being evaluated, while callbacks receive a transaction shadow. Mutation authority is bound to the top active evaluator's target UID, so the original object and its transaction shadows share identity without allowing an outer evaluator frame to retain authority during a nested evaluator run. An active-transaction stack also rejects a second outer transaction on the same UID while its current callback is still running; nested savepoints on the transaction shadow remain valid.
 
 The local metadata setters `object_set_evaluator()`, `object_set_cache()` and `object_set_persist()` are separate from ordinary property mutation and reject calls on transaction shadows. They will need an explicit policy under the lifecycle model.
 
@@ -131,7 +131,7 @@ The `responses` pointer is used by `src/ont/responses.c` as a registry mapping k
 - Add direct tests of `object_transaction()` for unauthorised targets, including nested-transaction attempts to bypass the rule.
 - Preserve construction/test privileges explicitly rather than relying on the current empty-Notify exception.
 
-**Progress:** The current branch replaces the empty-Notify exception with a live-phase guard. `object_transaction()` checks the top active evaluator's target UID, or an evaluator-less local helper's immutable `Sub-Of` owner and reachability from that owner. The reachability check follows lower-case links and the special `Rules` property through cached local objects without creating Notify observations. The tests cover a live object with no Notify subscribers, owner self-mutation, cross-evaluator and cross-helper rejection (including nested savepoint attempts), unreachable helpers, and multi-hop helper paths.
+**Progress:** The current branch replaces the empty-Notify exception with a live-phase guard. `object_transaction()` checks the top active evaluator's target UID, or an evaluator-less local helper's immutable `Sub-Of` owner and reachability from that owner. The reachability check follows lower-case links and the special `Rules` property through cached local objects without creating Notify observations. The tests cover a live object with no Notify subscribers, owner self-mutation, reentrant outer-transaction rejection, cross-evaluator and cross-helper rejection (including nested savepoint attempts), unreachable helpers, and multi-hop helper paths.
 
 **Exit condition:** unauthorised direct and nested mutations are rejected, with authorised self-mutation still working and existing Linux, Dongle and Tab5 suites passing.
 
