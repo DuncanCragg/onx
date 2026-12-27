@@ -65,6 +65,28 @@ int32_t para_intent_version_age_at_target_path(object* root,
     object_property_int32(intent, "base-ver-edit"));
 }
 
+int32_t para_intent_version_age_at_paths(object* root, char* target_path,
+                                          char* intent_path) {
+  if(!root || !target_path || !*target_path ||
+     !intent_path || !*intent_path) return -1;
+
+  const size_t target_property_len = sizeof("ver-edit") - 1;
+  const size_t intent_property_len = sizeof("base-ver-edit") - 1;
+  size_t target_len = strlen(target_path);
+  size_t intent_len = strlen(intent_path);
+  if(target_property_len + 1 >= MAX_PATH_LEN ||
+     target_len >= MAX_PATH_LEN - target_property_len - 1 ||
+     intent_property_len + 1 >= MAX_PATH_LEN ||
+     intent_len >= MAX_PATH_LEN - intent_property_len - 1) return -1;
+
+  char* target_version = object_pathpair(root, target_path, "ver-edit");
+  char* base_version = object_pathpair(root, intent_path, "base-ver-edit");
+  if(!target_version || !base_version) return -1;
+  return para_intent_version_age_values(
+    object_pathpair_int32(root, target_path, "ver-edit"),
+    object_pathpair_int32(root, intent_path, "base-ver-edit"));
+}
+
 #define DIFF_MAX_HUNKS (PARA_MERGE_MAX + 1)
 
 typedef struct {
