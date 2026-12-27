@@ -2063,18 +2063,16 @@ static void commit_transaction_timer(object* n, uint8_t action){
 }
 
 static bool evaluator_owns_object(object* target){
-  for(evaluator_run* run=active_evaluators; run; run=run->previous)
-    if(value_equal(run->target->uid,target->uid)) return true;
-  return false;
+  return active_evaluators &&
+         value_equal(active_evaluators->target->uid,target->uid);
 }
 
 static bool evaluator_owns_helper(object* target){
-  if(!target || !object_is_local(target) || target->evaluator || !target->sub_of)
-    return false;
-  for(evaluator_run* run=active_evaluators; run; run=run->previous)
-    if(value_equal(run->target->uid,target->sub_of) &&
-       object_reachable_from(run->target,target)) return true;
-  return false;
+  object* owner=active_evaluators? active_evaluators->target: 0;
+  return target && object_is_local(target) && !target->evaluator &&
+         target->sub_of && owner &&
+         value_equal(owner->uid,target->sub_of) &&
+         object_reachable_from(owner,target);
 }
 
 static bool object_transaction_allowed(object* target){
