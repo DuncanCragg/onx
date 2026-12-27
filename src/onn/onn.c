@@ -2068,7 +2068,8 @@ static bool evaluator_owns_object(object* target){
 }
 
 static bool evaluator_owns_helper(object* target){
-  if(!target || target->evaluator || !target->sub_of) return false;
+  if(!target || !object_is_local(target) || target->evaluator || !target->sub_of)
+    return false;
   for(evaluator_run* run=active_evaluators; run; run=run->previous)
     if(value_equal(run->target->uid,target->sub_of) &&
        object_reachable_from(run->target,target)) return true;
