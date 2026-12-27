@@ -151,6 +151,7 @@ void startup_core0_init(){
     ledmx   = onn_get_from_cache(ledmxuid);
   }
 
+  object_activate(onn_device_object);
   time_tick(poll_input_evaluators, 0, 50);
   onn_run_evaluators(ledmxuid, 0);
 }
