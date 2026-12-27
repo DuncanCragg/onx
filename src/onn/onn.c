@@ -53,6 +53,7 @@ static object_edit_result nested_property_edit(object* n, char* path, uint16_t i
 static object_edit_result property_edit(object* n, char* key, char* val, uint8_t mode);
 static bool    transaction_metadata_path(char* path);
 static bool    object_mutation_allowed(object* n);
+static bool    object_reachable_from(object* owner, object* target);
 static size_t  property_value_count(item* i);
 
 static bool    add_notify(object* o, char* notifyuid);
@@ -94,6 +95,7 @@ typedef struct object {
   properties* properties;
   // --------- local props ---------
   bool        live; // local lifecycle state; never serialised
+  value*      sub_of;
   value*      evaluator;
   value*      alerted;
   value*      cache;
@@ -188,6 +190,7 @@ static object* new_object(value* uid, value* version, char* evaluator, char* is)
   if(!n) return 0;
   n->transaction=0;
   n->live=false;
+  n->sub_of=0;
   n->uid=uid;
   n->version=version? version: value_new("1");
   n->properties=properties_new();
@@ -255,14 +258,15 @@ static object* object_from_parts(value* uid,
                                  value* evaluator,
                                  value* cache,
                                  value* persist,
-                                 value* timer){
+                                 value* timer,
+                                 value* sub_of){
 
   object* n=new_object(uid, version, 0, 0);
 
   if(devices)   n->devices  = list_vals_new_from(devices);
-  if(list_size(n->devices)) n->live=true;
   ;             n->notifies = list_vals_new_from(notifies);
   if(evaluator) n->evaluator=evaluator;
+  if(sub_of)    n->sub_of=sub_of;
   if(cache)     n->cache=cache;
   if(persist)   n->persist=persist;
   if(timer)   { n->timer=timer; run_timer(n); }
@@ -284,6 +288,7 @@ object* object_from_text(char* obj_text, bool need_uid_ver){
   value* cache=0;
   value* persist=0;
   value* timer=0;
+  value* sub_of=0;
 
   // REVISIT: presumably to allow read-only strings, but seems expensive and risky
   size_t m=strlen(obj_text)+1; char t[m]; memcpy(t, obj_text, m);
@@ -312,12 +317,14 @@ object* object_from_text(char* obj_text, bool need_uid_ver){
     else
     if(!strcmp(key,"Timer")) timer=value_new(val);
     else
+    if(!strcmp(key,"Sub-Of") && need_uid_ver) sub_of=value_new(val);
+    else
     if(isupper((unsigned char)(*key)));
     else {
       if(!n){
         if(need_uid_ver && (!uid || !version)) FREE_BREAK_1;
         if(!uid) uid=random_uid(onn_test_uid_prefix);
-        n=object_from_parts(uid, version, devices, notifies, evaluator, cache, persist, timer);
+        n=object_from_parts(uid, version, devices, notifies, evaluator, cache, persist, timer, sub_of);
         owned=true;
       }
       if(!n){ log_write("Can't build object: %s\n", uid? value_string(uid): "no uid"); return 0; }
@@ -327,11 +334,12 @@ object* object_from_text(char* obj_text, bool need_uid_ver){
     mem_freestr(val); val=0;
   }
   if(!n && !failed && uid && (version || !need_uid_ver)){
-    n=object_from_parts(uid, version, devices, notifies, evaluator, cache, persist, timer);
+    n=object_from_parts(uid, version, devices, notifies, evaluator, cache, persist, timer, sub_of);
     owned=true;
   }
+  if(n && list_size(n->devices)) n->live=true;
   if(!owned){
-    value_free(uid); value_free(version); value_free(evaluator); value_free(cache); value_free(persist); value_free(timer);
+    value_free(uid); value_free(version); value_free(evaluator); value_free(cache); value_free(persist); value_free(timer); value_free(sub_of);
   }
   mem_freestr(devices);
   mem_freestr(notifies);
@@ -384,6 +392,7 @@ object* new_shell(value* uid){
   n->transaction=0;
   n->uid=uid;
   n->version=value_new("0");
+  n->sub_of=0;
   n->devices  = list_vals_new_from("shell");
   n->live=true;
   n->notifies = list_new();
@@ -399,6 +408,7 @@ void object_free(object* o) {
   list_free(o->notifies, true);
   properties_free(o->properties, true);
   value_free(o->alerted);
+  value_free(o->sub_of);
   value_free(o->evaluator);
   value_free(o->cache);
   value_free(o->persist);
@@ -457,12 +467,27 @@ char* get_val(char** sp) {
 
 void object_set_evaluator(object* n, char* evaluator) {
   if(!n || n->transaction) return;
-  value* replacement=value_new(evaluator);
-  if(!replacement) return;
+  value* replacement=(evaluator && *evaluator)? value_new(evaluator): 0;
+  if(evaluator && *evaluator && !replacement) return;
   value* previous=n->evaluator;
   n->evaluator=replacement;
   value_free(previous);
   persistence_save(n, true);
+}
+
+bool object_set_sub_of(object* n, char* owner_uid){
+  if(!n || n->transaction || !is_uid(owner_uid) || !object_is_local(n) || n->evaluator)
+    return false;
+  if(n->sub_of) return value_is(n->sub_of, owner_uid);
+  value* replacement=value_new(owner_uid);
+  if(!replacement) return false;
+  n->sub_of=replacement;
+  persistence_save(n,true);
+  return true;
+}
+
+char* object_get_sub_of(object* n){
+  return value_string(n? n->sub_of: 0);
 }
 
 // ------------------------------------------------------
@@ -997,8 +1022,7 @@ static bool transaction_metadata_path(char* path){
 }
 
 static bool object_mutation_allowed(object* n){
-  return n && (!list_size(n->notifies) ||
-               n->transaction);
+  return n && (!n->live || n->transaction);
 }
 
 static list* transaction_value_list_copy(list* source){
@@ -2037,13 +2061,31 @@ static void commit_transaction_timer(object* n, uint8_t action){
   }
 }
 
+static bool evaluator_owns_object(object* target){
+  for(evaluator_run* run=active_evaluators; run; run=run->previous)
+    if(value_equal(run->target->uid,target->uid)) return true;
+  return false;
+}
+
+static bool evaluator_owns_helper(object* target){
+  if(!target || target->evaluator || !target->sub_of) return false;
+  for(evaluator_run* run=active_evaluators; run; run=run->previous)
+    if(value_equal(run->target->uid,target->sub_of) &&
+       object_reachable_from(run->target,target)) return true;
+  return false;
+}
+
+static bool object_transaction_allowed(object* target){
+  if(!target->live) return true;
+  return evaluator_owns_object(target) || evaluator_owns_helper(target);
+}
+
 object_transaction_result object_transaction(
     object* n, object_transaction_mutator mutate, void* context){
-  if(!n || !n->properties || !mutate) return OBJECT_TRANSACTION_FAILED;
+  if(!n || !n->properties || !mutate || !object_transaction_allowed(n))
+    return OBJECT_TRANSACTION_FAILED;
 
   bool nested=n->transaction!=0;
-  if(!nested && list_size(n->notifies) && !active_evaluators)
-    return OBJECT_TRANSACTION_FAILED;
 
   transaction_context transaction={0};
   if(nested){
@@ -2203,6 +2245,10 @@ char* object_to_text(object* n, char* b, uint16_t s, int target) {
     ln+=snprintf(b+ln, s-ln, " Persist: %s", value_string(n->persist)); BUFCHK
   }
 
+  if(n->sub_of && target!=OBJECT_TO_TEXT_NETWORK){
+    ln+=snprintf(b+ln, s-ln, " Sub-Of: %s", value_string(n->sub_of)); BUFCHK
+  }
+
   if(target==OBJECT_TO_TEXT_NETWORK){
     ln+=snprintf(b+ln, s-ln, " Devices: %s", value_string(onn_device_object->uid)); BUFCHK
   }
@@ -2337,6 +2383,77 @@ bool onn_loop() {
 }
 
 static properties* objects_cache=0;
+
+typedef struct {
+  const char* target_uid;
+  object* pending[MAX_OBJECTS];
+  object* seen[MAX_OBJECTS];
+  size_t pending_count;
+  size_t seen_count;
+  bool found;
+  bool full;
+} object_reachability;
+
+static void object_reachability_add_value(value* v, object_reachability* reachability){
+  char* uid=value_string(v);
+  if(!is_uid(uid)) return;
+  if(!strcmp(uid,reachability->target_uid)){
+    reachability->found=true;
+    return;
+  }
+  object* linked=properties_get(objects_cache,uid);
+  if(!linked || !object_is_local(linked)) return;
+  for(size_t i=0;i<reachability->seen_count;i++)
+    if(value_equal(reachability->seen[i]->uid,linked->uid)) return;
+  if(reachability->seen_count>=MAX_OBJECTS ||
+     reachability->pending_count>=MAX_OBJECTS){
+    reachability->full=true;
+    return;
+  }
+  reachability->seen[reachability->seen_count++]=linked;
+  reachability->pending[reachability->pending_count++]=linked;
+}
+
+static void object_reachability_scan_item(item* i, object_reachability* reachability){
+  if(!i || reachability->found || reachability->full) return;
+  switch(i->type){
+    case ITEM_VALUE:
+      object_reachability_add_value((value*)i,reachability);
+      break;
+    case ITEM_LIST: {
+      list* values=(list*)i;
+      for(size_t j=1;j<=list_size(values) &&
+          !reachability->found && !reachability->full;j++)
+        object_reachability_scan_item((item*)list_get_n(values,j),reachability);
+      break;
+    }
+    case ITEM_PROPERTIES: {
+      properties* values=(properties*)i;
+      for(size_t j=1;j<=properties_size(values) &&
+          !reachability->found && !reachability->full;j++)
+        object_reachability_scan_item((item*)properties_get_n(values,j),reachability);
+      break;
+    }
+  }
+}
+
+static bool object_reachable_from(object* owner, object* target){
+  if(!owner || !target) return false;
+  object_reachability reachability={.target_uid=value_string(target->uid)};
+  reachability.pending[0]=owner;
+  reachability.seen[0]=owner;
+  reachability.pending_count=1;
+  reachability.seen_count=1;
+  for(size_t i=0;i<reachability.pending_count &&
+      !reachability.found && !reachability.full;i++){
+    object* current=reachability.pending[i];
+    for(size_t j=1;j<=properties_size(current->properties) &&
+        !reachability.found && !reachability.full;j++)
+      object_reachability_scan_item((item*)properties_get_n(current->properties,j),
+                                    &reachability);
+  }
+  return reachability.found;
+}
 
 bool add_to_cache(object* n) {
   if(!objects_cache) objects_cache=properties_new();
