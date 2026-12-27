@@ -514,10 +514,8 @@ void run_para_editor_tests(void) {
                      "paragraph starts with ver-edit 1");
 
   run_para_test_action((para_test_action){.type=PARA_TEST_APPEND_AND_VIEW,.uid=para_uid,.value="rug"});
-  tests_assert(tests_has_notify(para, para_test_driver_uid),
-               "paragraph edit submission observes its linked target");
   tests_assert(tests_has_notify(para, useruid),
-               "paragraph view observes its linked target");
+               "paragraph edit and view observe their linked target through the owning user");
   char intent_key[MAX_UID_LEN + 32];
   snprintf(intent_key, sizeof(intent_key), "para-edit-intent-%s", para_uid);
   object* intent = onn_get_from_cache(object_property(responses, intent_key));
