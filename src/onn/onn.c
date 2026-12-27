@@ -62,6 +62,7 @@ static void    show_notifies(object* o);
 static object* object_new_with_uid(value* uid, char* evaluator, char* is);
 static object* new_object(value* uid, value* version, char* evaluator, char* is);
 static object* new_shell(value* uid);
+static object* object_from_text_internal(char* obj_text, bool need_uid_ver, bool local_metadata);
 static void    run_evaluators(object* o, void* data, value* alerted, bool timedout);
 static bool    run_any_evaluators();
 static void    set_to_notify(value* uid, void* data, value* alerted, uint64_t timeout);
@@ -94,6 +95,7 @@ typedef struct object {
   properties* properties;
   // --------- local props ---------
   bool        live; // local lifecycle state; never serialised
+  value*      sub_of;
   value*      evaluator;
   value*      alerted;
   value*      cache;
@@ -107,7 +109,13 @@ typedef struct evaluator_run {
   struct evaluator_run* previous;
 } evaluator_run;
 
+typedef struct active_transaction {
+  object* target;
+  struct active_transaction* previous;
+} active_transaction;
+
 static evaluator_run* active_evaluators=0;
+static active_transaction* active_transactions=0;
 
 static bool evaluator_is_running(object* o){
   for(evaluator_run* run=active_evaluators; run; run=run->previous)
@@ -188,6 +196,7 @@ static object* new_object(value* uid, value* version, char* evaluator, char* is)
   if(!n) return 0;
   n->transaction=0;
   n->live=false;
+  n->sub_of=0;
   n->uid=uid;
   n->version=version? version: value_new("1");
   n->properties=properties_new();
@@ -255,14 +264,15 @@ static object* object_from_parts(value* uid,
                                  value* evaluator,
                                  value* cache,
                                  value* persist,
-                                 value* timer){
+                                 value* timer,
+                                 value* sub_of){
 
   object* n=new_object(uid, version, 0, 0);
 
   if(devices)   n->devices  = list_vals_new_from(devices);
-  if(list_size(n->devices)) n->live=true;
   ;             n->notifies = list_vals_new_from(notifies);
   if(evaluator) n->evaluator=evaluator;
+  if(sub_of)    n->sub_of=sub_of;
   if(cache)     n->cache=cache;
   if(persist)   n->persist=persist;
   if(timer)   { n->timer=timer; run_timer(n); }
@@ -270,11 +280,11 @@ static object* object_from_parts(value* uid,
   return n;
 }
 
-object* object_from_text(char* obj_text, bool need_uid_ver){
+static object* object_from_text_internal(char* obj_text, bool need_uid_ver, bool local_metadata){
 
   object* n=0;
   bool    failed=false;
-  bool    owned=false;      // true once n owns uid/version/evaluator/cache/persist
+  bool    owned=false;
 
   value* uid=0;
   value* version=0;
@@ -284,6 +294,7 @@ object* object_from_text(char* obj_text, bool need_uid_ver){
   value* cache=0;
   value* persist=0;
   value* timer=0;
+  value* sub_of=0;
 
   // REVISIT: presumably to allow read-only strings, but seems expensive and risky
   size_t m=strlen(obj_text)+1; char t[m]; memcpy(t, obj_text, m);
@@ -312,12 +323,14 @@ object* object_from_text(char* obj_text, bool need_uid_ver){
     else
     if(!strcmp(key,"Timer")) timer=value_new(val);
     else
+    if(!strcmp(key,"Sub-Of") && local_metadata) sub_of=value_new(val);
+    else
     if(isupper((unsigned char)(*key)));
     else {
       if(!n){
         if(need_uid_ver && (!uid || !version)) FREE_BREAK_1;
         if(!uid) uid=random_uid(onn_test_uid_prefix);
-        n=object_from_parts(uid, version, devices, notifies, evaluator, cache, persist, timer);
+        n=object_from_parts(uid, version, devices, notifies, evaluator, cache, persist, timer, sub_of);
         owned=true;
       }
       if(!n){ log_write("Can't build object: %s\n", uid? value_string(uid): "no uid"); return 0; }
@@ -327,15 +340,20 @@ object* object_from_text(char* obj_text, bool need_uid_ver){
     mem_freestr(val); val=0;
   }
   if(!n && !failed && uid && (version || !need_uid_ver)){
-    n=object_from_parts(uid, version, devices, notifies, evaluator, cache, persist, timer);
+    n=object_from_parts(uid, version, devices, notifies, evaluator, cache, persist, timer, sub_of);
     owned=true;
   }
+  if(n && list_size(n->devices)) n->live=true;
   if(!owned){
-    value_free(uid); value_free(version); value_free(evaluator); value_free(cache); value_free(persist); value_free(timer);
+    value_free(uid); value_free(version); value_free(evaluator); value_free(cache); value_free(persist); value_free(timer); value_free(sub_of);
   }
   mem_freestr(devices);
   mem_freestr(notifies);
   return n;
+}
+
+object* object_from_text(char* obj_text, bool need_uid_ver){
+  return object_from_text_internal(obj_text,need_uid_ver,false);
 }
 
 observe observe_from_text(char* u){
@@ -384,6 +402,7 @@ object* new_shell(value* uid){
   n->transaction=0;
   n->uid=uid;
   n->version=value_new("0");
+  n->sub_of=0;
   n->devices  = list_vals_new_from("shell");
   n->live=true;
   n->notifies = list_new();
@@ -399,6 +418,7 @@ void object_free(object* o) {
   list_free(o->notifies, true);
   properties_free(o->properties, true);
   value_free(o->alerted);
+  value_free(o->sub_of);
   value_free(o->evaluator);
   value_free(o->cache);
   value_free(o->persist);
@@ -457,12 +477,29 @@ char* get_val(char** sp) {
 
 void object_set_evaluator(object* n, char* evaluator) {
   if(!n || n->transaction) return;
-  value* replacement=value_new(evaluator);
-  if(!replacement) return;
+  value* replacement=(evaluator && *evaluator)? value_new(evaluator): 0;
+  if(evaluator && *evaluator && !replacement) return;
   value* previous=n->evaluator;
   n->evaluator=replacement;
   value_free(previous);
   persistence_save(n, true);
+}
+
+bool object_set_sub_of(object* n, char* owner_uid){
+  if(!n || n->transaction || !is_uid(owner_uid) || !object_is_local(n) || n->evaluator)
+    return false;
+  object* owner=onn_get_from_cache(owner_uid);
+  if(!owner || !object_is_local(owner) || !owner->evaluator) return false;
+  if(n->sub_of) return value_is(n->sub_of, owner_uid);
+  value* replacement=value_new(owner_uid);
+  if(!replacement) return false;
+  n->sub_of=replacement;
+  persistence_save(n,true);
+  return true;
+}
+
+char* object_get_sub_of(object* n){
+  return value_string(n? n->sub_of: 0);
 }
 
 // ------------------------------------------------------
@@ -893,7 +930,6 @@ void device_init() {
   value* uid_v = random_device_uid(onn_test_uid_prefix);
   onn_device_object=object_new_with_uid(uid_v, "eval_device", "device");
   object_set_cache(onn_device_object, "keep-active");
-  object_activate(onn_device_object);
 }
 
 // ----------------------------------------------
@@ -901,7 +937,7 @@ void device_init() {
 #define NOT_IN_EVAL(o,action,act,p,v) \
   if(!log_to_g2d){ \
     log_write("--------------------------\n" \
-              action " property in an object but not running in an evaluator!\n" \
+              action " property directly outside its transaction!\n" \
               "uid: %s is: %s @ %s: '%s'\n" \
               "--------------------------\n", \
               value_string(o->uid), \
@@ -997,8 +1033,7 @@ static bool transaction_metadata_path(char* path){
 }
 
 static bool object_mutation_allowed(object* n){
-  return n && (!list_size(n->notifies) ||
-               n->transaction);
+  return n && (!n->live || n->transaction);
 }
 
 static list* transaction_value_list_copy(list* source){
@@ -2037,12 +2072,36 @@ static void commit_transaction_timer(object* n, uint8_t action){
   }
 }
 
+static bool evaluator_owns_object(object* target){
+  return target && object_is_local(target) && active_evaluators &&
+         value_equal(active_evaluators->target->uid,target->uid);
+}
+
+static bool evaluator_owns_helper(object* target){
+  object* owner=active_evaluators? active_evaluators->target: 0;
+  return target && object_is_local(target) && !target->evaluator &&
+         target->sub_of && owner &&
+         value_equal(owner->uid,target->sub_of);
+}
+
+static bool object_transaction_allowed(object* target){
+  if(!target->live) return true;
+  return evaluator_owns_object(target) || evaluator_owns_helper(target);
+}
+
+static bool object_transaction_is_active(object* target){
+  for(active_transaction* run=active_transactions; run; run=run->previous)
+    if(value_equal(run->target->uid,target->uid)) return true;
+  return false;
+}
+
 object_transaction_result object_transaction(
     object* n, object_transaction_mutator mutate, void* context){
-  if(!n || !n->properties || !mutate) return OBJECT_TRANSACTION_FAILED;
+  if(!n || !n->properties || !mutate || !object_transaction_allowed(n))
+    return OBJECT_TRANSACTION_FAILED;
 
   bool nested=n->transaction!=0;
-  if(!nested && list_size(n->notifies) && !active_evaluators)
+  if(!nested && object_transaction_is_active(n))
     return OBJECT_TRANSACTION_FAILED;
 
   transaction_context transaction={0};
@@ -2070,7 +2129,11 @@ object_transaction_result object_transaction(
     return OBJECT_TRANSACTION_FAILED;
   }
 
-  if(!mutate(&shadow,context)){
+  active_transaction frame={n,active_transactions};
+  active_transactions=&frame;
+  bool mutation_succeeded=mutate(&shadow,context);
+  active_transactions=frame.previous;
+  if(!mutation_succeeded){
     transaction_shadow_discard(&shadow);
     return OBJECT_TRANSACTION_FAILED;
   }
@@ -2201,6 +2264,10 @@ char* object_to_text(object* n, char* b, uint16_t s, int target) {
 
   if(n->persist && target!=OBJECT_TO_TEXT_NETWORK){
     ln+=snprintf(b+ln, s-ln, " Persist: %s", value_string(n->persist)); BUFCHK
+  }
+
+  if(n->sub_of && target!=OBJECT_TO_TEXT_NETWORK){
+    ln+=snprintf(b+ln, s-ln, " Sub-Of: %s", value_string(n->sub_of)); BUFCHK
   }
 
   if(target==OBJECT_TO_TEXT_NETWORK){
@@ -2363,13 +2430,11 @@ object* onn_get_from_cache(char* uid) {
 
   if(!persistence_get(uid, obj_text, MAX_OBJ_TEXT_LEN)) return 0;
 
-  o=object_from_text(obj_text, true);
+  o=object_from_text_internal(obj_text, true, true);
   if(!o || !add_to_cache(o)){
     object_free(o);
     return 0;
   }
-  /* Local objects re-enter through the same activation path as new objects.
-     Remote replicas are already live from their Devices metadata. */
   if(object_is_local(o)) object_activate(o);
   return o;
 }

@@ -27,7 +27,7 @@ static int activation_data_marker;
 
 bool evaluate_setup(object* n1, void* d) {
   evaluate_setup_called++;
-  evaluate_setup_data=d;
+  if(d) evaluate_setup_data=d;
   return true;
 }
 
@@ -68,9 +68,6 @@ void test_object_set_up() {
 
                     object_property_set(           n1, "state", "good");
   tests_assert(     !object_is_live(n1),                      "initial property edits do not activate an object");
-  tests_assert(      object_activate(n1),                     "local object can be explicitly activated");
-  tests_assert(      object_is_live(n1),                      "explicit activation enters the live phase");
-  tests_assert(      object_activate(n1),                     "object activation is idempotent");
 
   object* n_data=object_new(0, "eval_default", "setup");
   tests_assert(      n_data!=0,                               "object for initial evaluator data is created");
@@ -357,44 +354,23 @@ void test_object_set_up() {
   tests_assert(     !object_property_get_n(   nv, "v", 2),               "can't get 2nd el in non-list");
   tests_assert(     !object_property(         nv, "v:2"),                "can't get 2nd el in non-list");
   // { UID: uid-6 Eval: eval_default is: varargs v: d w: E f x: 10 20 }
+
+  tests_assert(      object_activate(n1),                     "local object can be explicitly activated");
+  tests_assert(      object_is_live(n1),                      "explicit activation enters the live phase");
+  tests_assert(      object_activate(n1),                     "object activation is idempotent");
 }
 
 // ---------------------------------------------------------------------------------
 
 typedef struct {
-  object* target;
-  char* path;
-  char* value;
-} test_device_property_update;
-
-typedef struct {
-  char* incoming_uid;
+  char* device_uid;
 } test_device_update;
 
-static bool apply_test_device_property_update(object* shadow, void* context){
-  test_device_property_update* update=(test_device_property_update*)context;
-  return update &&
-         object_property_set(shadow,update->path,update->value)!=OBJECT_EDIT_FAILED;
-}
-
-static bool evaluate_test_device_driver(object* shadow, void* context){
-  (void)shadow;
+static bool evaluate_test_incoming_device(object* shadow, void* context){
   test_device_update* update=(test_device_update*)context;
-  if(!update || !update->incoming_uid) return false;
-
-  test_device_property_update incoming={onn_device_object,"incoming",
-                                         update->incoming_uid};
-  if(object_transaction(incoming.target,apply_test_device_property_update,
-                        &incoming)==OBJECT_TRANSACTION_FAILED) return false;
-
-  /* This read creates the incoming object's subscription to the local device. */
-  (void)object_property(onn_device_object,"incoming:UID");
-  object* incomingdevice=onn_get_from_cache(update->incoming_uid);
-  if(!incomingdevice) return false;
-
-  test_device_property_update device={incomingdevice,"is","device"};
-  return object_transaction(device.target,apply_test_device_property_update,
-                            &device)!=OBJECT_TRANSACTION_FAILED;
+  return update && is_uid(update->device_uid) &&
+         object_property_setwise_insert(shadow,"Notifying",
+                                         update->device_uid)!=OBJECT_EDIT_FAILED;
 }
 
 void test_device() {
@@ -403,24 +379,25 @@ void test_device() {
 
   object* nd=onn_device_object;
   tests_assert(!!nd,                                             "device object is set");
+  tests_assert(object_is_live(nd),                               "local device object is live");
   tests_assert(object_property_contains(nd, "is", "device"),     "it's a device");
 
-  onn_set_evaluators("eval_test_device_driver",evaluate_test_device_driver,0);
-  object* driver=object_new(0,"eval_test_device_driver","device test driver");
-  tests_assert(!!driver,"device test driver is created");
-  if(!driver) return;
-  char driver_uid[MAX_UID_LEN];
-  snprintf(driver_uid,sizeof(driver_uid),"%s",object_property(driver,"UID"));
+  onn_set_evaluators("eval_test_incoming_device",
+                     evaluate_test_incoming_device,0);
+  object* incoming=object_new(0,"eval_test_incoming_device","device");
+  tests_assert(!!incoming,"incoming device object is created");
+  if(!incoming) return;
 
-  test_device_update update={"uid-incomingdevice"};
-  onn_run_evaluators(driver_uid,&update);
+  char incoming_uid[MAX_UID_LEN];
+  snprintf(incoming_uid,sizeof(incoming_uid),"%s",object_property(incoming,"UID"));
+  test_device_update update={object_property(onn_device_object,"UID")};
+  tests_assert(object_activate_with_data(incoming,&update),
+               "incoming device evaluator is activated");
   tests_drain_onn();
 
-  tests_assert_equal(object_property(onn_device_object, "peers"),
-                     "uid-incomingdevice",
+  tests_assert_equal(object_property(onn_device_object,"peers"),incoming_uid,
                      "device evaluator adds incoming device to peers");
 }
-
 
 // ---------------------------------------------------------------------------------
 
@@ -1409,6 +1386,53 @@ static bool transaction_read_link_then_abort(object* shadow, void* context){
 
 static uint8_t transaction_after_abort_calls=0;
 
+typedef struct {
+  object* helper;
+  object* secondary_helper;
+  object* root_target;
+  const char* value;
+  object_transaction_result direct_result;
+  object_transaction_result root_result;
+  object_transaction_result secondary_result;
+  object_transaction_result nested_result;
+  object_transaction_result savepoint_result;
+  bool try_nested;
+} helper_transaction_request;
+
+static bool set_transaction_helper_value(object* shadow, void* context){
+  return object_property_set(shadow,"owner-edit",(char*)context)!=OBJECT_EDIT_FAILED;
+}
+
+static bool try_transaction_helper_from_nested_shadow(object* shadow, void* context){
+  (void)shadow;
+  helper_transaction_request* request=(helper_transaction_request*)context;
+  request->nested_result=object_transaction(request->helper,
+                                            set_transaction_helper_value,
+                                            (void*)request->value);
+  return true;
+}
+
+static bool evaluate_transaction_helper_owner(object* shadow, void* context){
+  helper_transaction_request* request=(helper_transaction_request*)context;
+  if(object_property_set(shadow,"self-edit","yes")==OBJECT_EDIT_FAILED)
+    return false;
+  request->direct_result=object_transaction(request->helper,
+                                             set_transaction_helper_value,
+                                             (void*)request->value);
+  if(request->root_target)
+    request->root_result=object_transaction(request->root_target,
+                                              set_transaction_helper_value,
+                                              (void*)request->value);
+  if(request->secondary_helper)
+    request->secondary_result=object_transaction(
+      request->secondary_helper,set_transaction_helper_value,
+      (void*)request->value);
+  if(request->try_nested)
+    request->savepoint_result=object_transaction(
+      shadow,try_transaction_helper_from_nested_shadow,request);
+  return true;
+}
+
 static bool evaluate_transaction_abort_after_edit(object* shadow, void* data){
   (void)data;
   if(object_property_set(shadow,"aborted-evaluator-edit","temporary")==
@@ -1449,6 +1473,9 @@ void test_transactions(){
   tests_assert_equal_num(transaction_watcher_calls,1,
                          "initial transaction watcher notification delivered");
   transaction_watcher_calls=0;
+  tests_assert(object_activate(target),
+               "transaction target enters the live phase");
+  onn_loop();
 
   int32_t version=object_property_int32(target,"Ver");
   const char* outside_values[]={"one","two"};
@@ -1499,8 +1526,8 @@ void test_transactions(){
                            transaction_attempt_activate,&shadow_activated),
                          OBJECT_TRANSACTION_UNCHANGED,
                          "lifecycle activation does not change transaction properties");
-  tests_assert(!shadow_activated && !object_is_live(target),
-               "transaction shadows cannot activate their owning object");
+  tests_assert(!shadow_activated && object_is_live(target),
+               "transaction shadows cannot change their owning object's live state");
 
   transaction_evaluator_request notify_request={
     .notify_uid="uid-transaction-watcher",
@@ -1757,6 +1784,162 @@ void test_transactions(){
                          "rolled-back evaluator does not advance Ver");
   tests_assert_equal_num(transaction_after_abort_calls,0,
                          "false evaluator result stops the remaining chain");
+
+  onn_set_evaluators("eval_transaction_helper_owner",
+                     evaluate_transaction_helper_owner,0);
+  object* owner_a=object_new(0,"eval_transaction_helper_owner","helper owner");
+  object* owner_b=object_new(0,"eval_transaction_helper_owner","helper owner");
+  object* helper_a=object_new(0,0,"helper object");
+  object* helper_b=object_new(0,0,"helper object");
+  object* helper_registry=object_new(0,0,"helper registry");
+  object* detached_helper=object_new(0,0,"helper object");
+  tests_assert(owner_a && owner_b && helper_a && helper_b && helper_registry && detached_helper,
+               "helper ownership fixtures are created");
+  if(!owner_a || !owner_b || !helper_a || !helper_b || !helper_registry || !detached_helper) return;
+
+  char* owner_a_uid=object_property(owner_a,"UID");
+  char* owner_b_uid=object_property(owner_b,"UID");
+  char* helper_a_uid=object_property(helper_a,"UID");
+  char* helper_b_uid=object_property(helper_b,"UID");
+  char* helper_registry_uid=object_property(helper_registry,"UID");
+  tests_assert(object_property_set(owner_a,"helper",helper_a_uid)==OBJECT_EDIT_CHANGED &&
+               object_property_set(owner_b,"registry",helper_registry_uid)==OBJECT_EDIT_CHANGED &&
+               object_property_set(helper_registry,"entry",helper_b_uid)==OBJECT_EDIT_CHANGED,
+               "owners link to their helpers through the registry");
+  tests_assert(object_set_sub_of(helper_a,owner_a_uid) &&
+               object_set_sub_of(helper_b,owner_b_uid) &&
+               object_set_sub_of(helper_registry,owner_b_uid) &&
+               object_set_sub_of(detached_helper,owner_b_uid),
+               "helpers record their direct evaluator owner");
+  tests_assert_equal(object_get_sub_of(helper_b),owner_b_uid,
+                     "helper exposes its direct owner UID");
+  tests_assert(!object_set_sub_of(owner_a,owner_b_uid),
+               "objects with evaluators cannot be declared as helpers");
+
+  helper_transaction_request owned_request={
+    .helper=helper_b,
+    .secondary_helper=helper_registry,
+    .root_target=owner_b,
+    .value="owned",
+    .direct_result=OBJECT_TRANSACTION_FAILED,
+    .nested_result=OBJECT_TRANSACTION_FAILED,
+    .savepoint_result=OBJECT_TRANSACTION_FAILED
+  };
+  tests_assert(object_activate(helper_a) && object_activate(helper_b) &&
+               object_activate(helper_registry) && object_activate(detached_helper) &&
+               object_activate_with_data(owner_b,&owned_request),
+               "helper owner and helpers enter the live phase");
+  onn_loop();
+  tests_assert_equal_num(owned_request.direct_result,OBJECT_TRANSACTION_CHANGED,
+                         "evaluator can transact a helper linked through its registry");
+  tests_assert_equal(object_property(helper_b,"owner-edit"),"owned",
+                     "owned helper transaction commits its property edit");
+  tests_assert_equal_num(owned_request.secondary_result,OBJECT_TRANSACTION_CHANGED,
+                         "evaluator can transact its directly linked helper registry");
+  tests_assert_equal(object_property(helper_registry,"owner-edit"),"owned",
+                     "helper registry transaction commits its property edit");
+  tests_assert_equal_num(owned_request.root_result,OBJECT_TRANSACTION_FAILED,
+                         "evaluator cannot start a second outer transaction through its live object pointer");
+  tests_assert_equal(object_property(owner_b,"self-edit"),"yes",
+                     "live object evaluator can mutate its own object");
+  tests_assert_equal_num(object_property_set(owner_b,"direct-write","no"),
+                         OBJECT_EDIT_FAILED,
+                         "live unobserved object rejects direct property mutation");
+  tests_assert_equal_num(object_transaction(owner_b,set_transaction_helper_value,
+                                            "outside"),
+                         OBJECT_TRANSACTION_FAILED,
+                         "live unobserved object rejects transactions outside its evaluator");
+  tests_assert_equal_num(object_property_set(helper_b,"direct-write","no"),
+                         OBJECT_EDIT_FAILED,
+                         "live helper rejects direct property mutation");
+  tests_assert_equal_num(object_transaction(helper_b,set_transaction_helper_value,
+                                            "outside"),
+                         OBJECT_TRANSACTION_FAILED,
+                         "live helper rejects transactions outside its owner evaluator");
+
+  char persisted_helper[MAX_OBJ_TEXT_LEN];
+  object_to_text(helper_b,persisted_helper,sizeof(persisted_helper),
+                 OBJECT_TO_TEXT_PERSIST);
+  tests_assert(strstr(persisted_helper,"Sub-Of: ")!=0,
+               "helper owner metadata is included in persistence text");
+  char network_helper[MAX_OBJ_TEXT_LEN];
+  object_to_text(helper_b,network_helper,sizeof(network_helper),
+                 OBJECT_TO_TEXT_NETWORK);
+  tests_assert(!strstr(network_helper,"Sub-Of: "),
+               "helper owner metadata is excluded from network text");
+  object* untrusted_metadata=object_from_text(
+    "UID: uid-network-subof-test Ver: 1 Devices: uid-network-device Sub-Of: uid-owner is: device",
+    true);
+  tests_assert(untrusted_metadata!=0,"network object with a Sub-Of field parses");
+  if(untrusted_metadata){
+    tests_assert(!object_get_sub_of(untrusted_metadata),
+                 "network text cannot assign local helper ownership");
+    object_free(untrusted_metadata);
+  }
+
+  helper_transaction_request cross_request={
+    .helper=helper_b,
+    .value="intrusion",
+    .direct_result=OBJECT_TRANSACTION_CHANGED,
+    .nested_result=OBJECT_TRANSACTION_CHANGED,
+    .savepoint_result=OBJECT_TRANSACTION_FAILED,
+    .try_nested=true
+  };
+  tests_assert(object_activate_with_data(owner_a,&cross_request),
+               "second evaluator can be activated for ownership checks");
+  onn_loop();
+  tests_assert_equal_num(cross_request.direct_result,OBJECT_TRANSACTION_FAILED,
+                         "evaluator cannot transact another owner's helper");
+  tests_assert_equal_num(cross_request.nested_result,OBJECT_TRANSACTION_FAILED,
+                         "nested transaction cannot bypass helper ownership");
+  tests_assert_equal_num(cross_request.savepoint_result,OBJECT_TRANSACTION_UNCHANGED,
+                         "rejected cross-owner mutation leaves its savepoint unchanged");
+  tests_assert_equal(object_property(helper_b,"owner-edit"),"owned",
+                     "rejected cross-owner transactions leave helper unchanged");
+
+  helper_transaction_request cross_object_request={
+    .helper=owner_b,
+    .value="intrusion",
+    .direct_result=OBJECT_TRANSACTION_CHANGED,
+    .nested_result=OBJECT_TRANSACTION_CHANGED,
+    .savepoint_result=OBJECT_TRANSACTION_FAILED,
+    .try_nested=true
+  };
+  tests_assert(object_activate_with_data(owner_a,&cross_object_request),
+               "first evaluator can be reactivated for cross-object checks");
+  onn_loop();
+  tests_assert_equal_num(cross_object_request.direct_result,OBJECT_TRANSACTION_FAILED,
+                         "evaluator cannot transact another evaluator-bearing object");
+  tests_assert_equal_num(cross_object_request.nested_result,OBJECT_TRANSACTION_FAILED,
+                         "nested transaction cannot mutate another evaluator-bearing object");
+  tests_assert_equal_num(cross_object_request.savepoint_result,
+                         OBJECT_TRANSACTION_UNCHANGED,
+                         "rejected cross-object transaction leaves savepoint unchanged");
+  tests_assert_equal(object_property(owner_b,"self-edit"),"yes",
+                     "cross-object attempt leaves the other evaluator target unchanged");
+
+  helper_transaction_request detached_request={
+    .helper=detached_helper,
+    .value="detached",
+    .direct_result=OBJECT_TRANSACTION_FAILED
+  };
+  tests_assert(object_activate_with_data(owner_b,&detached_request),
+               "helper owner can be reactivated for detached-helper checks");
+  onn_loop();
+  tests_assert_equal_num(detached_request.direct_result,OBJECT_TRANSACTION_CHANGED,
+                         "Sub-Of alone authorises the declared owner to transact a helper");
+  tests_assert_equal(object_property(detached_helper,"owner-edit"),"detached",
+                     "detached helper mutation commits without a graph traversal");
+
+  char helper_b_uid_copy[MAX_UID_LEN];
+  snprintf(helper_b_uid_copy,sizeof(helper_b_uid_copy),"%s",helper_b_uid);
+  onn_persist_flush();
+  onn_un_cache(helper_b_uid_copy);
+  helper_b=onn_get_from_cache(helper_b_uid_copy);
+  tests_assert(helper_b!=0,"owned helper reloads from persistence");
+  if(helper_b)
+    tests_assert_equal(object_get_sub_of(helper_b),owner_b_uid,
+                       "helper owner metadata survives persistence reload");
 }
 
 void run_onn_tests() {
@@ -1765,6 +1948,8 @@ void run_onn_tests() {
 
   test_object_set_up();
 
+  tests_assert(object_activate(onn_device_object),
+               "ONN test setup activates the local device object");
   onn_loop();
 
   test_device();

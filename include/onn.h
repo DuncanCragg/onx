@@ -83,8 +83,15 @@ bool object_activate_with_data(object* n, void* data);
 /** Query whether an object has entered its live phase. */
 bool object_is_live(object* n);
 
-/** re-set evaluator callback. */
+/** re-set or clear the evaluator callback. */
 void object_set_evaluator(object* n, char* evaluator);
+
+/** Assign immutable, persisted local ownership to an evaluator-less local helper.
+    Sub-Of is excluded from network serialisation. */
+bool object_set_sub_of(object* n, char* owner_uid);
+
+/** Return the helper's direct evaluator-owner UID, or null. */
+char* object_get_sub_of(object* n);
 
 /** set/unset flag to kick the Object on restart.
   * Cache: keep-active */
@@ -102,11 +109,9 @@ void object_set_persist(object* n, char* persist);
 char* object_get_persist(object* n);
 
 /* ------------------- property mutation -------------------------------------- */
-/* While Notify is empty, properties may be mutated directly, including
-   during initialisation. Once observed, mutations must be made from within an
-   evaluator and through a transaction. ONN runs each observed object's
-   evaluator chain in a transaction; an evaluator may also transact other
-   observed objects. */
+/* Direct property edits are permitted while an object is constructing. Once
+   live, edits require a transaction on the object's own evaluator target, or
+   on an evaluator-less helper owned by that evaluator through Sub-Of. */
 
 /** Set a property value; an empty value deletes at path. FAILED means invalid or
     unsuccessful, UNCHANGED means the requested state already holds, and
@@ -158,7 +163,9 @@ object_edit_result object_property_set_values(object* n, char* path,
     subscription actions are coalesced at commit. A successful no-op does not
     commit; ordinary property changes increment Ver once and are persisted/notified
     once. Nested transactions are savepoints; linked-object reads observe
-    their targets at every transaction depth unless an explicit peek API is used. */
+    their targets at every transaction depth unless an explicit peek API is used.
+    Live targets are restricted to their own evaluator or an owned,
+    evaluator-less helper. */
 object_transaction_result object_transaction(object* n,
                                              object_transaction_mutator mutate,
                                              void* context);

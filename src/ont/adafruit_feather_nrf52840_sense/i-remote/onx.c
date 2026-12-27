@@ -107,6 +107,7 @@ void startup_core0_init(){
     object_activate(bcs);
     object_activate(gamepad);
     object_activate(uid_0);
+    object_activate(onn_device_object);
 
   } else {
 

@@ -137,6 +137,7 @@ void startup_core0_init(){
     object_activate(compass);
     object_activate(ledmx);
     object_activate(uid_0);
+    object_activate(onn_device_object);
 
   } else {
 

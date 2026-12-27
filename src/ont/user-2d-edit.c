@@ -77,8 +77,7 @@ static bool edit_target_details(object* root, char* target_path,
   if(!is_uid(*target_uid)) return false;
 
   *target_version = object_pathpair(root, target_path, "Ver");
-  if(!*target_version) *target_version = "1";
-  return true;
+  return *target_version != 0;
 }
 
 static void submit_generic_edit(object* root, char* target_path,
