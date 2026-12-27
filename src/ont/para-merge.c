@@ -29,8 +29,8 @@ static int32_t para_intent_version_age_values(int32_t target_version,
 }
 
 static int32_t para_target_version(object* target) {
-  return object_property(target, "ver-edit")?
-    object_property_int32(target, "ver-edit"): 1;
+  if(!target || !object_property(target, "ver-edit")) return -1;
+  return object_property_int32(target, "ver-edit");
 }
 
 int32_t para_intent_version_age(object* target, object* intent) {
