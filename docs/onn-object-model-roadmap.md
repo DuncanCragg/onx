@@ -39,7 +39,7 @@ The existing ONN tests cover ordinary linked-read observation, `peek` not observ
 
 The production application-level uses still requiring individual treatment are:
 
-- `src/ont/responses.c`: resolves a response object from the response registry. The caller returns and mutates this object, so replacing the lookup cleanly depends on the helper-ownership/transaction API work.
+- `src/ont/responses.c`: resolves response helpers through the registry. The current branch assigns these evaluator-less objects to the user evaluator via `Sub-Of`, and authorises their transactions through the user's linked helper graph.
 - `src/ont/user-2d-para-edit.c`: paragraph targets are now resolved through caller-supplied linked paths; its response-intent lookup is part of the response/helper registry work above.
 
 PR #32 removes the two UI message call sites. Both use the ONN semantic query `object_path_is_local()` rather than inspecting the `Devices` representation. The API resolves and observes the referenced object internally. `user-2d-editor.c` also reads message text through the `viewing:text` linked path. The ONN regression test verifies that the locality query identifies both local and remote linked objects and observes each target.
@@ -84,7 +84,7 @@ No additional production path that writes an unrelated evaluator-bearing object 
 
 The `user` pointer is not merely a convenient cache of the user object. `evaluate_user_2d()` temporarily rebinds it to the evaluator's transaction shadow while the UI evaluator runs, then restores the previous pointer. Several `user-2d*.c` helpers rely on this implicit evaluator context. Removing the global therefore needs a deliberate way to pass or obtain the current user shadow; replacing reads with a UID lookup alone will not preserve write behaviour.
 
-The `responses` pointer is used by `src/ont/responses.c` as a registry mapping keys to response UIDs. Startup also records the responses UID on the user and in the `uid-0` configuration object. The existing responses registry is created with `eval_default`; whether it should become an evaluator-less helper under the proposed ownership model needs to be decided during migration.
+The `responses` pointer is used by `src/ont/responses.c` as a registry mapping keys to response UIDs. Startup also records the responses UID on the user and in the `uid-0` configuration object. The current branch creates the registry without an evaluator and assigns it directly to the user evaluator through `Sub-Of`; restored registries have their legacy `eval_default` evaluator cleared.
 
 ## Stages
 
