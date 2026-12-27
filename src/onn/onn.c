@@ -53,7 +53,6 @@ static object_edit_result nested_property_edit(object* n, char* path, uint16_t i
 static object_edit_result property_edit(object* n, char* key, char* val, uint8_t mode);
 static bool    transaction_metadata_path(char* path);
 static bool    object_mutation_allowed(object* n);
-static bool    object_reachable_from(object* owner, object* target);
 static size_t  property_value_count(item* i);
 
 static bool    add_notify(object* o, char* notifyuid);
@@ -2084,8 +2083,7 @@ static bool evaluator_owns_helper(object* target){
   object* owner=active_evaluators? active_evaluators->target: 0;
   return target && object_is_local(target) && !target->evaluator &&
          target->sub_of && owner &&
-         value_equal(owner->uid,target->sub_of) &&
-         object_reachable_from(owner,target);
+         value_equal(owner->uid,target->sub_of);
 }
 
 static bool object_transaction_allowed(object* target){
@@ -2414,75 +2412,6 @@ bool onn_loop() {
 }
 
 static properties* objects_cache=0;
-
-typedef struct {
-  const char* target_uid;
-  object* objects[MAX_OBJECTS];
-  size_t count;
-  size_t next;
-  bool found;
-  bool full;
-} object_reachability;
-
-static void object_reachability_add_value(value* v, object_reachability* reachability){
-  char* uid=value_string(v);
-  if(!is_uid(uid)) return;
-  if(!strcmp(uid,reachability->target_uid)){
-    reachability->found=true;
-    return;
-  }
-  object* linked=properties_get(objects_cache,uid);
-  if(!linked || !object_is_local(linked)) return;
-  for(size_t i=0;i<reachability->count;i++)
-    if(value_equal(reachability->objects[i]->uid,linked->uid)) return;
-  if(reachability->count>=MAX_OBJECTS){
-    reachability->full=true;
-    return;
-  }
-  reachability->objects[reachability->count++]=linked;
-}
-
-static void object_reachability_scan_item(item* i, object_reachability* reachability){
-  if(!i || reachability->found || reachability->full) return;
-  switch(i->type){
-    case ITEM_VALUE:
-      object_reachability_add_value((value*)i,reachability);
-      break;
-    case ITEM_LIST: {
-      list* values=(list*)i;
-      for(size_t j=1;j<=list_size(values) &&
-          !reachability->found && !reachability->full;j++)
-        object_reachability_scan_item((item*)list_get_n(values,j),reachability);
-      break;
-    }
-    case ITEM_PROPERTIES: {
-      properties* values=(properties*)i;
-      for(size_t j=1;j<=properties_size(values) &&
-          !reachability->found && !reachability->full;j++){
-        char* key=properties_key_n(values,j);
-        if(!key || (isupper((unsigned char)*key) && strcmp(key,"Rules")))
-          continue;
-        object_reachability_scan_item((item*)properties_get_n(values,j),reachability);
-      }
-      break;
-    }
-  }
-}
-
-static bool object_reachable_from(object* owner, object* target){
-  if(!owner || !target) return false;
-  object_reachability reachability={.target_uid=value_string(target->uid)};
-  reachability.objects[reachability.count++]=owner;
-  while(reachability.next<reachability.count &&
-        !reachability.found && !reachability.full){
-    object* current=reachability.objects[reachability.next++];
-    for(size_t j=1;j<=properties_size(current->properties) &&
-        !reachability.found && !reachability.full;j++)
-      object_reachability_scan_item((item*)properties_get_n(current->properties,j),
-                                    &reachability);
-  }
-  return reachability.found;
-}
 
 bool add_to_cache(object* n) {
   if(!objects_cache) objects_cache=properties_new();
