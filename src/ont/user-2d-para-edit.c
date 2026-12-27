@@ -340,7 +340,7 @@ static void submit_para_edit(object* root, char* target_path,
                              para_text_operation operation, uint16_t index,
                              const char* value, const char* expected) {
   if(!root || !target_path) return;
-  char* target_uid = object_pathpair(root, target_path, "UID");
+  char* target_uid = object_property(root, target_path);
   if(!target_uid) return;
   object* request = get_or_make_response_for(target_uid,
                                             "para-edit-intent-",
