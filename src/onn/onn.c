@@ -2341,7 +2341,7 @@ bool onn_loop() {
     return true;
   }
 
-  if(device_activation_deferred){
+  if(device_activation_deferred && onn_device_object){
     device_activation_deferred=false;
     if(!object_activate(onn_device_object))
       log_write("ONN could not activate the local device object\n");
