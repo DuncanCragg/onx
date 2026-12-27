@@ -1858,6 +1858,15 @@ void test_transactions(){
                  OBJECT_TO_TEXT_NETWORK);
   tests_assert(!strstr(network_helper,"Sub-Of: "),
                "helper owner metadata is excluded from network text");
+  object* untrusted_metadata=object_from_text(
+    "UID: uid-network-subof-test Ver: 1 Devices: uid-network-device Sub-Of: uid-owner is: device",
+    true);
+  tests_assert(untrusted_metadata!=0,"network object with a Sub-Of field parses");
+  if(untrusted_metadata){
+    tests_assert(!object_get_sub_of(untrusted_metadata),
+                 "network text cannot assign local helper ownership");
+    object_free(untrusted_metadata);
+  }
 
   helper_transaction_request cross_request={
     .helper=helper_b,
