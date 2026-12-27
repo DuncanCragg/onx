@@ -51,6 +51,7 @@ bool tests_has_notify(object* o, const char* subscriber_uid) {
 bool tests_assert_property_values_equal(object* o, char* path,
                                         char* expected,
                                         const char* fail_message) {
+  if(!o) return tests_assert(false, fail_message);
   char buffer[MAX_OBJ_TEXT_LEN];
   return tests_assert_equal(
     object_property_values_into(o, path, buffer, sizeof(buffer)),
