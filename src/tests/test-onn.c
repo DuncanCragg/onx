@@ -1883,9 +1883,11 @@ void test_transactions(){
   tests_assert_equal_num(orphan_request.direct_result,OBJECT_TRANSACTION_FAILED,
                          "Sub-Of alone does not authorise an unreachable helper");
 
+  char helper_b_uid_copy[MAX_UID_LEN];
+  snprintf(helper_b_uid_copy,sizeof(helper_b_uid_copy),"%s",helper_b_uid);
   onn_persist_flush();
-  onn_un_cache(value_string(helper_b->uid));
-  helper_b=onn_get_from_cache(value_string(helper_b->uid));
+  onn_un_cache(helper_b_uid_copy);
+  helper_b=onn_get_from_cache(helper_b_uid_copy);
   tests_assert(helper_b!=0,"owned helper reloads from persistence");
   if(helper_b)
     tests_assert_equal(object_get_sub_of(helper_b),owner_b_uid,
