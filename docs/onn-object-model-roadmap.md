@@ -37,10 +37,7 @@ Nested property traversal is already the ONN observation mechanism. A linked pat
 
 The existing ONN tests cover ordinary linked-read observation, `peek` not observing its target, and a linked observation surviving a failed nested savepoint (`src/tests/test-onn.c`, around the linked-read tests near lines 1561–1625).
 
-The production application-level uses still requiring individual treatment are:
-
-- `src/ont/responses.c`: response helpers are indexed by the user's `responses` registry. Lookup now returns a linked path rather than an application-level object pointer.
-- `src/ont/user-2d-para-edit.c`: paragraph targets and response intents are read through linked paths; response helper mutations use ONN transactions resolved through those paths.
+The remaining application-level cache lookups identified in this area were response-helper resolution in `src/ont/responses.c` and the associated paragraph-intent access in `src/ont/user-2d-para-edit.c`. PR #37 migrates both to linked paths and ONN transactions.
 
 PR #32 removes the two UI message call sites. Both use the ONN semantic query `object_path_is_local()` rather than inspecting the `Devices` representation. The API resolves and observes the referenced object internally. `user-2d-editor.c` also reads message text through the `viewing:text` linked path. The ONN regression test verifies that the locality query identifies both local and remote linked objects and observes each target.
 
