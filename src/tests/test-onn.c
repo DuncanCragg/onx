@@ -68,9 +68,6 @@ void test_object_set_up() {
 
                     object_property_set(           n1, "state", "good");
   tests_assert(     !object_is_live(n1),                      "initial property edits do not activate an object");
-  tests_assert(      object_activate(n1),                     "local object can be explicitly activated");
-  tests_assert(      object_is_live(n1),                      "explicit activation enters the live phase");
-  tests_assert(      object_activate(n1),                     "object activation is idempotent");
 
   object* n_data=object_new(0, "eval_default", "setup");
   tests_assert(      n_data!=0,                               "object for initial evaluator data is created");
@@ -357,6 +354,10 @@ void test_object_set_up() {
   tests_assert(     !object_property_get_n(   nv, "v", 2),               "can't get 2nd el in non-list");
   tests_assert(     !object_property(         nv, "v:2"),                "can't get 2nd el in non-list");
   // { UID: uid-6 Eval: eval_default is: varargs v: d w: E f x: 10 20 }
+
+  tests_assert(      object_activate(n1),                     "local object can be explicitly activated");
+  tests_assert(      object_is_live(n1),                      "explicit activation enters the live phase");
+  tests_assert(      object_activate(n1),                     "object activation is idempotent");
 }
 
 // ---------------------------------------------------------------------------------
