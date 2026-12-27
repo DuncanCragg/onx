@@ -71,10 +71,7 @@ static bool edit_target_details(object* root, char* target_path,
   if(!root || !target_path || !*target_path || !target_uid || !target_version)
     return false;
 
-
-
-  /* The terminal metadata fields force traversal through the link; merely
-     reading the UID stored in the root property would not observe its target. */
+  /* Reading target metadata through the linked path observes the target. */
   *target_uid = object_pathpair(root, target_path, "UID");
   if(!is_uid(*target_uid)) return false;
 
