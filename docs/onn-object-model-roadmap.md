@@ -56,15 +56,15 @@ This is a source-level call-site map, not yet a final allow-list. In particular,
 
 ### Mutation and transaction authority
 
-The property mutation API family funnels through `object_property_edit()` or related guarded helpers. The current guard, `object_mutation_allowed()`, allows mutation when the target has no Notify subscribers **or** when the target is a transaction shadow. This is the existing empty-Notify exception; it is not a lifecycle rule.
+The property mutation API family funnels through `object_property_edit()` or related guarded helpers. Live objects now reject direct property mutation regardless of their Notify list; only constructing objects and transaction shadows accept the direct property mutation APIs.
 
-At the outer transaction boundary, `object_transaction()` rejects a transaction on an observed object only when there is no active evaluator. It does not currently verify that the target is the active evaluator's own object. Thus an evaluator running on one object can start a transaction on another observed object. Nested savepoints are attached to the target object's transaction shadow.
+`object_transaction()` authorises a live target only when it is the active evaluator's own object or an evaluator-less helper whose local `Sub-Of` metadata names that evaluator and which is reachable through the owner's cached local object graph. Evaluator identity is compared by UID so transaction shadows and nested savepoints retain the same authority. Unowned, unreachable and cross-owner targets are rejected.
 
 The evaluator stack records the live object currently being evaluated, while callbacks receive a transaction shadow. Any ownership enforcement must account for both identities and nested transactions; merely checking that an evaluator is active is insufficient.
 
 The local metadata setters `object_set_evaluator()`, `object_set_cache()` and `object_set_persist()` are separate from ordinary property mutation and reject calls on transaction shadows. They will need an explicit policy under the lifecycle model.
 
-Existing ONN tests already cover transaction commit/rollback, nested savepoints, linked observations during savepoints, and evaluator abort semantics. The newer ownership and lifecycle invariants still need dedicated tests.
+Existing ONN tests cover transaction commit/rollback, nested savepoints, linked observations during savepoints, and evaluator abort semantics. The current branch adds tests for live unobserved objects, self-mutation, cross-object rejection at both outer and nested transaction depths, helper owner checks, transitive reachability, and persistence/network treatment of `Sub-Of`.
 
 ### Direct mutation call-site classification
 
@@ -131,7 +131,9 @@ The `responses` pointer is used by `src/ont/responses.c` as a registry mapping k
 - Add direct tests of `object_transaction()` for unauthorised targets, including nested-transaction attempts to bypass the rule.
 - Preserve construction/test privileges explicitly rather than relying on the current empty-Notify exception.
 
-**Exit condition:** unauthorised direct and nested mutations are rejected, with authorised self-mutation still working.
+**Progress:** The current branch replaces the empty-Notify exception with a live-phase guard. `object_transaction()` checks the active evaluator's target UID, or an evaluator-less helper's immutable local `Sub-Of` owner and reachability from that owner. The reachability check traverses cached local objects without creating Notify observations. The tests cover a live object with no Notify subscribers, owner self-mutation, cross-evaluator and cross-helper rejection (including nested savepoint attempts), unreachable helpers, and multi-hop helper paths.
+
+**Exit condition:** unauthorised direct and nested mutations are rejected, with authorised self-mutation still working and existing Linux, Dongle and Tab5 suites passing.
 
 ### 5. Helper ownership and mutation
 
@@ -143,6 +145,8 @@ The `responses` pointer is used by `src/ont/responses.c` as a registry mapping k
 - Make helper creation, `Sub-Of` assignment and insertion of the owner's link one logical transaction.
 - Ensure a helper created during an evaluator transaction is not published, cached or persisted until the outer transaction commits. Rollback must discard the staged helper and all associated metadata/link changes.
 - Test ownership, reachability, nested transactions and rollback.
+
+**Progress:** The current branch adds persisted local-only `Sub-Of` metadata and ONN getter/setter APIs. The responses registry is now evaluator-less and owned by the user object; response helpers are assigned to the same owner. Transaction authority checks that helpers are reachable through the owner's local object graph. This is the initial ownership-enforcement slice only: helper creation, owner metadata assignment and owner-link publication are still separate operations, so rollback can still leave a published helper or registry entry. Staging these operations until the owner's outer transaction commits remains outstanding.
 
 **Exit condition:** helpers can be created and mutated by their owner, while cross-owner and unreachable-helper mutation is rejected; rollback leaves no published artefacts.
 
@@ -168,7 +172,8 @@ Agreed direction:
 Questions to resolve against implementation:
 
 - `object_new()` still caches and persists a constructing object immediately; this first lifecycle slice does not defer publication. Decide whether ordinary construction should also be unpublished until activation, or whether deferred publication is needed only for helpers created inside evaluator transactions. A persisted constructing object is intentionally restored as live.
-- How transaction authorisation identifies the active evaluator across live objects, transaction shadows and nested savepoints.
-- How helper reachability is checked without creating Notify observations or allowing transient/uncommitted links to grant authority.
-- How local-only `Sub-Of` metadata behaves across persistence and network replication.
+- The policy for local metadata setters such as `object_set_evaluator()`, `object_set_cache()` and `object_set_persist()` once objects are live; these remain separate from property mutation authority.
+- Whether cached-local traversal is the intended complete definition of helper reachability, including paths through remote or not-yet-loaded objects.
+- How helper creation, Sub-Of assignment and owner-link publication can be staged together until the owner's outer transaction commits.
+- How local-only `Sub-Of` metadata should be validated against restored ownership graphs and migration failures.
 - Which existing metadata setters should be available during construction and which require a dedicated ONN operation once live.
