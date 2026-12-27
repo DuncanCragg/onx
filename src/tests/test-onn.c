@@ -1812,7 +1812,7 @@ void test_transactions(){
   object* orphan=object_new(0,0,"helper object");
   tests_assert(owner_a && owner_b && helper_a && helper_b && helper_registry && orphan,
                "helper ownership fixtures are created");
-  if(!owner_a || !owner_b || !helper_a || !helper_b || !orphan) return;
+  if(!owner_a || !owner_b || !helper_a || !helper_b || !helper_registry || !orphan) return;
 
   char* owner_a_uid=object_property(owner_a,"UID");
   char* owner_b_uid=object_property(owner_b,"UID");
