@@ -255,9 +255,10 @@ static void run_para_intent_age_tests(void) {
                          "an intent based on a future version is invalid");
 
   object* legacy_target = object_new(0, 0, "legacy para version target");
-  tests_assert(object_property_set(intent, "base-ver-edit", "1"),
+  object* legacy_intent = object_new(0, 0, "legacy para version intent");
+  tests_assert(object_property_set(legacy_intent, "base-ver-edit", "1"),
                "legacy intent records the default base version");
-  tests_assert_equal_num(para_intent_version_age(legacy_target, intent), 0,
+  tests_assert_equal_num(para_intent_version_age(legacy_target, legacy_intent), 0,
                          "a paragraph without ver-edit defaults to version one");
 
   /* The linked-path variant reads the same intent without retrieving its
@@ -287,6 +288,9 @@ static void run_para_intent_age_tests(void) {
            object_property(target_reader, "UID"));
   tests_assert(object_property_set(target_holder, "target", linked_target_uid),
                "target holder links to the paragraph");
+  tests_assert(object_property_set(target_holder, "legacy-target",
+                                   object_property(legacy_target, "UID")),
+               "target holder links to a legacy paragraph without ver-edit");
   tests_assert(object_property_set(target_reader, "holder", target_holder_uid),
                "target reader links to the holder");
   tests_assert_equal_num(para_intent_version_age_at_target_path(
@@ -297,13 +301,8 @@ static void run_para_intent_age_tests(void) {
   tests_assert(tests_has_notify(linked_target, target_reader_uid),
                "nested target read observes the paragraph");
 
-  tests_assert(object_property_set(intent, "base-ver-edit", "1"),
-               "legacy target age check uses base version one");
-  tests_assert(object_property_set(target_holder, "legacy-target",
-                                   object_property(legacy_target, "UID")),
-               "target holder links to a legacy paragraph without ver-edit");
   tests_assert_equal_num(para_intent_version_age_at_target_path(
-                           target_reader, "holder:legacy-target", intent), 0,
+                           target_reader, "holder:legacy-target", legacy_intent), 0,
                          "pathpair version read preserves the default version one");
   tests_assert(tests_has_notify(legacy_target, target_reader_uid),
                "legacy paragraph version read observes its target");
@@ -312,7 +311,7 @@ static void run_para_intent_age_tests(void) {
   memset(overlong_target_path, 'x', sizeof(overlong_target_path) - 1);
   overlong_target_path[sizeof(overlong_target_path) - 1] = 0;
   tests_assert_equal_num(para_intent_version_age_at_target_path(
-                           target_reader, overlong_target_path, intent), -1,
+                           target_reader, overlong_target_path, legacy_intent), -1,
                          "linked version path rejects an overlong appended property");
 }
 
