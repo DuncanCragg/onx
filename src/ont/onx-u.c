@@ -168,7 +168,7 @@ void init_onx(){
   if(!uid_0){
 
     user      =object_new(0, "eval_user",      "user");
-    responses =object_new(0, "eval_default",   "user responses");
+    responses =object_new(0, 0,               "user responses");
     battery   =object_new(0, "eval_battery",   "battery");
     touch     =object_new(0, "eval_touch",     "touch");
     motion    =object_new(0, "eval_motion",    "motion");
@@ -214,6 +214,7 @@ void init_onx(){
     chatgroupuid =object_property(chatgroup, "UID");
     aboutuid     =object_property(about, "UID");
 
+    object_set_sub_of(responses, useruid);
     object_property_set(user, "responses", responsesuid);
     object_property_set(user, "inventory", inventoryuid);
 
@@ -358,6 +359,8 @@ void init_onx(){
 
     user      = onn_get_from_cache(useruid);
     responses = onn_get_from_cache(responsesuid);
+    object_set_evaluator(responses, 0);
+    object_set_sub_of(responses, useruid);
   }
 
   /* Activation and these startup requests coalesce for objects which
