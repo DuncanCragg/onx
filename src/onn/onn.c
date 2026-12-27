@@ -2386,10 +2386,9 @@ static properties* objects_cache=0;
 
 typedef struct {
   const char* target_uid;
-  object* pending[MAX_OBJECTS];
-  object* seen[MAX_OBJECTS];
-  size_t pending_count;
-  size_t seen_count;
+  object* objects[MAX_OBJECTS];
+  size_t count;
+  size_t next;
   bool found;
   bool full;
 } object_reachability;
@@ -2403,15 +2402,13 @@ static void object_reachability_add_value(value* v, object_reachability* reachab
   }
   object* linked=properties_get(objects_cache,uid);
   if(!linked || !object_is_local(linked)) return;
-  for(size_t i=0;i<reachability->seen_count;i++)
-    if(value_equal(reachability->seen[i]->uid,linked->uid)) return;
-  if(reachability->seen_count>=MAX_OBJECTS ||
-     reachability->pending_count>=MAX_OBJECTS){
+  for(size_t i=0;i<reachability->count;i++)
+    if(value_equal(reachability->objects[i]->uid,linked->uid)) return;
+  if(reachability->count>=MAX_OBJECTS){
     reachability->full=true;
     return;
   }
-  reachability->seen[reachability->seen_count++]=linked;
-  reachability->pending[reachability->pending_count++]=linked;
+  reachability->objects[reachability->count++]=linked;
 }
 
 static void object_reachability_scan_item(item* i, object_reachability* reachability){
@@ -2440,13 +2437,10 @@ static void object_reachability_scan_item(item* i, object_reachability* reachabi
 static bool object_reachable_from(object* owner, object* target){
   if(!owner || !target) return false;
   object_reachability reachability={.target_uid=value_string(target->uid)};
-  reachability.pending[0]=owner;
-  reachability.seen[0]=owner;
-  reachability.pending_count=1;
-  reachability.seen_count=1;
-  for(size_t i=0;i<reachability.pending_count &&
-      !reachability.found && !reachability.full;i++){
-    object* current=reachability.pending[i];
+  reachability.objects[reachability.count++]=owner;
+  while(reachability.next<reachability.count &&
+        !reachability.found && !reachability.full){
+    object* current=reachability.objects[reachability.next++];
     for(size_t j=1;j<=properties_size(current->properties) &&
         !reachability.found && !reachability.full;j++)
       object_reachability_scan_item((item*)properties_get_n(current->properties,j),
