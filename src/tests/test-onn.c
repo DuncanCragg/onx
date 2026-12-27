@@ -1829,7 +1829,7 @@ void test_transactions(){
                "helper owner and helpers enter the live phase");
   onn_loop();
   tests_assert_equal_num(owned_request.direct_result,OBJECT_TRANSACTION_CHANGED,
-                         "evaluator can transact its transitively linked helper");
+                         "evaluator can transact a helper linked through its registry");
   tests_assert_equal(object_property(helper_b,"owner-edit"),"owned",
                      "owned helper transaction commits its property edit");
   tests_assert_equal_num(owned_request.secondary_result,OBJECT_TRANSACTION_CHANGED,
