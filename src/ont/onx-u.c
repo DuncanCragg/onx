@@ -360,8 +360,6 @@ void init_onx(){
 
     user      = onn_get_from_cache(useruid);
     responses = onn_get_from_cache(responsesuid);
-    object_set_evaluator(responses, 0);
-    object_set_sub_of(responses, useruid);
   }
 
   /* Activation and these startup requests coalesce for objects which
