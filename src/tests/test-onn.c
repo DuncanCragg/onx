@@ -580,6 +580,22 @@ bool evaluate_local_state_n3(object* n3, void* d) {
   tests_assert_equal_num(object_pathpair_length(  n3, "n2:n1", "state"),    2,         "pathpair length is 2");
   tests_assert_equal(    object_pathpair_get_n(   n3, "n2:n1", "state", 1), "good",    "can see through n2 to n1 using pathpair");
   tests_assert_equal(    object_pathpair_get_n(   n3, "n2:n1", "state", 2), "mostly",  "can see through n2 to n1 using pathpair");
+
+  char overlong_path[MAX_PATH_LEN + 1];
+  memset(overlong_path, 'x', sizeof(overlong_path) - 1);
+  overlong_path[sizeof(overlong_path) - 1] = 0;
+  tests_assert(!object_pathpair(n3, overlong_path, "state"),
+               "pathpair scalar read rejects an overlong combined path");
+  tests_assert_equal_num(object_pathpair_int32(n3, overlong_path, "state"), 0,
+                         "pathpair integer read rejects an overlong combined path");
+  tests_assert_equal_num(object_pathpair_length(n3, overlong_path, "state"), 0,
+                         "pathpair length read rejects an overlong combined path");
+  tests_assert(!object_pathpair_get_n(n3, overlong_path, "state", 1),
+               "pathpair indexed read rejects an overlong combined path");
+  tests_assert(!object_pathpair_is(n3, overlong_path, "state", "good"),
+               "pathpair equality read rejects an overlong combined path");
+  tests_assert(!object_pathpair_contains(n3, overlong_path, "state", "good"),
+               "pathpair contains read rejects an overlong combined path");
   return true;
 }
 
