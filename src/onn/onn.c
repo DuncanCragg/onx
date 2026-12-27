@@ -479,6 +479,8 @@ void object_set_evaluator(object* n, char* evaluator) {
 bool object_set_sub_of(object* n, char* owner_uid){
   if(!n || n->transaction || !is_uid(owner_uid) || !object_is_local(n) || n->evaluator)
     return false;
+  object* owner=onn_get_from_cache(owner_uid);
+  if(!owner || !object_is_local(owner) || !owner->evaluator) return false;
   if(n->sub_of) return value_is(n->sub_of, owner_uid);
   value* replacement=value_new(owner_uid);
   if(!replacement) return false;
