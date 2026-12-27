@@ -164,7 +164,7 @@ object_edit_result object_property_set_values(object* n, char* path,
     commit; ordinary property changes increment Ver once and are persisted/notified
     once. Nested transactions are savepoints; linked-object reads observe
     their targets at every transaction depth unless an explicit peek API is used.
-    Live targets are restricted to their own evaluator or an owned, reachable
+    Live targets are restricted to their own evaluator or an owned,
     evaluator-less helper. */
 object_transaction_result object_transaction(object* n,
                                              object_transaction_mutator mutate,
