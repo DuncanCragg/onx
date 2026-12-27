@@ -2232,6 +2232,19 @@ object_transaction_result object_transaction(
   return OBJECT_TRANSACTION_CHANGED;
 }
 
+object_transaction_result object_transaction_linked(
+    object* root, char* path,
+    object_transaction_mutator mutate, void* context){
+  if(!root || !path || !*path || !mutate || !active_evaluators ||
+     !value_equal(active_evaluators->target->uid,root->uid))
+    return OBJECT_TRANSACTION_FAILED;
+  char* uid=object_property(root,path);
+  if(!is_uid(uid)) return OBJECT_TRANSACTION_FAILED;
+  object* target=find_object(uid,value_string(root->uid),true);
+  if(!target) return OBJECT_TRANSACTION_FAILED;
+  return object_transaction(target,mutate,context);
+}
+
 void show_notifies(object* o) {
   log_write("notifies of %s\n", value_string(o->uid));
   for(int i=1; i<=list_size(o->notifies); i++){
