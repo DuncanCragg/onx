@@ -21,19 +21,6 @@ bool para_sequence_from_property(para_sequence* sequence, object* o,
   return true;
 }
 
-bool para_sequence_from_pathpair(para_sequence* sequence, object* o,
-                                 char* path1, char* path2) {
-  if(!sequence || !o || !path1 || !path2) return false;
-  sequence->n = object_pathpair_length(o, path1, path2);
-  if(sequence->n > PARA_MERGE_MAX) return false;
-  for(uint16_t i = 0; i < sequence->n; i++) {
-    char* word = object_pathpair_get_n(o, path1, path2, i + 1);
-    if(!word) { sequence->n = 0; return false; }
-    sequence->words[i] = word;
-  }
-  return true;
-}
-
 static int32_t para_intent_version_age_values(int32_t target_version,
                                                 int32_t base_version) {
   if(target_version < 1 || base_version < 1 || base_version > target_version)
