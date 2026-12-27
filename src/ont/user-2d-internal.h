@@ -212,7 +212,7 @@ void     para_edit_append(     object* root, char* target_path,                 
 void     para_edit_insert(     object* root, char* target_path, uint16_t index, char* val);
 void     para_edit_delete_at(  object* root, char* target_path, uint16_t index);
 void     para_edit_delete_this(object* root, char* target_path, uint16_t index, char* val);
-object*  para_edit_intent_for( char* target_uid);
+uint32_t para_edit_intent_version(char* target_uid);
 
 typedef struct {
   uint16_t n;
