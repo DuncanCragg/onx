@@ -10,8 +10,7 @@ static void show_touch_point(uint16_t g2d_node){ // REVISIT: assumptions about "
 }
 
 static uint32_t para_edit_key(char* target_uid){
-  object* intent = target_uid? para_edit_intent_for(target_uid): 0;
-  return intent? (uint32_t)object_property_int32(intent, "Ver"): 0;
+  return para_edit_intent_version(target_uid);
 }
 
 static char* para_word_at(char* path, uint16_t index, void* context){
