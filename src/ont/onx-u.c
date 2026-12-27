@@ -363,6 +363,8 @@ void init_onx(){
     object_set_sub_of(responses, useruid);
   }
 
+  object_activate(onn_device_object);
+
   /* Activation and these startup requests coalesce for objects which
      have already queued the same initial evaluation. */
   onn_run_evaluators(batteryuid, 0);
