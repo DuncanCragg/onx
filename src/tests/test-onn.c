@@ -1433,6 +1433,8 @@ static bool try_transaction_helper_from_nested_shadow(object* shadow, void* cont
 
 static bool evaluate_transaction_helper_owner(object* shadow, void* context){
   helper_transaction_request* request=(helper_transaction_request*)context;
+  if(object_property_set(shadow,"self-edit","yes")==OBJECT_EDIT_FAILED)
+    return false;
   request->direct_result=object_transaction(request->helper,
                                              set_transaction_helper_value,
                                              (void*)request->value);
@@ -1837,6 +1839,15 @@ void test_transactions(){
                          "evaluator can transact its linked helper");
   tests_assert_equal(object_property(helper_b,"owner-edit"),"owned",
                      "owned helper transaction commits its property edit");
+  tests_assert_equal(object_property(owner_b,"self-edit"),"yes",
+                     "live object evaluator can mutate its own object");
+  tests_assert_equal_num(object_property_set(owner_b,"direct-write","no"),
+                         OBJECT_EDIT_FAILED,
+                         "live unobserved object rejects direct property mutation");
+  tests_assert_equal_num(object_transaction(owner_b,set_transaction_helper_value,
+                                            "outside"),
+                         OBJECT_TRANSACTION_FAILED,
+                         "live unobserved object rejects transactions outside its evaluator");
   tests_assert_equal_num(object_property_set(helper_b,"direct-write","no"),
                          OBJECT_EDIT_FAILED,
                          "live helper rejects direct property mutation");
@@ -1871,6 +1882,27 @@ void test_transactions(){
                          "rejected cross-owner mutation leaves its savepoint unchanged");
   tests_assert_equal(object_property(helper_b,"owner-edit"),"owned",
                      "rejected cross-owner transactions leave helper unchanged");
+
+  helper_transaction_request cross_object_request={
+    .helper=owner_b,
+    .value="intrusion",
+    .direct_result=OBJECT_TRANSACTION_CHANGED,
+    .nested_result=OBJECT_TRANSACTION_CHANGED,
+    .savepoint_result=OBJECT_TRANSACTION_FAILED,
+    .try_nested=true
+  };
+  tests_assert(object_activate_with_data(owner_a,&cross_object_request),
+               "first evaluator can be reactivated for cross-object checks");
+  onn_loop();
+  tests_assert_equal_num(cross_object_request.direct_result,OBJECT_TRANSACTION_FAILED,
+                         "evaluator cannot transact another evaluator-bearing object");
+  tests_assert_equal_num(cross_object_request.nested_result,OBJECT_TRANSACTION_FAILED,
+                         "nested transaction cannot mutate another evaluator-bearing object");
+  tests_assert_equal_num(cross_object_request.savepoint_result,
+                         OBJECT_TRANSACTION_UNCHANGED,
+                         "rejected cross-object transaction leaves savepoint unchanged");
+  tests_assert_equal(object_property(owner_b,"self-edit"),"yes",
+                     "cross-object attempt leaves the other evaluator target unchanged");
 
   helper_transaction_request orphan_request={
     .helper=orphan,
