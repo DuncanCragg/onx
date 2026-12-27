@@ -584,6 +584,10 @@ bool evaluate_local_state_n3(object* n3, void* d) {
   char overlong_path[MAX_PATH_LEN + 1];
   memset(overlong_path, 'x', sizeof(overlong_path) - 1);
   overlong_path[sizeof(overlong_path) - 1] = 0;
+  tests_assert(!object_pathpair(n3, 0, "state"),
+               "pathpair scalar read rejects a null first path");
+  tests_assert(!object_pathpair(n3, "n2:n1", 0),
+               "pathpair scalar read rejects a null second path");
   tests_assert(!object_pathpair(n3, overlong_path, "state"),
                "pathpair scalar read rejects an overlong combined path");
   tests_assert_equal_num(object_pathpair_int32(n3, overlong_path, "state"), 0,
