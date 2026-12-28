@@ -95,6 +95,7 @@ typedef struct object {
   properties* properties;
   // --------- local props ---------
   bool        live; // local lifecycle state; never serialised
+  bool        published; // present in the local cache
   value*      sub_of;
   value*      evaluator;
   value*      alerted;
@@ -185,9 +186,8 @@ object* object_new_from(char* obj_text) {
 static object* object_new_with_uid(value* uid, char* evaluator, char* is) {
   object* n=new_object(uid, value_new("1"), evaluator, is);
   if(!n) return 0;
-  n->devices  = 0;  // none for new locals: only when off net/remote
+  n->devices  = 0;
   n->notifies = list_new();
-  if(!add_to_cache_and_persist(n)){ object_free(n); return 0; }
   return n;
 }
 
@@ -196,6 +196,7 @@ static object* new_object(value* uid, value* version, char* evaluator, char* is)
   if(!n) return 0;
   n->transaction=0;
   n->live=false;
+  n->published=false;
   n->sub_of=0;
   n->uid=uid;
   n->version=version? version: value_new("1");
@@ -205,19 +206,38 @@ static object* new_object(value* uid, value* version, char* evaluator, char* is)
   return n;
 }
 
-object* object_new(char* uid, char* evaluator, char* is) {
+object* object_new_unpublished(char* uid, char* evaluator, char* is) {
   if(onn_get_from_cache(uid)){
     log_write("Attempt to create an object with UID %s that already exists\n", uid);
     return 0;
   }
   value* uid_v = uid? value_new(uid): random_uid(onn_test_uid_prefix);
+  if(!uid_v) return 0;
   return object_new_with_uid(uid_v, evaluator, is);
+}
+
+bool object_publish(object* n){
+  if(!n || n->published || n->transaction || n->live ||
+     !is_uid(value_string(n->uid)) || list_size(n->devices))
+    return false;
+  if(onn_get_from_cache(value_string(n->uid))) return false;
+  return add_to_cache_and_persist(n);
+}
+
+object* object_new(char* uid, char* evaluator, char* is) {
+  object* n=object_new_unpublished(uid,evaluator,is);
+  if(!n) return 0;
+  if(!object_publish(n)){
+    object_free(n);
+    return 0;
+  }
+  return n;
 }
 
 /* Construction is explicit and one-way. Restored and remote objects are
    marked live by their respective publication paths below. */
 bool object_activate_with_data(object* n, void* data){
-  if(!n || n->transaction) return false;
+  if(!n || n->transaction || !n->published) return false;
   n->live=true;
   if(n->evaluator) set_to_notify(n->uid,data,0,0);
   return true;
@@ -400,6 +420,7 @@ observe observe_from_text(char* u){
 object* new_shell(value* uid){
   object* n=(object*)mem_alloc(sizeof(object));
   n->transaction=0;
+  n->published=false;
   n->uid=uid;
   n->version=value_new("0");
   n->sub_of=0;
@@ -482,7 +503,7 @@ void object_set_evaluator(object* n, char* evaluator) {
   value* previous=n->evaluator;
   n->evaluator=replacement;
   value_free(previous);
-  persistence_save(n, true);
+  if(n->published) persistence_save(n, true);
 }
 
 bool object_set_sub_of(object* n, char* owner_uid){
@@ -494,7 +515,7 @@ bool object_set_sub_of(object* n, char* owner_uid){
   value* replacement=value_new(owner_uid);
   if(!replacement) return false;
   n->sub_of=replacement;
-  persistence_save(n,true);
+  if(n->published) persistence_save(n,true);
   return true;
 }
 
@@ -511,7 +532,7 @@ void object_set_cache(object* n, char* cache) {
   value* previous=n->cache;
   n->cache=replacement;
   value_free(previous);
-  persistence_save(n, true);
+  if(n->published) persistence_save(n, true);
 }
 
 char* object_get_cache(object* n) {
@@ -525,7 +546,7 @@ void object_set_persist(object* n, char* persist){
   value* previous=n->persist;
   n->persist=replacement;
   value_free(previous);
-  persistence_save(n, true);
+  if(n->published) persistence_save(n, true);
 }
 
 char* object_get_persist(object* n){
@@ -2425,6 +2446,7 @@ bool onn_loop() {
 static properties* objects_cache=0;
 
 bool add_to_cache(object* n) {
+  if(!n || !n->uid) return false;
   if(!objects_cache) objects_cache=properties_new();
   if(!properties_set(objects_cache, value_string(n->uid), n)){
     log_flash(1,0,0);
@@ -2432,6 +2454,7 @@ bool add_to_cache(object* n) {
               object_to_text(n, obj_text, MAX_OBJ_TEXT_LEN, OBJECT_TO_TEXT_LOG));
     return false;
   }
+  n->published=true;
   return true;
 }
 
