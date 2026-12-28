@@ -70,6 +70,14 @@ static void test_basic_obs_uid_exchange(void) {
                          "an OBS without Devices is ignored");
 
   tests_assert(host_onp_receive(
+                 "UID: uid-onp-missing-devices Ver: 1 x: 32"),
+               "queues a UID object without its required Devices field");
+  time_delay_ms(10);
+  onp_test_loop();
+  tests_assert(!onn_test_get_object("uid-onp-missing-devices"),
+               "a UID object without Devices is rejected");
+
+  tests_assert(host_onp_receive(
                  "OBS: uid-onp-basic-exchange Devices: uid-onp-basic-peer"),
                "queues an OBS for the local object");
   time_delay_ms(10);
