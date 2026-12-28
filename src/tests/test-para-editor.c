@@ -178,8 +178,11 @@ static bool evaluate_para_test_driver(object* shadow, void* context){
       tests_assert(object_transaction(target,apply_para_test_target_update,&update)!=
                    OBJECT_TRANSACTION_FAILED,
                    "test target update runs inside an evaluator transaction");
-      object* intent=test_para_edit_intent_lookup(action->uid);
-      para_test_rebase_intent_version=object_property_int32(intent,"Ver");
+      char intent_path[MAX_PATH_LEN];
+      if(snprintf_ok(intent_path,sizeof(intent_path),
+                     "responses:para-edit-intent-%s",action->uid))
+        para_test_rebase_intent_version=
+          object_pathpair_int32(shadow,intent_path,"Ver");
       para_text_view_maintain("viewing");
       para_test_view_result=para_text_view_of("viewing");
       break;
@@ -191,10 +194,13 @@ static bool evaluate_para_test_driver(object* shadow, void* context){
       tests_assert(object_property_set(shadow,"edit-target",action->value),
                    "paragraph edit driver links to second retry target");
       para_edit_append(shadow,"edit-target","y");
-      object* a=test_para_edit_intent_lookup(action->uid);
-      object* b=test_para_edit_intent_lookup(action->value);
-      int a0=object_property_int32(a,"notify-ping");
-      int b0=object_property_int32(b,"notify-ping");
+      char path_a[MAX_PATH_LEN], path_b[MAX_PATH_LEN];
+      if(!snprintf_ok(path_a,sizeof(path_a),
+                      "responses:para-edit-intent-%s",action->uid) ||
+         !snprintf_ok(path_b,sizeof(path_b),
+                      "responses:para-edit-intent-%s",action->value)) break;
+      int a0=object_pathpair_int32(shadow,path_a,"notify-ping");
+      int b0=object_pathpair_int32(shadow,path_b,"notify-ping");
       for(int i=0;i<20;i++){
         tests_assert(object_transaction(user,set_test_user_viewing,action->uid)!=
                      OBJECT_TRANSACTION_FAILED,"select first retry target");
@@ -203,8 +209,10 @@ static bool evaluate_para_test_driver(object* shadow, void* context){
                      OBJECT_TRANSACTION_FAILED,"select second retry target");
         para_text_view_maintain("viewing");
       }
-      para_test_retry_delta_a=object_property_int32(a,"notify-ping")-a0;
-      para_test_retry_delta_b=object_property_int32(b,"notify-ping")-b0;
+      para_test_retry_delta_a=
+        object_pathpair_int32(shadow,path_a,"notify-ping")-a0;
+      para_test_retry_delta_b=
+        object_pathpair_int32(shadow,path_b,"notify-ping")-b0;
       break;
     }
     case PARA_TEST_SETUP_CONFLICT:
