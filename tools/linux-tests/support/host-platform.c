@@ -52,20 +52,18 @@ void log_user_key_cb(void) {}
 bool log_connected(void) { return true; }
 
 static unsigned uid_seq = 1;
+static uint64_t host_uid_seq = 1;
 void random_init(void) {}
 uint8_t random_byte(void) { return (uint8_t)(uid_seq++ * 37u + 11u); }
 uint8_t random_ish_byte(void) { return random_byte(); }
 static value* make_uid(const char* prefix) {
   char b[24];
-  if(prefix && strlen(prefix) >= 4){
-    snprintf(b, sizeof(b), "uid-%.4s-%02x%02x-%02x%02x-%02x%02x",
-      prefix, random_ish_byte(), random_ish_byte(), random_ish_byte(),
-      random_ish_byte(), random_ish_byte(), random_ish_byte());
-  } else {
-    snprintf(b, sizeof(b), "uid-%02x%02x-%02x%02x-%02x%02x-%02x%02x",
-      random_ish_byte(), random_ish_byte(), random_ish_byte(), random_ish_byte(),
-      random_ish_byte(), random_ish_byte(), random_ish_byte(), random_ish_byte());
-  }
+  const char* label=prefix && strlen(prefix)>=4? prefix: "host";
+  uint64_t id=host_uid_seq++ & UINT64_C(0xFFFFFFFFFFFF);
+  snprintf(b,sizeof(b),"uid-%.4s-%04x-%04x-%04x",label,
+           (unsigned)((id>>32)&0xffff),
+           (unsigned)((id>>16)&0xffff),
+           (unsigned)(id&0xffff));
   return value_new(b);
 }
 value* random_uid(char* p) { return make_uid(p); }
