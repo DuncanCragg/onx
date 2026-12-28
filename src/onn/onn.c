@@ -106,7 +106,6 @@ struct staged_object {
   bool notifies_changed;
   bool timer_changed;
   bool save_and_notify;
-  bool notify_realert;
   bool added_to_cache;
   staged_object* next;
 };
@@ -2797,8 +2796,6 @@ static bool transaction_staged_objects_prepare(object* owner,
       staged->notifies_changed=
         !list_vals_equal(target->notifies,working->notifies);
       staged->timer_changed=staged->context.timer_revision!=0;
-      staged->notify_realert=transaction_notify_realert_effective(
-        target->notifies,working->notifies,0,staged->context.notify_actions);
       bool timer_needs_save=staged->timer_changed &&
         (staged->context.timer_action==TRANSACTION_TIMER_ZERO ||
          staged->context.timer_action==TRANSACTION_TIMER_STOP);
