@@ -377,10 +377,6 @@ char* object_property_values_into(object* n, char* path,
                                   char* buffer, size_t size);
 
 
-/** get the given Object from the cache. */
-/** don't use this! can't just grab objects you like in this way. */
-object* onn_get_from_cache(char* uid);
-
 // --------------------------------------------------------------------
 
 #endif
