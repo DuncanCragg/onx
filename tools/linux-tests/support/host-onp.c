@@ -13,6 +13,17 @@ static char receive_buffer[MAX_OBJ_TEXT_LEN];
 static uint16_t receive_length;
 static char transmissions[HOST_ONP_MAX_TRANSMISSIONS][MAX_OBJ_TEXT_LEN];
 static uint16_t transmission_count;
+static bool forward_object_sends;
+
+void onp_test_send_object(char* uid, char* device);
+
+void host_onp_forward_object_sends(bool enabled) {
+  forward_object_sends = enabled;
+}
+
+void host_onp_send_object(char* uid, char* device) {
+  if(forward_object_sends) onp_test_send_object(uid, device);
+}
 
 const char* onp_channels = "serial";
 const char* onp_serial_ttys = "";
