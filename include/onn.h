@@ -75,6 +75,14 @@ object* object_new_unpublished(char* uid, char* evaluator, char* is);
     persistence. On success ONN owns the object; it must still be constructing. */
 bool object_publish(object* n);
 
+/** Transfer an owned, evaluator-less unpublished helper to the active evaluator
+    transaction. It is resolved through linked paths during the transaction and
+    published/live only when the outer evaluator transaction commits. */
+bool object_stage_publication(object* root, object* n);
+
+/** Discard a newly staged helper before the outer evaluator transaction commits. */
+bool object_unstage_publication(object* root, char* uid);
+
 /** create a new local Object from text. */
 object* object_new_from(char* text);
 
