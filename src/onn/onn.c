@@ -101,7 +101,6 @@ struct staged_object {
   object* target;
   object* working;
   transaction_context context;
-  value* next_version;
   bool properties_changed;
   bool notifies_changed;
   bool timer_changed;
@@ -1181,7 +1180,6 @@ static void transaction_staged_objects_discard(staged_object* staged){
       staged->working->transaction=0;
       object_free(staged->working);
     }
-    value_free(staged->next_version);
     list_free(staged->context.notify_actions,true);
     transaction_staged_objects_discard(staged->context.staged_objects);
     mem_free(staged);
@@ -2384,6 +2382,12 @@ static bool object_transaction_is_active(object* target){
   return false;
 }
 
+static bool object_is_active_transaction_shadow(object* target){
+  for(active_transaction* run=active_transactions; run; run=run->previous)
+    if(run->shadow==target) return true;
+  return false;
+}
+
 static object_transaction_result object_transaction_internal(
     object* n, object_transaction_mutator mutate, void* context,
     bool staged_outer_transaction){
@@ -2560,6 +2564,9 @@ object_transaction_result object_transaction(
     object* n, object_transaction_mutator mutate, void* context){
   if(!n || !mutate) return OBJECT_TRANSACTION_FAILED;
   transaction_context* owner_context=active_evaluator_transaction();
+  if(owner_context && active_evaluators && evaluator_owns_helper(n) &&
+     object_is_active_transaction_shadow(n))
+    return object_transaction_internal(n,mutate,context,false);
   if(owner_context && active_evaluators &&
      !value_equal(n->uid,active_evaluators->target->uid) &&
      evaluator_owns_helper(n)){
@@ -2577,10 +2584,20 @@ object_transaction_result object_transaction(
       if(!staged) return OBJECT_TRANSACTION_FAILED;
       created=true;
     }
-    bool staged_outer_transaction=!object_transaction_is_active(staged->working);
+    if(object_transaction_is_active(staged->working)){
+      if(created){
+        staged_object** link=&owner_context->staged_objects;
+        while(*link && *link!=staged) link=&(*link)->next;
+        if(*link){
+          *link=staged->next;
+          staged->next=0;
+          transaction_staged_objects_discard(staged);
+        }
+      }
+      return OBJECT_TRANSACTION_FAILED;
+    }
     object_transaction_result result=
-      object_transaction_internal(staged->working,mutate,context,
-                                  staged_outer_transaction);
+      object_transaction_internal(staged->working,mutate,context,true);
     if(created && result!=OBJECT_TRANSACTION_CHANGED){
       staged_object** link=&owner_context->staged_objects;
       while(*link && *link!=staged) link=&(*link)->next;
@@ -2847,8 +2864,6 @@ static bool transaction_staged_objects_prepare(object* owner,
         rollback->added_to_cache=false;
       }
       for(staged_object* cleanup=context->staged_objects; cleanup; cleanup=cleanup->next){
-        value_free(cleanup->next_version);
-        cleanup->next_version=0;
       }
       return false;
     }
@@ -2914,7 +2929,6 @@ static void transaction_staged_objects_commit(object* owner,
       staged->working->transaction=0;
       staged->working=0;
     }
-    value_free(staged->next_version);
     list_free(staged->context.notify_actions,true);
     transaction_staged_objects_discard(staged->context.staged_objects);
     mem_free(staged);
