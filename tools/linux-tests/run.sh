@@ -3,6 +3,7 @@ set -euo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 OUT="${TMPDIR:-/tmp}/onx-linux-tests"
 mkdir -p "$OUT"
+bash "$ROOT/tools/check-onn-cache-access.sh"
 CFLAGS=(-std=gnu11 -O0 -g -Wall -Wextra -Werror \
   -Wno-unused-parameter -Wno-unused-function -Wno-sign-compare \
   -Wno-discarded-qualifiers -Wno-pointer-sign -Wno-misleading-indentation)
