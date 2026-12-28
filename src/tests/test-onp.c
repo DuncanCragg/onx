@@ -61,6 +61,7 @@ static void test_basic_obs_uid_exchange(void) {
   if(!subject) return;
 
   host_onp_clear_transmissions();
+  host_onp_forward_object_sends(true);
   tests_assert(host_onp_receive("OBS: uid-onp-basic-exchange"),
                "queues an OBS without its required Devices field");
   time_delay_ms(10);
@@ -68,7 +69,6 @@ static void test_basic_obs_uid_exchange(void) {
   tests_assert_equal_num(host_onp_transmission_count(), 0,
                          "an OBS without Devices is ignored");
 
-  host_onp_forward_object_sends(true);
   tests_assert(host_onp_receive(
                  "OBS: uid-onp-basic-exchange Devices: uid-onp-basic-peer"),
                "queues an OBS for the local object");
