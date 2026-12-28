@@ -76,6 +76,7 @@ static void    persistence_save(object* o, bool saving_metadata);
 static bool    persistence_get(char* uid, char* buf, uint16_t size);
 static bool    persistence_loop();
 static void    persistence_flush();
+static bool    discard_nonlocal_local_root(void);
 
 static void    device_init();
 
@@ -2495,13 +2496,15 @@ object* onn_test_get_object(char* uid){
   return onn_get_from_cache(uid);
 }
 
-#define LOCAL_ROOT_UID "uid-0"
 object* onn_local_root(bool make_if_none){
-  object* local_root = onn_get_from_cache(LOCAL_ROOT_UID);
-  if(!local_root && make_if_none){
-    local_root = object_new(LOCAL_ROOT_UID, 0, "local-root");
+  object* local_root = onn_get_from_cache(ONN_LOCAL_ROOT_UID);
+  if(local_root && !object_is_local(local_root)){
+    if(!make_if_none || !discard_nonlocal_local_root()) return 0;
+    local_root = 0;
   }
-  return local_root;
+  if(!local_root && make_if_none)
+    local_root = object_new(ONN_LOCAL_ROOT_UID, 0, "local-root");
+  return object_is_local(local_root)? local_root: 0;
 }
 
 bool add_to_cache_and_persist(object* n) {
@@ -2621,6 +2624,22 @@ static bool persistence_storage_is_null(void){
 
 static bool persistence_mounted(void){
   return ds && ds->st;
+}
+
+static bool discard_nonlocal_local_root(void){
+  onn_persist_flush();
+  if(persistence_mounted()){
+    int rc=database_delete(ds, ONN_LOCAL_ROOT_UID);
+    if(rc!=DB_OK){
+      log_write("onn_local_root: cannot discard remote root record: %s\n",
+                database_strerror(rc));
+      return false;
+    }
+  }
+  if(objects_to_save) properties_del(objects_to_save, ONN_LOCAL_ROOT_UID);
+  remove_to_notify(ONN_LOCAL_ROOT_UID);
+  object_free(properties_del(objects_cache, ONN_LOCAL_ROOT_UID));
+  return true;
 }
 
 extern database_storage* database_storage_new(uint16_t sector_size, uint16_t sector_count);
@@ -2798,6 +2817,11 @@ static void persistence_flush() {
 // -----------------------------------------------------------------------
 
 void onn_recv_observe(observe obs){
+  if(obs.uid && !strcmp(obs.uid, ONN_LOCAL_ROOT_UID)){
+    mem_freestr(obs.uid);
+    mem_freestr(obs.dev);
+    return;
+  }
   object* o=find_object(obs.uid, obs.dev, true);
   if(o && !object_is_shell(o)) onp_send_object(obs.uid, obs.dev);
   mem_freestr(obs.uid);
@@ -2808,6 +2832,10 @@ void onn_recv_observe(observe obs){
 
 void onn_recv_object(object* n) {
   if(!n) return;
+  if(value_is(n->uid, ONN_LOCAL_ROOT_UID)){
+    object_free(n);
+    return;
+  }
   n->live=true; // network-received objects are replicas, never construction drafts
   object* o=onn_get_from_cache(value_string(n->uid));
   if(!o){
