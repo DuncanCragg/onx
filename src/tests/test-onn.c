@@ -1264,6 +1264,29 @@ static bool transaction_attempt_activate(object* shadow, void* context){
   return true;
 }
 
+typedef struct {
+  bool evaluator_unchanged;
+  bool cache_unchanged;
+  bool persist_unchanged;
+} local_metadata_shadow_checks;
+
+static bool transaction_attempt_local_metadata_setters(object* shadow,
+                                                        void* context){
+  local_metadata_shadow_checks* checks=
+    (local_metadata_shadow_checks*)context;
+  object_set_evaluator(shadow,"eval_transaction_watcher");
+  object_set_cache(shadow,"keep-active");
+  object_set_persist(shadow,"none");
+  char metadata[MAX_OBJ_TEXT_LEN];
+  object_to_text(shadow,metadata,sizeof(metadata),OBJECT_TO_TEXT_PERSIST);
+  checks->evaluator_unchanged=
+    strstr(metadata,"Eval: eval_transaction_target")!=0 &&
+    !strstr(metadata,"Eval: eval_transaction_watcher");
+  checks->cache_unchanged=object_get_cache(shadow)==0;
+  checks->persist_unchanged=object_get_persist(shadow)==0;
+  return true;
+}
+
 static bool transaction_abort_after_edit(object* shadow, void* context){
   (void)context;
   static const char* const invalid_values[]={"valid","not valid"};
@@ -1495,6 +1518,34 @@ void test_transactions(){
   tests_assert(object_activate(target),
                "transaction target enters the live phase");
   onn_loop();
+
+  object_set_evaluator(target,"eval_transaction_watcher");
+  object_set_cache(target,"keep-active");
+  object_set_persist(target,"none");
+  char live_metadata[MAX_OBJ_TEXT_LEN];
+  object_to_text(target,live_metadata,sizeof(live_metadata),OBJECT_TO_TEXT_PERSIST);
+  tests_assert(strstr(live_metadata,"Eval: eval_transaction_watcher")!=0,
+               "live canonical object accepts evaluator metadata changes");
+  tests_assert_equal(object_get_cache(target),"keep-active",
+                     "live canonical object accepts cache metadata changes");
+  tests_assert_equal(object_get_persist(target),"none",
+                     "live canonical object accepts persistence metadata changes");
+  object_set_evaluator(target,"eval_transaction_target");
+  object_set_cache(target,0);
+  object_set_persist(target,0);
+
+  local_metadata_shadow_checks metadata_checks={0};
+  tests_assert_equal_num(run_transaction_in_evaluator(
+                           transaction_attempt_local_metadata_setters,
+                           &metadata_checks),
+                         OBJECT_TRANSACTION_UNCHANGED,
+                         "local metadata setters do not alter an evaluator transaction shadow");
+  tests_assert(metadata_checks.evaluator_unchanged,
+               "evaluator setter rejects a transaction shadow");
+  tests_assert(metadata_checks.cache_unchanged,
+               "cache setter rejects a transaction shadow");
+  tests_assert(metadata_checks.persist_unchanged,
+               "persistence setter rejects a transaction shadow");
 
   int32_t version=object_property_int32(target,"Ver");
   const char* outside_values[]={"one","two"};
