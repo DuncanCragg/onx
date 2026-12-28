@@ -63,7 +63,7 @@ The evaluator stack records the live object currently being evaluated, while cal
 
 The local metadata setters `object_set_evaluator()`, `object_set_cache()` and `object_set_persist()` are privileged ONN control-plane operations, not ordinary property mutations. They operate on canonical object pointers in either the constructing or live phase, reject transaction shadows, and apply immediately outside evaluator transaction commit/rollback. Changes to published objects queue persistence of the updated metadata.
 
-Existing ONN tests cover transaction commit/rollback, nested savepoints, linked observations during savepoints, and evaluator abort semantics. The current branch adds tests for live unobserved objects, self-mutation, cross-object rejection at both outer and nested transaction depths, detached-helper authority via `Sub-Of`, and persistence/network treatment of `Sub-Of`.
+Existing ONN tests cover transaction commit/rollback, nested savepoints, linked observations during savepoints, evaluator abort semantics, and local metadata setter behaviour on canonical objects versus transaction shadows. The current branch adds tests for live unobserved objects, self-mutation, cross-object rejection at both outer and nested transaction depths, detached-helper authority via `Sub-Of`, and persistence/network treatment of `Sub-Of`.
 
 ### Direct mutation call-site classification
 
