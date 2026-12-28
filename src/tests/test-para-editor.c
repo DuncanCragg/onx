@@ -100,6 +100,26 @@ static bool set_para_test_response_mapping(object* shadow, void* context){
   return object_property_set(shadow,mapping->key,mapping->uid);
 }
 
+typedef struct {
+  char* target_uid;
+  char path[MAX_PATH_LEN];
+  bool created;
+  bool owner_edit_succeeded;
+} para_test_response_abort_request;
+
+static bool evaluate_para_test_response_abort(object* shadow, void* context){
+  para_test_response_abort_request* request=context;
+  if(!request) return true;
+  request->created=get_or_make_response_path(
+    shadow,request->target_uid,"rollback-test-","rollback test response",
+    true,request->path,sizeof(request->path));
+  if(!request->created) return false;
+  request->owner_edit_succeeded=
+    object_property_set(shadow,"rollback-marker","temporary")!=
+    OBJECT_EDIT_FAILED;
+  return false;
+}
+
 /* Simulate UI events from an evaluator. These handlers transact other
    observed objects, just as the real user evaluator does. */
 static bool evaluate_para_test_driver(object* shadow, void* context){
@@ -509,6 +529,65 @@ void run_para_editor_tests(void) {
                "test user links to its response registry");
   tests_assert(object_activate(responses),
                "response registry enters the live phase");
+
+  onn_set_evaluators("eval_para_test_response_abort",
+                     evaluate_para_test_response_abort,0);
+  object* rollback_owner=object_new(
+    0,"eval_para_test_response_abort","response rollback owner");
+  object* rollback_registry=object_new(0,0,"user responses");
+  object* rollback_target=object_new(0,0,"response target");
+  tests_assert(rollback_owner && rollback_registry && rollback_target,
+               "response rollback fixtures are created");
+  if(!rollback_owner || !rollback_registry || !rollback_target) return;
+  char rollback_owner_uid[MAX_UID_LEN];
+  snprintf(rollback_owner_uid,sizeof(rollback_owner_uid),"%s",
+           object_property(rollback_owner,"UID"));
+  char* rollback_target_uid=object_property(rollback_target,"UID");
+  tests_assert(object_set_sub_of(rollback_registry,rollback_owner_uid),
+               "response rollback registry has its owner");
+  tests_assert(object_property_set(
+                 rollback_owner,"responses",
+                 object_property(rollback_registry,"UID")),
+               "response rollback owner links its registry");
+  tests_assert(object_activate(rollback_registry) &&
+               object_activate(rollback_target) &&
+               object_activate(rollback_owner),
+               "response rollback fixtures enter the live phase");
+  tests_drain_onn();
+
+  para_test_response_abort_request abort_request={
+    .target_uid=rollback_target_uid
+  };
+  onn_run_evaluators(rollback_owner_uid,&abort_request);
+  tests_drain_onn();
+  tests_assert(abort_request.created,
+               "response helper publication and registry mapping complete before owner abort");
+  tests_assert(abort_request.owner_edit_succeeded,
+               "owner evaluator made a transaction-local edit before aborting");
+  tests_assert(!object_property(rollback_owner,"rollback-marker"),
+               "owner evaluator abort discards its own transaction changes");
+  char* rollback_response_uid=abort_request.created?
+    object_property(rollback_owner,abort_request.path):0;
+  tests_assert(rollback_response_uid!=0,
+               "response registry mapping survives owner evaluator abort");
+  if(rollback_response_uid){
+    object* rollback_response=onn_get_from_cache(rollback_response_uid);
+    tests_assert(rollback_response && object_is_live(rollback_response),
+                 "published response helper survives owner evaluator abort");
+    tests_assert_equal(object_get_sub_of(rollback_response),rollback_owner_uid,
+                       "surviving response helper retains its owner");
+    char reused_path[MAX_PATH_LEN];
+    tests_assert(get_or_make_response_path(
+                   rollback_owner,rollback_target_uid,"rollback-test-",
+                   "rollback test response",true,reused_path,
+                   sizeof(reused_path)),
+                 "later evaluation can reuse the surviving response helper");
+    tests_assert_equal(reused_path,abort_request.path,
+                       "reused response helper keeps the same registry path");
+    tests_assert_equal(object_property(rollback_owner,reused_path),
+                       rollback_response_uid,
+                       "reused response path still identifies the published helper");
+  }
 
   object* setwise_test = object_new(0, 0, "setwise test");
   tests_assert(object_property_set(setwise_test, "Tags", "one"),
