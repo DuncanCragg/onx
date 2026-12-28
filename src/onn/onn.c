@@ -41,6 +41,9 @@
 #define TRANSACTION_TIMER_ZERO 2
 #define TRANSACTION_TIMER_STOP 3
 
+typedef struct staged_object staged_object;
+typedef struct transaction_context transaction_context;
+
 static char*   get_key(char** p);
 static char*   get_val(char** p);
 static bool    add_to_cache(object* n);
@@ -87,16 +90,14 @@ static void    device_init();
 
 // ---------------------------------
 
-typedef struct staged_object staged_object;
-
-typedef struct {
+struct transaction_context {
   uint8_t   timer_action;
   uint32_t  timer_revision;
   bool      timer_expired;
   list*     notify_actions;
   staged_object* staged_objects;
   uint64_t staged_revision;
-} transaction_context;
+};
 
 struct staged_object {
   object* target;
