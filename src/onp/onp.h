@@ -1,6 +1,8 @@
 #ifndef ONP_H
 #define ONP_H
 
+#define ONN_LOCAL_ROOT_UID "uid-0"
+
 #include <onn.h>
 
 void onp_init();
