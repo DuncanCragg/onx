@@ -46,12 +46,15 @@ bool get_or_make_response_path(object* root,
     object_free(response);
     return false;
   }
-  if(!object_publish(response)){
+  if(!object_stage_publication(root,response)){
     object_free(response);
     return false;
   }
   response_mapping mapping = { key, new_response_uid };
   if(object_transaction_linked(root, "responses", set_response_mapping, &mapping) ==
-     OBJECT_TRANSACTION_FAILED) return false;
-  return object_activate(response);
+     OBJECT_TRANSACTION_FAILED){
+    object_unstage_publication(root,new_response_uid);
+    return false;
+  }
+  return true;
 }
