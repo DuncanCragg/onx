@@ -103,6 +103,7 @@ typedef struct {
   char* target_uid;
   char path[MAX_PATH_LEN];
   bool created;
+  bool owner_edit_succeeded;
 } para_test_response_abort_request;
 
 static bool evaluate_para_test_response_abort(object* shadow, void* context){
@@ -112,8 +113,9 @@ static bool evaluate_para_test_response_abort(object* shadow, void* context){
     shadow,request->target_uid,"rollback-test-","rollback test response",
     true,request->path,sizeof(request->path));
   if(!request->created) return false;
-  if(object_property_set(shadow,"rollback-marker","temporary")==
-     OBJECT_EDIT_FAILED) return false;
+  request->owner_edit_succeeded=
+    object_property_set(shadow,"rollback-marker","temporary")!=
+    OBJECT_EDIT_FAILED;
   return false;
 }
 
@@ -558,9 +560,12 @@ void run_para_editor_tests(void) {
   tests_drain_onn();
   tests_assert(abort_request.created,
                "response helper publication and registry mapping complete before owner abort");
+  tests_assert(abort_request.owner_edit_succeeded,
+               "owner evaluator made a transaction-local edit before aborting");
   tests_assert(!object_property(rollback_owner,"rollback-marker"),
                "owner evaluator abort discards its own transaction changes");
-  char* rollback_response_uid=object_property(rollback_owner,abort_request.path);
+  char* rollback_response_uid=abort_request.created?
+    object_property(rollback_owner,abort_request.path):0;
   tests_assert(rollback_response_uid!=0,
                "response registry mapping survives owner evaluator abort");
   if(rollback_response_uid){
