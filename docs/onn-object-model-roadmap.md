@@ -1,6 +1,6 @@
 # ONN object-model migration roadmap
 
-**Baseline:** `main` at `a85c7195fbe571e3e2ab462f76c21244145f1868` (27 December 2026).
+**Baseline:** `main` at `dfb7bdae3100e78cfb348599c59d82c51172ef5b` (28 December 2026).
 
 ## Goal
 
@@ -31,7 +31,7 @@ Existing convenience and loading paths still publish objects immediately, but lo
 - `find_object()`, used by linked property traversal, creates and caches/persists a remote shell when a referenced UID is not yet known locally.
 - The ONP receive path parses network text with `object_from_text()` and passes the result to `onn_recv_object()`. A first-seen incoming object is inserted into the cache; later versions are merged into the existing replica.
 
-Local construction and publication are now separate ONN operations, and response helpers are seeded with their owner metadata and initial Notify link before publication. This separation does not yet make publication part of the owner's transaction: helper publication and registry-link mutation can still succeed or fail independently. Staging both until the owner's outer transaction commits remains outstanding.
+Local construction and publication are separate ONN operations. The agreed response-helper lifecycle is deliberately non-atomic: helper publication and registry-link mutation are distinct operations. A published helper and its registry mapping survive a later owner-evaluator abort and can be reused; a failure between publication and registry insertion can leave an unmapped helper. Generic transaction staging and helper cloning are not planned.
 
 ### Linked reads and unrestricted cache access
 
@@ -63,7 +63,7 @@ The evaluator stack records the live object currently being evaluated, while cal
 
 The local metadata setters `object_set_evaluator()`, `object_set_cache()` and `object_set_persist()` are privileged ONN control-plane operations, not ordinary property mutations. They operate on canonical object pointers in either the constructing or live phase, reject transaction shadows, and apply immediately outside evaluator transaction commit/rollback. Changes to published objects queue persistence of the updated metadata.
 
-Existing ONN tests cover transaction commit/rollback, nested savepoints, linked observations during savepoints, evaluator abort semantics, and local metadata setter behaviour on canonical objects versus transaction shadows. The current branch adds tests for live unobserved objects, self-mutation, cross-object rejection at both outer and nested transaction depths, detached-helper authority via `Sub-Of`, and persistence/network treatment of `Sub-Of`.
+Existing ONN tests cover transaction commit/rollback, nested savepoints, linked observations during savepoints, evaluator abort semantics, local metadata setter behaviour on canonical objects versus transaction shadows, live unobserved objects, self-mutation, cross-object rejection at outer and nested transaction depths, detached-helper authority via `Sub-Of`, and persistence/network treatment of `Sub-Of`.
 
 ### Direct mutation call-site classification
 
@@ -71,11 +71,11 @@ The production mutation call-site review found these broad groups:
 
 - Startup/build-time graph seeding: `src/ont/onx-u.c`, the board-specific `onx.c` files for the Moon and i-remote builds, and the Nordic dongle startup hook. These writes populate newly created application/device objects before normal operation.
 - Evaluator-owned writes: `src/ont/para-evaluators.c`, `src/ont/logic-evaluators.c`, `src/onp/logic-evaluators.c`, and the board-specific `io-evaluators.c` files predominantly mutate the evaluator's supplied object. The user UI evaluator mutates its own transaction shadow; its helper functions currently obtain that shadow through the temporary global `user` rebinding described below.
-- UI helper writes: `src/ont/user-2d-edit.c` and `src/ont/user-2d-para-edit.c` update generic edit-rule and paragraph-intent objects through `object_transaction()`. `src/ont/responses.c` creates response objects and updates the responses registry. These are the principal production cases that need explicit helper ownership under the proposed model.
+- UI helper writes: `src/ont/user-2d-edit.c` and `src/ont/user-2d-para-edit.c` update generic edit-rule and paragraph-intent objects through `object_transaction()`. `src/ont/responses.c` creates response objects and updates the responses registry. These are the principal production cases using evaluator-owned helper transactions.
 - Construction-time object seeding: `src/ont/user-2d.c` creates new list items/paragraphs, assigns evaluators and seeds initial properties before scheduling their evaluator.
 - Tests: `src/tests/test-onn.c`, `src/tests/test-rules.c` and `src/tests/test-para-editor.c` exercise transaction patterns through test drivers. The rule and paragraph drivers use constructing objects for fixture setup; `test-onn.c` separately exercises the live-object authority restrictions.
 
-No additional production path that writes an unrelated evaluator-bearing object was found in this pass. The current branch enforces the same-object rule centrally and gives evaluator-less local helpers a separate `Sub-Of` ownership check. This remains a source-level call-site classification, not a substitute for the platform test suites.
+No additional production path that writes an unrelated evaluator-bearing object was found in this pass. ONN enforces the same-object rule centrally and gives evaluator-less local helpers a separate `Sub-Of` ownership check. This remains a source-level call-site classification, not a substitute for the platform test suites.
 
 ### Global application object pointers
 
@@ -87,7 +87,7 @@ The global `responses` pointer has been removed. Startup keeps its construction 
 
 ## Stages
 
-**Stage 1 — inventory and baseline review: complete.** The audit has classified the current cache access, construction, mutation and evaluator-transaction call sites. Existing tests cover direct mutation before observation, transaction commit/rollback, nested savepoints, linked-read observation and `peek`. The current branch adds lifecycle-aware direct-mutation rejection, active-evaluator target checks and initial helper ownership enforcement; platform validation and transactional helper publication remain outstanding.
+**Stage 1 — inventory and baseline review: complete.** The audit has classified the cache access, construction, mutation and evaluator-transaction call sites. The implementation now has explicit per-object lifecycle state, live-object mutation authority, persisted helper ownership and linked-path helper transactions. The Linux, Dongle and Tab5 test suites pass at this baseline.
 
 ### 1. Inventory and baseline tests
 
@@ -130,7 +130,7 @@ The global `responses` pointer has been removed. Startup keeps its construction 
 - Add direct tests of `object_transaction()` for unauthorised targets, including nested-transaction attempts to bypass the rule.
 - Preserve construction/test privileges explicitly rather than relying on the current empty-Notify exception.
 
-**Progress:** The current branch replaces the empty-Notify exception with a live-phase guard. `object_transaction()` checks the top active evaluator's local target UID, or an evaluator-less local helper's `Sub-Of` owner. The tests cover a live object with no Notify subscribers, owner self-mutation, reentrant outer-transaction rejection, cross-evaluator and cross-helper rejection (including nested savepoint attempts), and a detached helper authorised by its `Sub-Of` declaration.
+**Progress:** `object_transaction()` checks the top active evaluator's local target UID, or an evaluator-less local helper's `Sub-Of` owner. The tests cover a live object with no Notify subscribers, owner self-mutation, reentrant outer-transaction rejection, cross-evaluator and cross-helper rejection (including nested savepoint attempts), and a detached helper authorised by its `Sub-Of` declaration. PR #41 records the separate policy for local metadata setters.
 
 **Exit condition:** unauthorised direct and nested mutations are rejected, with authorised self-mutation still working and existing Linux, Dongle and Tab5 suites passing.
 
@@ -146,20 +146,20 @@ The global `responses` pointer has been removed. Startup keeps its construction 
 - Do not add general transaction staging, object cloning or nested staged-savepoint machinery to make this lifecycle atomic.
 - Test owner authority, linked registry updates and reuse after an owner-evaluator abort.
 
-**Progress:** PR #36 adds persisted local-only `Sub-Of` metadata and ONN getter/setter APIs. The responses registry is evaluator-less and owned by the user object; response helpers are assigned to the same owner. `Sub-Of` alone determines helper transaction ownership; callers are responsible for placing helpers in the owner's linked object graph where required. PR #37 lets the active evaluator resolve and transact on owned helpers through linked paths, without application-level cache lookups. PR #38 separates local construction from publication and seeds response-helper ownership/Notify metadata before publishing. The established lifecycle publishes the helper first, then commits its registry mapping through `object_transaction_linked()`. These are separate operations: a completed helper and mapping can survive a later owner-evaluator abort and be reused. A failure between publication and registry insertion can leave an unmapped helper. This non-atomic lifecycle is intentional; generic ONN transaction staging and helper cloning are not planned.
+**Progress:** PR #36 adds persisted local-only `Sub-Of` metadata and ONN getter/setter APIs. The responses registry is evaluator-less and owned by the user object; response helpers are assigned to the same owner. `Sub-Of` alone determines helper transaction ownership; callers are responsible for placing helpers in the owner's linked object graph where required. PR #37 lets the active evaluator resolve and transact on owned helpers through linked paths, without application-level cache lookups. PR #38 separates local construction from publication and seeds response-helper ownership/Notify metadata before publishing. The established lifecycle publishes the helper first, then commits its registry mapping through `object_transaction_linked()`. PR #43 records and tests the deliberate non-atomic behaviour: a completed helper and mapping can survive a later owner-evaluator abort and be reused. A failure between publication and registry insertion can leave an unmapped helper. Generic ONN transaction staging and helper cloning are not planned.
 
 **Exit condition:** helpers can be created and mutated by their declared owner, while cross-owner mutation is rejected; callers maintain the required object links and helper publication/registry effects are explicitly independent of owner-evaluator rollback.
 
-### 6. Remove global object pointers
+### 6. Remove the remaining global object pointer
 
 **Progress:** The global `responses` pointer has been removed from startup and test interfaces. Startup retains a local construction reference, and subsequent lookups traverse the user's `responses` link. The global `user` pointer and its temporary evaluator-shadow rebinding remain outstanding.
 
-- Replace the global `object* user` and `object* responses` with ordinary object links.
-- Migrate all consumers and remove the globals and their special handling.
-- Preserve access to the active user evaluator shadow without a process-global pointer.
+- Replace the global `object* user` with an explicit mechanism for accessing the user object and its active evaluator shadow.
+- Migrate all consumers and remove the global pointer and its special rebinding.
+- Preserve transaction-shadow mutation rights; a UID lookup alone is insufficient.
 - Verify persistence, replication and startup behaviour after the migration.
 
-**Exit condition:** no production dependency remains on the globals; all three test suites pass.
+**Exit condition:** no production dependency remains on the global `user` pointer; all three test suites pass.
 
 ## Design agreements and open questions
 
@@ -170,11 +170,10 @@ Agreed direction:
 - `Sub-Of` points directly to the evaluator-owner, even when the helper is linked through another helper. It declares ownership only; the caller is responsible for linking the helper into the appropriate object graph.
 - The existing `object_transaction(target, callback, context)` API remains the mutation entry point; enforce policy centrally rather than adding a second helper-setter family.
 - Response helpers use the simple eager lifecycle: construct unpublished, seed `Sub-Of` and `Notifying`, publish, then update the registry through `object_transaction_linked()`. Helper publication and registry mutation are separate commits and are not rolled back with a later owner-evaluator abort. Do not introduce generic ONN staging or cloning machinery for this case.
+- Local metadata setters `object_set_evaluator()`, `object_set_cache()` and `object_set_persist()` are privileged control-plane operations on canonical object pointers in the constructing or live phase. They reject transaction shadows, apply immediately outside evaluator commit/rollback, and persist changes to published objects.
 - Construction/test privileges should be explicit. The empty-Notify mutation exception is not the intended long-term policy.
 
-Questions to resolve against implementation:
+Remaining questions:
 
-- The policy for local metadata setters such as `object_set_evaluator()`, `object_set_cache()` and `object_set_persist()` once objects are live; these remain separate from property mutation authority.
-- `object_new()` remains an eager convenience wrapper, while `object_new_unpublished()` and `object_publish()` expose the separate steps. Decide whether deferred publication is needed only for helpers created inside evaluator transactions, and how publication can be coordinated atomically with the owner's registry update. A persisted constructing object is intentionally restored as live.
-- How helper creation, Sub-Of assignment and owner-link publication can be staged together until the owner's outer transaction commits.
-- How local-only `Sub-Of` metadata should be validated against restored ownership graphs and migration failures.
+- What explicit transaction privilege should apply to constructing objects, including test/setup use?
+- Should persisted local-only `Sub-Of` metadata be validated against restored ownership graphs, and what should happen on validation failure if legacy database compatibility is required?
