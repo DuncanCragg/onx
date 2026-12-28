@@ -9,6 +9,7 @@
 #include <onx/time.h>
 
 #include <onn.h>
+#include <onn-test.h>
 #include <onp.h>
 
 #include <lib/tests.h>
@@ -58,8 +59,8 @@ void test_object_set_up() {
   // UID: uid-1  is: setup
   tests_assert(      n1,                                     "object_new created an object");
   tests_assert(     !object_is_live(n1),                      "new local object starts in construction state");
-  tests_assert(      onn_get_from_cache("uid-1")==n1,        "onn_get_from_cache can find uid-1");
-  tests_assert(     !onn_get_from_cache("uid-2"),            "onn_get_from_cache can't find uid-2");
+  tests_assert(      onn_test_get_object("uid-1")==n1,        "onn_test_get_object can find uid-1");
+  tests_assert(     !onn_test_get_object("uid-2"),            "onn_test_get_object can't find uid-2");
 
   tests_assert(      object_property_is(    n1, "UID", "uid-1"),  "object_new saves uid as a (virtual) property");
   tests_assert_equal(object_property(       n1, "is"), "setup",   "object_property returns 'is'" );
@@ -589,9 +590,9 @@ void test_local_state() {
   // UID: uid-3  is: local-state
   object* n2=object_new("uid-2", "eval_local_state_n2", "local-state");
   object* n3=object_new("uid-3", "eval_local_state_n3", "local-state");
-  tests_assert(      onn_get_from_cache("uid-2")==n2,   "onn_get_from_cache can find uid-2");
+  tests_assert(      onn_test_get_object("uid-2")==n2,   "onn_test_get_object can find uid-2");
   tests_assert_equal_num(object_property_int32(  n2, "Ver"), 1,     "version 1");
-  tests_assert(      onn_get_from_cache("uid-3")==n3,   "onn_get_from_cache can find uid-3");
+  tests_assert(      onn_test_get_object("uid-3")==n3,   "onn_test_get_object can find uid-3");
   // UID: uid-2  is: local-state  state: ok
   tests_assert(          object_property_set(    n2, "state", "OK"),    "can add 'state' = OK");
   tests_assert_equal_num(object_property_int32(  n2, "Ver"), 2,         "version 2");
@@ -739,13 +740,13 @@ static bool evaluate_remote_replica_test(object* o, void* data) {
 
 void test_remote_object() {
 
-  object* n2=onn_get_from_cache("uid-2");
+  object* n2=onn_test_get_object("uid-2");
   test_property_update update={TEST_PROPERTY_UPDATE_TAG,1,
     {{TEST_PROPERTY_SET,"n5","uid-5"}}};
   /* This is fixture setup, not a request to run uid-2's evaluator. */
   run_test_property_update_from_evaluator(n2,&update);
 
-  object* n3=onn_get_from_cache("uid-3");
+  object* n3=onn_test_get_object("uid-3");
 
   tests_assert_equal(object_property(n2, "n5:UID"),   "uid-5", "n2: n5:UID is uid-5 from shell");
   tests_assert_equal(object_property(n3, "n*:5:UID"), "uid-5", "n3: n*:5:UID is uid-5 from shell");
@@ -753,7 +754,7 @@ void test_remote_object() {
   tests_assert(     !object_property(n2, "n5:x"),   "n2: n5:x is null");
   tests_assert(     !object_property(n3, "n*:5:x"), "n3: n*:5:x is null");
 
-  object* n5=onn_get_from_cache("uid-5");
+  object* n5=onn_test_get_object("uid-5");
   tests_assert(n5 && object_is_live(n5),"remote shells enter the live phase when created");
   char* n5text="UID: uid-5 Ver: 0 Devices: shell Notify: uid-2 uid-3";
 
@@ -815,8 +816,8 @@ void test_remote_object() {
 
 void test_local_notify() {
 
-  object* n2=onn_get_from_cache("uid-2");
-  object* n3=onn_get_from_cache("uid-3");
+  object* n2=onn_test_get_object("uid-2");
+  object* n3=onn_test_get_object("uid-3");
 
   tests_assert_equal(object_property(n3, "n2"      ), "uid-2",   "uid-3 links to uid-2");
   tests_assert_equal(object_property(n3, "n2:state"), "good",    "can still see through link");
@@ -844,10 +845,10 @@ void test_local_notify() {
 
 void test_to_text() {
 
-  object* n1=onn_get_from_cache("uid-1");
-  object* n2=onn_get_from_cache("uid-2");
-  object* n3=onn_get_from_cache("uid-3");
-  object* n4=onn_get_from_cache("uid-4");
+  object* n1=onn_test_get_object("uid-1");
+  object* n2=onn_test_get_object("uid-2");
+  object* n3=onn_test_get_object("uid-3");
+  object* n4=onn_test_get_object("uid-4");
 
   char* n1text="UID: uid-1 Ver: 45 Eval: eval_remote_notify_n1 Notify: uid-3 is: setup state: good mostly 1: a c 3: not ok 4: not ok 2: ok m8";
   char* n2text="UID: uid-2 Ver: 7 Eval: eval_remote_notify_n2 Notify: uid-3 is: local-state state: better\\: n1: uid-1";
@@ -933,9 +934,9 @@ void test_from_text() {
   tests_assert(!string_is_blank(" . \n"), "string is not blank");
   tests_assert(!string_is_blank("\n . "), "string is not blank");
 
-  object* n1=onn_get_from_cache("uid-1");
-  object* n2=onn_get_from_cache("uid-2");
-  object* n3=onn_get_from_cache("uid-3");
+  object* n1=onn_test_get_object("uid-1");
+  object* n2=onn_test_get_object("uid-2");
+  object* n3=onn_test_get_object("uid-3");
   onn_set_evaluators("eval_remote_notify_n1", evaluate_remote_notify_n1, 0);
   onn_set_evaluators("eval_remote_notify_n2", evaluate_remote_notify_n2,
                      apply_test_property_update, 0);
@@ -1099,8 +1100,8 @@ void test_persistence() {
 
   log_write("\n------------ Persistence ----------------\n\n");
 
-  object* n4=onn_get_from_cache("uid-4");
-  object* n1=onn_get_from_cache("uid-1");
+  object* n4=onn_test_get_object("uid-4");
+  object* n1=onn_test_get_object("uid-1");
 
   object_set_cache(n1, "keep-active");
 
@@ -1180,7 +1181,7 @@ void test_persistence() {
   onn_persist_flush();
   onn_un_cache(restore_uid);
   onn_persist_reload();
-  restore_target=onn_get_from_cache(restore_uid);
+  restore_target=onn_test_get_object(restore_uid);
   tests_assert(restore_target!=0,"activation test object reloads from persistence");
   tests_assert(object_is_live(restore_target),
                "loading from persistence activates the object automatically");
@@ -1706,7 +1707,7 @@ void test_transactions(){
   onn_persist_flush();
   onn_un_cache("uid-transaction-target");
   onn_persist_reload();
-  target=onn_get_from_cache("uid-transaction-target");
+  target=onn_test_get_object("uid-transaction-target");
   tests_assert(target!=0,"transaction target reloads from persistence");
   if(!target) return;
   tests_assert(object_is_live(target),
@@ -1732,7 +1733,7 @@ void test_transactions(){
                          "combined property and subscription transaction commits");
   onn_persist_flush();
   onn_un_cache("uid-transaction-target");
-  target=onn_get_from_cache("uid-transaction-target");
+  target=onn_test_get_object("uid-transaction-target");
   tests_assert(target!=0,"Persist:none target reloads after metadata update");
   if(target){
     char persisted_text[MAX_OBJ_TEXT_LEN];
@@ -1877,7 +1878,7 @@ void test_transactions(){
   char* unpublished_uid=object_property(unpublished_helper,"UID");
   tests_assert(!object_is_live(unpublished_helper),
                "unpublished helper remains in the constructing phase");
-  tests_assert(!onn_get_from_cache(unpublished_uid),
+  tests_assert(!onn_test_get_object(unpublished_uid),
                "unpublished helper is absent from the object cache");
   tests_assert(!object_activate(unpublished_helper),
                "unpublished helper cannot be activated");
@@ -1895,7 +1896,7 @@ void test_transactions(){
                "can seed a Notify relationship before helper publication");
   tests_assert(!onn_has_pending_evaluator_work(),
                "unpublished helper does not send its Notify relationship");
-  tests_assert(!onn_get_from_cache(unpublished_uid),
+  tests_assert(!onn_test_get_object(unpublished_uid),
                "seeding helper metadata does not publish it");
   tests_assert(object_publish(unpublished_helper),
                "can publish a fully seeded helper");
@@ -1904,7 +1905,7 @@ void test_transactions(){
   tests_drain_onn();
   tests_assert(unpublished_helper_alert_seen,
                "publication notifies the helper's seeded observer");
-  tests_assert(onn_get_from_cache(unpublished_uid)==unpublished_helper,
+  tests_assert(onn_test_get_object(unpublished_uid)==unpublished_helper,
                "published helper becomes addressable through the cache");
   tests_assert_equal(object_get_sub_of(unpublished_helper),owner_a_uid,
                      "helper ownership is retained through publication");
@@ -2054,7 +2055,7 @@ void test_transactions(){
   snprintf(helper_b_uid_copy,sizeof(helper_b_uid_copy),"%s",helper_b_uid);
   onn_persist_flush();
   onn_un_cache(helper_b_uid_copy);
-  helper_b=onn_get_from_cache(helper_b_uid_copy);
+  helper_b=onn_test_get_object(helper_b_uid_copy);
   tests_assert(helper_b!=0,"owned helper reloads from persistence");
   if(helper_b){
     tests_assert_equal(object_get_sub_of(helper_b),owner_b_uid,
@@ -2089,6 +2090,24 @@ void test_transactions(){
     tests_assert_equal(object_property(helper_b,"owner-edit"),"restored",
                        "cross-owner transaction leaves restored helper unchanged");
   }
+}
+
+static void test_uid_0_access(){
+
+  object* uid_0 = onn_uid_0();
+
+  if(uid_0){
+    tests_assert(false, "uid-0 already exists");
+    return;
+  }
+
+  uid_0 = object_new("uid-0", 0, "config");
+  object_property_set(uid_0, "xyz", "abc");
+
+  uid_0 = onn_uid_0();
+
+  tests_assert(      !!uid_0,                              "uid-0 now available");
+  tests_assert_equal(object_property(uid_0, "xyz"), "abc", "it's the right uid-0 object");
 }
 
 void run_onn_tests() {
@@ -2193,6 +2212,8 @@ void run_onn_tests() {
   } /* -------------------------------- */
 
   test_transactions();
+
+  test_uid_0_access();
 }
 
 // ---------------------------------------------------------------------------------

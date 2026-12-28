@@ -163,7 +163,7 @@ void init_onx(){
   object* chatgroup;
   object* about;
 
-  object* uid_0=onn_get_from_cache("uid-0");
+  object* uid_0 = onn_uid_0();
   if(!uid_0){
 
     object* user=object_new(0, "eval_user",      "user");
@@ -357,11 +357,8 @@ void init_onx(){
     motionuid    = object_property(uid_0, "motion");
     touchuid     = object_property(uid_0, "touch");
 
-    onn_get_from_cache(useruid); // restore, and so activate, the user
   }
 
-  /* Activation and these startup requests coalesce for objects which
-     have already queued the same initial evaluation. */
   onn_run_evaluators(batteryuid, 0);
   onn_run_evaluators(clockuid, 0);
   onn_run_evaluators(backlightuid, 0);

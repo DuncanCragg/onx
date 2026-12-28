@@ -318,6 +318,9 @@ extern object* onn_device_object;
 /** set things up. */
 void onn_init();
 
+/** you can get direct access to the "root" object of your object graph. */
+object* onn_uid_0(void);
+
 /** Request an object's evaluator chain, passing data to each evaluator.
     Remote replicas are not evaluated on this ONX. */
 void onn_run_evaluators(char* uid, void* data);
@@ -375,11 +378,6 @@ char* onn_persist_type();
     is no printable value or the complete result does not fit. */
 char* object_property_values_into(object* n, char* path,
                                   char* buffer, size_t size);
-
-
-/** get the given Object from the cache. */
-/** don't use this! can't just grab objects you like in this way. */
-object* onn_get_from_cache(char* uid);
 
 // --------------------------------------------------------------------
 

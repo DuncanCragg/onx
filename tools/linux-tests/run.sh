@@ -9,6 +9,11 @@ CFLAGS=(-std=gnu11 -O0 -g -Wall -Wextra -Werror \
 if [[ "${SANITIZE:-0}" == "1" ]]; then
   CFLAGS+=(-fsanitize=address,undefined -fno-omit-frame-pointer)
 fi
+if grep -rnE 'onn-test\.h|onn_test_get_object' "$ROOT/src" "$ROOT/include" \
+     --include='*.[ch]' --exclude-dir=tests --exclude=onn-test.h --exclude=onn.c; then
+  echo "test-only ONN access used outside src/tests" >&2
+  exit 1
+fi
 cc "${CFLAGS[@]}" \
   -I"$(dirname "$0")/include" -I"$ROOT/include" -I"$ROOT/src/onp" -I"$ROOT/src/ont" -I"$ROOT/src/ont/g2d-disp-lcd" -I"$ROOT/src/ont/magic3/u-watch" -I"$ROOT/src/onl/display-st7789" -I"$ROOT/src/onl/nrf52/magic3" \
   "$ROOT/src/lib/lib.c" \

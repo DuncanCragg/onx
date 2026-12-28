@@ -29,6 +29,7 @@
 
 #include <onp.h>
 #include <onn.h>
+#include <onn-test.h>
 
 // ---------------------------------------------------------------------------------
 
@@ -44,6 +45,7 @@
 static char*   get_key(char** p);
 static char*   get_val(char** p);
 static bool    add_to_cache(object* n);
+static object* onn_get_from_cache(char* uid);
 static bool    add_to_cache_and_persist(object* n);
 static object* find_object(char* uid, char* nuid, bool notify);
 static item*   property_item(object* n, char* path, object* t, bool notify);
@@ -2471,7 +2473,7 @@ void onn_clear_cache(){
   properties_clear(objects_cache, false);
 }
 
-object* onn_get_from_cache(char* uid) {
+static object* onn_get_from_cache(char* uid) {
 
   if(!uid || !(*uid)) return 0;
 
@@ -2487,6 +2489,14 @@ object* onn_get_from_cache(char* uid) {
   }
   if(object_is_local(o)) object_activate(o);
   return o;
+}
+
+object* onn_test_get_object(char* uid){
+  return onn_get_from_cache(uid);
+}
+
+object* onn_uid_0(void){
+  return onn_get_from_cache("uid-0");
 }
 
 bool add_to_cache_and_persist(object* n) {

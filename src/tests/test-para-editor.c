@@ -3,6 +3,7 @@
 
 #include <lib/tests.h>
 #include <onn.h>
+#include <onn-test.h>
 #include <onr.h>
 #include <ont.h>
 
@@ -74,7 +75,7 @@ static object* test_para_edit_intent_lookup(char* target_uid) {
   if(!snprintf_ok(path,sizeof(path),"responses:para-edit-intent-%s",target_uid))
     return 0;
   char* uid=test_user? object_property(test_user,path): 0;
-  return uid? onn_get_from_cache(uid): 0;
+  return uid? onn_test_get_object(uid): 0;
 }
 
 static bool apply_para_test_target_update(object* shadow, void* context){
@@ -169,7 +170,7 @@ static bool evaluate_para_test_driver(object* shadow, void* context){
                    action->key, action->number);
       break;
     case PARA_TEST_TARGET_UPDATE: {
-      object* target=onn_get_from_cache(action->uid);
+      object* target=onn_test_get_object(action->uid);
       para_test_target_update update={action->value,action->expected};
       tests_assert(object_transaction(target,apply_para_test_target_update,&update)!=
                    OBJECT_TRANSACTION_FAILED,
@@ -177,14 +178,14 @@ static bool evaluate_para_test_driver(object* shadow, void* context){
       break;
     }
     case PARA_TEST_INTENT_REALERT: {
-      object* intent=onn_get_from_cache(action->uid);
+      object* intent=onn_test_get_object(action->uid);
       tests_assert(object_transaction(intent,repeat_para_intent_notify,action->value)==
                    OBJECT_TRANSACTION_CHANGED,
                    "intent re-alert runs inside an evaluator transaction");
       break;
     }
     case PARA_TEST_PROPERTY_SET: {
-      object* target=onn_get_from_cache(action->uid);
+      object* target=onn_test_get_object(action->uid);
       para_test_property_update update={action->key,action->value};
       tests_assert(object_transaction(target,apply_para_test_property_update,&update)!=
                    OBJECT_TRANSACTION_FAILED,
@@ -199,7 +200,7 @@ static bool evaluate_para_test_driver(object* shadow, void* context){
       tests_assert(object_property_set(shadow,"edit-target",action->uid),
                    "paragraph edit driver links to its target");
       para_edit_insert(shadow,"edit-target",action->index,action->value);
-      object* target=onn_get_from_cache(action->uid);
+      object* target=onn_test_get_object(action->uid);
       para_test_target_update update={"the wild fat cat sat on me","2"};
       tests_assert(object_transaction(target,apply_para_test_target_update,&update)!=
                    OBJECT_TRANSACTION_FAILED,
@@ -576,7 +577,7 @@ void run_para_editor_tests(void) {
   tests_assert(rollback_response_uid!=0,
                "response registry mapping survives owner evaluator abort");
   if(rollback_response_uid){
-    object* rollback_response=onn_get_from_cache(rollback_response_uid);
+    object* rollback_response=onn_test_get_object(rollback_response_uid);
     tests_assert(rollback_response && object_is_live(rollback_response),
                  "published response helper survives owner evaluator abort");
     tests_assert_equal(object_get_sub_of(rollback_response),rollback_owner_uid,
@@ -622,7 +623,7 @@ void run_para_editor_tests(void) {
                "paragraph edit and view observe their linked target through the owning user");
   char intent_key[MAX_UID_LEN + 32];
   snprintf(intent_key, sizeof(intent_key), "para-edit-intent-%s", para_uid);
-  object* intent = onn_get_from_cache(object_property(responses, intent_key));
+  object* intent = onn_test_get_object(object_property(responses, intent_key));
   tests_assert(intent != 0, "paragraph edit creates a semantic intent object");
   tests_assert(tests_has_notify(responses,useruid),
                "response registry is observed through the user's linked path");
@@ -726,7 +727,7 @@ void run_para_editor_tests(void) {
     .uid=rebase_uid,.index=2,.value="wild crazy"});
   char rebase_key[MAX_UID_LEN + 32];
   snprintf(rebase_key, sizeof(rebase_key), "para-edit-intent-%s", rebase_uid);
-  object* rebase_intent = onn_get_from_cache(object_property(responses, rebase_key));
+  object* rebase_intent = onn_test_get_object(object_property(responses, rebase_key));
   int32_t rebase_intent_version = para_test_rebase_intent_version;
   view = para_test_view_result;
   tests_assert_equal_num(object_property_int32(rebase_intent, "Ver"),
@@ -750,7 +751,7 @@ void run_para_editor_tests(void) {
   run_para_test_action((para_test_action){.type=PARA_TEST_INSERT,.uid=satisfied_uid,.index=2,.value="wild"});
   char satisfied_key[MAX_UID_LEN + 32];
   snprintf(satisfied_key, sizeof(satisfied_key), "para-edit-intent-%s", satisfied_uid);
-  object* satisfied_intent = onn_get_from_cache(object_property(responses, satisfied_key));
+  object* satisfied_intent = onn_test_get_object(object_property(responses, satisfied_key));
   run_para_test_action((para_test_action){.type=PARA_TEST_TARGET_UPDATE,.uid=satisfied_uid,
     .value="the wild fat cat sat on me",.expected="2"});
   int32_t satisfied_intent_version = object_property_int32(satisfied_intent, "Ver");
@@ -1120,7 +1121,7 @@ void run_para_editor_tests(void) {
 
   char rule_key[MAX_UID_LEN + 24];
   snprintf(rule_key, sizeof(rule_key), "edit-rule-%s", bcs_uid);
-  object* bcs_rule = onn_get_from_cache(object_property(responses, rule_key));
+  object* bcs_rule = onn_test_get_object(object_property(responses, rule_key));
   tests_assert(bcs_rule != 0, "generic edit creates a rule response");
   tests_assert_equal_num(object_property_int32(responses, "Ver"),
                          responses_version + 1,

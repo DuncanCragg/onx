@@ -75,7 +75,7 @@ void startup_core0_init(){
   onn_set_evaluators("eval_bcs",     evaluate_bcs_logic, 0);
   onn_set_evaluators("eval_gamepad", evaluate_gamepad_in, 0);
 
-  object* uid_0=onn_get_from_cache("uid-0");
+  object* uid_0 = onn_uid_0();
   if(!uid_0){
 
     battery=object_new(0, "eval_battery", "battery",  4);
@@ -102,7 +102,6 @@ void startup_core0_init(){
     object_property_set(uid_0, "bcs",     bcsuid);
     object_property_set(uid_0, "gamepad", gamepaduid);
 
-    /* Restored objects are already live; activate only this new graph. */
     object_activate(battery);
     object_activate(bcs);
     object_activate(gamepad);
@@ -115,9 +114,9 @@ void startup_core0_init(){
     bcsuid     = object_property(uid_0, "bcs");
     gamepaduid = object_property(uid_0, "gamepad");
 
-    battery = onn_get_from_cache(batteryuid);
-    bcs     = onn_get_from_cache(bcsuid);
-    gamepad = onn_get_from_cache(gamepaduid);
+    onn_run_evaluators(batteryuid, 0);
+    onn_run_evaluators(bcsuid, 0);
+    onn_run_evaluators(gamepaduid, 0);
   }
 
   time_tick(poll_input_evaluators, 0, 50);
