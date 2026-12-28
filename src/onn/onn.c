@@ -106,6 +106,7 @@ struct staged_object {
   bool notifies_changed;
   bool timer_changed;
   bool save_and_notify;
+  bool mutated;
   bool added_to_cache;
   staged_object* next;
 };
@@ -2469,6 +2470,15 @@ static object_transaction_result object_transaction_internal(
     n->transaction->staged_revision=transaction.staged_revision;
     if(staged_working){
       transaction_context* current_owner_context=active_evaluator_transaction();
+      staged_object* staged=
+        staged_object_find_working(current_owner_context,n);
+      bool staged_save_and_notify=properties_changed ||
+        (timer_changed &&
+         (transaction.timer_action==TRANSACTION_TIMER_ZERO ||
+          transaction.timer_action==TRANSACTION_TIMER_STOP)) ||
+        transaction.timer_expired;
+      if(staged && !staged->target && staged_save_and_notify)
+        staged->mutated=true;
       if(current_owner_context) current_owner_context->staged_revision++;
     }
     transaction_shadow_discard(&shadow);
@@ -2813,6 +2823,12 @@ static bool transaction_staged_objects_prepare(object* owner,
          !working->sub_of || !value_equal(working->sub_of,owner->uid) ||
          properties_get(objects_cache,value_string(working->uid)))
         return false;
+      if(staged->mutated){
+        int32_t version=value_int32(working->version);
+        if(version==INT32_MAX) return false;
+        staged->next_version=value_new_fmt("%ld",(long)version+1);
+        if(!staged->next_version) return false;
+      }
     }
     for(staged_object* other=staged->next; other; other=other->next)
       if(value_equal(working->uid,other->working->uid)) return false;
@@ -2863,6 +2879,12 @@ static void transaction_staged_objects_commit(object* owner,
       }
     }
     else{
+      if(item->next_version){
+        value* previous=working->version;
+        working->version=item->next_version;
+        item->next_version=0;
+        value_free(previous);
+      }
       working->transaction=0;
       working->live=true;
     }
