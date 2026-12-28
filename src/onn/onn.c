@@ -57,6 +57,7 @@ static void    transaction_staged_object_observe(object* working,char* notifyuid
 static size_t  property_value_count(item* i);
 static staged_object* staged_object_find(transaction_context* context, char* uid);
 static object* find_staged_transaction_object(char* uid);
+static bool object_transaction_is_active(object* target);
 static transaction_context* active_evaluator_transaction(void);
 static bool transaction_staged_objects_prepare(object* owner, transaction_context* context);
 static void transaction_staged_objects_commit(object* owner, transaction_context* context);
@@ -289,7 +290,8 @@ bool object_unstage_publication(object* root, char* uid){
   staged_object** link=&context->staged_objects;
   while(*link && strcmp(value_string((*link)->working->uid),uid))
     link=&(*link)->next;
-  if(!*link || (*link)->target) return false;
+  if(!*link || (*link)->target ||
+     object_transaction_is_active((*link)->working)) return false;
   staged_object* staged=*link;
   *link=staged->next;
   staged->next=0;
