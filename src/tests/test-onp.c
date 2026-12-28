@@ -62,8 +62,9 @@ void run_onp_outbound_tests(void) {
   onp_test_loop();
   tests_assert(onn_local_root(false) == local_root,
                "incoming root observation cannot replace the local root");
-  tests_assert(!object_property_contains(local_root, "Notify",
-                                         "uid-onp-root-observer-existing"),
+  char root_text[MAX_OBJ_TEXT_LEN];
+  object_to_text(local_root, root_text, sizeof(root_text), OBJECT_TO_TEXT_PERSIST);
+  tests_assert(!strstr(root_text, "uid-onp-root-observer-existing"),
                "incoming root observation cannot register a remote observer");
 
   tests_assert(host_onp_receive(
