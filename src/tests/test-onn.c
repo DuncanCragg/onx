@@ -1473,9 +1473,16 @@ static bool set_helper_publication_mapping(object* shadow, void* context){
   return object_property_set(shadow,mapping->key,mapping->uid)!=OBJECT_EDIT_FAILED;
 }
 
+static bool set_staged_helper_nested_ready(object* shadow, void* context){
+  (void)context;
+  return object_property_set(shadow,"nested-ready","yes")!=OBJECT_EDIT_FAILED;
+}
+
 static bool set_staged_helper_ready(object* shadow, void* context){
   (void)context;
-  return object_property_set(shadow,"ready","yes")!=OBJECT_EDIT_FAILED;
+  if(object_property_set(shadow,"ready","yes")==OBJECT_EDIT_FAILED) return false;
+  return object_transaction(shadow,set_staged_helper_nested_ready,0)!=
+         OBJECT_TRANSACTION_FAILED;
 }
 
 static bool stage_helper_and_registry_mapping(object* shadow, void* context){
@@ -1642,6 +1649,10 @@ static void test_transactional_helper_publication(void){
                        "published helper retains its direct evaluator owner");
     tests_assert_equal(object_property(committed_helper,"ready"),"yes",
                        "staged helper mutations commit with publication");
+    tests_assert_equal(object_property(committed_helper,"nested-ready"),"yes",
+                       "nested helper savepoints merge into the staged helper transaction");
+    tests_assert_equal(object_property(committed_helper,"Ver"),"2",
+                       "staged helper transaction advances Ver once before publication");
   }
   tests_assert_equal(object_property(commit_registry,"entry"),commit_request.helper_uid,
                      "registry mapping commits with helper publication");
