@@ -91,11 +91,13 @@ bool object_activate_with_data(object* n, void* data);
 /** Query whether an object has entered its live phase. */
 bool object_is_live(object* n);
 
-/** Local metadata setters operate on canonical object pointers, not transaction
-    shadows. They are privileged ONN control-plane operations rather than
-    property edits: they may be used while constructing or live, apply
-    immediately, and are not part of evaluator transaction commit or rollback.
-    Changes to published objects queue persistence of the updated metadata. */
+/** The local configuration setters object_set_evaluator(),
+    object_set_cache() and object_set_persist() operate on canonical object
+    pointers, not transaction shadows. They are privileged ONN control-plane
+    operations rather than property edits: they may be used while constructing
+    or live, apply immediately, and are not part of evaluator transaction
+    commit or rollback. Changes to published objects queue persistence of the
+    updated metadata. */
 
 /** Set or clear the local evaluator callback without queuing an evaluation. */
 void object_set_evaluator(object* n, char* evaluator);
