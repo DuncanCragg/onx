@@ -15,7 +15,19 @@ if grep -rnE 'onn-test\.h|onn_test_get_object' "$ROOT/src" "$ROOT/include" \
   exit 1
 fi
 cc "${CFLAGS[@]}" \
-  -I"$(dirname "$0")/include" -I"$ROOT/include" -I"$ROOT/src/onp" -I"$ROOT/src/ont" -I"$ROOT/src/ont/g2d-disp-lcd" -I"$ROOT/src/ont/magic3/u-watch" -I"$ROOT/src/onl/display-st7789" -I"$ROOT/src/onl/nrf52/magic3" \
+  -I"$(dirname "$0")/include" -I"$ROOT/include" -I"$ROOT/src/onp" \
+  -I"$(dirname "$0")/support" -I"$ROOT/src/ont" -I"$ROOT/src/ont/g2d-disp-lcd" \
+  -I"$ROOT/src/ont/magic3/u-watch" -I"$ROOT/src/onl/display-st7789" \
+  -I"$ROOT/src/onl/nrf52/magic3" \
+  -Donp_init=onp_test_init -Donp_loop=onp_test_loop \
+  -Donp_send_observe=onp_test_send_observe \
+  -Donp_send_object=onp_test_send_object \
+  -c "$ROOT/src/onp/onp.c" -o "$OUT/onp-test.o"
+cc "${CFLAGS[@]}" \
+  -I"$(dirname "$0")/include" -I"$ROOT/include" -I"$ROOT/src/onp" \
+  -I"$(dirname "$0")/support" -I"$ROOT/src/ont" -I"$ROOT/src/ont/g2d-disp-lcd" \
+  -I"$ROOT/src/ont/magic3/u-watch" -I"$ROOT/src/onl/display-st7789" \
+  -I"$ROOT/src/onl/nrf52/magic3" \
   "$ROOT/src/lib/lib.c" \
   "$ROOT/src/lib/list.c" \
   "$ROOT/src/lib/properties.c" \
@@ -33,6 +45,7 @@ cc "${CFLAGS[@]}" \
   "$ROOT/src/onp/logic-evaluators.c" \
   "$ROOT/src/onr/rules.c" \
   "$ROOT/src/tests/test-onn.c" \
+  "$ROOT/src/tests/test-onp.c" \
   "$ROOT/src/tests/test-helpers.c" \
   "$ROOT/src/ont/para-evaluators.c" \
   "$ROOT/src/ont/para-merge.c" \
@@ -43,6 +56,8 @@ cc "${CFLAGS[@]}" \
   "$ROOT/src/tests/test-para-editor.c" \
   "$ROOT/src/tests/test-ui-state.c" \
   "$(dirname "$0")/support/host-platform.c" \
+  "$(dirname "$0")/support/host-onp.c" \
   "$(dirname "$0")/support/main.c" \
+  "$OUT/onp-test.o" \
   -lm -o "$OUT/onx-tests"
 exec "$OUT/onx-tests"
