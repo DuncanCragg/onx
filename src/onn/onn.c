@@ -95,7 +95,7 @@ typedef struct object {
   properties* properties;
   // --------- local props ---------
   bool        live; // local lifecycle state; never serialised
-  bool        published; // present in the local cache
+  bool        published;
   value*      sub_of;
   value*      evaluator;
   value*      alerted;
