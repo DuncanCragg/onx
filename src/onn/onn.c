@@ -954,7 +954,11 @@ void device_init() {
   if(onn_device_object) return;
   value* uid_v = random_device_uid(onn_test_uid_prefix);
   onn_device_object=object_new_with_uid(uid_v, "eval_device", "device");
-  object_set_cache(onn_device_object, "keep-active");
+  if(onn_device_object && !object_publish(onn_device_object)){
+    object_free(onn_device_object);
+    onn_device_object=0;
+  }
+  if(onn_device_object) object_set_cache(onn_device_object, "keep-active");
 }
 
 // ----------------------------------------------
