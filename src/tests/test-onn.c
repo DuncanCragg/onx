@@ -9,6 +9,7 @@
 #include <onx/time.h>
 
 #include <onn.h>
+#include "../onn/onn-internal.h"
 #include <onp.h>
 
 #include <lib/tests.h>
