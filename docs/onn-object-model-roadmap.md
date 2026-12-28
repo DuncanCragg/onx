@@ -79,11 +79,11 @@ No additional production path that writes an unrelated evaluator-bearing object 
 
 ### Global application object pointers
 
-`src/ont/onx-u.c` defines `object* user` and `object* responses`; `src/ont/onx-u.h` exports them.
+`src/ont/onx-u.c` defines the global `object* user`, exported by `src/ont/onx-u.h`.
 
 The `user` pointer is not merely a convenient cache of the user object. `evaluate_user_2d()` temporarily rebinds it to the evaluator's transaction shadow while the UI evaluator runs, then restores the previous pointer. Several `user-2d*.c` helpers rely on this implicit evaluator context. Removing the global therefore needs a deliberate way to pass or obtain the current user shadow; replacing reads with a UID lookup alone will not preserve write behaviour.
 
-The `responses` pointer is used by `src/ont/responses.c` as a registry mapping keys to response UIDs. Startup records the responses UID on the user and in the `uid-0` configuration object. The registry is created without an evaluator and assigned directly to the user evaluator through `Sub-Of`.
+The global `responses` pointer has been removed. Startup keeps its construction reference local to `init_onx()`; subsequent application and test lookups resolve the registry through the user's `responses` link. Startup still records the registry UID on the user and in the `uid-0` configuration object, and assigns its local ownership through `Sub-Of`.
 
 ## Stages
 
@@ -150,6 +150,8 @@ The `responses` pointer is used by `src/ont/responses.c` as a registry mapping k
 **Exit condition:** helpers can be created and mutated by their declared owner, while cross-owner mutation is rejected; callers maintain the required object links and rollback leaves no published artefacts.
 
 ### 6. Remove global object pointers
+
+**Progress:** The global `responses` pointer has been removed from startup and test interfaces. Startup retains a local construction reference, and subsequent lookups traverse the user's `responses` link. The global `user` pointer and its temporary evaluator-shadow rebinding remain outstanding.
 
 - Replace the global `object* user` and `object* responses` with ordinary object links.
 - Migrate all consumers and remove the globals and their special handling.
