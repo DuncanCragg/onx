@@ -8,6 +8,8 @@ void run_value_tests(void);
 void run_database_tests(void);
 void run_chunkbuf_tests(void);
 void run_onn_tests(void);
+void run_onp_inbound_tests(void);
+void run_onp_outbound_tests(void);
 void run_evaluate_edit_rule_tests(void);
 void run_evaluate_onr_rule_tests(void);
 void run_para_editor_tests(void);
@@ -20,7 +22,9 @@ int main(void) {
   onn_init();
   run_database_tests();
   run_chunkbuf_tests();
+  run_onp_inbound_tests();
   run_onn_tests();
+  run_onp_outbound_tests();
   run_evaluate_edit_rule_tests();
   run_evaluate_onr_rule_tests();
   run_para_editor_tests();
