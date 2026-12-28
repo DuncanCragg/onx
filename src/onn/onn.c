@@ -106,7 +106,6 @@ struct staged_object {
   bool notifies_changed;
   bool timer_changed;
   bool save_and_notify;
-  bool mutated;
   bool added_to_cache;
   staged_object* next;
 };
@@ -2386,7 +2385,8 @@ static bool object_transaction_is_active(object* target){
 }
 
 static object_transaction_result object_transaction_internal(
-    object* n, object_transaction_mutator mutate, void* context){
+    object* n, object_transaction_mutator mutate, void* context,
+    bool staged_outer_transaction){
   if(!n || !n->properties || !mutate || !object_transaction_allowed(n))
     return OBJECT_TRANSACTION_FAILED;
 
@@ -2443,7 +2443,30 @@ static object_transaction_result object_transaction_internal(
   bool changed=properties_changed || notifies_changed ||
                timer_changed || notify_realert ||
                transaction.timer_expired || staged_objects_changed;
+  uint8_t timer_action=transaction.timer_action;
+  bool timer_needs_save=timer_changed &&
+    (timer_action==TRANSACTION_TIMER_ZERO ||
+     timer_action==TRANSACTION_TIMER_STOP);
+  bool save_and_notify=properties_changed || timer_needs_save ||
+                       transaction.timer_expired;
+  value* staged_next_version=0;
+  if(nested && staged_outer_transaction && save_and_notify &&
+     object_is_local(n)){
+    int32_t version=value_int32(n->version);
+    if(version==INT32_MAX){
+      log_write("ONN staged helper transaction version overflow for %s\n",
+                value_string(n->uid));
+      transaction_shadow_discard(&shadow);
+      return OBJECT_TRANSACTION_FAILED;
+    }
+    staged_next_version=value_new_fmt("%ld",(long)version+1);
+    if(!staged_next_version){
+      transaction_shadow_discard(&shadow);
+      return OBJECT_TRANSACTION_FAILED;
+    }
+  }
   if(!changed){
+    value_free(staged_next_version);
     transaction_shadow_discard(&shadow);
     return OBJECT_TRANSACTION_UNCHANGED;
   }
@@ -2468,29 +2491,19 @@ static object_transaction_result object_transaction_internal(
     n->transaction->staged_objects=transaction.staged_objects;
     transaction.staged_objects=0;
     n->transaction->staged_revision=transaction.staged_revision;
+    if(staged_next_version){
+      value* previous_version=n->version;
+      n->version=staged_next_version;
+      staged_next_version=0;
+      value_free(previous_version);
+    }
     if(staged_working){
       transaction_context* current_owner_context=active_evaluator_transaction();
-      staged_object* staged=
-        staged_object_find_working(current_owner_context,n);
-      bool staged_save_and_notify=properties_changed ||
-        (timer_changed &&
-         (transaction.timer_action==TRANSACTION_TIMER_ZERO ||
-          transaction.timer_action==TRANSACTION_TIMER_STOP)) ||
-        transaction.timer_expired;
-      if(staged && !staged->target && staged_save_and_notify)
-        staged->mutated=true;
       if(current_owner_context) current_owner_context->staged_revision++;
     }
     transaction_shadow_discard(&shadow);
     return OBJECT_TRANSACTION_CHANGED;
   }
-
-  uint8_t timer_action=transaction.timer_action;
-  bool timer_needs_save=timer_changed &&
-    (timer_action==TRANSACTION_TIMER_ZERO ||
-     timer_action==TRANSACTION_TIMER_STOP);
-  bool save_and_notify=properties_changed || timer_needs_save ||
-                       transaction.timer_expired;
 
   value* next_version=0;
   if(save_and_notify && object_is_local(n) && n->published){
@@ -2564,8 +2577,10 @@ object_transaction_result object_transaction(
       if(!staged) return OBJECT_TRANSACTION_FAILED;
       created=true;
     }
+    bool staged_outer_transaction=!object_transaction_is_active(staged->working);
     object_transaction_result result=
-      object_transaction_internal(staged->working,mutate,context);
+      object_transaction_internal(staged->working,mutate,context,
+                                  staged_outer_transaction);
     if(created && result!=OBJECT_TRANSACTION_CHANGED){
       staged_object** link=&owner_context->staged_objects;
       while(*link && *link!=staged) link=&(*link)->next;
@@ -2580,7 +2595,7 @@ object_transaction_result object_transaction(
   transaction_context* current_context=active_evaluator_transaction();
   staged_object* staged=staged_object_find(current_context,value_string(n->uid));
   if(staged) n=staged->working;
-  return object_transaction_internal(n,mutate,context);
+  return object_transaction_internal(n,mutate,context,false);
 }
 
 object_transaction_result object_transaction_linked(
@@ -2811,24 +2826,12 @@ static bool transaction_staged_objects_prepare(object* owner,
          staged->context.timer_action==TRANSACTION_TIMER_STOP);
       staged->save_and_notify=staged->properties_changed || timer_needs_save ||
                               staged->context.timer_expired;
-      if(staged->save_and_notify && object_is_local(target)){
-        int32_t version=value_int32(target->version);
-        if(version==INT32_MAX) return false;
-        staged->next_version=value_new_fmt("%ld",(long)version+1);
-        if(!staged->next_version) return false;
-      }
     }
     else{
       if(working->published || working->live || working->evaluator ||
          !working->sub_of || !value_equal(working->sub_of,owner->uid) ||
          properties_get(objects_cache,value_string(working->uid)))
         return false;
-      if(staged->mutated){
-        int32_t version=value_int32(working->version);
-        if(version==INT32_MAX) return false;
-        staged->next_version=value_new_fmt("%ld",(long)version+1);
-        if(!staged->next_version) return false;
-      }
     }
     for(staged_object* other=staged->next; other; other=other->next)
       if(value_equal(working->uid,other->working->uid)) return false;
@@ -2871,20 +2874,12 @@ static void transaction_staged_objects_commit(object* owner,
       list_free(target->notifies,true);
       target->notifies=working->notifies;
       working->notifies=0;
-      if(item->next_version){
-        value* previous=target->version;
-        target->version=item->next_version;
-        item->next_version=0;
-        value_free(previous);
-      }
+      value* previous_version=target->version;
+      target->version=working->version;
+      working->version=0;
+      value_free(previous_version);
     }
     else{
-      if(item->next_version){
-        value* previous=working->version;
-        working->version=item->next_version;
-        item->next_version=0;
-        value_free(previous);
-      }
       working->transaction=0;
       working->live=true;
     }
