@@ -221,7 +221,11 @@ bool object_publish(object* n){
      !is_uid(value_string(n->uid)) || list_size(n->devices))
     return false;
   if(onn_get_from_cache(value_string(n->uid))) return false;
-  return add_to_cache_and_persist(n);
+  if(!add_to_cache_and_persist(n)) return false;
+  for(size_t i=1; i<=list_size(n->notifies); i++)
+    set_to_notify(list_get_n(n->notifies,i),0,n->uid,0);
+  if(n->timer) run_timer(n);
+  return true;
 }
 
 object* object_new(char* uid, char* evaluator, char* is) {
@@ -924,7 +928,7 @@ static bool set_timer(object* n, char* timer) {
 
 static void run_timer(object* n){
   char* e; uint32_t tm=strtol(value_string(n->timer),&e,10);
-  if(!*e) set_to_notify(n->uid, 0, 0, time_ms()+tm);
+  if(!*e && n->published) set_to_notify(n->uid, 0, 0, time_ms()+tm);
 }
 
 static bool zero_timer(object* n) {
@@ -1307,7 +1311,7 @@ object_edit_result object_property_edit(object* n, char* path, char* val, uint8_
         value_free(uid);
         return OBJECT_EDIT_FAILED;
       }
-      set_to_notify(uid, 0, n->uid, 0);
+      if(n->published) set_to_notify(uid, 0, n->uid, 0);
     }
     else {
       if(!list_vals_has(n->notifies, val)){
@@ -1318,7 +1322,7 @@ object_edit_result object_property_edit(object* n, char* path, char* val, uint8_
         value_free(uid);
         return OBJECT_EDIT_FAILED;
       }
-      clear_to_notify(uid, 0, n->uid, 0);
+      if(n->published) clear_to_notify(uid, 0, n->uid, 0);
     }
     value_free(uid);
     return OBJECT_EDIT_CHANGED;
@@ -1946,7 +1950,7 @@ void onn_show_notify(){
 bool add_notify(object* o, char* notifyuid){
   if(list_vals_has(o->notifies, notifyuid)) return true;
   if(list_vals_set_add(o->notifies, notifyuid)){
-    persistence_save(o, true);
+    if(o->published) persistence_save(o, true);
     return true;
   }
   log_write("****** can't add notify uid %s to %s\n", notifyuid, value_string(o->uid));
@@ -1956,7 +1960,7 @@ bool add_notify(object* o, char* notifyuid){
 
 bool rem_notify(object* o, char* notifyuid){
   if(list_vals_set_del(o->notifies, notifyuid)){
-    persistence_save(o, true);
+    if(o->published) persistence_save(o, true);
     return true;
   }
   return false;
@@ -1971,7 +1975,7 @@ static void persist_and_notify(object* o){
 
 void save_and_notify(object* o){
 
-  if(!o || o->transaction) return;
+  if(!o || o->transaction || !o->published) return;
 
   if(object_is_local(o)){
     int32_t v = value_int32(o->version);
