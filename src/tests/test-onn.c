@@ -2056,9 +2056,39 @@ void test_transactions(){
   onn_un_cache(helper_b_uid_copy);
   helper_b=onn_get_from_cache(helper_b_uid_copy);
   tests_assert(helper_b!=0,"owned helper reloads from persistence");
-  if(helper_b)
+  if(helper_b){
     tests_assert_equal(object_get_sub_of(helper_b),owner_b_uid,
                        "helper owner metadata survives persistence reload");
+    tests_drain_onn();
+
+    helper_transaction_request restored_request={
+      .helper=helper_b,
+      .value="restored",
+      .direct_result=OBJECT_TRANSACTION_FAILED
+    };
+    tests_assert(object_activate_with_data(owner_b,&restored_request),
+                 "restored helper owner can be activated for an ownership check");
+    onn_loop();
+    tests_assert_equal_num(restored_request.direct_result,
+                           OBJECT_TRANSACTION_CHANGED,
+                           "declared owner can transact a restored helper");
+    tests_assert_equal(object_property(helper_b,"owner-edit"),"restored",
+                       "restored helper transaction commits its property edit");
+
+    helper_transaction_request restored_cross_request={
+      .helper=helper_b,
+      .value="restored-intrusion",
+      .direct_result=OBJECT_TRANSACTION_CHANGED
+    };
+    tests_assert(object_activate_with_data(owner_a,&restored_cross_request),
+                 "other owner can be activated for a restored-helper check");
+    onn_loop();
+    tests_assert_equal_num(restored_cross_request.direct_result,
+                           OBJECT_TRANSACTION_FAILED,
+                           "another evaluator cannot transact a restored helper");
+    tests_assert_equal(object_property(helper_b,"owner-edit"),"restored",
+                       "cross-owner transaction leaves restored helper unchanged");
+  }
 }
 
 void run_onn_tests() {
