@@ -83,7 +83,7 @@ No additional production path that writes an unrelated evaluator-bearing object 
 
 The `user` pointer is not merely a convenient cache of the user object. `evaluate_user_2d()` temporarily rebinds it to the evaluator's transaction shadow while the UI evaluator runs, then restores the previous pointer. Several `user-2d*.c` helpers rely on this implicit evaluator context. Removing the global therefore needs a deliberate way to pass or obtain the current user shadow; replacing reads with a UID lookup alone will not preserve write behaviour.
 
-The global `responses` pointer has been removed. Startup keeps its construction reference local to `init_onx()`; subsequent application and test lookups resolve the registry through the user's `responses` link. Startup still records the registry UID on the user and in the `uid-0` configuration object, and assigns its local ownership through `Sub-Of`.
+The global `responses` pointer has been removed. Startup keeps its construction reference local to `init_onx()`; subsequent application lookups and test helper lookups resolve the registry through the user's `responses` link. Tests retain a function-local registry pointer for direct assertions. Startup still records the registry UID on the user and in the `uid-0` configuration object, and assigns its local ownership through `Sub-Of`.
 
 ## Stages
 
