@@ -2092,22 +2092,23 @@ void test_transactions(){
   }
 }
 
-static void test_uid_0_access(){
+static void test_local_root_access(){
 
-  object* uid_0 = onn_uid_0();
+  object* local_root = onn_local_root(false);
 
-  if(uid_0){
-    tests_assert(false, "uid-0 already exists");
+  if(local_root){
+    tests_assert(false, "local_root already exists");
     return;
   }
 
-  uid_0 = object_new("uid-0", 0, "config");
-  object_property_set(uid_0, "xyz", "abc");
+  local_root = onn_local_root(true);
 
-  uid_0 = onn_uid_0();
+  object_property_set(local_root, "xyz", "abc");
 
-  tests_assert(      !!uid_0,                              "uid-0 now available");
-  tests_assert_equal(object_property(uid_0, "xyz"), "abc", "it's the right uid-0 object");
+  local_root = onn_local_root(false);
+
+  tests_assert(      !!local_root,                              "local_root now available");
+  tests_assert_equal(object_property(local_root, "xyz"), "abc", "it's the right local_root object");
 }
 
 void run_onn_tests() {
@@ -2213,7 +2214,7 @@ void run_onn_tests() {
 
   test_transactions();
 
-  test_uid_0_access();
+  test_local_root_access();
 }
 
 // ---------------------------------------------------------------------------------

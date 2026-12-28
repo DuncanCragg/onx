@@ -2495,8 +2495,13 @@ object* onn_test_get_object(char* uid){
   return onn_get_from_cache(uid);
 }
 
-object* onn_uid_0(void){
-  return onn_get_from_cache("uid-0");
+#define LOCAL_ROOT_UID "uid-0"
+object* onn_local_root(bool make_if_none){
+  object* local_root = onn_get_from_cache(LOCAL_ROOT_UID);
+  if(!local_root && make_if_none){
+    local_root = object_new(LOCAL_ROOT_UID, 0, "local-root");
+  }
+  return local_root;
 }
 
 bool add_to_cache_and_persist(object* n) {

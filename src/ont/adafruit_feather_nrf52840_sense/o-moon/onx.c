@@ -94,8 +94,8 @@ void startup_core0_init(){
   onn_set_evaluators("eval_compass", evaluate_compass_in, 0);
   onn_set_evaluators("eval_ledmx",   evaluate_onr_rule, evaluate_light_logic, evaluate_ledmx_out, 0);
 
-  object* uid_0 = onn_uid_0();
-  if(!uid_0){
+  object* local_root = onn_local_root(false);
+  if(!local_root){
 
     battery=object_new(0, "eval_battery", "battery");
     bcs    =object_new(0, "eval_bcs",     "bcs");
@@ -125,26 +125,26 @@ void startup_core0_init(){
     object_property_add(onn_device_object, "io", compassuid);
     object_property_add(onn_device_object, "io", ledmxuid);
 
-    uid_0=object_new("uid-0", 0, "config");
+    local_root=onn_local_root(true);
 
-    object_property_set(uid_0, "battery", batteryuid);
-    object_property_set(uid_0, "bcs",     bcsuid);
-    object_property_set(uid_0, "compass", compassuid);
-    object_property_set(uid_0, "ledmx",   ledmxuid);
+    object_property_set(local_root, "battery", batteryuid);
+    object_property_set(local_root, "bcs",     bcsuid);
+    object_property_set(local_root, "compass", compassuid);
+    object_property_set(local_root, "ledmx",   ledmxuid);
 
     object_activate(battery);
     object_activate(bcs);
     object_activate(compass);
     object_activate(ledmx);
-    object_activate(uid_0);
+    object_activate(local_root);
     object_activate(onn_device_object);
 
   } else {
 
-    batteryuid = object_property(uid_0, "battery");
-    bcsuid     = object_property(uid_0, "bcs");
-    compassuid = object_property(uid_0, "compass");
-    ledmxuid   = object_property(uid_0, "ledmx");
+    batteryuid = object_property(local_root, "battery");
+    bcsuid     = object_property(local_root, "bcs");
+    compassuid = object_property(local_root, "compass");
+    ledmxuid   = object_property(local_root, "ledmx");
 
     onn_run_evaluators(batteryuid, 0);
     onn_run_evaluators(bcsuid, 0);

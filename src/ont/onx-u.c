@@ -163,8 +163,8 @@ void init_onx(){
   object* chatgroup;
   object* about;
 
-  object* uid_0 = onn_uid_0();
-  if(!uid_0){
+  object* local_root = onn_local_root(false);
+  if(!local_root){
 
     object* user=object_new(0, "eval_user",      "user");
     responses =object_new(0, 0,               "user responses");
@@ -303,19 +303,19 @@ void init_onx(){
     object_property_add(onn_device_object, "io",   backlightuid);
     object_property_add(onn_device_object, "io",   clockuid);
 
-    uid_0=object_new("uid-0", 0, "config");
+    local_root=onn_local_root(true);
 
-    object_property_set(uid_0, "user",      useruid);
-    object_property_set(uid_0, "responses", responsesuid);
-    object_property_set(uid_0, "home",      homeuid);
-    object_property_set(uid_0, "inventory", inventoryuid);
-    object_property_set(uid_0, "button",    buttonuid);
-    object_property_set(uid_0, "battery",   batteryuid);
-    object_property_set(uid_0, "clock",     clockuid);
-    object_property_set(uid_0, "backlight", backlightuid);
-    object_property_set(uid_0, "about",     aboutuid);
-    object_property_set(uid_0, "motion",    motionuid);
-    object_property_set(uid_0, "touch",     touchuid);
+    object_property_set(local_root, "user",      useruid);
+    object_property_set(local_root, "responses", responsesuid);
+    object_property_set(local_root, "home",      homeuid);
+    object_property_set(local_root, "inventory", inventoryuid);
+    object_property_set(local_root, "button",    buttonuid);
+    object_property_set(local_root, "battery",   batteryuid);
+    object_property_set(local_root, "clock",     clockuid);
+    object_property_set(local_root, "backlight", backlightuid);
+    object_property_set(local_root, "about",     aboutuid);
+    object_property_set(local_root, "motion",    motionuid);
+    object_property_set(local_root, "touch",     touchuid);
 
     /* The initial object graph is complete. From here on these objects are live. */
     object_activate(responses);
@@ -340,22 +340,22 @@ void init_onx(){
     object_activate(message2);
     object_activate(message3);
     object_activate(about);
-    object_activate(uid_0);
+    object_activate(local_root);
     object_activate(onn_device_object);
 
   } else {
 
-    useruid      = object_property(uid_0, "user");
-    responsesuid = object_property(uid_0, "responses");
-    homeuid      = object_property(uid_0, "home");
-    inventoryuid = object_property(uid_0, "inventory");
-    buttonuid    = object_property(uid_0, "button");
-    batteryuid   = object_property(uid_0, "battery");
-    clockuid     = object_property(uid_0, "clock");
-    backlightuid = object_property(uid_0, "backlight");
-    aboutuid     = object_property(uid_0, "about");
-    motionuid    = object_property(uid_0, "motion");
-    touchuid     = object_property(uid_0, "touch");
+    useruid      = object_property(local_root, "user");
+    responsesuid = object_property(local_root, "responses");
+    homeuid      = object_property(local_root, "home");
+    inventoryuid = object_property(local_root, "inventory");
+    buttonuid    = object_property(local_root, "button");
+    batteryuid   = object_property(local_root, "battery");
+    clockuid     = object_property(local_root, "clock");
+    backlightuid = object_property(local_root, "backlight");
+    aboutuid     = object_property(local_root, "about");
+    motionuid    = object_property(local_root, "motion");
+    touchuid     = object_property(local_root, "touch");
 
   }
 

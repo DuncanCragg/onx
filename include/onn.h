@@ -318,8 +318,10 @@ extern object* onn_device_object;
 /** set things up. */
 void onn_init();
 
-/** you can get direct access to the "root" object of your object graph. */
-object* onn_uid_0(void);
+/** get direct access to the "local root" object of your object graph.
+  * returns the local root, restores it from persistence when necessary
+  * returns null when no local root exists, unless you set make_if_none */
+object* onn_local_root(bool make_if_none);
 
 /** Request an object's evaluator chain, passing data to each evaluator.
     Remote replicas are not evaluated on this ONX. */
