@@ -318,9 +318,10 @@ extern object* onn_device_object;
 /** set things up. */
 void onn_init();
 
-/** get direct access to the "local root" object of your object graph.
-  * returns the local root, restores it from persistence when necessary
-  * returns null when no local root exists, unless you set make_if_none */
+/** Get the canonical local root object of the object graph.
+  * Restores it from persistence when necessary. If make_if_none is true,
+  * discards a non-local record using the reserved root UID and creates a
+  * local root. Returns null if no local root is available. */
 object* onn_local_root(bool make_if_none);
 
 /** Request an object's evaluator chain, passing data to each evaluator.
