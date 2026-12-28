@@ -48,10 +48,6 @@ bool serial_init(list* ttys, uint32_t baudrate, channel_recv_cb cb) {
   return true;
 }
 
-bool serial_loop(void) {
-  return false;
-}
-
 uint16_t serial_available(void) {
   return receive_length;
 }
