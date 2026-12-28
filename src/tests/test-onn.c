@@ -6,6 +6,7 @@
 
 #include <lib/lib.h>
 #include <onx/log.h>
+#include <onx/mem.h>
 #include <onx/time.h>
 
 #include <onn.h>
@@ -2101,14 +2102,51 @@ static void test_local_root_access(){
     return;
   }
 
-  local_root = onn_local_root(true);
+  onn_recv_observe((observe){mem_strdup(ONN_LOCAL_ROOT_UID),
+                             mem_strdup("uid-root-observer")});
+  tests_assert(!onn_test_get_object(ONN_LOCAL_ROOT_UID),
+               "remote observation cannot create a local-root shell");
 
-  object_property_set(local_root, "xyz", "abc");
+  object* received_root=object_from_text(
+    "UID: uid-0 Ver: 1 Devices: uid-root-peer is: remote-root",true);
+  tests_assert(received_root!=0,"remote local-root object parses");
+  if(received_root) onn_recv_object(received_root);
+  tests_assert(!onn_test_get_object(ONN_LOCAL_ROOT_UID),
+               "remote object cannot create a local-root replica");
 
-  local_root = onn_local_root(false);
+  object* stale_remote_root=object_new_from(
+    "UID: uid-0 Ver: 1 Devices: uid-stale-peer is: remote-root");
+  tests_assert(stale_remote_root && object_is_remote(stale_remote_root),
+               "a persisted remote local-root record can be represented");
+  if(!stale_remote_root) return;
 
-  tests_assert(      !!local_root,                              "local_root now available");
-  tests_assert_equal(object_property(local_root, "xyz"), "abc", "it's the right local_root object");
+  tests_assert(!onn_local_root(false),
+               "local-root accessor does not return a remote replica");
+
+  local_root=onn_local_root(true);
+  tests_assert(local_root && object_is_local(local_root),
+               "creation replaces a stale remote root with a local root");
+  if(!local_root) return;
+
+  tests_assert(onn_local_root(false)==local_root,
+               "local-root accessor returns the canonical local object");
+  tests_assert_equal(object_property(local_root,"is"),"local-root",
+                     "created root has the local-root type");
+  object_property_set(local_root,"xyz","abc");
+
+  onn_recv_observe((observe){mem_strdup(ONN_LOCAL_ROOT_UID),
+                             mem_strdup("uid-root-observer")});
+  tests_assert(!tests_has_notify(local_root,"uid-root-observer"),
+               "remote observation cannot register against the local root");
+
+  received_root=object_from_text(
+    "UID: uid-0 Ver: 2 Devices: uid-root-peer is: remote-root",true);
+  tests_assert(received_root!=0,"second remote local-root object parses");
+  if(received_root) onn_recv_object(received_root);
+  tests_assert(onn_local_root(false)==local_root,
+               "remote object cannot replace the canonical local root");
+  tests_assert_equal(object_property(local_root,"xyz"),"abc",
+                     "rejected remote object leaves local-root data unchanged");
 }
 
 void run_onn_tests() {
