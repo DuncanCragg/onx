@@ -50,6 +50,12 @@ typedef struct {
   char* value;
 } para_test_property_update;
 
+static object* test_user=0;
+static object* current_user=0;
+
+/* stands in for user-2d.c, which the tests don't link */
+object* user(void){ return current_user? current_user: test_user; }
+
 static object* para_test_driver=0;
 static char para_test_driver_uid[MAX_UID_LEN];
 static para_text_view* para_test_view_result=0;
@@ -67,7 +73,7 @@ static object* test_para_edit_intent_lookup(char* target_uid) {
   char path[MAX_UID_LEN + 48];
   if(!snprintf_ok(path,sizeof(path),"responses:para-edit-intent-%s",target_uid))
     return 0;
-  char* uid=user? object_property(user,path): 0;
+  char* uid=test_user? object_property(test_user,path): 0;
   return uid? onn_get_from_cache(uid): 0;
 }
 
@@ -125,8 +131,7 @@ static bool evaluate_para_test_response_abort(object* shadow, void* context){
 static bool evaluate_para_test_driver(object* shadow, void* context){
   const para_test_action* action=context;
   if(!action) return true;
-  object* previous_user=user;
-  user=shadow;
+  current_user=shadow;
 
   switch(action->type){
     case PARA_TEST_APPEND:
@@ -217,10 +222,10 @@ static bool evaluate_para_test_driver(object* shadow, void* context){
       int a0=object_property_int32(a,"notify-ping");
       int b0=object_property_int32(b,"notify-ping");
       for(int i=0;i<20;i++){
-        tests_assert(object_transaction(user,set_test_user_viewing,action->uid)!=
+        tests_assert(object_transaction(shadow,set_test_user_viewing,action->uid)!=
                      OBJECT_TRANSACTION_FAILED,"select first retry target");
         para_text_view_maintain("viewing");
-        tests_assert(object_transaction(user,set_test_user_viewing,action->value)!=
+        tests_assert(object_transaction(shadow,set_test_user_viewing,action->value)!=
                      OBJECT_TRANSACTION_FAILED,"select second retry target");
         para_text_view_maintain("viewing");
       }
@@ -246,7 +251,7 @@ static bool evaluate_para_test_driver(object* shadow, void* context){
       if(!snprintf_ok(key,sizeof(key),"para-edit-intent-%s",action->uid)) break;
       snprintf(local_uid,sizeof(local_uid),"%s",object_property(local,"UID"));
       para_test_response_mapping mapping={key,local_uid};
-      if(object_transaction_linked(user,"responses",
+      if(object_transaction_linked(shadow,"responses",
                                     set_para_test_response_mapping,&mapping)==
          OBJECT_TRANSACTION_FAILED) break;
       para_test_local_conflict=local;
@@ -257,7 +262,7 @@ static bool evaluate_para_test_driver(object* shadow, void* context){
                    "test user changes its viewed paragraph");
       break;
   }
-  user=previous_user;
+  current_user=0;
   return true;
 }
 
@@ -516,16 +521,16 @@ void run_para_editor_tests(void) {
   onn_set_evaluators("eval_onr_rule", evaluate_onr_rule, 0);
   onn_set_evaluators("eval_para_test_driver", evaluate_para_test_driver, 0);
 
-  user = object_new(0,"eval_para_test_driver","user");
-  para_test_driver=user;
+  test_user = object_new(0,"eval_para_test_driver","user");
+  para_test_driver=test_user;
   snprintf(para_test_driver_uid,sizeof(para_test_driver_uid),"%s",
            object_property(para_test_driver,"UID"));
-  useruid = object_property(user, "UID");
+  useruid = object_property(test_user, "UID");
   object* responses = object_new(0, 0, "user responses");
   char* responses_uid=object_property(responses,"UID");
   tests_assert(object_set_sub_of(responses,useruid),
                "response registry is owned by the test user");
-  tests_assert(object_property_set(user,"responses",responses_uid),
+  tests_assert(object_property_set(test_user,"responses",responses_uid),
                "test user links to its response registry");
   tests_assert(object_activate(responses),
                "response registry enters the live phase");
@@ -605,8 +610,8 @@ void run_para_editor_tests(void) {
 
   char para_uid[MAX_UID_LEN];
   object* para = new_para("cat sat mat", para_uid);
-  object_property_set(user, "viewing", para_uid);
-  tests_assert(object_activate(user),
+  object_property_set(test_user, "viewing", para_uid);
+  tests_assert(object_activate(test_user),
                "test user enters the live phase");
   tests_drain_onn();
   tests_assert_equal(object_property(para, "ver-edit"), "1",

@@ -433,13 +433,13 @@ static void submit_para_edit(object* root, char* target_path,
 /* Explicit maintenance belongs to the UI evaluation/draw pass, not the
    read-only para_text_view_of() accessor. */
 void para_text_view_maintain(char* path) {
-  char* target_uid = object_property(user,path);
+  char* target_uid = object_property(user(),path);
   char request_path[MAX_PATH_LEN];
   if(target_uid &&
-     get_or_make_response_path(user,target_uid,"para-edit-intent-",
+     get_or_make_response_path(user(),target_uid,"para-edit-intent-",
                                "para edit intent",false,
                                request_path,sizeof(request_path)))
-    para_reconcile_intent(target_uid,user,path,request_path,true);
+    para_reconcile_intent(target_uid,user(),path,request_path,true);
 }
 
 // ------------------------------------------------------------
@@ -480,30 +480,30 @@ void para_edit_delete_this(object* root, char* target_path,
 uint32_t para_edit_intent_version(char* target_uid) {
   if(!is_uid(target_uid)) return 0;
   char request_path[MAX_PATH_LEN];
-  if(!get_or_make_response_path(user,target_uid,"para-edit-intent-",
+  if(!get_or_make_response_path(user(),target_uid,"para-edit-intent-",
                                "para edit intent",false,
                                request_path,sizeof(request_path))) return 0;
-  return (uint32_t)object_pathpair_int32(user,request_path,"Ver");
+  return (uint32_t)object_pathpair_int32(user(),request_path,"Ver");
 }
 
 static para_text_view the_para_view;
 
 para_text_view* para_text_view_of(char* path) {
-  char* target_uid = object_property(user,path);
+  char* target_uid = object_property(user(),path);
   char request_path[MAX_PATH_LEN];
   bool have_request=target_uid &&
-    get_or_make_response_path(user,target_uid,"para-edit-intent-",
+    get_or_make_response_path(user(),target_uid,"para-edit-intent-",
                               "para edit intent",false,
                               request_path,sizeof(request_path));
 
-  bool error = have_request && object_pathpair(user,request_path,"edit-error");
+  bool error = have_request && object_pathpair(user(),request_path,"edit-error");
   bool conflict = false;
   bool pending = have_request && !error &&
-                 !para_request_values_equal(user,request_path,"base-text","text");
+                 !para_request_values_equal(user(),request_path,"base-text","text");
 
   if(have_request && target_uid && pending && !error) {
     para_local_intent_state state =
-      para_inspect_intent(user,path,request_path,0);
+      para_inspect_intent(user(),path,request_path,0);
     conflict = state == PARA_LOCAL_INTENT_CONFLICT;
     if(state == PARA_LOCAL_INTENT_STALE ||
        state == PARA_LOCAL_INTENT_LIMIT)
@@ -511,8 +511,8 @@ para_text_view* para_text_view_of(char* path) {
   }
 
   uint16_t n = pending && !error?
-    object_pathpair_length(user,request_path,"text"):
-    object_pathpair_length(user,path,"text");
+    object_pathpair_length(user(),request_path,"text"):
+    object_pathpair_length(user(),path,"text");
   if(n > PARA_VIEW_MAX) n = PARA_VIEW_MAX;
   the_para_view.n = n;
   the_para_view.pending = pending && !error;
@@ -524,13 +524,13 @@ para_text_view* para_text_view_of(char* path) {
 char* para_text_view_word(para_text_view* view, char* path, uint16_t index) {
   if(!view || !index || index > view->n) return 0;
   if(view->pending) {
-    char* target_uid = object_property(user,path);
+    char* target_uid = object_property(user(),path);
     char request_path[MAX_PATH_LEN];
     if(!target_uid ||
-       !get_or_make_response_path(user,target_uid,"para-edit-intent-",
+       !get_or_make_response_path(user(),target_uid,"para-edit-intent-",
                                   "para edit intent",false,
                                   request_path,sizeof(request_path))) return 0;
-    return object_pathpair_get_n(user,request_path,"text",index);
+    return object_pathpair_get_n(user(),request_path,"text",index);
   }
-  return object_pathpair_get_n(user,path,"text",index);
+  return object_pathpair_get_n(user(),path,"text",index);
 }

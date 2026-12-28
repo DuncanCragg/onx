@@ -35,6 +35,9 @@
 #include "user-2d.h"
 #include "user-2d-util.h"
 
+// The user evaluator's transaction shadow; null outside evaluate_user_2d()
+object* user(void);
+
 // -------------------- Defined elsewhere (keyboard etc.) --------------------
 
 #define KEY_HILITE G2D_GREEN // shift key when on, and the key (and pop-up) being pressed

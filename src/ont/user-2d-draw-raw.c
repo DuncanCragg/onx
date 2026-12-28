@@ -31,10 +31,10 @@ void draw_raw(char* path, uint16_t g2d_node) {
   if(is_thumbnail(g2d_node)){
     uint8_t s, m;
     thumbnail_begin(g2d_node, G2D_RGB256(190,190,230), &s, &m);
-    uint16_t ll=object_pathpair_length(user, path, "is");
+    uint16_t ll=object_pathpair_length(user(), path, "is");
     uint16_t vx=m;
     for(uint16_t i=1; i<=ll; i++){
-      char* is=object_pathpair_get_n(user, path, "is", i);
+      char* is=object_pathpair_get_n(user(), path, "is", i);
       uint16_t word_width=WORD_SPACING+g2d_text_width(is, s);
       g2d_node_text(g2d_node, vx,m, G2D_BLACK, s, "%s", is);
       vx+=word_width+WORD_SPACING;
@@ -57,7 +57,7 @@ void draw_raw(char* path, uint16_t g2d_node) {
                      g2d_node_width(title_g2d_node),g2d_node_height(title_g2d_node),
                      G2D_GREY_1D, G2D_DEFAULT_CORNER_RADIUS);
 
-  g2d_node_text(title_g2d_node, 30,15, G2D_BLACK, 1, "%s", object_pathpair(user, path, "UID"));
+  g2d_node_text(title_g2d_node, 30,15, G2D_BLACK, 1, "%s", object_pathpair(user(), path, "UID"));
 
   uint16_t list_container_g2d_node = g2d_node_create(g2d_node,
                                                      0,TITLE_HEIGHT,
@@ -68,13 +68,13 @@ void draw_raw(char* path, uint16_t g2d_node) {
 
   char viewpath[USER_2D_PATH_LEN];
   if(!path_printf(viewpath, sizeof viewpath, "%s:", path)) return;
-  int16_t ol = object_property_size(user, viewpath);
+  int16_t ol = object_property_size(user(), viewpath);
   if(ol<0) return;
 
   uint16_t num_rows=0;
   for(uint16_t p=1; p<=ol; p++){
-    char  propnameesc[64]; object_property_key_esc(user, viewpath, p, propnameesc, 64);
-    uint16_t ll=object_pathpair_length(user, path, propnameesc);
+    char  propnameesc[64]; object_property_key_esc(user(), viewpath, p, propnameesc, 64);
+    uint16_t ll=object_pathpair_length(user(), path, propnameesc);
     num_rows+=ll;
   }
   uint16_t content_height=10+num_rows*PROP_HEIGHT+10;
@@ -97,14 +97,14 @@ void draw_raw(char* path, uint16_t g2d_node) {
 
   for(uint16_t p=1; p<=ol; p++){
 
-    char  propnameesc[64]; object_property_key_esc(user, viewpath, p, propnameesc, 64);
-    uint16_t ll=object_pathpair_length(user, path, propnameesc);
+    char  propnameesc[64]; object_property_key_esc(user(), viewpath, p, propnameesc, 64);
+    uint16_t ll=object_pathpair_length(user(), path, propnameesc);
 
     uint16_t propname_g2d_node = g2d_node_create(scroll_g2d_node,
                                                  PROP_MARGIN,vy,
                                                  PROP_WIDTH,PROP_HEIGHT*ll-PROP_MARGIN, 0,0,0);
 
-    char* propname = object_property_key(user, viewpath, p);
+    char* propname = object_property_key(user(), viewpath, p);
 
     g2d_node_rectangle(propname_g2d_node, 0,0,
                        g2d_node_width(propname_g2d_node),g2d_node_height(propname_g2d_node),
@@ -114,7 +114,7 @@ void draw_raw(char* path, uint16_t g2d_node) {
     uint16_t vx=PROP_MARGIN+PROP_WIDTH+PROP_MARGIN;
     for(uint16_t i=1; i<=ll; i++){
 
-      char* propvalue=object_pathpair_get_n(user, path, propnameesc, i);
+      char* propvalue=object_pathpair_get_n(user(), path, propnameesc, i);
       bool isuid=is_uid(propvalue);
 
       uint16_t propvalue_g2d_node = g2d_node_create(scroll_g2d_node,

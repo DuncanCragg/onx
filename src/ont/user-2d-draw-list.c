@@ -38,7 +38,7 @@ static void list_ev(bool down, int16_t dx, int16_t dy, uint16_t control, uint16_
 
 static void title_ev(bool down, int16_t dx, int16_t dy, uint16_t control, uint16_t index){
   if(!down || page.editor.title) return;
-  editor_begin_title(object_pathpair(user, "viewing", "title:1"));
+  editor_begin_title(object_pathpair(user(), "viewing", "title:1"));
 }
 
 static uint16_t make_in_scroll_button(uint16_t scroll_g2d_node,
@@ -65,7 +65,7 @@ static uint16_t make_in_scroll_button(uint16_t scroll_g2d_node,
 
 void draw_list(char* path, uint16_t g2d_node) {
 
-  char* title = object_pathpair(user, path, "title:1");
+  char* title = object_pathpair(user(), path, "title:1");
   if(!title) title="List";
 
   // -------------------------------------------------------
@@ -103,7 +103,7 @@ void draw_list(char* path, uint16_t g2d_node) {
 
   // -------------------------------------------------------
 
-  uint16_t ll = object_pathpair_length(user, path, "list");
+  uint16_t ll = object_pathpair_length(user(), path, "list");
 
   uint16_t scroll_height=max(10+(ll+2)*CHILD_HEIGHT+10, G2D_HEIGHT*4/3);
 

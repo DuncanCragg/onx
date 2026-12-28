@@ -106,7 +106,7 @@ static void draw_document_page(char* path, uint16_t container_g2d_node){
   uint16_t max_chars = available_width < DOC_CHAR_WIDTH? 1: available_width / DOC_CHAR_WIDTH;
   if(max_chars > TEXT_WRAP_LINE_BUF-1) max_chars=TEXT_WRAP_LINE_BUF-1;
 
-  uint16_t item_count=object_pathpair_length(user, path, "list");
+  uint16_t item_count=object_pathpair_length(user(), path, "list");
   if(item_count > DOC_MAX_PARAS) item_count=DOC_MAX_PARAS;
 
   // heights first: the scroll limit depends on the total
@@ -168,7 +168,7 @@ static void draw_document_page(char* path, uint16_t container_g2d_node){
 void draw_document(char* path, uint16_t g2d_node){
 
   if(is_thumbnail(g2d_node)){
-    char* title = object_pathpair(user, path, "title:1");
+    char* title = object_pathpair(user(), path, "title:1");
     if(!title) title="Document";
     uint8_t s, m;
     thumbnail_begin(g2d_node, G2D_WHITE, &s, &m);

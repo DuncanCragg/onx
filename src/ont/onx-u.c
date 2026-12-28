@@ -57,7 +57,6 @@ static char* message2uid;
 static char* message3uid;
 static char* chatgroupuid;
 
-object* user;
 
 // -----------------------------------------------------
 
@@ -167,7 +166,7 @@ void init_onx(){
   object* uid_0=onn_get_from_cache("uid-0");
   if(!uid_0){
 
-    user      =object_new(0, "eval_user",      "user");
+    object* user=object_new(0, "eval_user",      "user");
     responses =object_new(0, 0,               "user responses");
     battery   =object_new(0, "eval_battery",   "battery");
     touch     =object_new(0, "eval_touch",     "touch");
@@ -358,7 +357,7 @@ void init_onx(){
     motionuid    = object_property(uid_0, "motion");
     touchuid     = object_property(uid_0, "touch");
 
-    user      = onn_get_from_cache(useruid);
+    onn_get_from_cache(useruid); // restore, and so activate, the user
   }
 
   /* Activation and these startup requests coalesce for objects which

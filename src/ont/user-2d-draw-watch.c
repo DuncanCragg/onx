@@ -8,11 +8,11 @@
 
 void draw_watch(char* path, uint16_t g2d_node) {
 
-  char* pc=object_pathpair(   user, path, "battery:percent:1");
-  bool  ch=object_pathpair_is(user, path, "battery:status", "charging");
-  char* ts=object_pathpair(   user, path, "watchface:clock:ts");
-  char* tz=object_pathpair(   user, path, "watchface:clock:tz:2");
-  bool h24=object_pathpair_is(user, path, "watchface:ampm-24hr", "24hr");
+  char* pc=object_pathpair(   user(), path, "battery:percent:1");
+  bool  ch=object_pathpair_is(user(), path, "battery:status", "charging");
+  char* ts=object_pathpair(   user(), path, "watchface:clock:ts");
+  char* tz=object_pathpair(   user(), path, "watchface:clock:tz:2");
+  bool h24=object_pathpair_is(user(), path, "watchface:ampm-24hr", "24hr");
 
   if(!ts) return;
 

@@ -90,7 +90,7 @@ static void draw_chat_group_page(char* path, uint16_t container_g2d_node){
   if(!max_chars) max_chars = 1;
   if(max_chars > TEXT_WRAP_LINE_BUF - 1) max_chars = TEXT_WRAP_LINE_BUF - 1;
 
-  uint16_t item_count = object_pathpair_length(user, path, "list");
+  uint16_t item_count = object_pathpair_length(user(), path, "list");
   if(item_count > CHAT_MAX_MESSAGES) item_count = CHAT_MAX_MESSAGES;
 
   uint32_t content_height = CHAT_TOP_MARGIN + CHAT_BOTTOM_MARGIN;
@@ -163,7 +163,7 @@ static void draw_chat_group_page(char* path, uint16_t container_g2d_node){
 void draw_chat_group(char* path, uint16_t g2d_node){
 
   if(is_thumbnail(g2d_node)){
-    char* title = object_pathpair(user, path, "title:1");
+    char* title = object_pathpair(user(), path, "title:1");
     if(!title) title = "Chat";
     uint8_t size, margin;
     thumbnail_begin(g2d_node, G2D_GREY_1A, &size, &margin);

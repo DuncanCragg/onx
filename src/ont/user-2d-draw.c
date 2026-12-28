@@ -43,7 +43,7 @@ bool is_a(char* path, char* spec){
     memcpy(word, spec, len);
     word[len]=0;
 
-    if(object_pathpair_contains(user, path, "is", word) == negate) return false;
+    if(object_pathpair_contains(user(), path, "is", word) == negate) return false;
 
     spec+=len;
   }

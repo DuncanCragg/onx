@@ -20,9 +20,9 @@ static char* para_word_at(char* path, uint16_t index, void* context){
 void draw_para(char* path, uint16_t g2d_node) {
 
   if(is_thumbnail(g2d_node)){
-    char* word1=object_pathpair(user, path, "text:1");
-    char* word2=object_pathpair(user, path, "text:2");
-    char* word3=object_pathpair(user, path, "text:3");
+    char* word1=object_pathpair(user(), path, "text:1");
+    char* word2=object_pathpair(user(), path, "text:2");
+    char* word3=object_pathpair(user(), path, "text:3");
     uint8_t s, m;
     thumbnail_begin(g2d_node, G2D_GREEN, &s, &m);
     uint16_t n = m + g2d_text_width(word1, s) + 10;
@@ -61,7 +61,7 @@ void draw_para(char* path, uint16_t g2d_node) {
 
   uint16_t text_colour = (para_view->conflict || para_view->error)? G2D_MAGENTA:
                          (para_view->pending? PENDING_COLOUR: G2D_BLACK);
-  uint32_t key = text_layout_key(width, para_edit_key(object_property(user, "viewing")));
+  uint32_t key = text_layout_key(width, para_edit_key(object_property(user(), "viewing")));
   if(key != editor->metrics_key){
     editor->metrics = text_layout_words(path, 0, width, para_view->n, text_colour,
                                    true, para_word_at, para_view);

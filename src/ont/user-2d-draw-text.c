@@ -30,7 +30,7 @@ void text_word_ev(bool down, int16_t dx, int16_t dy,
 
 uint32_t text_layout_key(int16_t width, uint32_t extra_key){
   text_editor* editor = &page.editor;
-  uint32_t key = (uint32_t)object_property_int32(user, "viewing:Ver");
+  uint32_t key = (uint32_t)object_property_int32(user(), "viewing:Ver");
   key = key * 31 + width;
   key = key * 31 + editor->word_index;
   for(uint8_t i = 0; i < editor->len; i++) key = key * 31 + editor->word[i];
@@ -157,13 +157,13 @@ uint16_t text_wrap_object(char* path, uint16_t g2d_node, uint16_t max_chars,
                           const text_wrap_style* style){
   if(!path || !style || !max_chars) return 0;
   if(max_chars >= TEXT_WRAP_LINE_BUF) max_chars = TEXT_WRAP_LINE_BUF - 1;
-  uint16_t words = object_pathpair_length(user, path, "text");
+  uint16_t words = object_pathpair_length(user(), path, "text");
   char line[TEXT_WRAP_LINE_BUF];
   size_t length = 0;
   uint16_t lines = 0;
 
   for(uint16_t i = 1; i <= words; i++){
-    char* word = object_pathpair_get_n(user, path, "text", i);
+    char* word = object_pathpair_get_n(user(), path, "text", i);
     if(!word || !*word) continue;
     size_t word_length = strlen(word);
     while(word_length > max_chars){

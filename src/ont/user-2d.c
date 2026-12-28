@@ -123,13 +123,17 @@ float   max_fps = 111;
 // doesn't snap back before the data has caught up with what was done to it.
 static bool swipe_reset_after_draw=false;
 
+static object* current_user=0;
+
+object* user(void){ return current_user; }
+
 static char* viewing_object_type(void) {
   if(is_a("viewing", "chat group")) return "chat group";
-  return object_property_get_n(user, "viewing:is", 1);
+  return object_property_get_n(user(), "viewing:is", 1);
 }
 
 static char* inventory_object_type(void) {
-  return object_property_get_n(user, "inventory:is", 1);
+  return object_property_get_n(user(), "inventory:is", 1);
 }
 
 // The uid of what's at `index` in the viewed object: a linked object if it's
@@ -137,9 +141,9 @@ static char* inventory_object_type(void) {
 static char* viewing_item_uid(uint16_t index){
   if(page.links.num){
     if(index < 1 || index > page.links.num) return 0;
-    return object_pathpair(user, "viewing", page.links.types[index-1]);
+    return object_pathpair(user(), "viewing", page.links.types[index-1]);
   }
-  return object_property_get_n(user, "viewing:list", index);
+  return object_property_get_n(user(), "viewing:list", index);
 }
 
 // ---- Navigation ----
@@ -155,10 +159,10 @@ static saved_pages saved;
 // the first entry is removed, give up rather than loop; it just stays long.
 
 static void history_trim(void){
-  uint16_t len=object_property_length(user, "history");
+  uint16_t len=object_property_length(user(), "history");
   while(len > USER_2D_HISTORY_MAX){
-    object_property_set_n(user, "history", 1, 0);
-    uint16_t now=object_property_length(user, "history");
+    object_property_set_n(user(), "history", 1, 0);
+    uint16_t now=object_property_length(user(), "history");
     if(now >= len) break;
     len=now;
   }
@@ -168,7 +172,7 @@ static void history_trim(void){
 // it's being shown, to come back to it.
 static void history_push(char* viewing_uid){
   editor_commit();
-  object_property_add(user, "history", viewing_uid);
+  object_property_add(user(), "history", viewing_uid);
   saved_pages_push(&saved, viewing_uid, page.scroll.offset, &page.slide);
   history_trim();
 }
@@ -184,17 +188,17 @@ static void navigate_back(void){
 
   saved_page restore;
   bool have_restore=false;
-  uint16_t histlen=object_property_length(user, "history");
+  uint16_t histlen=object_property_length(user(), "history");
   if(histlen){
-    char* viewing_uid = object_property_get_n(user, "history", histlen);
+    char* viewing_uid = object_property_get_n(user(), "history", histlen);
     have_restore = saved_pages_pop(&saved, viewing_uid, &restore);
-    object_property_set_n(user, "history", histlen, 0);
-    object_property_set(user, "viewing", viewing_uid);
+    object_property_set_n(user(), "history", histlen, 0);
+    object_property_set(user(), "viewing", viewing_uid);
   }
   else{
-    char* viewing_uid=object_property(user, "viewing");
+    char* viewing_uid=object_property(user(), "viewing");
     history_push(viewing_uid);
-    object_property_set(user, "viewing", homeuid);
+    object_property_set(user(), "viewing", homeuid);
   }
   page_reset();
   if(have_restore){
@@ -216,7 +220,7 @@ static object* create_new_object_like_others() {
     newtype="para editable";
   }
   else{
-    uint16_t ll = object_property_length(user, "viewing:list");
+    uint16_t ll = object_property_length(user(), "viewing:list");
     if(ll==0){
       newtype="para editable";
     }
@@ -245,34 +249,34 @@ static object* create_new_object_like_others() {
 }
 
 static void add_new_list_item(uint16_t control){
-  char* viewing_uid=object_property(user, "viewing");
+  char* viewing_uid=object_property(user(), "viewing");
   object* o = create_new_object_like_others();
   char* new_uid = o? object_property(o, "UID"): 0;
 
   if(new_uid && viewing_uid){
-    if(control==LIST_ADD_NEW_TOP) edit_list_prepend(user, "viewing", viewing_object_type(), "list", new_uid);
-    else                          edit_list_append( user, "viewing", viewing_object_type(), "list", new_uid);
+    if(control==LIST_ADD_NEW_TOP) edit_list_prepend(user(), "viewing", viewing_object_type(), "list", new_uid);
+    else                          edit_list_append( user(), "viewing", viewing_object_type(), "list", new_uid);
   }
 }
 
 static void view_selected_property(uint16_t prop_index, uint16_t index){
   char propnameesc[64];
-  object_property_key_esc(user, "viewing:", prop_index, propnameesc, 64);
-  char* sel_uid=object_pathpair_get_n(user, "viewing", propnameesc, index);
+  object_property_key_esc(user(), "viewing:", prop_index, propnameesc, 64);
+  char* sel_uid=object_pathpair_get_n(user(), "viewing", propnameesc, index);
   if(sel_uid && is_uid(sel_uid)){
-    char* viewing_uid=object_property(user, "viewing");
+    char* viewing_uid=object_property(user(), "viewing");
     history_push(viewing_uid);
-    object_property_set(user, "viewing", sel_uid);
+    object_property_set(user(), "viewing", sel_uid);
     page_reset();
   }
 }
 
 static void view_selected_item(uint16_t index){
-  char* viewing_uid=object_property(user, "viewing");
+  char* viewing_uid=object_property(user(), "viewing");
   char* sel_uid=viewing_item_uid(index);
   if(sel_uid){
     history_push(viewing_uid);
-    object_property_set(user, "viewing", sel_uid);
+    object_property_set(user(), "viewing", sel_uid);
     page_reset();
   }
 }
@@ -298,8 +302,8 @@ void act_tap(uint16_t control, uint16_t prop_index, uint16_t index){
 
 // Swiping a header/button left puts the viewed object itself in the inventory
 void act_grab_control(void){
-  char* viewing_uid=object_property(user, "viewing");
-  edit_list_prepend(user, "inventory", inventory_object_type(), "list", viewing_uid);
+  char* viewing_uid=object_property(user(), "viewing");
+  edit_list_prepend(user(), "inventory", inventory_object_type(), "list", viewing_uid);
   swipe_reset_after_draw=true;
 }
 
@@ -307,10 +311,10 @@ void act_grab_control(void){
 void act_grab_index(uint16_t index, bool delete_too){
   char* grab_uid=viewing_item_uid(index);
   if(grab_uid){
-    edit_list_prepend(user, "inventory", inventory_object_type(), "list", grab_uid);
+    edit_list_prepend(user(), "inventory", inventory_object_type(), "list", grab_uid);
     if(delete_too){
-      if(page.links.num) edit_delete_at(user, "viewing", viewing_object_type(), page.links.types[index-1], 0);
-      else               edit_delete_at(user, "viewing", viewing_object_type(), "list", index);
+      if(page.links.num) edit_delete_at(user(), "viewing", viewing_object_type(), page.links.types[index-1], 0);
+      else               edit_delete_at(user(), "viewing", viewing_object_type(), "list", index);
     }
   }
   swipe_reset_after_draw=true;
@@ -318,10 +322,10 @@ void act_grab_index(uint16_t index, bool delete_too){
 
 static void sprintf_propname_from_inv_is(char* propname, uint16_t len){
   if(!len) return;
-  uint16_t ln=object_property_length(user, "inventory:list:1:is");
+  uint16_t ln=object_property_length(user(), "inventory:list:1:is");
   uint16_t s=0;
   for(uint16_t j=1; j <= ln; j++){
-    char* is=object_property_get_n(user, "inventory:list:1:is", j);
+    char* is=object_property_get_n(user(), "inventory:list:1:is", j);
     if(!strcmp(is, "editable")) continue;
     s+=snprintf(propname+s, len-s, "%s", is);
     if(s>=len) break; // snprintf returns the untruncated length
@@ -335,29 +339,29 @@ static void sprintf_propname_from_inv_is(char* propname, uint16_t len){
 
 // Swiping a header/button right drops the top inventory item into the viewed object
 void act_drop_control(uint16_t control){
-  char* drop_uid = object_property_get_n(user, "inventory:list", 1);
+  char* drop_uid = object_property_get_n(user(), "inventory:list", 1);
   if(drop_uid){
-    if(control==LIST_ADD_NEW_TOP) edit_list_prepend(user, "viewing", viewing_object_type(), "list", drop_uid);
+    if(control==LIST_ADD_NEW_TOP) edit_list_prepend(user(), "viewing", viewing_object_type(), "list", drop_uid);
     else
-    if(control==LIST_ADD_NEW_BOT) edit_list_append( user, "viewing", viewing_object_type(), "list", drop_uid);
+    if(control==LIST_ADD_NEW_BOT) edit_list_append( user(), "viewing", viewing_object_type(), "list", drop_uid);
     else
     if(control==RAW_HEAD){
       char propname[128];
-      if(object_property_contains(user, "viewing:is", "list")){
+      if(object_property_contains(user(), "viewing:is", "list")){
         snprintf(propname, 128, "list");
       }
       else sprintf_propname_from_inv_is(propname, 128);
 
-      edit_list_prepend(user, "viewing", viewing_object_type(), propname, drop_uid);
+      edit_list_prepend(user(), "viewing", viewing_object_type(), propname, drop_uid);
     }
-    edit_delete_at(user, "inventory", inventory_object_type(), "list", 1);
+    edit_delete_at(user(), "inventory", inventory_object_type(), "list", 1);
   }
   swipe_reset_after_draw=true;
 }
 
 // Swiping an item right drops the top inventory item into that item
 void act_drop_index(uint16_t index){
-  char* drop_uid = object_property_get_n(user, "inventory:list", 1);
+  char* drop_uid = object_property_get_n(user(), "inventory:list", 1);
   if(drop_uid){
     char* into_uid = viewing_item_uid(index);
     if(into_uid){
@@ -369,15 +373,15 @@ void act_drop_index(uint16_t index){
 
       if(path_ok){
         char propname[128];
-        if(object_pathpair_contains(user, into_path, "is", "list"))
+        if(object_pathpair_contains(user(), into_path, "is", "list"))
           snprintf(propname, sizeof(propname), "list");
         else
           sprintf_propname_from_inv_is(propname, sizeof(propname));
 
-        char* into_type = object_pathpair_get_n(user, into_path, "is", 1);
-        edit_list_prepend(user, into_path, into_type, propname, drop_uid);
+        char* into_type = object_pathpair_get_n(user(), into_path, "is", 1);
+        edit_list_prepend(user(), into_path, into_type, propname, drop_uid);
       }
-      edit_delete_at(user, "inventory", inventory_object_type(), "list", 1);
+      edit_delete_at(user(), "inventory", inventory_object_type(), "list", 1);
     }
   }
   swipe_reset_after_draw=true;
@@ -390,9 +394,9 @@ void act_drop_index(uint16_t index){
 
 static void apply_bcs_set(void){
   if(!page.bcs_set.control) return;
-  if(page.bcs_set.control == BCS_B) edit_set_int(user, "viewing", viewing_object_type(), "brightness", page.bcs_set.brightness);
-  if(page.bcs_set.control == BCS_C) edit_set_int(user, "viewing", viewing_object_type(), "colour",     page.bcs_set.colour);
-  if(page.bcs_set.control == BCS_S) edit_set_int(user, "viewing", viewing_object_type(), "softness",   page.bcs_set.softness);
+  if(page.bcs_set.control == BCS_B) edit_set_int(user(), "viewing", viewing_object_type(), "brightness", page.bcs_set.brightness);
+  if(page.bcs_set.control == BCS_C) edit_set_int(user(), "viewing", viewing_object_type(), "colour",     page.bcs_set.colour);
+  if(page.bcs_set.control == BCS_S) edit_set_int(user(), "viewing", viewing_object_type(), "softness",   page.bcs_set.softness);
   page.bcs_set.control=0;
 }
 
@@ -445,12 +449,10 @@ bool evaluate_user_2d(object* usr, void* user_event_) {
   }
 #endif
 
-  // Helpers use the shared user pointer; make it refer to this evaluator's
-  // transaction shadow for the duration of the callback.
-  object* previous_user=user;
-  user=usr;
+  // Helpers reach this evaluator's transaction shadow through user().
+  current_user=usr;
   bool go_on = do_evaluate_user_2d(usr, user_event);
-  user=previous_user;
+  current_user=0;
 
 #ifdef DO_LOG_USER_WORK
   log_write("%ld %ld\n", current_time, (uint32_t)time_ms()-current_time);

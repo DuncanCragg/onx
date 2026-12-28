@@ -22,7 +22,7 @@ void get_linktypes(char* path){
   char linktypeis[64];
   for(uint8_t i=0; i<NUM_LINK_TYPES; i++){
     snprintf(linktypeis, 64, "%s:is", testlinktypes[i]);
-    if(object_pathpair_contains(user, path, linktypeis, testlinktypes[i])){
+    if(object_pathpair_contains(user(), path, linktypeis, testlinktypes[i])){
       page.links.types[page.links.num++]=testlinktypes[i];
     }
   }
@@ -121,7 +121,7 @@ void draw_inv_swipe_feedback(uint16_t g2d_node, uint16_t x, uint16_t y, uint16_t
                              uint16_t del_col,  uint16_t grab_col,
                              char*    del_text, char*    grab_text){
 
-  uint16_t droppables=object_property_length(user, "inventory:list");
+  uint16_t droppables=object_property_length(user(), "inventory:list");
   uint16_t drop_col  = droppables? G2D_BLUE: G2D_GREY_7;
   char*    drop_text = droppables? "O->": "---";
 

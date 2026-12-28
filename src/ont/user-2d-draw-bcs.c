@@ -27,9 +27,9 @@ static void bcs_ev(bool down, int16_t dx, int16_t dy, uint16_t control, uint16_t
 
 void draw_bcs(char* path, uint16_t g2d_node) {
 
-  uint8_t brightness = (uint8_t)object_pathpair_int32(user, path, "brightness");
-  uint8_t colour     = (uint8_t)object_pathpair_int32(user, path, "colour");
-  uint8_t softness   = (uint8_t)object_pathpair_int32(user, path, "softness");
+  uint8_t brightness = (uint8_t)object_pathpair_int32(user(), path, "brightness");
+  uint8_t colour     = (uint8_t)object_pathpair_int32(user(), path, "colour");
+  uint8_t softness   = (uint8_t)object_pathpair_int32(user(), path, "softness");
 
   colours_rgb rgb = colours_bcs_to_rgb((colours_bcs){ brightness, colour, softness });
   if(rgb.r + rgb.g + rgb.b < 20) rgb = (colours_rgb){128,128,128};
@@ -58,7 +58,7 @@ void draw_bcs(char* path, uint16_t g2d_node) {
   int16_t c_so = g2d_slider_offset_of(&page.c_slider, colour);
   int16_t s_so = g2d_slider_offset_of(&page.s_slider, softness);
 
-  if(object_pathpair_contains(user, path, "is", "editable")){
+  if(object_pathpair_contains(user(), path, "is", "editable")){
     g2d_slider_sync(&page.b_slider, brightness);
     g2d_slider_sync(&page.c_slider, colour);
     g2d_slider_sync(&page.s_slider, softness);

@@ -5,15 +5,15 @@
 
 static char* message_word_at(char* path, uint16_t index, void* context){
   (void)context;
-  return object_pathpair_get_n(user, path, "text", index);
+  return object_pathpair_get_n(user(), path, "text", index);
 }
 
 void draw_message(char* path, uint16_t g2d_node){
 
   if(is_thumbnail(g2d_node)){
-    char* word1 = object_pathpair(user, path, "text:1");
-    char* word2 = object_pathpair(user, path, "text:2");
-    char* word3 = object_pathpair(user, path, "text:3");
+    char* word1 = object_pathpair(user(), path, "text:1");
+    char* word2 = object_pathpair(user(), path, "text:2");
+    char* word3 = object_pathpair(user(), path, "text:3");
     uint8_t size, margin;
     thumbnail_begin(g2d_node, G2D_GREY_1D, &size, &margin);
     uint16_t x = margin;
@@ -28,7 +28,7 @@ void draw_message(char* path, uint16_t g2d_node){
   slidable page_view = draw_slidable_begin(path, g2d_node, true);
   text_editor* editor = &page.editor;
   uint16_t container_g2d_node = page_view.g2d_node;
-  bool editable = object_path_is_local(user, path);
+  bool editable = object_path_is_local(user(), path);
 
   if(container_g2d_node){
     int16_t width = g2d_node_width(g2d_node) - 2 * MESSAGE_SIDE_MARGIN;
@@ -41,7 +41,7 @@ void draw_message(char* path, uint16_t g2d_node){
                                                 width, height,
                                                 text_word_ev, 0, 0);
       if(text_container_g2d_node){
-        uint16_t word_count = object_pathpair_length(user, path, "text");
+        uint16_t word_count = object_pathpair_length(user(), path, "text");
         uint32_t key = text_layout_key(width, 0);
         if(key != editor->metrics_key){
           editor->metrics = text_layout_words(path, 0, width, word_count,

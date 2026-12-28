@@ -10,25 +10,25 @@ static bool editor_is_message(void){
 }
 
 static bool message_edit_word(const char* word, uint16_t index, bool deleting){
-  char* uid = object_property(user, "viewing");
-  if(!is_uid(uid) || !object_path_is_local(user, "viewing") ||
+  char* uid = object_property(user(), "viewing");
+  if(!is_uid(uid) || !object_path_is_local(user(), "viewing") ||
      (deleting && !word)) return false;
 
-  uint16_t count = object_pathpair_length(user, "viewing", "text");
+  uint16_t count = object_pathpair_length(user(), "viewing", "text");
   if(count > PARA_VIEW_MAX || (!deleting && count >= PARA_VIEW_MAX)) return false;
 
   if(deleting){
     if(!index || index > count) return false;
-    char* current = object_pathpair_get_n(user, "viewing", "text", index);
+    char* current = object_pathpair_get_n(user(), "viewing", "text", index);
     if(!current || strcmp(current, word)) return false;
-    edit_delete_this(user, "viewing", "message", "text", index, (char*)word);
+    edit_delete_this(user(), "viewing", "message", "text", index, (char*)word);
   }
   else if(index > count){
-    edit_list_append(user, "viewing", "message", "text", (char*)word);
+    edit_list_append(user(), "viewing", "message", "text", (char*)word);
   }
   else{
     if(!index) return false;
-    edit_list_insert(user, "viewing", "message", "text", index, (char*)word);
+    edit_list_insert(user(), "viewing", "message", "text", index, (char*)word);
   }
 
   return true;
@@ -40,8 +40,8 @@ bool editor_commit(void){
 
   if(e->title){
     char* target_type = is_a("viewing", "chat group")?
-                        "chat group": object_property_get_n(user, "viewing:is", 1);
-    edit_set(user, "viewing", target_type, "title", e->word);
+                        "chat group": object_property_get_n(user(), "viewing:is", 1);
+    edit_set(user(), "viewing", target_type, "title", e->word);
     e->title = false;
   }
   else if(editor_is_message()){
@@ -50,8 +50,8 @@ bool editor_commit(void){
   }
   else{
     para_text_view* v = para_text_view_of("viewing");
-    if(e->word_index > v->n) para_edit_append(user, "viewing", e->word);
-    else                     para_edit_insert(user, "viewing", e->word_index, e->word);
+    if(e->word_index > v->n) para_edit_append(user(), "viewing", e->word);
+    else                     para_edit_insert(user(), "viewing", e->word_index, e->word);
     e->word_index++;
   }
   e->word[0] = 0;
@@ -82,10 +82,10 @@ void editor_backspace(void){
   if(e->title) return;
 
   if(editor_is_message()){
-    uint16_t words = object_pathpair_length(user, "viewing", "text");
+    uint16_t words = object_pathpair_length(user(), "viewing", "text");
     if(e->word_index > words + 1) e->word_index = words + 1;
     if(e->word_index == 1) return;
-    char* word = object_pathpair_get_n(user, "viewing", "text", e->word_index - 1);
+    char* word = object_pathpair_get_n(user(), "viewing", "text", e->word_index - 1);
     if(!word) return;
     snprintf(e->word, EDIT_WORD_MAX, "%s", word);
     (void)message_edit_word(e->word, e->word_index - 1, true);
@@ -98,7 +98,7 @@ void editor_backspace(void){
     char* word = para_text_view_word(v, "viewing", e->word_index - 1);
     if(!word) return;
     snprintf(e->word, EDIT_WORD_MAX, "%s", word);
-    para_edit_delete_this(user, "viewing", e->word_index - 1, e->word);
+    para_edit_delete_this(user(), "viewing", e->word_index - 1, e->word);
     e->word_index--;
   }
   e->len = strlen(e->word);
