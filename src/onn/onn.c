@@ -2841,8 +2841,9 @@ static bool transaction_staged_objects_prepare(object* owner,
       bool timer_needs_save=staged->timer_changed &&
         (staged->context.timer_action==TRANSACTION_TIMER_ZERO ||
          staged->context.timer_action==TRANSACTION_TIMER_STOP);
+      bool version_changed=!value_equal(target->version,working->version);
       staged->save_and_notify=staged->properties_changed || timer_needs_save ||
-                              staged->context.timer_expired;
+                              staged->context.timer_expired || version_changed;
     }
     else{
       if(working->published || working->live || working->evaluator ||
