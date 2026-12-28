@@ -1452,6 +1452,196 @@ static bool evaluate_transaction_helper_owner(object* shadow, void* context){
   return true;
 }
 
+
+typedef struct {
+  char owner_uid[MAX_UID_LEN];
+  char helper_uid[MAX_UID_LEN];
+  bool abort_owner;
+  object_transaction_result registry_result;
+  object_transaction_result helper_result;
+  object_transaction_result savepoint_result;
+} helper_publication_request;
+
+typedef struct {
+  char* key;
+  char* uid;
+} helper_publication_mapping;
+
+static bool set_helper_publication_mapping(object* shadow, void* context){
+  helper_publication_mapping* mapping=context;
+  return object_property_set(shadow,mapping->key,mapping->uid)!=OBJECT_EDIT_FAILED;
+}
+
+static bool set_staged_helper_ready(object* shadow, void* context){
+  (void)context;
+  return object_property_set(shadow,"ready","yes")!=OBJECT_EDIT_FAILED;
+}
+
+static bool stage_helper_and_registry_mapping(object* shadow, void* context){
+  helper_publication_request* request=context;
+  if(!request) return false;
+  object* helper=object_new_unpublished(0,0,"publication helper");
+  if(!helper) return false;
+  char* owner_uid=object_property(shadow,"UID");
+  if(!is_uid(owner_uid) ||
+     !snprintf_ok(request->owner_uid,sizeof(request->owner_uid),"%s",owner_uid) ||
+     !object_set_sub_of(helper,owner_uid) ||
+     object_property_setwise_insert(helper,"Notifying",owner_uid)==OBJECT_EDIT_FAILED){
+    object_free(helper);
+    return false;
+  }
+  char* helper_uid=object_property(helper,"UID");
+  if(!is_uid(helper_uid) ||
+     !snprintf_ok(request->helper_uid,sizeof(request->helper_uid),"%s",helper_uid)){
+    object_free(helper);
+    return false;
+  }
+  if(!object_stage_publication(shadow,helper)){
+    object_free(helper);
+    return false;
+  }
+  helper_publication_mapping mapping={"entry",request->helper_uid};
+  request->registry_result=object_transaction_linked(
+    shadow,"registry",set_helper_publication_mapping,&mapping);
+  if(request->registry_result==OBJECT_TRANSACTION_FAILED){
+    object_unstage_publication(shadow,request->helper_uid);
+    return false;
+  }
+  request->helper_result=object_transaction_linked(
+    shadow,"registry:entry",set_staged_helper_ready,0);
+  return request->helper_result!=OBJECT_TRANSACTION_FAILED;
+}
+
+static bool abort_staged_helper_savepoint(object* shadow, void* context){
+  if(!stage_helper_and_registry_mapping(shadow,context)) return false;
+  return false;
+}
+
+static bool evaluate_staged_helper_owner(object* shadow, void* context){
+  helper_publication_request* request=context;
+  if(!request) return true;
+  if(!stage_helper_and_registry_mapping(shadow,request)) return false;
+  return !request->abort_owner;
+}
+
+static bool evaluate_staged_helper_nested_rollback(object* shadow, void* context){
+  helper_publication_request* request=context;
+  if(!request) return true;
+  request->savepoint_result=object_transaction(
+    shadow,abort_staged_helper_savepoint,request);
+  return request->savepoint_result==OBJECT_TRANSACTION_FAILED;
+}
+
+static bool create_helper_publication_fixture(
+    char* evaluator_name, object** owner_out, object** registry_out,
+    char* owner_uid, char* registry_uid){
+  object* owner=object_new(0,evaluator_name,"publication owner");
+  object* registry=object_new(0,0,"publication registry");
+  if(!owner || !registry) return false;
+  char* owner_value=object_property(owner,"UID");
+  char* registry_value=object_property(registry,"UID");
+  if(!is_uid(owner_value) || !is_uid(registry_value) ||
+     !snprintf_ok(owner_uid,MAX_UID_LEN,"%s",owner_value) ||
+     !snprintf_ok(registry_uid,MAX_UID_LEN,"%s",registry_value) ||
+     object_property_set(owner,"registry",registry_uid)==OBJECT_EDIT_FAILED ||
+     !object_set_sub_of(registry,owner_uid) ||
+     !object_activate(registry))
+    return false;
+  *owner_out=owner;
+  *registry_out=registry;
+  return true;
+}
+
+static void test_transactional_helper_publication(void){
+  onn_set_evaluators("eval_staged_helper_owner",
+                     evaluate_staged_helper_owner,0);
+  object* rollback_owner=0;
+  object* rollback_registry=0;
+  char rollback_owner_uid[MAX_UID_LEN], rollback_registry_uid[MAX_UID_LEN];
+  tests_assert(create_helper_publication_fixture(
+    "eval_staged_helper_owner",&rollback_owner,&rollback_registry,
+    rollback_owner_uid,rollback_registry_uid),
+    "rollback helper-publication fixtures are created");
+  if(!rollback_owner || !rollback_registry) return;
+
+  helper_publication_request rollback_request={
+    .abort_owner=true,
+    .registry_result=OBJECT_TRANSACTION_FAILED,
+    .helper_result=OBJECT_TRANSACTION_FAILED
+  };
+  tests_assert(object_activate_with_data(rollback_owner,&rollback_request),
+               "helper-publication owner can be activated for rollback");
+  tests_drain_onn();
+  tests_assert_equal_num(rollback_request.registry_result,OBJECT_TRANSACTION_CHANGED,
+                         "registry update is staged during helper creation");
+  tests_assert_equal_num(rollback_request.helper_result,OBJECT_TRANSACTION_CHANGED,
+                         "new helper is resolvable through its staged registry link");
+  tests_assert(!onn_get_from_cache(rollback_request.helper_uid),
+               "failed owner transaction does not publish its new helper");
+  tests_assert(!object_property(rollback_registry,"entry"),
+               "failed owner transaction rolls back its registry mapping");
+
+  onn_set_evaluators("eval_staged_helper_nested_rollback",
+                     evaluate_staged_helper_nested_rollback,0);
+  object* nested_owner=0;
+  object* nested_registry=0;
+  char nested_owner_uid[MAX_UID_LEN], nested_registry_uid[MAX_UID_LEN];
+  tests_assert(create_helper_publication_fixture(
+    "eval_staged_helper_nested_rollback",&nested_owner,&nested_registry,
+    nested_owner_uid,nested_registry_uid),
+    "nested helper-publication fixtures are created");
+  if(!nested_owner || !nested_registry) return;
+  helper_publication_request nested_request={
+    .registry_result=OBJECT_TRANSACTION_FAILED,
+    .helper_result=OBJECT_TRANSACTION_FAILED,
+    .savepoint_result=OBJECT_TRANSACTION_CHANGED
+  };
+  tests_assert(object_activate_with_data(nested_owner,&nested_request),
+               "nested helper-publication owner can be activated");
+  tests_drain_onn();
+  tests_assert_equal_num(nested_request.savepoint_result,OBJECT_TRANSACTION_FAILED,
+                         "failed nested savepoint rejects staged helper publication");
+  tests_assert(!onn_get_from_cache(nested_request.helper_uid),
+               "nested savepoint rollback discards its unpublished helper");
+  tests_assert(!object_property(nested_registry,"entry"),
+               "nested savepoint rollback discards its staged registry mapping");
+
+  object* commit_owner=0;
+  object* commit_registry=0;
+  char commit_owner_uid[MAX_UID_LEN], commit_registry_uid[MAX_UID_LEN];
+  tests_assert(create_helper_publication_fixture(
+    "eval_staged_helper_owner",&commit_owner,&commit_registry,
+    commit_owner_uid,commit_registry_uid),
+    "committing helper-publication fixtures are created");
+  if(!commit_owner || !commit_registry) return;
+  helper_publication_request commit_request={
+    .registry_result=OBJECT_TRANSACTION_FAILED,
+    .helper_result=OBJECT_TRANSACTION_FAILED
+  };
+  tests_assert(object_activate_with_data(commit_owner,&commit_request),
+               "helper-publication owner can be activated for commit");
+  tests_drain_onn();
+  tests_assert_equal_num(commit_request.registry_result,OBJECT_TRANSACTION_CHANGED,
+                         "successful owner transaction stages the registry update");
+  tests_assert_equal_num(commit_request.helper_result,OBJECT_TRANSACTION_CHANGED,
+                         "successful owner transaction updates the staged helper");
+  object* committed_helper=onn_get_from_cache(commit_request.helper_uid);
+  tests_assert(committed_helper!=0,
+               "successful owner transaction publishes the staged helper");
+  if(committed_helper){
+    tests_assert(object_is_live(committed_helper),
+                 "published helper enters the live phase at owner commit");
+    tests_assert_equal(object_get_sub_of(committed_helper),commit_owner_uid,
+                       "published helper retains its direct evaluator owner");
+    tests_assert_equal(object_property(committed_helper,"ready"),"yes",
+                       "staged helper mutations commit with publication");
+  }
+  tests_assert_equal(object_property(commit_registry,"entry"),commit_request.helper_uid,
+                     "registry mapping commits with helper publication");
+  tests_assert_equal(object_property(commit_owner,"registry:entry:ready"),"yes",
+                     "the committed helper is readable through the owner's linked path");
+}
+
 static bool evaluate_transaction_abort_after_edit(object* shadow, void* data){
   (void)data;
   if(object_property_set(shadow,"aborted-evaluator-edit","temporary")==
@@ -2008,6 +2198,8 @@ void test_transactions(){
   if(helper_b)
     tests_assert_equal(object_get_sub_of(helper_b),owner_b_uid,
                        "helper owner metadata survives persistence reload");
+
+  test_transactional_helper_publication();
 }
 
 void run_onn_tests() {
