@@ -1284,6 +1284,9 @@ static void transaction_staged_object_observe(object* working,char* notifyuid){
   if(!working || !notifyuid || !active_evaluators) return;
   char* uid=value_string(working->uid);
   for(active_transaction* run=active_transactions; run; run=run->previous){
+    if(run->target && value_equal(run->target->uid,working->uid) &&
+       run->shadow && run->shadow!=working)
+      list_vals_set_add(run->shadow->notifies,notifyuid);
     if(!run->target ||
        !value_equal(run->target->uid,active_evaluators->target->uid)) continue;
     transaction_context* context=run->shadow? run->shadow->transaction: 0;
