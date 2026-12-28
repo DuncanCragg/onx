@@ -141,13 +141,14 @@ The `responses` pointer is used by `src/ont/responses.c` as a registry mapping k
 - A helper must not have an evaluator of its own.
 - Allow an evaluator to mutate its own helper objects, but no other evaluator's helpers.
 - Keep the owner's inverse/reference link as an ordinary lower-case application property (for example, `user:responses`), not ONN metadata.
-- Make helper creation, `Sub-Of` assignment and insertion of the owner's link one logical transaction.
-- Ensure a helper created during an evaluator transaction is not published, cached or persisted until the outer transaction commits. Rollback must discard the staged helper and all associated metadata/link changes.
-- Test ownership, nested transactions and rollback.
+- Construct helpers unpublished, seed their direct `Sub-Of` owner and initial `Notifying` metadata, publish them, then update the owner's registry through `object_transaction_linked()`.
+- Keep helper publication and registry mutation as separate ONN operations. They are not rolled back with a later owner-evaluator abort; a published helper and its mapping remain available for reuse.
+- Do not add general transaction staging, object cloning or nested staged-savepoint machinery to make this lifecycle atomic.
+- Test owner authority, linked registry updates and reuse after an owner-evaluator abort.
 
-**Progress:** PR #36 adds persisted local-only `Sub-Of` metadata and ONN getter/setter APIs. The responses registry is evaluator-less and owned by the user object; response helpers are assigned to the same owner. `Sub-Of` alone determines helper transaction ownership; callers are responsible for placing helpers in the owner's linked object graph where required. PR #37 lets the active evaluator resolve and transact on owned helpers through linked paths, without application-level cache lookups. PR #38 separates local construction from publication and seeds response helper ownership/Notify metadata before publishing. This is a prerequisite, not atomic publication: the response helper can still be published before the registry link transaction, so rollback can leave an orphan or dangling mapping. Staging helper publication and registry mutation until the owner's outer transaction commits remains outstanding.
+**Progress:** PR #36 adds persisted local-only `Sub-Of` metadata and ONN getter/setter APIs. The responses registry is evaluator-less and owned by the user object; response helpers are assigned to the same owner. `Sub-Of` alone determines helper transaction ownership; callers are responsible for placing helpers in the owner's linked object graph where required. PR #37 lets the active evaluator resolve and transact on owned helpers through linked paths, without application-level cache lookups. PR #38 separates local construction from publication and seeds response-helper ownership/Notify metadata before publishing. The established lifecycle publishes the helper first, then commits its registry mapping through `object_transaction_linked()`. These are separate operations: a completed helper and mapping can survive a later owner-evaluator abort and be reused. A failure between publication and registry insertion can leave an unmapped helper. This non-atomic lifecycle is intentional; generic ONN transaction staging and helper cloning are not planned.
 
-**Exit condition:** helpers can be created and mutated by their declared owner, while cross-owner mutation is rejected; callers maintain the required object links and rollback leaves no published artefacts.
+**Exit condition:** helpers can be created and mutated by their declared owner, while cross-owner mutation is rejected; callers maintain the required object links and helper publication/registry effects are explicitly independent of owner-evaluator rollback.
 
 ### 6. Remove global object pointers
 
@@ -166,12 +167,12 @@ Agreed direction:
 - Restored and remote objects are live.
 - `Sub-Of` points directly to the evaluator-owner, even when the helper is linked through another helper. It declares ownership only; the caller is responsible for linking the helper into the appropriate object graph.
 - The existing `object_transaction(target, callback, context)` API remains the mutation entry point; enforce policy centrally rather than adding a second helper-setter family.
+- Response helpers use the simple eager lifecycle: construct unpublished, seed `Sub-Of` and `Notifying`, publish, then update the registry through `object_transaction_linked()`. Helper publication and registry mutation are separate commits and are not rolled back with a later owner-evaluator abort. Do not introduce generic ONN staging or cloning machinery for this case.
 - Construction/test privileges should be explicit. The empty-Notify mutation exception is not the intended long-term policy.
 
 Questions to resolve against implementation:
 
-- `object_new()` remains an eager convenience wrapper, while `object_new_unpublished()` and `object_publish()` expose the separate steps. Decide whether deferred publication is needed only for helpers created inside evaluator transactions, and how publication can be coordinated atomically with the owner's registry update. A persisted constructing object is intentionally restored as live.
+- `object_new()` remains an eager convenience wrapper, while `object_new_unpublished()` and `object_publish()` expose the separate steps. Helper publication is intentionally eager and separate from registry mutation. A persisted constructing object is intentionally restored as live.
 - The policy for local metadata setters such as `object_set_evaluator()`, `object_set_cache()` and `object_set_persist()` once objects are live; these remain separate from property mutation authority.
-- How helper creation, Sub-Of assignment and owner-link publication can be staged together until the owner's outer transaction commits.
 - How local-only `Sub-Of` metadata should be validated against restored ownership graphs and migration failures.
 - Which existing metadata setters should be available during construction and which require a dedicated ONN operation once live.
