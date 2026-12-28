@@ -217,10 +217,10 @@ object* object_new_unpublished(char* uid, char* evaluator, char* is) {
 }
 
 bool object_publish(object* n){
-  if(!n || n->published || n->transaction || n->live ||
-     !is_uid(value_string(n->uid)) || list_size(n->devices))
+  if(!n || n->published || n->transaction || n->live || list_size(n->devices))
     return false;
-  if(onn_get_from_cache(value_string(n->uid))) return false;
+  char* uid=value_string(n->uid);
+  if(!uid || !*uid || onn_get_from_cache(uid)) return false;
   if(!add_to_cache_and_persist(n)) return false;
   for(size_t i=1; i<=list_size(n->notifies); i++)
     set_to_notify(list_get_n(n->notifies,i),0,n->uid,0);
@@ -922,7 +922,7 @@ static bool set_timer(object* n, char* timer) {
   n->timer=replacement;
   value_free(previous);
 
-  set_to_notify(n->uid, 0, 0, time_ms()+tm);
+  if(n->published) set_to_notify(n->uid, 0, 0, time_ms()+tm);
   return true;
 }
 
