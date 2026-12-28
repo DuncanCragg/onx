@@ -9,51 +9,12 @@
 
 #include "host-onp.h"
 
-void onp_test_init(void);
 bool onp_test_loop(void);
 void onp_test_send_observe(char* uid, char* device);
 void onp_test_send_object(char* uid, char* device);
 
-void run_onp_inbound_tests(void) {
-  tests_assert(!onn_local_root(false),
-               "ONP root-ingress tests begin without a local root");
+void run_onp_obs_uid_tests(void) {
 
-  onp_test_init();
-
-  tests_assert(host_onp_receive("OBS: uid-0 Devices: uid-onp-root-observer"),
-               "queues an incoming observation for the reserved root UID");
-  onp_test_loop();
-  tests_assert(!onn_local_root(false),
-               "incoming root observation does not create or persist a remote shell");
-
-  tests_assert(host_onp_receive(
-                 "UID: uid-0 Ver: 99 Devices: uid-onp-root-sender is: remote-root"),
-               "queues an incoming object for the reserved root UID");
-  onp_test_loop();
-  tests_assert(!onn_local_root(false),
-               "incoming root object does not create or persist a remote replica");
-
-  tests_assert(host_onp_receive(
-                 "OBS: uid-onp-observe-control Devices: uid-onp-observer"),
-               "queues an ordinary incoming observation");
-  onp_test_loop();
-  object* shell = onn_test_get_object("uid-onp-observe-control");
-  tests_assert(shell && object_is_shell(shell),
-               "ordinary ONP observations still create remote shells");
-
-  tests_assert(host_onp_receive(
-                 "UID: uid-onp-object-control Ver: 1 Devices: uid-onp-object-sender is: remote-replica"),
-               "queues an ordinary incoming object");
-  onp_test_loop();
-  object* replica = onn_test_get_object("uid-onp-object-control");
-  tests_assert(replica && object_is_remote(replica),
-               "ordinary ONP objects still create remote replicas");
-  tests_assert(!onn_local_root(false),
-               "ordinary remote traffic leaves the reserved local root absent");
-}
-
-
-static void test_basic_obs_uid_exchange(void) {
   object* subject=object_new_from(
     "UID: uid-onp-basic-exchange Ver: 1 x: 32");
   tests_assert(subject && object_is_local(subject),
@@ -126,7 +87,43 @@ static void test_basic_obs_uid_exchange(void) {
                "updated UID response carries x equal to 33");
 }
 
-void run_onp_outbound_tests(void) {
+void run_onp_local_root_inbound_tests(void) {
+  tests_assert(!onn_local_root(false),
+               "ONP root-ingress tests begin without a local root");
+
+  tests_assert(host_onp_receive("OBS: uid-0 Devices: uid-onp-root-observer"),
+               "queues an incoming observation for the reserved root UID");
+  onp_test_loop();
+  tests_assert(!onn_local_root(false),
+               "incoming root observation does not create or persist a remote shell");
+
+  tests_assert(host_onp_receive(
+                 "UID: uid-0 Ver: 99 Devices: uid-onp-root-sender is: remote-root"),
+               "queues an incoming object for the reserved root UID");
+  onp_test_loop();
+  tests_assert(!onn_local_root(false),
+               "incoming root object does not create or persist a remote replica");
+
+  tests_assert(host_onp_receive(
+                 "OBS: uid-onp-observe-control Devices: uid-onp-observer"),
+               "queues an ordinary incoming observation");
+  onp_test_loop();
+  object* shell = onn_test_get_object("uid-onp-observe-control");
+  tests_assert(shell && object_is_shell(shell),
+               "ordinary ONP observations still create remote shells");
+
+  tests_assert(host_onp_receive(
+                 "UID: uid-onp-object-control Ver: 1 Devices: uid-onp-object-sender is: remote-replica"),
+               "queues an ordinary incoming object");
+  onp_test_loop();
+  object* replica = onn_test_get_object("uid-onp-object-control");
+  tests_assert(replica && object_is_remote(replica),
+               "ordinary ONP objects still create remote replicas");
+  tests_assert(!onn_local_root(false),
+               "ordinary remote traffic leaves the reserved local root absent");
+}
+
+void run_onp_local_root_outbound_tests(void) {
   object* local_root = onn_local_root(false);
   tests_assert(local_root && object_is_local(local_root),
                "ONP root-egress tests find the canonical local root");
@@ -194,6 +191,4 @@ void run_onp_outbound_tests(void) {
   onp_test_loop();
   tests_assert_equal_num(host_onp_transmission_count(), 0,
                          "ONP never transmits the local root object");
-
-  test_basic_obs_uid_exchange();
 }

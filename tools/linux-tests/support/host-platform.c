@@ -108,8 +108,8 @@ const uint16_t onn_database_storage_sector_count=HOST_SECTOR_COUNT;
 
 void onp_init(void) {}
 bool onp_loop(void) { return false; }
-void onp_send_observe(char* uid,char* dev) {(void)uid;(void)dev;}
-void onp_send_object(char* uid,char* dev) {host_onp_send_object(uid,dev);}
+void onp_send_observe(char* uid,char* dev){ (void)uid;(void)dev; }
+void onp_send_object(char* uid,char* dev){ host_onp_send_object(uid,dev); }
 void boot_feed_watchdog(void) {}
 bool serial_loop(void) { return false; }
 void show_bytes_and_chars(uint32_t a, uint8_t* b, uint16_t n) {(void)a;(void)b;(void)n;}
