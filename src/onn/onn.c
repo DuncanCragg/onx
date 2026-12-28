@@ -54,6 +54,12 @@ static object_edit_result property_edit(object* n, char* key, char* val, uint8_t
 static bool    transaction_metadata_path(char* path);
 static bool    object_mutation_allowed(object* n);
 static size_t  property_value_count(item* i);
+static staged_object* staged_object_find(transaction_context* context, char* uid);
+static object* find_staged_transaction_object(char* uid);
+static transaction_context* active_evaluator_transaction(void);
+static bool transaction_staged_objects_prepare(object* owner, transaction_context* context);
+static void transaction_staged_objects_commit(object* owner, transaction_context* context);
+static void transaction_staged_objects_discard(staged_object* staged);
 
 static bool    add_notify(object* o, char* notifyuid);
 static bool    rem_notify(object* o, char* notifyuid);
@@ -79,12 +85,30 @@ static void    device_init();
 
 // ---------------------------------
 
+typedef struct staged_object staged_object;
+
 typedef struct {
   uint8_t   timer_action;
   uint32_t  timer_revision;
   bool      timer_expired;
   list*     notify_actions;
+  staged_object* staged_objects;
+  uint64_t staged_revision;
 } transaction_context;
+
+struct staged_object {
+  object* target;
+  object* working;
+  transaction_context context;
+  value* next_version;
+  bool properties_changed;
+  bool notifies_changed;
+  bool timer_changed;
+  bool save_and_notify;
+  bool notify_realert;
+  bool added_to_cache;
+  staged_object* next;
+};
 
 typedef struct object {
   // --------- on-wire props ---------
@@ -112,11 +136,20 @@ typedef struct evaluator_run {
 
 typedef struct active_transaction {
   object* target;
+  object* shadow;
   struct active_transaction* previous;
 } active_transaction;
 
 static evaluator_run* active_evaluators=0;
 static active_transaction* active_transactions=0;
+
+static transaction_context* active_evaluator_transaction(void){
+  if(!active_evaluators) return 0;
+  for(active_transaction* run=active_transactions; run; run=run->previous)
+    if(run->target && value_equal(run->target->uid,active_evaluators->target->uid))
+      return run->shadow? run->shadow->transaction: 0;
+  return 0;
+}
 
 static bool evaluator_is_running(object* o){
   for(evaluator_run* run=active_evaluators; run; run=run->previous)
@@ -225,6 +258,44 @@ bool object_publish(object* n){
   for(size_t i=1; i<=list_size(n->notifies); i++)
     set_to_notify(list_get_n(n->notifies,i),0,n->uid,0);
   if(n->timer) run_timer(n);
+  return true;
+}
+
+bool object_stage_publication(object* root, object* n){
+  transaction_context* context=active_evaluator_transaction();
+  if(!root || !n || !context || root->transaction!=context ||
+     !active_evaluators ||
+     !value_equal(active_evaluators->target->uid,root->uid) ||
+     n->published || n->live || n->transaction || n->evaluator ||
+     !is_uid(value_string(n->uid)) || !object_is_local(n) ||
+     !n->sub_of || !value_equal(n->sub_of,root->uid))
+    return false;
+  char* uid=value_string(n->uid);
+  if(staged_object_find(context,uid) || onn_get_from_cache(uid)) return false;
+  staged_object* staged=mem_alloc(sizeof(*staged));
+  if(!staged) return false;
+  *staged=(staged_object){.working=n,.next=context->staged_objects};
+  n->transaction=&staged->context;
+  context->staged_objects=staged;
+  context->staged_revision++;
+  return true;
+}
+
+bool object_unstage_publication(object* root, char* uid){
+  transaction_context* context=active_evaluator_transaction();
+  if(!root || !uid || !context || root->transaction!=context ||
+     !active_evaluators ||
+     !value_equal(active_evaluators->target->uid,root->uid))
+    return false;
+  staged_object** link=&context->staged_objects;
+  while(*link && strcmp(value_string((*link)->working->uid),uid))
+    link=&(*link)->next;
+  if(!*link || (*link)->target) return false;
+  staged_object* staged=*link;
+  *link=staged->next;
+  staged->next=0;
+  transaction_staged_objects_discard(staged);
+  context->staged_revision++;
   return true;
 }
 
@@ -723,7 +794,8 @@ object* find_object(char* uid, char* nuid, bool notify) {
 
   if(!(is_uid(uid) && is_uid(nuid))) return 0;
 
-  object* o=onn_get_from_cache(uid);
+  object* o=find_staged_transaction_object(uid);
+  if(!o) o=onn_get_from_cache(uid);
 
   if(!o){
     o=new_shell(value_new(uid));
@@ -1068,6 +1140,170 @@ static bool object_mutation_allowed(object* n){
 static list* transaction_value_list_copy(list* source){
   if(!source) return list_new();
   return (list*)item_copy((item*)source);
+}
+
+static object* object_copy_for_staging(object* source){
+  if(!source) return 0;
+  object* copy=mem_alloc(sizeof(*copy));
+  if(!copy) return 0;
+  *copy=*source;
+  copy->uid=value_ref(source->uid);
+  copy->version=value_ref(source->version);
+  copy->devices=source->devices? list_vals_copy(source->devices): 0;
+  copy->notifies=source->notifies? list_vals_copy(source->notifies): list_new();
+  copy->properties=properties_copy(source->properties);
+  copy->sub_of=source->sub_of? value_ref(source->sub_of): 0;
+  copy->evaluator=source->evaluator? value_ref(source->evaluator): 0;
+  copy->alerted=source->alerted? value_ref(source->alerted): 0;
+  copy->cache=source->cache? value_ref(source->cache): 0;
+  copy->persist=source->persist? value_ref(source->persist): 0;
+  copy->timer=source->timer? value_ref(source->timer): 0;
+  copy->transaction=0;
+  copy->published=false;
+  if(!copy->uid || !copy->version || !copy->notifies || !copy->properties ||
+     (source->devices && !copy->devices) ||
+     (source->sub_of && !copy->sub_of) ||
+     (source->evaluator && !copy->evaluator) ||
+     (source->alerted && !copy->alerted) ||
+     (source->cache && !copy->cache) ||
+     (source->persist && !copy->persist) ||
+     (source->timer && !copy->timer)){
+    object_free(copy);
+    return 0;
+  }
+  return copy;
+}
+
+static void transaction_staged_objects_discard(staged_object* staged){
+  while(staged){
+    staged_object* next=staged->next;
+    if(staged->working){
+      staged->working->transaction=0;
+      object_free(staged->working);
+    }
+    value_free(staged->next_version);
+    list_free(staged->context.notify_actions,true);
+    transaction_staged_objects_discard(staged->context.staged_objects);
+    mem_free(staged);
+    staged=next;
+  }
+}
+
+static staged_object* transaction_staged_objects_copy(staged_object* source){
+  staged_object* head=0;
+  staged_object** tail=&head;
+  for(staged_object* item=source; item; item=item->next){
+    staged_object* copy=mem_alloc(sizeof(*copy));
+    if(!copy){
+      transaction_staged_objects_discard(head);
+      return 0;
+    }
+    *copy=(staged_object){
+      .target=item->target,
+      .working=object_copy_for_staging(item->working),
+      .context={
+        .timer_action=item->context.timer_action,
+        .timer_revision=item->context.timer_revision,
+        .timer_expired=item->context.timer_expired,
+        .staged_revision=item->context.staged_revision
+      },
+      .next=0
+    };
+    if(!copy->working){
+      mem_free(copy);
+      transaction_staged_objects_discard(head);
+      return 0;
+    }
+    if(item->context.notify_actions){
+      copy->context.notify_actions=transaction_value_list_copy(item->context.notify_actions);
+      if(!copy->context.notify_actions){
+        copy->working->transaction=0;
+        object_free(copy->working);
+        mem_free(copy);
+        transaction_staged_objects_discard(head);
+        return 0;
+      }
+    }
+    if(item->context.staged_objects){
+      copy->context.staged_objects=
+        transaction_staged_objects_copy(item->context.staged_objects);
+      if(!copy->context.staged_objects){
+        copy->working->transaction=0;
+        object_free(copy->working);
+        list_free(copy->context.notify_actions,true);
+        mem_free(copy);
+        transaction_staged_objects_discard(head);
+        return 0;
+      }
+    }
+    copy->working->transaction=&copy->context;
+    *tail=copy;
+    tail=&copy->next;
+  }
+  return head;
+}
+
+static bool transaction_context_copy(transaction_context* destination,
+                                     const transaction_context* source){
+  *destination=(transaction_context){
+    .timer_action=source->timer_action,
+    .timer_revision=source->timer_revision,
+    .timer_expired=source->timer_expired,
+    .staged_revision=source->staged_revision
+  };
+  if(source->notify_actions){
+    destination->notify_actions=transaction_value_list_copy(source->notify_actions);
+    if(!destination->notify_actions) return false;
+  }
+  if(source->staged_objects){
+    destination->staged_objects=
+      transaction_staged_objects_copy(source->staged_objects);
+    if(!destination->staged_objects){
+      list_free(destination->notify_actions,true);
+      destination->notify_actions=0;
+      return false;
+    }
+  }
+  return true;
+}
+
+static staged_object* staged_object_find(transaction_context* context, char* uid){
+  if(!context || !uid) return 0;
+  for(staged_object* staged=context->staged_objects; staged; staged=staged->next)
+    if(staged->working && value_is(staged->working->uid,uid)) return staged;
+  return 0;
+}
+
+static staged_object* staged_object_find_working(transaction_context* context,
+                                                 object* working){
+  if(!context || !working) return 0;
+  for(staged_object* staged=context->staged_objects; staged; staged=staged->next)
+    if(staged->working==working) return staged;
+  return 0;
+}
+
+static object* find_staged_transaction_object(char* uid){
+  if(!active_evaluators || !is_uid(uid)) return 0;
+  for(active_transaction* run=active_transactions; run; run=run->previous){
+    if(!run->target ||
+       !value_equal(run->target->uid,active_evaluators->target->uid)) continue;
+    transaction_context* context=run->shadow? run->shadow->transaction: 0;
+    staged_object* staged=staged_object_find(context,uid);
+    return staged? staged->working: 0;
+  }
+  return 0;
+}
+
+static bool staged_object_add(transaction_context* context,
+                              object* target, object* working){
+  if(!context || !working) return false;
+  staged_object* staged=mem_alloc(sizeof(*staged));
+  if(!staged) return false;
+  *staged=(staged_object){.target=target,.working=working,
+                          .next=context->staged_objects};
+  working->transaction=&staged->context;
+  context->staged_objects=staged;
+  return true;
 }
 
 static bool transaction_notify_action_add(object* n, char action, char* uid){
@@ -2054,8 +2290,10 @@ static void transaction_shadow_discard(object* shadow){
   properties_free(shadow->properties,true);
   value_free(shadow->timer);
   list_free(shadow->notifies,true);
-  if(shadow->transaction)
+  if(shadow->transaction){
     list_free(shadow->transaction->notify_actions,true);
+    transaction_staged_objects_discard(shadow->transaction->staged_objects);
+  }
 }
 
 static void commit_transaction_notify_actions(object* n, list* actions){
@@ -2124,7 +2362,7 @@ static bool object_transaction_is_active(object* target){
   return false;
 }
 
-object_transaction_result object_transaction(
+static object_transaction_result object_transaction_internal(
     object* n, object_transaction_mutator mutate, void* context){
   if(!n || !n->properties || !mutate || !object_transaction_allowed(n))
     return OBJECT_TRANSACTION_FAILED;
@@ -2134,14 +2372,10 @@ object_transaction_result object_transaction(
     return OBJECT_TRANSACTION_FAILED;
 
   transaction_context transaction={0};
-  if(nested){
-    transaction.timer_action=n->transaction->timer_action;
-    transaction.timer_revision=n->transaction->timer_revision;
-    transaction.timer_expired=n->transaction->timer_expired;
-    if(n->transaction->notify_actions)
-      transaction.notify_actions=
-        transaction_value_list_copy(n->transaction->notify_actions);
-  }
+  if(nested && !transaction_context_copy(&transaction,n->transaction))
+    return OBJECT_TRANSACTION_FAILED;
+  transaction_context* owner_context=active_evaluator_transaction();
+  bool staged_working=staged_object_find_working(owner_context,n)!=0;
 
   object shadow=*n;
   shadow.transaction=&transaction;
@@ -2149,7 +2383,8 @@ object_transaction_result object_transaction(
   shadow.timer=n->timer? value_ref(n->timer): 0;
   shadow.notifies=transaction_value_list_copy(n->notifies);
   if(!shadow.properties || !shadow.notifies ||
-     (nested && n->transaction->notify_actions && !transaction.notify_actions)){
+     (nested && n->transaction->notify_actions && !transaction.notify_actions) ||
+     (nested && n->transaction->staged_objects && !transaction.staged_objects)){
     transaction_shadow_discard(&shadow);
     return OBJECT_TRANSACTION_FAILED;
   }
@@ -2158,7 +2393,7 @@ object_transaction_result object_transaction(
     return OBJECT_TRANSACTION_FAILED;
   }
 
-  active_transaction frame={n,active_transactions};
+  active_transaction frame={n,&shadow,active_transactions};
   active_transactions=&frame;
   bool mutation_succeeded=mutate(&shadow,context);
   active_transactions=frame.previous;
@@ -2180,9 +2415,11 @@ object_transaction_result object_transaction(
       n->notifies,shadow.notifies,
       nested? n->transaction->notify_actions: 0,
       transaction.notify_actions);
+  bool staged_objects_changed=
+    transaction.staged_revision!=(nested? n->transaction->staged_revision: 0);
   bool changed=properties_changed || notifies_changed ||
                timer_changed || notify_realert ||
-               transaction.timer_expired;
+               transaction.timer_expired || staged_objects_changed;
   if(!changed){
     transaction_shadow_discard(&shadow);
     return OBJECT_TRANSACTION_UNCHANGED;
@@ -2204,6 +2441,14 @@ object_transaction_result object_transaction(
     n->transaction->timer_action=transaction.timer_action;
     n->transaction->timer_revision=transaction.timer_revision;
     n->transaction->timer_expired=transaction.timer_expired;
+    transaction_staged_objects_discard(n->transaction->staged_objects);
+    n->transaction->staged_objects=transaction.staged_objects;
+    transaction.staged_objects=0;
+    n->transaction->staged_revision=transaction.staged_revision;
+    if(staged_working){
+      transaction_context* current_owner_context=active_evaluator_transaction();
+      if(current_owner_context) current_owner_context->staged_revision++;
+    }
     transaction_shadow_discard(&shadow);
     return OBJECT_TRANSACTION_CHANGED;
   }
@@ -2216,7 +2461,7 @@ object_transaction_result object_transaction(
                        transaction.timer_expired;
 
   value* next_version=0;
-  if(save_and_notify && object_is_local(n)){
+  if(save_and_notify && object_is_local(n) && n->published){
     int32_t version=value_int32(n->version);
     if(version==INT32_MAX){
       log_write("ONN transaction version overflow for %s\n", value_string(n->uid));
@@ -2228,6 +2473,12 @@ object_transaction_result object_transaction(
       transaction_shadow_discard(&shadow);
       return OBJECT_TRANSACTION_FAILED;
     }
+  }
+
+  if(!transaction_staged_objects_prepare(n,&transaction)){
+    value_free(next_version);
+    transaction_shadow_discard(&shadow);
+    return OBJECT_TRANSACTION_FAILED;
   }
 
   properties* previous_properties=n->properties;
@@ -2242,23 +2493,62 @@ object_transaction_result object_transaction(
   n->notifies=shadow.notifies;
   shadow.notifies=0;
 
-  if(timer_changed) commit_transaction_timer(n,timer_action);
+  if(timer_changed && n->published) commit_transaction_timer(n,timer_action);
 
-  /* Subscription metadata must be persisted even when the same
-     transaction also changes ordinary properties. Persist:none suppresses
-     property-only saves, not metadata-triggered object saves. */
-  if(notifies_changed) persistence_save(n,true);
-  commit_transaction_notify_actions(n,transaction.notify_actions);
+  if(notifies_changed && n->published) persistence_save(n,true);
+  if(n->published) commit_transaction_notify_actions(n,transaction.notify_actions);
 
   if(next_version){
     value* previous_version=n->version;
     n->version=next_version;
     value_free(previous_version);
   }
-  if(save_and_notify) persist_and_notify(n);
+  if(save_and_notify && n->published) persist_and_notify(n);
 
+  transaction_staged_objects_commit(n,&transaction);
+  transaction.staged_objects=0;
   transaction_shadow_discard(&shadow);
   return OBJECT_TRANSACTION_CHANGED;
+}
+
+object_transaction_result object_transaction(
+    object* n, object_transaction_mutator mutate, void* context){
+  if(!n || !mutate) return OBJECT_TRANSACTION_FAILED;
+  transaction_context* owner_context=active_evaluator_transaction();
+  if(owner_context && active_evaluators &&
+     !value_equal(n->uid,active_evaluators->target->uid) &&
+     evaluator_owns_helper(n)){
+    staged_object* staged=staged_object_find(owner_context,value_string(n->uid));
+    bool created=false;
+    if(!staged){
+      object* working=object_copy_for_staging(n);
+      if(!working) return OBJECT_TRANSACTION_FAILED;
+      working->transaction=0;
+      if(!staged_object_add(owner_context,n,working)){
+        object_free(working);
+        return OBJECT_TRANSACTION_FAILED;
+      }
+      staged=staged_object_find(owner_context,value_string(n->uid));
+      if(!staged) return OBJECT_TRANSACTION_FAILED;
+      created=true;
+    }
+    object_transaction_result result=
+      object_transaction_internal(staged->working,mutate,context);
+    if(created && result!=OBJECT_TRANSACTION_CHANGED){
+      staged_object** link=&owner_context->staged_objects;
+      while(*link && *link!=staged) link=&(*link)->next;
+      if(*link){
+        *link=staged->next;
+        staged->next=0;
+        transaction_staged_objects_discard(staged);
+      }
+    }
+    return result;
+  }
+  transaction_context* current_context=active_evaluator_transaction();
+  staged_object* staged=staged_object_find(current_context,value_string(n->uid));
+  if(staged) n=staged->working;
+  return object_transaction_internal(n,mutate,context);
 }
 
 object_transaction_result object_transaction_linked(
