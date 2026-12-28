@@ -1457,6 +1457,7 @@ typedef struct {
   char owner_uid[MAX_UID_LEN];
   char helper_uid[MAX_UID_LEN];
   bool abort_owner;
+  bool helper_unpublished_during_transaction;
   object_transaction_result registry_result;
   object_transaction_result helper_result;
   object_transaction_result savepoint_result;
@@ -1500,6 +1501,8 @@ static bool stage_helper_and_registry_mapping(object* shadow, void* context){
     object_free(helper);
     return false;
   }
+  request->helper_unpublished_during_transaction=
+    !onn_get_from_cache(request->helper_uid) && !object_is_live(helper);
   helper_publication_mapping mapping={"entry",request->helper_uid};
   request->registry_result=object_transaction_linked(
     shadow,"registry",set_helper_publication_mapping,&mapping);
@@ -1576,6 +1579,8 @@ static void test_transactional_helper_publication(void){
                          "registry update is staged during helper creation");
   tests_assert_equal_num(rollback_request.helper_result,OBJECT_TRANSACTION_CHANGED,
                          "new helper is resolvable through its staged registry link");
+  tests_assert(rollback_request.helper_unpublished_during_transaction,
+               "staged helper remains unpublished and constructing during its owner transaction");
   tests_assert(!onn_get_from_cache(rollback_request.helper_uid),
                "failed owner transaction does not publish its new helper");
   tests_assert(!object_property(rollback_registry,"entry"),
@@ -1625,6 +1630,8 @@ static void test_transactional_helper_publication(void){
                          "successful owner transaction stages the registry update");
   tests_assert_equal_num(commit_request.helper_result,OBJECT_TRANSACTION_CHANGED,
                          "successful owner transaction updates the staged helper");
+  tests_assert(commit_request.helper_unpublished_during_transaction,
+               "successful helper remains unpublished until the owner transaction commits");
   object* committed_helper=onn_get_from_cache(commit_request.helper_uid);
   tests_assert(committed_helper!=0,
                "successful owner transaction publishes the staged helper");
