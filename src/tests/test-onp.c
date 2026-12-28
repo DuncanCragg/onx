@@ -68,6 +68,7 @@ static void test_basic_obs_uid_exchange(void) {
   tests_assert_equal_num(host_onp_transmission_count(), 0,
                          "an OBS without Devices is ignored");
 
+  host_onp_forward_object_sends(true);
   tests_assert(host_onp_receive(
                  "OBS: uid-onp-basic-exchange Devices: uid-onp-basic-peer"),
                "queues an OBS for the local object");
@@ -92,6 +93,7 @@ static void test_basic_obs_uid_exchange(void) {
   tests_assert(first && strstr(first, devices_field),
                "UID response identifies this device in its Devices field");
 
+  host_onp_clear_transmissions();
   tests_assert_equal_num(object_property_set(subject, "x", "33"),
                          OBJECT_EDIT_CHANGED,
                          "updates the object's x property from 32 to 33");
@@ -99,15 +101,12 @@ static void test_basic_obs_uid_exchange(void) {
                      "updating x increments the object version");
 
   onn_loop();
-  host_onp_clear_transmissions();
-  tests_assert(host_onp_receive(
-                 "OBS: uid-onp-basic-exchange Devices: uid-onp-basic-peer"),
-               "queues another OBS after the object update");
   time_delay_ms(10);
   onp_test_loop();
+  host_onp_forward_object_sends(false);
 
   tests_assert_equal_num(host_onp_transmission_count(), 1,
-                         "the second OBS returns one updated UID object");
+                         "updating x sends one updated UID object");
   const char* second=host_onp_transmission(0);
   tests_assert(second &&
                !strncmp(second, "UID: uid-onp-basic-exchange ",
