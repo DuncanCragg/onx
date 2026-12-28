@@ -2391,6 +2391,15 @@ static bool object_is_active_transaction_shadow(object* target){
   return false;
 }
 
+static bool evaluator_has_active_helper_transaction(void){
+  if(!active_evaluators) return false;
+  for(active_transaction* run=active_transactions; run; run=run->previous)
+    if(run->target &&
+       !value_equal(run->target->uid,active_evaluators->target->uid))
+      return true;
+  return false;
+}
+
 static object_transaction_result object_transaction_internal(
     object* n, object_transaction_mutator mutate, void* context,
     bool staged_outer_transaction){
@@ -2567,6 +2576,10 @@ object_transaction_result object_transaction(
     object* n, object_transaction_mutator mutate, void* context){
   if(!n || !mutate) return OBJECT_TRANSACTION_FAILED;
   transaction_context* owner_context=active_evaluator_transaction();
+  if(owner_context && active_evaluators &&
+     value_equal(n->uid,active_evaluators->target->uid) &&
+     evaluator_has_active_helper_transaction())
+    return OBJECT_TRANSACTION_FAILED;
   if(owner_context && active_evaluators && evaluator_owns_helper(n) &&
      object_is_active_transaction_shadow(n))
     return object_transaction_internal(n,mutate,context,false);
