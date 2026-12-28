@@ -53,6 +53,7 @@ static object_edit_result nested_property_edit(object* n, char* path, uint16_t i
 static object_edit_result property_edit(object* n, char* key, char* val, uint8_t mode);
 static bool    transaction_metadata_path(char* path);
 static bool    object_mutation_allowed(object* n);
+static void    transaction_staged_object_observe(object* working,char* notifyuid);
 static size_t  property_value_count(item* i);
 static staged_object* staged_object_find(transaction_context* context, char* uid);
 static object* find_staged_transaction_object(char* uid);
@@ -1282,6 +1283,24 @@ static staged_object* staged_object_find_working(transaction_context* context,
   return 0;
 }
 
+static void transaction_staged_object_observe(object* working,char* notifyuid){
+  if(!working || !notifyuid || !active_evaluators) return;
+  char* uid=value_string(working->uid);
+  for(active_transaction* run=active_transactions; run; run=run->previous){
+    if(!run->target ||
+       !value_equal(run->target->uid,active_evaluators->target->uid)) continue;
+    transaction_context* context=run->shadow? run->shadow->transaction: 0;
+    staged_object* staged=staged_object_find(context,uid);
+    if(!staged) continue;
+    if(staged->working!=working &&
+       list_vals_set_add(staged->working->notifies,notifyuid))
+      context->staged_revision++;
+    if(staged->target &&
+       list_vals_set_add(staged->target->notifies,notifyuid))
+      persistence_save(staged->target,true);
+  }
+}
+
 static object* find_staged_transaction_object(char* uid){
   if(!active_evaluators || !is_uid(uid)) return 0;
   for(active_transaction* run=active_transactions; run; run=run->previous){
@@ -2188,9 +2207,13 @@ void onn_show_notify(){
 }
 
 bool add_notify(object* o, char* notifyuid){
-  if(list_vals_has(o->notifies, notifyuid)) return true;
+  if(list_vals_has(o->notifies, notifyuid)){
+    transaction_staged_object_observe(o,notifyuid);
+    return true;
+  }
   if(list_vals_set_add(o->notifies, notifyuid)){
     if(o->published) persistence_save(o, true);
+    transaction_staged_object_observe(o,notifyuid);
     return true;
   }
   log_write("****** can't add notify uid %s to %s\n", notifyuid, value_string(o->uid));
