@@ -1,3 +1,4 @@
+#include <stdio.h>
 #include <string.h>
 
 #include <lib/tests.h>
@@ -49,6 +50,73 @@ void run_onp_inbound_tests(void) {
                "ordinary ONP objects still create remote replicas");
   tests_assert(!onn_local_root(false),
                "ordinary remote traffic leaves the reserved local root absent");
+}
+
+
+static void test_basic_obs_uid_exchange(void) {
+  object* subject=object_new_from(
+    "UID: uid-onp-basic-exchange Ver: 1 x: 32");
+  tests_assert(subject && object_is_local(subject),
+               "creates the local object used for the OBS/UID exchange");
+  if(!subject) return;
+
+  host_onp_clear_transmissions();
+  tests_assert(host_onp_receive("OBS: uid-onp-basic-exchange"),
+               "queues an OBS without its required Devices field");
+  time_delay_ms(10);
+  onp_test_loop();
+  tests_assert_equal_num(host_onp_transmission_count(), 0,
+                         "an OBS without Devices is ignored");
+
+  tests_assert(host_onp_receive(
+                 "OBS: uid-onp-basic-exchange Devices: uid-onp-basic-peer"),
+               "queues an OBS for the local object");
+  time_delay_ms(10);
+  onp_test_loop();
+
+  tests_assert_equal_num(host_onp_transmission_count(), 1,
+                         "OBS returns one UID object");
+  const char* first=host_onp_transmission(0);
+  tests_assert(first &&
+               !strncmp(first, "UID: uid-onp-basic-exchange ",
+                         strlen("UID: uid-onp-basic-exchange ")),
+               "OBS response identifies the requested object");
+  tests_assert(first && strstr(first, " Ver: 1 Devices:"),
+               "first UID response carries version 1 and Devices");
+  tests_assert(first && strstr(first, " x: 32"),
+               "first UID response carries x equal to 32");
+
+  char devices_field[MAX_UID_LEN+16];
+  snprintf(devices_field, sizeof(devices_field), " Devices: %s ",
+           object_property(onn_device_object, "UID"));
+  tests_assert(first && strstr(first, devices_field),
+               "UID response identifies this device in its Devices field");
+
+  tests_assert_equal_num(object_property_set(subject, "x", "33"),
+                         OBJECT_EDIT_CHANGED,
+                         "updates the object's x property from 32 to 33");
+  tests_assert_equal(object_property(subject, "Ver"), "2",
+                     "updating x increments the object version");
+
+  onn_loop();
+  host_onp_clear_transmissions();
+  tests_assert(host_onp_receive(
+                 "OBS: uid-onp-basic-exchange Devices: uid-onp-basic-peer"),
+               "queues another OBS after the object update");
+  time_delay_ms(10);
+  onp_test_loop();
+
+  tests_assert_equal_num(host_onp_transmission_count(), 1,
+                         "the second OBS returns one updated UID object");
+  const char* second=host_onp_transmission(0);
+  tests_assert(second &&
+               !strncmp(second, "UID: uid-onp-basic-exchange ",
+                         strlen("UID: uid-onp-basic-exchange ")),
+               "updated response identifies the same object");
+  tests_assert(second && strstr(second, " Ver: 2 Devices:"),
+               "updated UID response carries version 2 and Devices");
+  tests_assert(second && strstr(second, " x: 33"),
+               "updated UID response carries x equal to 33");
 }
 
 void run_onp_outbound_tests(void) {
@@ -119,4 +187,6 @@ void run_onp_outbound_tests(void) {
   onp_test_loop();
   tests_assert_equal_num(host_onp_transmission_count(), 0,
                          "ONP never transmits the local root object");
+
+  test_basic_obs_uid_exchange();
 }
