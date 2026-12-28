@@ -95,6 +95,7 @@ typedef struct object {
   properties* properties;
   // --------- local props ---------
   bool        live; // local lifecycle state; never serialised
+  bool        published;
   value*      sub_of;
   value*      evaluator;
   value*      alerted;
@@ -185,9 +186,8 @@ object* object_new_from(char* obj_text) {
 static object* object_new_with_uid(value* uid, char* evaluator, char* is) {
   object* n=new_object(uid, value_new("1"), evaluator, is);
   if(!n) return 0;
-  n->devices  = 0;  // none for new locals: only when off net/remote
+  n->devices  = 0;
   n->notifies = list_new();
-  if(!add_to_cache_and_persist(n)){ object_free(n); return 0; }
   return n;
 }
 
@@ -196,6 +196,7 @@ static object* new_object(value* uid, value* version, char* evaluator, char* is)
   if(!n) return 0;
   n->transaction=0;
   n->live=false;
+  n->published=false;
   n->sub_of=0;
   n->uid=uid;
   n->version=version? version: value_new("1");
@@ -205,19 +206,42 @@ static object* new_object(value* uid, value* version, char* evaluator, char* is)
   return n;
 }
 
-object* object_new(char* uid, char* evaluator, char* is) {
+object* object_new_unpublished(char* uid, char* evaluator, char* is) {
   if(onn_get_from_cache(uid)){
     log_write("Attempt to create an object with UID %s that already exists\n", uid);
     return 0;
   }
   value* uid_v = uid? value_new(uid): random_uid(onn_test_uid_prefix);
+  if(!uid_v) return 0;
   return object_new_with_uid(uid_v, evaluator, is);
+}
+
+bool object_publish(object* n){
+  if(!n || n->published || n->transaction || n->live || list_size(n->devices))
+    return false;
+  char* uid=value_string(n->uid);
+  if(!uid || !*uid || onn_get_from_cache(uid)) return false;
+  if(!add_to_cache_and_persist(n)) return false;
+  for(size_t i=1; i<=list_size(n->notifies); i++)
+    set_to_notify(list_get_n(n->notifies,i),0,n->uid,0);
+  if(n->timer) run_timer(n);
+  return true;
+}
+
+object* object_new(char* uid, char* evaluator, char* is) {
+  object* n=object_new_unpublished(uid,evaluator,is);
+  if(!n) return 0;
+  if(!object_publish(n)){
+    object_free(n);
+    return 0;
+  }
+  return n;
 }
 
 /* Construction is explicit and one-way. Restored and remote objects are
    marked live by their respective publication paths below. */
 bool object_activate_with_data(object* n, void* data){
-  if(!n || n->transaction) return false;
+  if(!n || n->transaction || !n->published) return false;
   n->live=true;
   if(n->evaluator) set_to_notify(n->uid,data,0,0);
   return true;
@@ -400,6 +424,7 @@ observe observe_from_text(char* u){
 object* new_shell(value* uid){
   object* n=(object*)mem_alloc(sizeof(object));
   n->transaction=0;
+  n->published=false;
   n->uid=uid;
   n->version=value_new("0");
   n->sub_of=0;
@@ -482,7 +507,7 @@ void object_set_evaluator(object* n, char* evaluator) {
   value* previous=n->evaluator;
   n->evaluator=replacement;
   value_free(previous);
-  persistence_save(n, true);
+  if(n->published) persistence_save(n, true);
 }
 
 bool object_set_sub_of(object* n, char* owner_uid){
@@ -494,7 +519,7 @@ bool object_set_sub_of(object* n, char* owner_uid){
   value* replacement=value_new(owner_uid);
   if(!replacement) return false;
   n->sub_of=replacement;
-  persistence_save(n,true);
+  if(n->published) persistence_save(n,true);
   return true;
 }
 
@@ -511,7 +536,7 @@ void object_set_cache(object* n, char* cache) {
   value* previous=n->cache;
   n->cache=replacement;
   value_free(previous);
-  persistence_save(n, true);
+  if(n->published) persistence_save(n, true);
 }
 
 char* object_get_cache(object* n) {
@@ -525,7 +550,7 @@ void object_set_persist(object* n, char* persist){
   value* previous=n->persist;
   n->persist=replacement;
   value_free(previous);
-  persistence_save(n, true);
+  if(n->published) persistence_save(n, true);
 }
 
 char* object_get_persist(object* n){
@@ -897,7 +922,7 @@ static bool set_timer(object* n, char* timer) {
   n->timer=replacement;
   value_free(previous);
 
-  set_to_notify(n->uid, 0, 0, time_ms()+tm);
+  if(n->published) set_to_notify(n->uid, 0, 0, time_ms()+tm);
   return true;
 }
 
@@ -929,7 +954,11 @@ void device_init() {
   if(onn_device_object) return;
   value* uid_v = random_device_uid(onn_test_uid_prefix);
   onn_device_object=object_new_with_uid(uid_v, "eval_device", "device");
-  object_set_cache(onn_device_object, "keep-active");
+  if(onn_device_object && !object_publish(onn_device_object)){
+    object_free(onn_device_object);
+    onn_device_object=0;
+  }
+  if(onn_device_object) object_set_cache(onn_device_object, "keep-active");
 }
 
 // ----------------------------------------------
@@ -1286,7 +1315,7 @@ object_edit_result object_property_edit(object* n, char* path, char* val, uint8_
         value_free(uid);
         return OBJECT_EDIT_FAILED;
       }
-      set_to_notify(uid, 0, n->uid, 0);
+      if(n->published) set_to_notify(uid, 0, n->uid, 0);
     }
     else {
       if(!list_vals_has(n->notifies, val)){
@@ -1297,7 +1326,7 @@ object_edit_result object_property_edit(object* n, char* path, char* val, uint8_
         value_free(uid);
         return OBJECT_EDIT_FAILED;
       }
-      clear_to_notify(uid, 0, n->uid, 0);
+      if(n->published) clear_to_notify(uid, 0, n->uid, 0);
     }
     value_free(uid);
     return OBJECT_EDIT_CHANGED;
@@ -1925,7 +1954,7 @@ void onn_show_notify(){
 bool add_notify(object* o, char* notifyuid){
   if(list_vals_has(o->notifies, notifyuid)) return true;
   if(list_vals_set_add(o->notifies, notifyuid)){
-    persistence_save(o, true);
+    if(o->published) persistence_save(o, true);
     return true;
   }
   log_write("****** can't add notify uid %s to %s\n", notifyuid, value_string(o->uid));
@@ -1935,7 +1964,7 @@ bool add_notify(object* o, char* notifyuid){
 
 bool rem_notify(object* o, char* notifyuid){
   if(list_vals_set_del(o->notifies, notifyuid)){
-    persistence_save(o, true);
+    if(o->published) persistence_save(o, true);
     return true;
   }
   return false;
@@ -1950,7 +1979,7 @@ static void persist_and_notify(object* o){
 
 void save_and_notify(object* o){
 
-  if(!o || o->transaction) return;
+  if(!o || o->transaction || !o->published) return;
 
   if(object_is_local(o)){
     int32_t v = value_int32(o->version);
@@ -2425,6 +2454,7 @@ bool onn_loop() {
 static properties* objects_cache=0;
 
 bool add_to_cache(object* n) {
+  if(!n || !n->uid) return false;
   if(!objects_cache) objects_cache=properties_new();
   if(!properties_set(objects_cache, value_string(n->uid), n)){
     log_flash(1,0,0);
@@ -2432,6 +2462,7 @@ bool add_to_cache(object* n) {
               object_to_text(n, obj_text, MAX_OBJ_TEXT_LEN, OBJECT_TO_TEXT_LOG));
     return false;
   }
+  n->published=true;
   return true;
 }
 

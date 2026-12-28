@@ -1,6 +1,6 @@
 # ONN object-model migration roadmap
 
-**Baseline:** `main` at `eabc5b11f2f2b7d80f4e978abd91b21715e480c2` (26 December 2026).
+**Baseline:** `main` at `a85c7195fbe571e3e2ab462f76c21244145f1868` (27 December 2026).
 
 ## Goal
 
@@ -19,17 +19,19 @@ Move ONN towards an explicit object lifecycle and enforceable read/write authori
 
 ### Object lifecycle and publication
 
-The `object` structure in `src/onn/onn.c` now has a local-only constructing/live state alongside its wire properties, local metadata (including evaluator, cache, persist and timer), and borrowed transaction context. Newly created local objects start constructing; activation is explicit, while persisted local objects are activated during restoration.
+The `object` structure in `src/onn/onn.c` now has local-only constructing/live and published state alongside its wire properties, local metadata (including evaluator, cache, persist and timer), and borrowed transaction context. Newly created local objects start constructing; activation is explicit, while persisted local objects are activated during restoration.
 
-Creation and loading currently publish objects immediately:
+Existing convenience and loading paths still publish objects immediately, but local construction can now be separated from publication:
 
-- `object_new()` builds a local object through `object_new_with_uid()`, which calls `add_to_cache_and_persist()`.
-- `object_new_from()` parses text, checks for a duplicate UID, then also calls `add_to_cache_and_persist()`.
+- `object_new_unpublished()` builds a local object in memory without inserting it into the cache or persistence.
+- `object_publish()` inserts a locally constructed object into the cache and persistence. It requires the object to remain unpublished and constructing.
+- `object_new()` is the convenience wrapper that constructs and immediately publishes.
+- `object_new_from()` parses text, checks for a duplicate UID, then publishes through `add_to_cache_and_persist()`.
 - `onn_get_from_cache()` first checks the in-memory cache; on a miss it loads persisted text, parses it and inserts the object into the cache. A restored local object is then activated through the normal API, which queues its evaluator; a remote replica is already live from its `Devices` metadata and is not evaluated locally.
 - `find_object()`, used by linked property traversal, creates and caches/persists a remote shell when a referenced UID is not yet known locally.
 - The ONP receive path parses network text with `object_from_text()` and passes the result to `onn_recv_object()`. A first-seen incoming object is inserted into the cache; later versions are merged into the existing replica.
 
-Consequently, lifecycle activation cannot simply be added as a flag to `object_new()`: construction and publication are currently coupled. Staging a newly created helper until its owner's outer transaction commits will require separating those operations.
+Local construction and publication are now separate ONN operations, and response helpers are seeded with their owner metadata and initial Notify link before publication. This separation does not yet make publication part of the owner's transaction: helper publication and registry-link mutation can still succeed or fail independently. Staging both until the owner's outer transaction commits remains outstanding.
 
 ### Linked reads and unrestricted cache access
 
@@ -143,7 +145,7 @@ The `responses` pointer is used by `src/ont/responses.c` as a registry mapping k
 - Ensure a helper created during an evaluator transaction is not published, cached or persisted until the outer transaction commits. Rollback must discard the staged helper and all associated metadata/link changes.
 - Test ownership, nested transactions and rollback.
 
-**Progress:** PR #36 adds persisted local-only `Sub-Of` metadata and ONN getter/setter APIs. The responses registry is evaluator-less and owned by the user object; response helpers are assigned to the same owner. `Sub-Of` alone determines helper transaction ownership; callers are responsible for placing helpers in the owner's linked object graph where required. PR #37 lets the active evaluator resolve and transact on owned helpers through linked paths, without application-level cache lookups. This remains the initial ownership-enforcement slice only: helper creation, owner metadata assignment and owner-link publication are still separate operations, so rollback can still leave a published helper or registry entry. Staging these operations until the owner's outer transaction commits remains outstanding.
+**Progress:** PR #36 adds persisted local-only `Sub-Of` metadata and ONN getter/setter APIs. The responses registry is evaluator-less and owned by the user object; response helpers are assigned to the same owner. `Sub-Of` alone determines helper transaction ownership; callers are responsible for placing helpers in the owner's linked object graph where required. PR #37 lets the active evaluator resolve and transact on owned helpers through linked paths, without application-level cache lookups. PR #38 separates local construction from publication and seeds response helper ownership/Notify metadata before publishing. This is a prerequisite, not atomic publication: the response helper can still be published before the registry link transaction, so rollback can leave an orphan or dangling mapping. Staging helper publication and registry mutation until the owner's outer transaction commits remains outstanding.
 
 **Exit condition:** helpers can be created and mutated by their declared owner, while cross-owner mutation is rejected; callers maintain the required object links and rollback leaves no published artefacts.
 
@@ -168,7 +170,7 @@ Agreed direction:
 
 Questions to resolve against implementation:
 
-- `object_new()` still caches and persists a constructing object immediately; this first lifecycle slice does not defer publication. Decide whether ordinary construction should also be unpublished until activation, or whether deferred publication is needed only for helpers created inside evaluator transactions. A persisted constructing object is intentionally restored as live.
+- `object_new()` remains an eager convenience wrapper, while `object_new_unpublished()` and `object_publish()` expose the separate steps. Decide whether deferred publication is needed only for helpers created inside evaluator transactions, and how publication can be coordinated atomically with the owner's registry update. A persisted constructing object is intentionally restored as live.
 - The policy for local metadata setters such as `object_set_evaluator()`, `object_set_cache()` and `object_set_persist()` once objects are live; these remain separate from property mutation authority.
 - How helper creation, Sub-Of assignment and owner-link publication can be staged together until the owner's outer transaction commits.
 - How local-only `Sub-Of` metadata should be validated against restored ownership graphs and migration failures.

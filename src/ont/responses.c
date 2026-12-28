@@ -31,15 +31,25 @@ bool get_or_make_response_path(object* root,
   if(response_uid) return object_path_is_local(root, path);
   if(!create) return false;
 
-  object* response = object_new(0, 0, (char*)type);
-  if(!response || !object_set_sub_of(response, owner_uid)) return false;
-  if(!object_property_setwise_insert(response, "Notifying", target_uid)) return false;
+  object* response = object_new_unpublished(0, 0, (char*)type);
+  if(!response) return false;
+  if(!object_set_sub_of(response, owner_uid) ||
+     !object_property_setwise_insert(response, "Notifying", target_uid)){
+    object_free(response);
+    return false;
+  }
 
   char new_response_uid[MAX_UID_LEN];
   char* new_uid=object_property(response,"UID");
   if(!is_uid(new_uid) ||
-     !snprintf_ok(new_response_uid,sizeof(new_response_uid),"%s",new_uid))
+     !snprintf_ok(new_response_uid,sizeof(new_response_uid),"%s",new_uid)){
+    object_free(response);
     return false;
+  }
+  if(!object_publish(response)){
+    object_free(response);
+    return false;
+  }
   response_mapping mapping = { key, new_response_uid };
   if(object_transaction_linked(root, "responses", set_response_mapping, &mapping) ==
      OBJECT_TRANSACTION_FAILED) return false;

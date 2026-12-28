@@ -1418,9 +1418,17 @@ static bool try_transaction_helper_from_nested_shadow(object* shadow, void* cont
   return true;
 }
 
+static char unpublished_helper_alert_uid[MAX_UID_LEN];
+static bool unpublished_helper_alert_seen=false;
+
 static bool evaluate_transaction_helper_owner(object* shadow, void* context){
   helper_transaction_request* request=(helper_transaction_request*)context;
-  if(!request) return true;
+  if(!request){
+    char* alerted=object_property(shadow,"Alerted");
+    if(alerted && !strcmp(alerted,unpublished_helper_alert_uid))
+      unpublished_helper_alert_seen=true;
+    return true;
+  }
   if(object_property_set(shadow,"self-edit","yes")==OBJECT_EDIT_FAILED)
     return false;
   request->direct_result=object_transaction(request->helper,
@@ -1810,6 +1818,46 @@ void test_transactions(){
 
   char* owner_a_uid=object_property(owner_a,"UID");
   char* owner_b_uid=object_property(owner_b,"UID");
+
+  object* unpublished_helper=object_new_unpublished(0,0,"helper object");
+  tests_assert(unpublished_helper!=0,
+               "can construct a helper without publishing it");
+  if(!unpublished_helper) return;
+  char* unpublished_uid=object_property(unpublished_helper,"UID");
+  tests_assert(!object_is_live(unpublished_helper),
+               "unpublished helper remains in the constructing phase");
+  tests_assert(!onn_get_from_cache(unpublished_uid),
+               "unpublished helper is absent from the object cache");
+  tests_assert(!object_activate(unpublished_helper),
+               "unpublished helper cannot be activated");
+  tests_assert(object_set_sub_of(unpublished_helper,owner_a_uid),
+               "can assign ownership before helper publication");
+  tests_assert(object_property_set(unpublished_helper,"seeded","before-publish")==
+               OBJECT_EDIT_CHANGED,
+               "can seed an unpublished helper");
+  tests_drain_onn();
+  unpublished_helper_alert_seen=false;
+  snprintf(unpublished_helper_alert_uid,sizeof(unpublished_helper_alert_uid),
+           "%s",unpublished_uid);
+  tests_assert(object_property_setwise_insert(
+                 unpublished_helper,"Notifying",owner_a_uid)==OBJECT_EDIT_CHANGED,
+               "can seed a Notify relationship before helper publication");
+  tests_assert(!onn_has_pending_evaluator_work(),
+               "unpublished helper does not send its Notify relationship");
+  tests_assert(!onn_get_from_cache(unpublished_uid),
+               "seeding helper metadata does not publish it");
+  tests_assert(object_publish(unpublished_helper),
+               "can publish a fully seeded helper");
+  tests_assert(onn_has_pending_evaluator_work(),
+               "publishing helper activates its seeded Notify relationship");
+  tests_drain_onn();
+  tests_assert(unpublished_helper_alert_seen,
+               "publication notifies the helper's seeded observer");
+  tests_assert(onn_get_from_cache(unpublished_uid)==unpublished_helper,
+               "published helper becomes addressable through the cache");
+  tests_assert_equal(object_get_sub_of(unpublished_helper),owner_a_uid,
+                     "helper ownership is retained through publication");
+
   char* helper_a_uid=object_property(helper_a,"UID");
   char* helper_b_uid=object_property(helper_b,"UID");
   char* helper_registry_uid=object_property(helper_registry,"UID");
