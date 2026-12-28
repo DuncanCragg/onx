@@ -365,6 +365,11 @@ static bool recv_observe(uint16_t len, char* chansub){
   observe obs = observe_from_text(recv_buff);
 
   if(!obs.uid) return false;
+  if(!strcmp(obs.uid, ONN_LOCAL_ROOT_UID)){
+    mem_freestr(obs.uid);
+    mem_freestr(obs.dev);
+    return false;
+  }
 
   log_recv("ONP recv", len, chansub, 0, obs);
 
@@ -383,6 +388,7 @@ static bool recv_object(uint16_t len, char* chansub){
 
   char* uid = object_property(n, "UID");     if(!uid){ object_free(n); return false; }
   char* dev = object_property(n, "Devices"); if(!dev){ object_free(n); return false; }
+  if(!strcmp(uid, ONN_LOCAL_ROOT_UID)){                object_free(n); return false; }
 
   log_recv("ONP recv", len, chansub, n, (observe){0,0});
 
@@ -485,6 +491,7 @@ void set_pending_obj(char* channel, properties* pending_obj, char* uid, char* ch
 }
 
 void onp_send_observe(char* uid, char* device) {
+  if(!uid || !strcmp(uid, ONN_LOCAL_ROOT_UID)) return;
   char* chansub = chansub_of_device(device);
   if(onp_channel_serial) set_pending_obs("serial", serial_pending_obs, uid, chansub);
   if(onp_channel_radio)  set_pending_obs("radio",  radio_pending_obs,  uid, chansub);
@@ -493,6 +500,7 @@ void onp_send_observe(char* uid, char* device) {
 
 // REVISIT device<s>?? and send for each chansub in above and below
 void onp_send_object(char* uid, char* device) {
+  if(!uid || !strcmp(uid, ONN_LOCAL_ROOT_UID)) return;
   if(!onp_channel_forward && !is_local(uid)) return;
   char* chansub = chansub_of_device(device);
   if(onp_channel_serial) set_pending_obj("serial", serial_pending_obj, uid, chansub);
