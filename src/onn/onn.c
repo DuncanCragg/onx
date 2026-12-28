@@ -2627,7 +2627,7 @@ static bool persistence_mounted(void){
 }
 
 static bool discard_nonlocal_local_root(void){
-  onn_persist_flush();
+  if(objects_to_save) properties_del(objects_to_save, ONN_LOCAL_ROOT_UID);
   if(persistence_mounted()){
     int rc=database_delete(ds, ONN_LOCAL_ROOT_UID);
     if(rc!=DB_OK){
@@ -2636,7 +2636,6 @@ static bool discard_nonlocal_local_root(void){
       return false;
     }
   }
-  if(objects_to_save) properties_del(objects_to_save, ONN_LOCAL_ROOT_UID);
   remove_to_notify(ONN_LOCAL_ROOT_UID);
   object_free(properties_del(objects_cache, ONN_LOCAL_ROOT_UID));
   return true;
