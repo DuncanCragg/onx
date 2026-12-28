@@ -2756,6 +2756,135 @@ bool add_to_cache(object* n) {
   return true;
 }
 
+static bool transaction_staged_objects_prepare(object* owner,
+                                               transaction_context* context){
+  if(!owner || !context) return false;
+  for(staged_object* staged=context->staged_objects; staged; staged=staged->next){
+    object* working=staged->working;
+    if(!working || !is_uid(value_string(working->uid))) return false;
+    if(staged->target){
+      object* target=staged->target;
+      if(!target->published || properties_get(objects_cache,value_string(target->uid))!=target ||
+         target->evaluator || !target->sub_of ||
+         !value_equal(target->sub_of,owner->uid) ||
+         !value_equal(target->uid,working->uid))
+        return false;
+      staged->properties_changed=
+        !properties_same_order(target->properties,working->properties);
+      staged->notifies_changed=
+        !list_vals_equal(target->notifies,working->notifies);
+      staged->timer_changed=staged->context.timer_revision!=0;
+      staged->notify_realert=transaction_notify_realert_effective(
+        target->notifies,working->notifies,0,staged->context.notify_actions);
+      bool timer_needs_save=staged->timer_changed &&
+        (staged->context.timer_action==TRANSACTION_TIMER_ZERO ||
+         staged->context.timer_action==TRANSACTION_TIMER_STOP);
+      staged->save_and_notify=staged->properties_changed || timer_needs_save ||
+                              staged->context.timer_expired;
+      if(staged->save_and_notify && object_is_local(target)){
+        int32_t version=value_int32(target->version);
+        if(version==INT32_MAX) return false;
+        staged->next_version=value_new_fmt("%ld",(long)version+1);
+        if(!staged->next_version) return false;
+      }
+    }
+    else{
+      if(working->published || working->live || working->evaluator ||
+         !working->sub_of || !value_equal(working->sub_of,owner->uid) ||
+         properties_get(objects_cache,value_string(working->uid)))
+        return false;
+    }
+    for(staged_object* other=staged->next; other; other=other->next)
+      if(value_equal(working->uid,other->working->uid)) return false;
+  }
+
+  for(staged_object* staged=context->staged_objects; staged; staged=staged->next){
+    if(staged->target) continue;
+    if(!add_to_cache(staged->working)){
+      for(staged_object* rollback=context->staged_objects; rollback; rollback=rollback->next){
+        if(!rollback->added_to_cache) continue;
+        properties_del(objects_cache,value_string(rollback->working->uid));
+        rollback->working->published=false;
+        rollback->added_to_cache=false;
+      }
+      for(staged_object* cleanup=context->staged_objects; cleanup; cleanup=cleanup->next){
+        value_free(cleanup->next_version);
+        cleanup->next_version=0;
+      }
+      return false;
+    }
+    staged->added_to_cache=true;
+  }
+  return true;
+}
+
+static void transaction_staged_objects_commit(object* owner,
+                                              transaction_context* context){
+  if(!owner || !context) return;
+  staged_object* staged=context->staged_objects;
+  for(staged_object* item=staged; item; item=item->next){
+    object* working=item->working;
+    if(item->target){
+      object* target=item->target;
+      properties_free(target->properties,true);
+      target->properties=working->properties;
+      working->properties=0;
+      value_free(target->timer);
+      target->timer=working->timer;
+      working->timer=0;
+      list_free(target->notifies,true);
+      target->notifies=working->notifies;
+      working->notifies=0;
+      if(item->next_version){
+        value* previous=target->version;
+        target->version=item->next_version;
+        item->next_version=0;
+        value_free(previous);
+      }
+    }
+    else{
+      working->transaction=0;
+      working->live=true;
+    }
+  }
+
+  for(staged_object* item=staged; item; item=item->next){
+    object* working=item->working;
+    if(item->target){
+      object* target=item->target;
+      if(item->timer_changed)
+        commit_transaction_timer(target,item->context.timer_action);
+      if(item->notifies_changed) persistence_save(target,true);
+      commit_transaction_notify_actions(target,item->context.notify_actions);
+      if(item->save_and_notify) persist_and_notify(target);
+    }
+    else{
+      persistence_save(working,true);
+      for(size_t i=1; i<=list_size(working->notifies); i++)
+        set_to_notify(list_get_n(working->notifies,i),0,working->uid,0);
+      if(working->timer) run_timer(working);
+    }
+  }
+
+  context->staged_objects=0;
+  while(staged){
+    staged_object* next=staged->next;
+    if(staged->target){
+      staged->working->transaction=0;
+      object_free(staged->working);
+    }
+    else{
+      staged->working->transaction=0;
+      staged->working=0;
+    }
+    value_free(staged->next_version);
+    list_free(staged->context.notify_actions,true);
+    transaction_staged_objects_discard(staged->context.staged_objects);
+    mem_free(staged);
+    staged=next;
+  }
+}
+
 void onn_clear_cache(){
   onn_persist_flush();
   properties_clear(objects_cache, false);
