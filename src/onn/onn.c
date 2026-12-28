@@ -928,7 +928,7 @@ static bool set_timer(object* n, char* timer) {
 
 static void run_timer(object* n){
   char* e; uint32_t tm=strtol(value_string(n->timer),&e,10);
-  if(!*e && n->published) set_to_notify(n->uid, 0, 0, time_ms()+tm);
+  if(!*e) set_to_notify(n->uid, 0, 0, time_ms()+tm);
 }
 
 static bool zero_timer(object* n) {
