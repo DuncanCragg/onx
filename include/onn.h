@@ -68,11 +68,11 @@ typedef struct {
 object* object_new(char* uid, char* evaluator, char* is);
 
 /** Construct a local object without inserting it into the ONN cache or
-    persistence. The caller owns it until publication succeeds or it is freed. */
+    persistence. The caller owns the object until publication or explicit free. */
 object* object_new_unpublished(char* uid, char* evaluator, char* is);
 
 /** Publish a locally constructed, unpublished object into the ONN cache and
-    persistence. Publication is one-way; the object must still be constructing. */
+    persistence. On success ONN owns the object; it must still be constructing. */
 bool object_publish(object* n);
 
 /** create a new local Object from text. */
