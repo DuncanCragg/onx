@@ -173,4 +173,3 @@ Questions to resolve against implementation:
 - `object_new()` remains an eager convenience wrapper, while `object_new_unpublished()` and `object_publish()` expose the separate steps. Decide whether deferred publication is needed only for helpers created inside evaluator transactions, and how publication can be coordinated atomically with the owner's registry update. A persisted constructing object is intentionally restored as live.
 - How helper creation, Sub-Of assignment and owner-link publication can be staged together until the owner's outer transaction commits.
 - How local-only `Sub-Of` metadata should be validated against restored ownership graphs and migration failures.
-- Which existing metadata setters should be available during construction and which require a dedicated ONN operation once live.
