@@ -3,6 +3,7 @@
 
 #include <lib/tests.h>
 #include <onn.h>
+#include "../onn/onn-internal.h"
 #include <onr.h>
 #include <ont.h>
 
