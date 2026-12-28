@@ -49,6 +49,8 @@ static object* onn_get_from_cache(char* uid);
 static bool    add_to_cache_and_persist(object* n);
 static object* find_object(char* uid, char* nuid, bool notify);
 static item*   property_item(object* n, char* path, object* t, bool notify);
+static item*   read_item(object* n, char* path, bool notify);
+static void    check_read(object* n, char* path);
 static item*   nested_property_item(object* n, char* path, object* t, bool notify);
 static object_edit_result object_property_edit(object* n, char* path, char* val, uint8_t mode);
 static object_edit_result nested_property_edit(object* n, char* path, uint16_t index, char* val, uint8_t mode);
@@ -564,12 +566,13 @@ char* object_get_persist(object* n){
 static char* object_property_observe(object* n, char* path, bool notify) {
   if(!n) return 0;
   if(!strcmp(path, "UID"))     return value_string(n->uid);
+  check_read(n,path);
   if(!strcmp(path, "Ver"))     return value_string(n->version);
   if(!strcmp(path, "Timer"))   return value_string(n->timer);
   if(!strcmp(path, "Devices")) return value_string(list_get_n(n->devices, 1));
                      // REVISIT Device<s> but only returns the first!!
 
-  item* i=property_item(n,path,n,notify);
+  item* i=read_item(n,path,notify);
   if(i && i->type==ITEM_VALUE) return value_string((value*)i);
   if(i && i->type==ITEM_LIST){
     item* j=list_get_n((list*)i,1);
@@ -621,7 +624,7 @@ char* object_property_values_into(object* n, char* path,
   if(!buffer || !size) return 0;
   buffer[0]=0;
 
-  item* i=property_item(n,path,n,true);
+  item* i=read_item(n,path,true);
   if(!i) return 0;
 
   if(i->type==ITEM_VALUE){
@@ -656,6 +659,11 @@ char* object_property_values_into(object* n, char* path,
     return have_value? buffer: 0;
   }
   return 0;
+}
+
+item* read_item(object* n, char* path, bool notify) {
+  check_read(n,path);
+  return property_item(n,path,n,notify);
 }
 
 item* property_item(object* n, char* path, object* t, bool notify) {
@@ -751,7 +759,7 @@ int32_t object_pathpair_int32(object* n, char* path1, char* path2){
 }
 
 uint16_t object_property_length(object* n, char* path) {
-  item* i=property_item(n,path,n,true);
+  item* i=read_item(n,path,true);
   if(!i) return 0;
   switch(i->type){
     case ITEM_VALUE:      return 1;
@@ -769,7 +777,7 @@ uint16_t object_pathpair_length(object* n, char* path1, char* path2){
 
 char* object_property_get_n(object* n, char* path, uint16_t index) {
   item* v=0;
-  item* i=property_item(n,path,n,true);
+  item* i=read_item(n,path,true);
   if(!i) return 0;
   switch(i->type){
     case ITEM_LIST: { v=list_get_n((list*)i,index); break; }
@@ -787,7 +795,7 @@ char* object_pathpair_get_n(object* n, char* path1, char* path2, uint16_t index)
 }
 
 int16_t object_property_size(object* n, char* path) {
-  item* i=property_item(n,path,n,true);
+  item* i=read_item(n,path,true);
   if(!i) return -1;
   switch(i->type){
     case ITEM_PROPERTIES: {
@@ -805,7 +813,7 @@ int16_t object_property_size(object* n, char* path) {
 
 char* object_property_key(object* n, char* path, uint16_t index) {
   char* key=0;
-  item* i=property_item(n,path,n,true);
+  item* i=read_item(n,path,true);
   if(!i) return 0;
   switch(i->type){
     case ITEM_PROPERTIES: {
@@ -836,7 +844,7 @@ char* object_property_key_esc(object* n, char* path, uint16_t index,
 
 char* object_property_val(object* n, char* path, uint16_t index) {
   item* v=0;
-  item* i=property_item(n,path,n,true);
+  item* i=read_item(n,path,true);
   if(!i) return 0;
   switch(i->type){
     case ITEM_PROPERTIES: {
@@ -856,7 +864,7 @@ char* object_property_val(object* n, char* path, uint16_t index) {
 
 static bool object_property_is_observe(object* n, char* path, char* expected, bool notify) {
   if(!n) return false;
-  item* i=property_item(n,path,n,notify);
+  item* i=read_item(n,path,notify);
   if(!i) return (!expected || !*expected);
   if(i->type==ITEM_VALUE){
     return expected && value_is((value*)i, expected);
@@ -880,7 +888,7 @@ bool object_pathpair_is(object* n, char* path1, char* path2, char* expected){
 
 static bool object_property_contains_observe(object* n, char* path, char* expected, bool notify) {
   if(!n) return false;
-  item* i=property_item(n,path,n,notify);
+  item* i=read_item(n,path,notify);
   if(!i) return (!expected || !*expected);
   if(i->type==ITEM_VALUE){
     return expected && value_is((value*)i, expected);
@@ -1181,7 +1189,7 @@ object_edit_result object_property_copy(object* n, char* source_path, char* dest
     NOT_IN_EVAL(n, "Editing", "E!", destination_path, source_path)
     return OBJECT_EDIT_FAILED;
   }
-  item* source=property_item(n,source_path,n,true);
+  item* source=read_item(n,source_path,true);
   if(!item_is_type(source,ITEM_VALUE) && !item_is_type(source,ITEM_LIST))
     return OBJECT_EDIT_FAILED;
   item* replacement=item_copy(source);
@@ -1244,8 +1252,8 @@ object_edit_result object_property_set_values(object* n, char* path,
    resolve to the same value; two absent properties also compare equal. */
 bool object_property_values_equal(object* n, char* path1, char* path2){
   if(!n || !path1 || !path2) return false;
-  item* left=property_item(n,path1,n,true);
-  item* right=property_item(n,path2,n,true);
+  item* left=read_item(n,path1,true);
+  item* right=read_item(n,path2,true);
   if(!left || !right) return left==right;
 
   size_t left_size=property_value_count(left);
@@ -2124,6 +2132,15 @@ static bool object_transaction_is_active(object* target){
   for(active_transaction* run=active_transactions; run; run=run->previous)
     if(value_equal(run->target->uid,target->uid)) return true;
   return false;
+}
+
+void check_read(object* n, char* path){
+  if(!active_evaluators || !n || !n->live || !strcmp(path,"UID")) return;
+  if(value_equal(active_evaluators->target->uid,n->uid) ||
+     evaluator_owns_helper(n)) return;
+  log_write("READ-AUTH: %s read '%s' of %s\n",
+            value_string(active_evaluators->target->uid), path,
+            value_string(n->uid));
 }
 
 object_transaction_result object_transaction(
