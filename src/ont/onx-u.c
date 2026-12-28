@@ -58,7 +58,6 @@ static char* message3uid;
 static char* chatgroupuid;
 
 object* user;
-object* responses;
 
 // -----------------------------------------------------
 
@@ -143,6 +142,7 @@ void init_onx(){
 #endif
   onn_set_evaluators("eval_about",     evaluate_about_in, 0);
 
+  object* responses;
   object* battery;
   object* touch;
   object* motion;
@@ -359,7 +359,6 @@ void init_onx(){
     touchuid     = object_property(uid_0, "touch");
 
     user      = onn_get_from_cache(useruid);
-    responses = onn_get_from_cache(responsesuid);
   }
 
   /* Activation and these startup requests coalesce for objects which

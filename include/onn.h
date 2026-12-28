@@ -91,7 +91,15 @@ bool object_activate_with_data(object* n, void* data);
 /** Query whether an object has entered its live phase. */
 bool object_is_live(object* n);
 
-/** re-set or clear the evaluator callback. */
+/** The local configuration setters object_set_evaluator(),
+    object_set_cache() and object_set_persist() operate on canonical object
+    pointers, not transaction shadows. They are privileged ONN control-plane
+    operations rather than property edits: they may be used while constructing
+    or live, apply immediately, and are not part of evaluator transaction
+    commit or rollback. Changes to published objects queue persistence of the
+    updated metadata. */
+
+/** Set or clear the local evaluator callback without queuing an evaluation. */
 void object_set_evaluator(object* n, char* evaluator);
 
 /** Assign immutable, persisted local ownership to an evaluator-less local helper.
@@ -101,16 +109,13 @@ bool object_set_sub_of(object* n, char* owner_uid);
 /** Return the helper's direct evaluator-owner UID, or null. */
 char* object_get_sub_of(object* n);
 
-/** set/unset flag to kick the Object on restart.
-  * Cache: keep-active */
+/** Set or unset the Cache: keep-active restart flag. */
 void object_set_cache(object* n, char* cache);
 
 /** read Cache: (keep-active) flag. */
 char* object_get_cache(object* n);
 
-/** set flag to determine persistence policy.
-  * Persist: async
-  * can be "none", "async" or "sync" (one day). */
+/** Set the persistence policy: "none", "async" or "sync". */
 void object_set_persist(object* n, char* persist);
 
 /** read persist prop */

@@ -61,9 +61,9 @@ The property mutation API family funnels through `object_property_edit()` or rel
 
 The evaluator stack records the live object currently being evaluated, while callbacks receive a transaction shadow. Mutation authority is bound to the top active evaluator's target UID, so the original object and its transaction shadows share identity without allowing an outer evaluator frame to retain authority during a nested evaluator run. An active-transaction stack also rejects a second outer transaction on the same UID while its current callback is still running; nested savepoints on the transaction shadow remain valid.
 
-The local metadata setters `object_set_evaluator()`, `object_set_cache()` and `object_set_persist()` are separate from ordinary property mutation and reject calls on transaction shadows. They will need an explicit policy under the lifecycle model.
+The local metadata setters `object_set_evaluator()`, `object_set_cache()` and `object_set_persist()` are privileged ONN control-plane operations, not ordinary property mutations. They operate on canonical object pointers in either the constructing or live phase, reject transaction shadows, and apply immediately outside evaluator transaction commit/rollback. Changes to published objects queue persistence of the updated metadata.
 
-Existing ONN tests cover transaction commit/rollback, nested savepoints, linked observations during savepoints, and evaluator abort semantics. The current branch adds tests for live unobserved objects, self-mutation, cross-object rejection at both outer and nested transaction depths, detached-helper authority via `Sub-Of`, and persistence/network treatment of `Sub-Of`.
+Existing ONN tests cover transaction commit/rollback, nested savepoints, linked observations during savepoints, evaluator abort semantics, and local metadata setter behaviour on canonical objects versus transaction shadows. The current branch adds tests for live unobserved objects, self-mutation, cross-object rejection at both outer and nested transaction depths, detached-helper authority via `Sub-Of`, and persistence/network treatment of `Sub-Of`.
 
 ### Direct mutation call-site classification
 
@@ -79,11 +79,11 @@ No additional production path that writes an unrelated evaluator-bearing object 
 
 ### Global application object pointers
 
-`src/ont/onx-u.c` defines `object* user` and `object* responses`; `src/ont/onx-u.h` exports them.
+`src/ont/onx-u.c` defines the global `object* user`, exported by `src/ont/onx-u.h`.
 
 The `user` pointer is not merely a convenient cache of the user object. `evaluate_user_2d()` temporarily rebinds it to the evaluator's transaction shadow while the UI evaluator runs, then restores the previous pointer. Several `user-2d*.c` helpers rely on this implicit evaluator context. Removing the global therefore needs a deliberate way to pass or obtain the current user shadow; replacing reads with a UID lookup alone will not preserve write behaviour.
 
-The `responses` pointer is used by `src/ont/responses.c` as a registry mapping keys to response UIDs. Startup records the responses UID on the user and in the `uid-0` configuration object. The registry is created without an evaluator and assigned directly to the user evaluator through `Sub-Of`.
+The global `responses` pointer has been removed. Startup keeps its construction reference local to `init_onx()`; subsequent application lookups and test helper lookups resolve the registry through the user's `responses` link. Tests retain a function-local registry pointer for direct assertions. Startup still records the registry UID on the user and in the `uid-0` configuration object, and assigns its local ownership through `Sub-Of`.
 
 ## Stages
 
@@ -152,6 +152,8 @@ The `responses` pointer is used by `src/ont/responses.c` as a registry mapping k
 
 ### 6. Remove global object pointers
 
+**Progress:** The global `responses` pointer has been removed from startup and test interfaces. Startup retains a local construction reference, and subsequent lookups traverse the user's `responses` link. The global `user` pointer and its temporary evaluator-shadow rebinding remain outstanding.
+
 - Replace the global `object* user` and `object* responses` with ordinary object links.
 - Migrate all consumers and remove the globals and their special handling.
 - Preserve access to the active user evaluator shadow without a process-global pointer.
@@ -173,5 +175,6 @@ Agreed direction:
 Questions to resolve against implementation:
 
 - The policy for local metadata setters such as `object_set_evaluator()`, `object_set_cache()` and `object_set_persist()` once objects are live; these remain separate from property mutation authority.
+- `object_new()` remains an eager convenience wrapper, while `object_new_unpublished()` and `object_publish()` expose the separate steps. Decide whether deferred publication is needed only for helpers created inside evaluator transactions, and how publication can be coordinated atomically with the owner's registry update. A persisted constructing object is intentionally restored as live.
+- How helper creation, Sub-Of assignment and owner-link publication can be staged together until the owner's outer transaction commits.
 - How local-only `Sub-Of` metadata should be validated against restored ownership graphs and migration failures.
-- Which existing metadata setters should be available during construction and which require a dedicated ONN operation once live.

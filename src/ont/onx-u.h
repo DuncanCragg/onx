@@ -15,7 +15,6 @@ extern char* buttonuid;
 extern char* batteryuid;
 
 extern object* user;
-extern object* responses;
 
 extern volatile bool button_pressed;
 extern bool face_on;

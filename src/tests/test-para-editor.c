@@ -64,9 +64,10 @@ static int para_test_retry_delta_b=0;
 static object* para_test_local_conflict=0;
 
 static object* test_para_edit_intent_lookup(char* target_uid) {
-  char key[MAX_UID_LEN + 32];
-  if(!snprintf_ok(key,sizeof(key),"para-edit-intent-%s",target_uid)) return 0;
-  char* uid=responses? object_property(responses,key): 0;
+  char path[MAX_UID_LEN + 48];
+  if(!snprintf_ok(path,sizeof(path),"responses:para-edit-intent-%s",target_uid))
+    return 0;
+  char* uid=user? object_property(user,path): 0;
   return uid? onn_get_from_cache(uid): 0;
 }
 
@@ -245,7 +246,8 @@ static bool evaluate_para_test_driver(object* shadow, void* context){
       if(!snprintf_ok(key,sizeof(key),"para-edit-intent-%s",action->uid)) break;
       snprintf(local_uid,sizeof(local_uid),"%s",object_property(local,"UID"));
       para_test_response_mapping mapping={key,local_uid};
-      if(object_transaction(responses,set_para_test_response_mapping,&mapping)==
+      if(object_transaction_linked(user,"responses",
+                                    set_para_test_response_mapping,&mapping)==
          OBJECT_TRANSACTION_FAILED) break;
       para_test_local_conflict=local;
       break;
@@ -519,7 +521,7 @@ void run_para_editor_tests(void) {
   snprintf(para_test_driver_uid,sizeof(para_test_driver_uid),"%s",
            object_property(para_test_driver,"UID"));
   useruid = object_property(user, "UID");
-  responses = object_new(0, 0, "user responses");
+  object* responses = object_new(0, 0, "user responses");
   char* responses_uid=object_property(responses,"UID");
   tests_assert(object_set_sub_of(responses,useruid),
                "response registry is owned by the test user");
