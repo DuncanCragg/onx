@@ -78,9 +78,9 @@ void startup_core0_init(){
   object* uid_0 = onn_uid_0();
   if(!uid_0){
 
-    battery=object_new(0, "eval_battery", "battery",  4);
-    bcs    =object_new(0, "eval_bcs",     "bcs",     10);
-    gamepad=object_new(0, "eval_gamepad", "gamepad", 10);
+    battery=object_new(0, "eval_battery", "battery");
+    bcs    =object_new(0, "eval_bcs",     "bcs");
+    gamepad=object_new(0, "eval_gamepad", "gamepad");
 
     batteryuid =object_property(battery, "UID");
     bcsuid     =object_property(bcs, "UID");
@@ -97,7 +97,8 @@ void startup_core0_init(){
     object_property_add(onn_device_object, "io", bcsuid);
     object_property_add(onn_device_object, "io", gamepaduid);
 
-    uid_0=object_new("uid-0", 0, "config", 10);
+    uid_0=object_new("uid-0", 0, "config");
+
     object_property_set(uid_0, "battery", batteryuid);
     object_property_set(uid_0, "bcs",     bcsuid);
     object_property_set(uid_0, "gamepad", gamepaduid);
