@@ -2867,8 +2867,6 @@ static bool transaction_staged_objects_prepare(object* owner,
         rollback->working->published=false;
         rollback->added_to_cache=false;
       }
-      for(staged_object* cleanup=context->staged_objects; cleanup; cleanup=cleanup->next){
-      }
       return false;
     }
     staged->added_to_cache=true;
