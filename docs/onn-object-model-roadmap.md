@@ -172,7 +172,6 @@ Agreed direction:
 
 Questions to resolve against implementation:
 
-- `object_new()` remains an eager convenience wrapper, while `object_new_unpublished()` and `object_publish()` expose the separate steps. Helper publication is intentionally eager and separate from registry mutation. A persisted constructing object is intentionally restored as live.
 - The policy for local metadata setters such as `object_set_evaluator()`, `object_set_cache()` and `object_set_persist()` once objects are live; these remain separate from property mutation authority.
 - How local-only `Sub-Of` metadata should be validated against restored ownership graphs and migration failures.
 - Which existing metadata setters should be available during construction and which require a dedicated ONN operation once live.
