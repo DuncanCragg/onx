@@ -631,9 +631,9 @@ void run_para_editor_tests(void) {
                "response helper is observed through the registry's linked path");
   tests_assert(tests_has_notify(intent, para_uid),
                "submitted paragraph intent subscribes its target");
-  tests_assert(object_property_contains(intent, "is", "para") &&
-               object_property_contains(intent, "is", "edit") &&
-               object_property_contains(intent, "is", "intent"),
+  tests_assert(object_property_contains(intent, "type", "para") &&
+               object_property_contains(intent, "type", "edit") &&
+               object_property_contains(intent, "type", "intent"),
                "paragraph request type is para edit intent");
   tests_assert_equal(object_property(intent, "target-uid"), para_uid,
                      "semantic request identifies its target with target-uid");
@@ -1087,7 +1087,7 @@ void run_para_editor_tests(void) {
      observable. ONN must hand the intent to ONP for the owner and leave it
      pending on this device until the owner's updated paragraph comes back. */
   object* offline_para=object_new_from(
-    "UID: uid-para-offline-target Ver: 1 Devices: uid-offline-owner Eval: eval_para_editor_test is: para editable ver-edit: 1 text: cat sat mat");
+    "UID: uid-para-offline-target Ver: 1 Devices: uid-offline-owner Eval: eval_para_editor_test type: para editable ver-edit: 1 text: cat sat mat");
   tests_assert(offline_para && object_is_remote(offline_para),
                "offline paragraph fixture is a remote replica");
   if(offline_para) {
@@ -1128,9 +1128,9 @@ void run_para_editor_tests(void) {
                          "response index creation commits once");
   tests_assert_equal_num(object_property_int32(bcs_rule, "Ver"), 2,
                          "multi-field edit-rule request commits once");
-  tests_assert(object_property_contains(bcs_rule, "is", "bcs") &&
-               object_property_contains(bcs_rule, "is", "edit") &&
-               object_property_contains(bcs_rule, "is", "rule"),
+  tests_assert(object_property_contains(bcs_rule, "type", "bcs") &&
+               object_property_contains(bcs_rule, "type", "edit") &&
+               object_property_contains(bcs_rule, "type", "rule"),
                "generic BCS request type is bcs edit rule");
   tests_assert_equal(object_property(bcs_rule, "uid-match"), bcs_uid,
                      "generic edit rule matches target UID metadata");

@@ -63,13 +63,13 @@ typedef struct {
 /** create a new local Object.
     uid:       if any (will generate one otherwise)
     evaluator: name of callback function, set in onn_set_evaluators(), to get and set values on this Object
-    is:        string type name (e.g. "light", "button")
+    type:        string type name (e.g. "light", "button")
  */
-object* object_new(char* uid, char* evaluator, char* is);
+object* object_new(char* uid, char* evaluator, char* type);
 
 /** Construct a local object without inserting it into the ONN cache or
     persistence. The caller owns the object until publication or explicit free. */
-object* object_new_unpublished(char* uid, char* evaluator, char* is);
+object* object_new_unpublished(char* uid, char* evaluator, char* type);
 
 /** Publish a locally constructed, unpublished object into the ONN cache and
     persistence. On success ONN owns the object; it must still be constructing. */

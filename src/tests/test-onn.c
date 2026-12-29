@@ -43,29 +43,29 @@ void test_object_set_up() {
   tests_assert(      strlen(random_uid_2)==23,                "UID generation returns long string");
   tests_assert(      strcmp(random_uid_1, random_uid_2),      "UID generation creates unique UIDs");
 
-  tests_assert(      object_property_length(  nr, "is")==2,           "property 'is' is a list of 2 items");
-  tests_assert_equal(object_property(         nr, "is"), "random",    "pull off 1st value in list" );
-  tests_assert(      object_property_contains(nr, "is",    "random"), "object_new parses 'is' first list item" );
-  tests_assert(      object_property_contains(nr, "is",    "uid"   ), "object_new parses 'is' first list item" );
-  tests_assert_equal(object_property(         nr, "is:1"), "random",  "object_new parses 'is' first list item" );
-  tests_assert_equal(object_property_get_n(   nr, "is", 1),"random",  "object_new parses 'is' first list item passing index" );
-  tests_assert(      object_property_is(      nr, "is:1",  "random"), "object_new parses 'is' first list item" );
-  tests_assert(      object_property_is(      nr, "is:2",  "uid"),    "object_new parses 'is' second list item" );
-  tests_assert(     !object_property(         nr, "is:1:"),           "cannot end in :" );
-  tests_assert(     !object_property_is(      nr, "is:2:",  "uid"),   "cannot end in :" );
+  tests_assert(      object_property_length(  nr, "type")==2,           "property 'type' is a list of 2 items");
+  tests_assert_equal(object_property(         nr, "type"), "random",    "pull off 1st value in list" );
+  tests_assert(      object_property_contains(nr, "type",    "random"), "object_new parses 'type' first list item" );
+  tests_assert(      object_property_contains(nr, "type",    "uid"   ), "object_new parses 'type' first list item" );
+  tests_assert_equal(object_property(         nr, "type:1"), "random",  "object_new parses 'type' first list item" );
+  tests_assert_equal(object_property_get_n(   nr, "type", 1),"random",  "object_new parses 'type' first list item passing index" );
+  tests_assert(      object_property_is(      nr, "type:1",  "random"), "object_new parses 'type' first list item" );
+  tests_assert(      object_property_is(      nr, "type:2",  "uid"),    "object_new parses 'type' second list item" );
+  tests_assert(     !object_property(         nr, "type:1:"),           "cannot end in :" );
+  tests_assert(     !object_property_is(      nr, "type:2:",  "uid"),   "cannot end in :" );
 
   onn_set_evaluators("eval_default", evaluate_setup, 0);
   object* n1=object_new("uid-1", "eval_default", "setup");
-  // UID: uid-1  is: setup
+  // UID: uid-1  type: setup
   tests_assert(      n1,                                     "object_new created an object");
   tests_assert(     !object_is_live(n1),                      "new local object starts in construction state");
   tests_assert(      onn_test_get_object("uid-1")==n1,        "onn_test_get_object can find uid-1");
   tests_assert(     !onn_test_get_object("uid-2"),            "onn_test_get_object can't find uid-2");
 
   tests_assert(      object_property_is(    n1, "UID", "uid-1"),  "object_new saves uid as a (virtual) property");
-  tests_assert_equal(object_property(       n1, "is"), "setup",   "object_property returns 'is'" );
-  tests_assert(      object_property_is(    n1, "is",  "setup"),  "object_property_is says 'is' is 'setup'");
-  tests_assert_equal_num(object_property_length(n1, "is"), 1,     "property 'is' is a single value");
+  tests_assert_equal(object_property(       n1, "type"), "setup",   "object_property returns 'type'" );
+  tests_assert(      object_property_is(    n1, "type",  "setup"),  "object_property_is says 'type' is 'setup'");
+  tests_assert_equal_num(object_property_length(n1, "type"), 1,     "property 'type' is a single value");
 
                     object_property_set(           n1, "state", "good");
   tests_assert(     !object_is_live(n1),                      "initial property edits do not activate an object");
@@ -83,7 +83,7 @@ void test_object_set_up() {
   tests_assert(      object_property_length(        n1, "state")==1,      "property 'state' is a single value");
   tests_assert(      object_property_length(        n1, "banana")==0,     "property 'banana' is empty");
   tests_assert(      object_property_size(          n1, "state")== -1,    "property 'state' is not a properties");
-  // UID: uid-1  is: setup  state: good
+  // UID: uid-1  type: setup  state: good
                     object_property_add(           n1, "state", "mostly");
   tests_assert(     !object_property_is(            n1, "state", "good"),   "object_property_is says 'state' is not all 'good'");
   tests_assert(      object_property_contains(      n1, "state", "good"),   "object_property_contains says it is 'good'");
@@ -109,11 +109,11 @@ void test_object_set_up() {
 
   tests_assert_equal_num(object_property_length(  n1, "state"), 2,   "property 'state' is now a list of two");
   tests_assert_equal_num(object_property_size(    n1, "state"),  -1, "property 'state' is not a properties");
-  // UID: uid-1  is: setup  state: good mostly
+  // UID: uid-1  type: setup  state: good mostly
   tests_assert(          object_property_add(     n1, "1", "a"),  "can add new property");
   tests_assert_equal_num(object_property_length(  n1, "1"), 1,    "property '1' is a single value");
   tests_assert(          object_property_size(    n1, "1")== -1,  "not a properties");
-  // UID: uid-1  is: setup  state: good mostly  1: a
+  // UID: uid-1  type: setup  state: good mostly  1: a
   tests_assert_equal(object_property(         n1, "1:1"), "a",  "1st value in list can be found by path-indexing and is 'a'");
   tests_assert(     !object_property(         n1, "1:1:"),      "cannot end in :");
   tests_assert(     !object_property(         n1, "1:2"),       "2nd value in list by path index is null");
@@ -140,7 +140,7 @@ void test_object_set_up() {
   tests_assert(     !object_property_get_n(   n1, "1:", 2),     "cannot end in :");
   tests_assert(     !object_property_get_n(   n1, "1", 3),      "3rd value in list is null");
   tests_assert(     !object_property(         n1, "1:four"),    "four-th value in list is null");
-  // UID: uid-1  is: setup  state: good mostly  1: a b
+  // UID: uid-1  type: setup  state: good mostly  1: a b
   tests_assert(      object_property_add(     n1, "1", "c"),    "can add a third to existing list");
   tests_assert(      object_property_length(  n1, "1")==3,      "three items in the list");
   tests_assert(     !object_property_val(     n1, "1", 3),      "3rd value in list by index is null");
@@ -148,7 +148,7 @@ void test_object_set_up() {
   tests_assert_equal(object_property(         n1, "1:2"), "b",  "2nd value in list is 'b'");
   tests_assert_equal(object_property(         n1, "1:3"), "c",  "3rd value in list is 'c'");
   tests_assert(     !object_property(         n1, "1:4"),       "4th value in list is null");
-  // UID: uid-1  is: setup  state: good mostly  1: a b c
+  // UID: uid-1  type: setup  state: good mostly  1: a b c
   tests_assert_equal_num(object_property_set(n1, "1:2", "B"), OBJECT_EDIT_CHANGED,
                          "setting a list item reports Changed");
   tests_assert_equal(object_property(         n1, "1:2"), "B",  "2nd value in list is 'B'");
@@ -160,31 +160,31 @@ void test_object_set_up() {
   tests_assert_equal_num(object_property_int32(n1, "Ver"), list_version,
                          "unchanged indexed sets do not increment Ver");
   tests_assert(     !object_property_set(     n1, "1:4", "X"),  "can't set 4th value in list");
-  // UID: uid-1  is: setup  state: good mostly  1: a B c
+  // UID: uid-1  type: setup  state: good mostly  1: a B c
   tests_assert(      object_property_set(     n1, "1:2", ""),   "can set 2nd value in list to empty to delete");
   tests_assert(      object_property_length(  n1, "1")==2,      "now two items in the list");
-  // UID: uid-1  is: setup  state: good mostly  1: a c
+  // UID: uid-1  type: setup  state: good mostly  1: a c
   tests_assert(      object_property_set(     n1, "1:2", 0),    "can set 2nd value in list to null to delete");
   tests_assert(      object_property_length(  n1, "1")==1,      "now one item in the list");
   tests_assert_equal(object_property(         n1, "1"), "a",    "property '1' is 'a'");
-  // UID: uid-1  is: setup  state: good mostly  1: a
+  // UID: uid-1  type: setup  state: good mostly  1: a
 
   tests_assert(      object_property_add(     n1, "1", "x"),    "can add another");
   tests_assert(      object_property_add(     n1, "1", "x"),    "can add another");
-  // UID: uid-1  is: setup  state: good mostly  1: a x x
+  // UID: uid-1  type: setup  state: good mostly  1: a x x
   tests_assert(      object_property_insert(  n1, "1", "y"),    "can insert another");
-  // UID: uid-1  is: setup  state: good mostly  1: y a x x
+  // UID: uid-1  type: setup  state: good mostly  1: y a x x
   list_version = object_property_int32(n1, "Ver");
   tests_assert_equal_num(object_property_remove(n1, "1:1", "z"), OBJECT_EDIT_UNCHANGED,
                          "removing a non-matching value succeeds unchanged");
   tests_assert_equal_num(object_property_int32(n1, "Ver"), list_version,
                          "an unchanged remove does not increment Ver");
   tests_assert(      object_property_remove(  n1, "1:1", "y"),  "can delete 1st value in list if match");
-  // UID: uid-1  is: setup  state: good mostly  1: a x x
+  // UID: uid-1  type: setup  state: good mostly  1: a x x
   tests_assert(      object_property_remove(  n1, "1", "x"),    "can delete value in list due to match");
-  // UID: uid-1  is: setup  state: good mostly  1: a x
+  // UID: uid-1  type: setup  state: good mostly  1: a x
   tests_assert(      object_property_remove(  n1, "1:2", "x"),  "can delete 2nd value in list if match");
-  // UID: uid-1  is: setup  state: good mostly  1: a
+  // UID: uid-1  type: setup  state: good mostly  1: a
 
   tests_assert(      object_property_length(  n1, "1")==1,      "one property left");
   tests_assert_equal(object_property(         n1, "1:1"), "a",  "it's 'a'");
@@ -192,13 +192,13 @@ void test_object_set_up() {
   tests_assert(      object_property_set(     n1, "1:1", ""),   "can set 1st value in 'list' to empty to delete");
   tests_assert(      object_property_length(  n1, "1")==0,      "now no property");
   tests_assert(     !object_property(         n1, "1"),         "now no such property");
-  // UID: uid-1  is: setup  state: good mostly
+  // UID: uid-1  type: setup  state: good mostly
   tests_assert(      object_property_set(     n1, "1", "a"),    "can set property back");
   tests_assert(      object_property_add(     n1, "1", "c"),    "and another");
-  // UID: uid-1  is: setup  state: good mostly  1: a c
+  // UID: uid-1  type: setup  state: good mostly  1: a c
   tests_assert(      object_property_set(     n1, "2", "ok"),   "can set 2 more properties");
   tests_assert(      object_property_length(  n1, "2")==1,      "property '1' is a value");
-  // UID: uid-1  is: setup  state: good mostly  1: a c  2: ok
+  // UID: uid-1  type: setup  state: good mostly  1: a c  2: ok
   tests_assert(      object_property_set(    n1, "3", "not ok"), "can set a third additional property");
   tests_assert(      object_property_set(    n1, "4", "not ok"), "can set a fourth additional property");
   tests_assert_equal_num(object_property_length(n1, "3"), 2, "third additional property stores both words");
@@ -207,98 +207,98 @@ void test_object_set_up() {
   tests_assert_equal_num(object_property_length(n1, "4"), 2, "fourth additional property stores both words");
   tests_assert_equal(object_property_get_n(n1, "4", 1), "not", "fourth additional property starts with 'not'");
   tests_assert_equal(object_property_get_n(n1, "4", 2), "ok", "fourth additional property ends with 'ok'");
-  // UID: uid-1  is: setup  state: good mostly  1: a c  2: ok  3: not ok  4: not ok
+  // UID: uid-1  type: setup  state: good mostly  1: a c  2: ok  3: not ok  4: not ok
   tests_assert(     !object_property(         n1, "5"),       "missing property returns null");
   tests_assert(      object_property_is(      n1, "5", ""),   "missing property is empty");
   tests_assert(      object_property_contains(n1, "5", ""),   "missing property is empty");
   tests_assert(     !object_property_length(  n1, "5"),       "missing property is not a value");
-  // UID: uid-1  is: setup  state: good mostly  1: a c    2: ok
+  // UID: uid-1  type: setup  state: good mostly  1: a c    2: ok
   tests_assert(      object_property_append(  n1, "1", "e"), "add another using append macro");
   tests_assert_equal(object_property(         n1, "1:1"), "a",  "1st is a");
   tests_assert_equal(object_property(         n1, "1:2"), "c",  "2nd is c");
   tests_assert_equal(object_property(         n1, "1:3"), "e",  "3rd is e");
-  // UID: uid-1  is: setup  state: good mostly  1: a c e  2: ok
+  // UID: uid-1  type: setup  state: good mostly  1: a c e  2: ok
   tests_assert(      object_property_set(     n1, "1:3", 0),      "delete 'e'");
   tests_assert(     !object_property(         n1, "1:3"),         "3rd is not e");
-  // UID: uid-1  is: setup  state: good mostly  1: a c  2: ok
+  // UID: uid-1  type: setup  state: good mostly  1: a c  2: ok
   tests_assert(      object_property_append(  n1, "2", "mate"),   "add another using append macro");
   tests_assert_equal(object_property(         n1, "2:2"), "mate", "2nd is mate");
-  // UID: uid-1  is: setup  state: good mostly  1: a c  2: ok mate
+  // UID: uid-1  type: setup  state: good mostly  1: a c  2: ok mate
   tests_assert(      object_property_length(  n1, "2")==2,        "2 els");
   tests_assert(      object_property_set(     n1, "2", 0),        "can delete whole list");
   tests_assert(      object_property_length(  n1, "2")==0,        "check empty");
-  // UID: uid-1  is: setup  state: good mostly  1: a c
+  // UID: uid-1  type: setup  state: good mostly  1: a c
   tests_assert(      object_property_prepend( n1, "2", "mate"),   "can prepend to list using prepend macro");
   tests_assert_equal(object_property(         n1, "2:1"), "mate", "1st is mate");
   tests_assert(      object_property_length(  n1, "2")==1,        "1 el");
-  // UID: uid-1  is: setup  state: good mostly  1: a c  2: mate
+  // UID: uid-1  type: setup  state: good mostly  1: a c  2: mate
   tests_assert(      object_property_insert(  n1, "2", "ok"),     "can insert (prepend) into list");
   tests_assert_equal(object_property(         n1, "2:1"), "ok",   "1st is now 'ok'");
   tests_assert(      object_property_length(  n1, "2")==2,        "2 els");
-  // UID: uid-1  is: setup  state: good mostly  1: a c  2: ok mate
+  // UID: uid-1  type: setup  state: good mostly  1: a c  2: ok mate
   tests_assert(      object_property_insert(  n1, "2", "well"),   "can insert (prepend) into list");
   tests_assert_equal(object_property(         n1, "2:1"), "well", "1st is now 'well'");
   tests_assert_equal(object_property(         n1, "2:2"), "ok",   "2nd is now 'ok'");
   tests_assert_equal(object_property(         n1, "2:3"), "mate", "3rd is now 'mate'");
   tests_assert(      object_property_length(  n1, "2")==3,        "3 els");
-  // UID: uid-1  is: setup  state: good mostly  1: a c  2: well ok mate
+  // UID: uid-1  type: setup  state: good mostly  1: a c  2: well ok mate
   tests_assert(      object_property_insert(  n1, "2:2",  "that's"),"can do indexed insert");
   tests_assert_equal(object_property(         n1, "2:1"), "well",   "1st is 'well'");
   tests_assert_equal(object_property(         n1, "2:2"), "that's", "2nd is now 'thats'");
   tests_assert_equal(object_property(         n1, "2:3"), "ok",     "3rd is now 'ok'");
   tests_assert_equal(object_property(         n1, "2:4"), "mate",   "4th is now 'mate'");
   tests_assert(      object_property_length(  n1, "2")==4,          "4 els");
-  // UID: uid-1  is: setup  state: good mostly  1: a c  2: well that's ok mate
+  // UID: uid-1  type: setup  state: good mostly  1: a c  2: well that's ok mate
   tests_assert(      object_property_insert(  n1, "2:1",  "so"),    "can do indexed insert @1");
   tests_assert_equal(object_property(         n1, "2:1"), "so",     "1st is 'so'");
   tests_assert_equal(object_property(         n1, "2:2"), "well",   "2nd is now 'well'");
   tests_assert(      object_property_length(  n1, "2")==5,          "5 els");
-  // UID: uid-1  is: setup  state: good mostly  1: a c  2: so well that's ok mate
+  // UID: uid-1  type: setup  state: good mostly  1: a c  2: so well that's ok mate
   tests_assert(      object_property_insert(  n1, "2:6",  "innit"), "can do indexed insert @ end");
   tests_assert_equal(object_property(         n1, "2:5"), "mate",   "5th is 'mate'");
   tests_assert_equal(object_property(         n1, "2:6"), "innit",  "6th is now 'innit'");
   tests_assert(      object_property_length(  n1, "2")==6,          "6 els");
-  // UID: uid-1  is: setup  state: good mostly  1: a c  2: so well that's ok mate innit
+  // UID: uid-1  type: setup  state: good mostly  1: a c  2: so well that's ok mate innit
   tests_assert(     !object_property_insert(  n1, "2:8", "yeah?"),  "can't do indexed insert @ end +1");
   tests_assert(     !object_property(         n1, "2:8"),           "no 8th el");
   tests_assert(      object_property_length(  n1, "2")==6,          "6 els");
-  // UID: uid-1  is: setup  state: good mostly  1: a c  2: so well that's ok mate innit
+  // UID: uid-1  type: setup  state: good mostly  1: a c  2: so well that's ok mate innit
   tests_assert(      object_property_append(  n1, "2:2",  "hmmm"),   "can do indexed append");
   tests_assert_equal(object_property(         n1, "2:1"), "so",      "1st is 'so'");
   tests_assert_equal(object_property(         n1, "2:2"), "well",    "2nd is 'well'");
   tests_assert_equal(object_property(         n1, "2:3"), "hmmm",    "3rd is now 'hmmm'");
   tests_assert_equal(object_property(         n1, "2:4"), "that\'s", "4th is now 'that\'s'");
   tests_assert(      object_property_length(  n1, "2")==7,           "7 els");
-  // UID: uid-1  is: setup  state: good mostly  1: a c  2: so well hmmm that's ok mate innit
+  // UID: uid-1  type: setup  state: good mostly  1: a c  2: so well hmmm that's ok mate innit
   tests_assert(      object_property_append(  n1, "2:7",  "bruv"),   "can do indexed append @ end");
   tests_assert_equal(object_property(         n1, "2:6"), "mate",    "6th is 'mate'");
   tests_assert_equal(object_property(         n1, "2:7"), "innit",   "7th is 'innit'");
   tests_assert_equal(object_property(         n1, "2:8"), "bruv",    "8th is now 'bruv'");
   tests_assert(      object_property_length(  n1, "2")==8,           "8 els");
-  // UID: uid-1  is: setup  state: good mostly  1: a c  2: so well hmmm that's ok mate innit bruv
+  // UID: uid-1  type: setup  state: good mostly  1: a c  2: so well hmmm that's ok mate innit bruv
   tests_assert(      object_property_set(     n1, "2", ""),   "can set property to empty");
   tests_assert(     !object_property(         n1, "2"),       "empty property returns null");
   tests_assert(      object_property_is(      n1, "2", 0),    "empty property is empty");
   tests_assert(      object_property_contains(n1, "2", 0),    "empty property is empty");
   tests_assert(     !object_property_length(  n1, "2"),       "empty property is not a value");
   tests_assert(      object_property_set(     n1, "2", "ok"), "can set empty property back");
-  // UID: uid-1  is: setup  state: good mostly  1: a c  2: ok
+  // UID: uid-1  type: setup  state: good mostly  1: a c  2: ok
   tests_assert(      object_property_set(     n1, "2", 0),    "can set property to null");
   tests_assert(     !object_property(         n1, "2"),       "empty property returns null");
   tests_assert(      object_property_is(      n1, "2", ""),   "empty property is empty");
   tests_assert(      object_property_contains(n1, "2", 0),    "empty property is empty");
   tests_assert(     !object_property_length(  n1, "2"),       "empty property is not a value");
-  // UID: uid-1  is: setup  state: good mostly  1: a c
+  // UID: uid-1  type: setup  state: good mostly  1: a c
   tests_assert(      object_property_set(     n1, "2", "ok m8"), "can set property to two items");
   tests_assert(      object_property_contains(n1, "2", "ok"),    "can get 'ok' back");
   tests_assert(      object_property_contains(n1, "2", "m8"),    "can get 'm8' back");
   tests_assert(      object_property_length(  n1, "2")==2,       "property '2' is a list of two");
   tests_assert(      object_property_is(      n1, "2:1", "ok"),  "list items are correct");
   tests_assert(      object_property_is(      n1, "2:2", "m8"),  "list items are correct");
-  // UID: uid-1  is: setup  state: good mostly  1: a c  2: ok m8
+  // UID: uid-1  type: setup  state: good mostly  1: a c  2: ok m8
   tests_assert(      object_property_size(    n1, ":")==6,       "there are six properties after dynamic growth");
-  // UID: uid-1  is: setup  state: good mostly  1: a c  2: ok m8
-  tests_assert_equal(object_property_key(     n1, ":", 1), "is",    "key of 1st item is 'is'");
+  // UID: uid-1  type: setup  state: good mostly  1: a c  2: ok m8
+  tests_assert_equal(object_property_key(     n1, ":", 1), "type",    "key of 1st item is 'type'");
   tests_assert_equal(object_property_val(     n1, ":", 1), "setup", "val of 1st item is 'setup'");
   tests_assert_equal(object_property_key(     n1, ":", 2), "state", "key of 2nd item is 'state'");
   tests_assert(     !object_property_val(     n1, ":", 2),          "val of 2nd item is not just a value");
@@ -332,7 +332,7 @@ void test_object_set_up() {
   tests_assert(      object_property_length(  nv, "x")==2,                    "property 'x' is a list of two");
   tests_assert(      object_property_is(      nv, "x:1", "(*)"),              "list items are correct");
   tests_assert(      object_property_is(      nv, "x:2", "[20]"),             "list items are correct");
-  // { UID: uid-6  Eval: eval_default  is: varargs  v: a b c d  w: e f  x: (*) [20] }
+  // { UID: uid-6  Eval: eval_default  type: varargs  v: a b c d  w: e f  x: (*) [20] }
   tests_assert(      object_property_set_n(   nv, "w", 1, "E"),          "can set 1st el in list");
   tests_assert(      object_property_is(      nv, "w:1", "E"),           "list items are correct");
   tests_assert(      object_property_set_n(   nv, "v", 3, "C"),          "can set 3rd el in list");
@@ -354,7 +354,7 @@ void test_object_set_up() {
                          "deleting a missing nested index in a single value succeeds unchanged");
   tests_assert(     !object_property_get_n(   nv, "v", 2),               "can't get 2nd el in non-list");
   tests_assert(     !object_property(         nv, "v:2"),                "can't get 2nd el in non-list");
-  // { UID: uid-6 Eval: eval_default is: varargs v: d w: E f x: 10 20 }
+  // { UID: uid-6 Eval: eval_default type: varargs v: d w: E f x: 10 20 }
 
   tests_assert(      object_activate(n1),                     "local object can be explicitly activated");
   tests_assert(      object_is_live(n1),                      "explicit activation enters the live phase");
@@ -381,7 +381,7 @@ void test_device() {
   object* nd=onn_device_object;
   tests_assert(!!nd,                                             "device object is set");
   tests_assert(object_is_live(nd),                               "local device object is live");
-  tests_assert(object_property_contains(nd, "is", "device"),     "it's a device");
+  tests_assert(object_property_contains(nd, "type", "device"),     "it's a device");
 
   onn_set_evaluators("eval_test_incoming_device",
                      evaluate_test_incoming_device,0);
@@ -489,17 +489,17 @@ uint8_t evaluate_local_state_n3_called=0;
 bool evaluate_local_state_n3(object* n3, void* d) {
 
   evaluate_local_state_n3_called++;
-  // UID: uid-1  is: setup  state: good mostly  1: a c  2: ok m8
-  // UID: uid-2  is: local-state  state: good
-  // UID: uid-3  is: local-state  n2: uid-2  self: uid-3  n*: uid-1 uid-2 uid-3 uid-4 uid-5
-  tests_assert(     !object_property(         n3, "is:foo"),                     "can't find is:foo");
+  // UID: uid-1  type: setup  state: good mostly  1: a c  2: ok m8
+  // UID: uid-2  type: local-state  state: good
+  // UID: uid-3  type: local-state  n2: uid-2  self: uid-3  n*: uid-1 uid-2 uid-3 uid-4 uid-5
+  tests_assert(     !object_property(         n3, "type:foo"),                     "can't find type:foo");
   tests_assert_equal(object_property(         n3, "n2"), "uid-2",                "can see UID of local object immediately: n2");
   tests_assert(     !object_property(         n3, "n2:"),                        "cannot end in :");
   tests_assert_equal(object_property(         n3, "n2:1"), "uid-2",              "can see UID of local object immediately: n2:1");
   tests_assert(     !object_property(         n3, "n2:1:"),                      "cannot end in :");
   tests_assert_equal(object_property(         n3, "n2:UID"), "uid-2",            "can see UID of local object immediately: n2:UID");
   tests_assert_equal(object_property(         n3, "n2:1:UID"), "uid-2",          "can see UID of local object immediately: n2:1:UID");
-  tests_assert_equal(object_property(         n3, "n2:is"),   "local-state",     "can see 'is' of local object immediately");
+  tests_assert_equal(object_property(         n3, "n2:type"),   "local-state",     "can see 'type' of local object immediately");
   tests_assert_equal(object_property(         n3, "n2:state"), "good",           "can see state prop of local object immediately");
   tests_assert(     !object_property(         n3, "n2:foo"),                     "can't find n2:foo");
   tests_assert_equal(object_property(         n3, "self:UID"), "uid-3",          "can see through link to self");
@@ -529,7 +529,7 @@ bool evaluate_local_state_n3(object* n3, void* d) {
   tests_assert_equal(object_property_get_n(   n3, "n*", 2), "uid-2",             "n*,2 is uid-2");
   tests_assert_equal(object_property_key(     n3, ":", 2), "n2",                 "key of 2nd item is 'n2'");
   tests_assert_equal(object_property_val(     n3, ":", 2), "uid-2",              "val of 1st item is 'uid-2'");
-  tests_assert_equal(object_property_key(     n3, "n2:", 1), "is",               "key of 1st item in n2 is 'is'");
+  tests_assert_equal(object_property_key(     n3, "n2:", 1), "type",               "key of 1st item in n2 is 'type'");
   tests_assert_equal(object_property_val(     n3, "n2:", 1), "local-state",      "val of 1st item in n2 is 'local-state'");
   tests_assert_equal(object_property_key(     n3, "n2:", 2), "state",            "key of 2nd item in n2 is 'state'");
   tests_assert_equal(object_property_val(     n3, "n2:", 2), "good",             "val of 2nd item in n2 is 'good'");
@@ -538,8 +538,8 @@ bool evaluate_local_state_n3(object* n3, void* d) {
   tests_assert_equal(object_property(         n3, "self"), "uid-3",              "can see self as string when it's all uids");
   tests_assert_equal(object_property(         n3, "n2"), "uid-2",                "can see n2 as string when it's all uids");
   tests_assert_equal(object_property(         n3, "n*"), "uid-1",                "can see n* as 1st val, even though it's a list");
-//tests_assert_equal(object_property(         n3, "n*:is"), "setup",             "can see n*:is as 1st link's val");
-  tests_assert_equal(object_property(         n3, "n*:1:is"), "setup",           "can see n*:1:is anyway");
+//tests_assert_equal(object_property(         n3, "n*:type"), "setup",             "can see n*:type as 1st link's val");
+  tests_assert_equal(object_property(         n3, "n*:1:type"), "setup",           "can see n*:1:type anyway");
 //tests_assert_equal(object_property(         n3, "n*:state"), "good",           "can see n*:state as 1st link's val");
   tests_assert_equal(object_property(         n3, "n*:1:state"), "good",         "can see n*:1:state anyway");
   tests_assert_equal(object_property(         n3, "n*:1:state:2"), "mostly",     "can see n* as 1st val, even though it's a list");
@@ -548,9 +548,9 @@ bool evaluate_local_state_n3(object* n3, void* d) {
   tests_assert_equal(object_property(         n3, "n2:n1:state:2"), "mostly",    "can see through n2 to n1");
 
 /*
-{ UID: uid-3 is: local-state   n2: uid-2   self: uid-3   n*: uid-1 uid-2 uid-3 uid-4 uid-5 }
-{ UID: uid-2 is: local-state   state: good          n1: uid-1 }
-{ UID: uid-1 is: setup         state: good mostly   1: a c 2: ok m8 }
+{ UID: uid-3 type: local-state   n2: uid-2   self: uid-3   n*: uid-1 uid-2 uid-3 uid-4 uid-5 }
+{ UID: uid-2 type: local-state   state: good          n1: uid-1 }
+{ UID: uid-1 type: setup         state: good mostly   1: a c 2: ok m8 }
 */
   tests_assert_equal(    object_pathpair(         n3, "n2:n1", "state:1"),  "good",    "can see through n2 to n1 using pathpair");
   tests_assert(          object_pathpair_is(      n3, "n2:n1", "state:2",   "mostly"), "can see through n2 to n1 using pathpair and _is");
@@ -586,14 +586,14 @@ void test_local_state() {
   onn_set_evaluators("eval_local_state_n2", evaluate_local_state_n2,
                      apply_test_property_update, 0);
   onn_set_evaluators("eval_local_state_n3", evaluate_local_state_n3, 0);
-  // UID: uid-2  is: local-state
-  // UID: uid-3  is: local-state
+  // UID: uid-2  type: local-state
+  // UID: uid-3  type: local-state
   object* n2=object_new("uid-2", "eval_local_state_n2", "local-state");
   object* n3=object_new("uid-3", "eval_local_state_n3", "local-state");
   tests_assert(      onn_test_get_object("uid-2")==n2,   "onn_test_get_object can find uid-2");
   tests_assert_equal_num(object_property_int32(  n2, "Ver"), 1,     "version 1");
   tests_assert(      onn_test_get_object("uid-3")==n3,   "onn_test_get_object can find uid-3");
-  // UID: uid-2  is: local-state  state: ok
+  // UID: uid-2  type: local-state  state: ok
   tests_assert(          object_property_set(    n2, "state", "OK"),    "can add 'state' = OK");
   tests_assert_equal_num(object_property_int32(  n2, "Ver"), 2,         "version 2");
   int32_t n2_version = object_property_int32(n2, "Ver");
@@ -613,10 +613,10 @@ void test_local_state() {
   tests_assert_equal_num(object_property_int32(  n2, "Ver"), 4,         "version 4");
   tests_assert(          object_property_set(    n2, "n1",    "uid-1"), "can add 'n1'");
   tests_assert_equal_num(object_property_int32(  n2, "Ver"), 5,         "version 5");
-  // UID: uid-3  is: local-state  n2: uid-2  self: uid-3
+  // UID: uid-3  type: local-state  n2: uid-2  self: uid-3
   tests_assert(      object_property_set(    n3, "n2",    "uid-2"), "can add 'n2'");
   tests_assert(      object_property_set(    n3, "self",  "uid-3"), "can add 'self'");
-  // UID: uid-3  is: local-state  n2: uid-2  self: uid-3  n* uid-1 uid-2 uid-3 uid-4
+  // UID: uid-3  type: local-state  n2: uid-2  self: uid-3  n* uid-1 uid-2 uid-3 uid-4
   tests_assert(      object_property_set(    n3, "n*", "uid-1"),    "can set uid-1 in n*");
   tests_assert(      object_property_add(    n3, "n*", "uid-2"),    "can add uid-2 to n*");
   tests_assert(      object_property_add(    n3, "n*", "uid-3"),    "can add uid-3 to n*");
@@ -631,7 +631,7 @@ void test_local_state() {
   tests_assert_equal(object_property_get_n(  n3, "n*", 3), "uid-3", "n*:3 is uid-3");
   tests_assert_equal(object_property_get_n(  n3, "n*", 4), "uid-4", "n*:4 is uid-4");
   tests_assert_equal(object_property_get_n(  n3, "n*", 5), "uid-5", "n*:5 is uid-5");
-  // UID: uid-2  is: local-state  state: good
+  // UID: uid-2  type: local-state  state: good
   tests_assert_equal(object_property(        n3, "n2:state"), "ok", "can see through n2 to uid-2's state");
   test_property_update update={TEST_PROPERTY_UPDATE_TAG,1,
     {{TEST_PROPERTY_SET,"state","good"}}};
@@ -699,8 +699,8 @@ bool evaluate_local_notify_n3(object* n3, void* d) {
     tests_assert_equal(object_property(n3, "Alerted"),                  "uid-3",   "3: n3/uid-3 can see that it was itself that triggered eval");
     tests_assert_equal(object_property(n3, "Alerted:UID"),              "uid-3",   "3: n3/uid-3 can see that it was itself that triggered eval");
     tests_assert_equal(object_property(n3, "Alerted:Alerted:n2:state"), "better:", "3: n3/uid-3 can see through itself");
-    tests_assert_equal(object_property(n3, "Alerted:is:1"),             "local",   "3: n3/uid-3 can see state update through itself 1");
-    tests_assert_equal(object_property(n3, "Alerted:is:2"),             "state",   "3: n3/uid-3 can see state update through itself 2");
+    tests_assert_equal(object_property(n3, "Alerted:type:1"),             "local",   "3: n3/uid-3 can see state update through itself 1");
+    tests_assert_equal(object_property(n3, "Alerted:type:2"),             "state",   "3: n3/uid-3 can see state update through itself 2");
   }
   i++;
   if(evaluate_local_notify_n3_called==i){
@@ -769,7 +769,7 @@ void test_remote_object() {
   tests_assert(merge_target && object_is_live(merge_target),
                "parsed remote shells are live before receiving an update");
   if(merge_target){
-    char* update_text="UID: uid-merge-test Ver: 1 Devices: uid-x Notify: uid-observer-b uid-observer-c is: remote state: updated";
+    char* update_text="UID: uid-merge-test Ver: 1 Devices: uid-x Notify: uid-observer-b uid-observer-c type: remote state: updated";
     object* incoming=object_from_text(update_text,true);
     tests_assert(incoming!=0,"builds a newer remote object update");
     if(incoming){
@@ -796,7 +796,7 @@ void test_remote_object() {
   onn_set_evaluators("eval_remote_replica_test",
                      evaluate_remote_replica_test, 0);
   object* remote_with_eval=object_new_from(
-    "UID: uid-remote-evaluator-guard Ver: 1 Devices: uid-remote-owner Eval: eval_remote_replica_test is: test replica");
+    "UID: uid-remote-evaluator-guard Ver: 1 Devices: uid-remote-owner Eval: eval_remote_replica_test type: test replica");
   tests_assert(remote_with_eval && object_is_remote(remote_with_eval),
                "remote evaluator fixture is recognised as a remote replica");
   tests_assert(remote_with_eval && object_is_live(remote_with_eval),
@@ -850,10 +850,10 @@ void test_to_text() {
   object* n3=onn_test_get_object("uid-3");
   object* n4=onn_test_get_object("uid-4");
 
-  char* n1text="UID: uid-1 Ver: 45 Eval: eval_remote_notify_n1 Notify: uid-3 is: setup state: good mostly 1: a c 3: not ok 4: not ok 2: ok m8";
-  char* n2text="UID: uid-2 Ver: 7 Eval: eval_remote_notify_n2 Notify: uid-3 is: local-state state: better\\: n1: uid-1";
-  char* n3text="UID: uid-3 Ver: 10 Eval: eval_local_notify_n3 Notify: uid-3 uid-2 uid-4 is: local state n2: uid-2 self: uid-3 n*: uid-1 uid-2 uid-3 uid-4 uid-5 state: changed";
-  char* n4text="UID: uid-4 Ver: 322 Eval: eval_remote_notify_n4 Notify: uid-1 uid-2 is: remote state ab: m\\: :c:d\\: n n3: uid-3 x:y: a :z:q\\: b last: one state: good";
+  char* n1text="UID: uid-1 Ver: 45 Eval: eval_remote_notify_n1 Notify: uid-3 type: setup state: good mostly 1: a c 3: not ok 4: not ok 2: ok m8";
+  char* n2text="UID: uid-2 Ver: 7 Eval: eval_remote_notify_n2 Notify: uid-3 type: local-state state: better\\: n1: uid-1";
+  char* n3text="UID: uid-3 Ver: 10 Eval: eval_local_notify_n3 Notify: uid-3 uid-2 uid-4 type: local state n2: uid-2 self: uid-3 n*: uid-1 uid-2 uid-3 uid-4 uid-5 state: changed";
+  char* n4text="UID: uid-4 Ver: 322 Eval: eval_remote_notify_n4 Notify: uid-1 uid-2 type: remote state ab: m\\: :c:d\\: n n3: uid-3 x:y: a :z:q\\: b last: one state: good";
 
   tests_assert_equal(object_to_text(n1,textbuff,TEXTBUFFLEN,OBJECT_TO_TEXT_PERSIST), n1text, "converts uid-1 to correct text");
   tests_assert_equal(object_to_text(n2,textbuff,TEXTBUFFLEN,OBJECT_TO_TEXT_PERSIST), n2text, "converts uid-2 to correct text");
@@ -944,7 +944,7 @@ void test_from_text() {
   object_set_evaluator(n1, "eval_remote_notify_n1");
   object_set_evaluator(n2, "eval_remote_notify_n2");
 
-  char* text=" UID:   uid-4 Ver: 321  Eval:  eval_remote_notify_n4 Notify: uid-1   uid-2   is: remote  state ab: m\\: :c:d\\:  n n3: uid-3 x:y:  a :z:q\\:  b  last: one\n";
+  char* text=" UID:   uid-4 Ver: 321  Eval:  eval_remote_notify_n4 Notify: uid-1   uid-2   type: remote  state ab: m\\: :c:d\\:  n n3: uid-3 x:y:  a :z:q\\:  b  last: one\n";
   object* n4=object_new_from(text);
   tests_assert(!!n4, "input text was parsed into an object 1");
   if(!n4) return;
@@ -953,10 +953,10 @@ void test_from_text() {
 
   tests_assert_equal(    object_property(         n4, "UID"), "uid-4",     "object_new_from parses uid");
   tests_assert_equal_num(object_property_int32(   n4, "Ver"), 321,         "object_new_from parses version");
-  tests_assert(          object_property_contains(n4, "is", "remote"),     "object_new_from parses is");
-  tests_assert(          object_property_contains(n4, "is", "state"),      "object_new_from parses is");
-  tests_assert_equal(    object_property(         n4, "is:1"), "remote",   "object_new_from parses 'is' first list item" );
-  tests_assert_equal(    object_property(         n4, "is:2"), "state",    "object_new_from parses 'is' second list item" );
+  tests_assert(          object_property_contains(n4, "type", "remote"),     "object_new_from parses is");
+  tests_assert(          object_property_contains(n4, "type", "state"),      "object_new_from parses is");
+  tests_assert_equal(    object_property(         n4, "type:1"), "remote",   "object_new_from parses 'type' first list item" );
+  tests_assert_equal(    object_property(         n4, "type:2"), "state",    "object_new_from parses 'type' second list item" );
   tests_assert_equal(    object_property(         n4, "n3"), "uid-3",      "object_new_from parses n3");
   tests_assert_equal(    object_property(         n4, "ab:1"), "m:",       "object_new_from parses all the escaped colons");
   tests_assert_equal(    object_property(         n4, "ab:2"), ":c:d:",    "object_new_from parses all the escaped colons");
@@ -972,19 +972,19 @@ void test_from_text() {
   tests_assert_equal(object_property(         n4, "last"), "one",      "object_new_from parses last one as single value without newline");
 
   char property_values[32];
-  tests_assert_equal(object_property_values_into(n4,"is",property_values, sizeof(property_values)),
+  tests_assert_equal(object_property_values_into(n4,"type",property_values, sizeof(property_values)),
                      "remote state",
                      "caller-buffer property values copies a list");
   tests_assert_equal(object_property_values_into(n4,"last",property_values, sizeof(property_values)),
                      "one",
                      "caller-buffer property values copies a scalar");
   char property_values_small[4];
-  tests_assert(!object_property_values_into(n4,"is",property_values_small, sizeof(property_values_small)),
+  tests_assert(!object_property_values_into(n4,"type",property_values_small, sizeof(property_values_small)),
                "caller-buffer property values rejects insufficient space");
   tests_assert_equal(property_values_small,"",
                      "insufficient property-values buffer remains empty");
 
-  char* totext="UID: uid-4 Ver: 321 Eval: eval_remote_notify_n4 Notify: uid-1 uid-2 is: remote state ab: m\\: :c:d\\: n n3: uid-3 x:y: a :z:q\\: b last: one";
+  char* totext="UID: uid-4 Ver: 321 Eval: eval_remote_notify_n4 Notify: uid-1 uid-2 type: remote state ab: m\\: :c:d\\: n n3: uid-3 x:y: a :z:q\\: b last: one";
   tests_assert_equal(object_to_text(        n4,textbuff,TEXTBUFFLEN,OBJECT_TO_TEXT_PERSIST), totext, "gives same text back from reconstruction 1");
 
   onn_set_evaluators("eval_remote_notify_n4", apply_test_property_update, 0);
@@ -993,14 +993,14 @@ void test_from_text() {
   run_test_property_update("uid-4",&n4_update);
   onn_set_evaluators("eval_remote_notify_n4", evaluate_remote_notify_n4, 0);
 
-  tests_assert_equal(object_property(       n4, "n3:is"), "local-state",   "object_new_from traverses n3:is" );
+  tests_assert_equal(object_property(       n4, "n3:type"), "local-state",   "object_new_from traverses n3:type" );
   tests_assert_equal(object_property(       n4, "state"), "good",          "object_new_from creates usable object");
 
   test_property_update n3_update={TEST_PROPERTY_UPDATE_TAG,1,
-    {{TEST_PROPERTY_SET,"is","local state"}}};
+    {{TEST_PROPERTY_SET,"type","local state"}}};
   run_test_property_update_from_evaluator(n3,&n3_update);
 
-  text="UID: uid-nx Ver: 543 Cache: keep-active Devices: uid-x Notify: uid-1 uid-2 is: remote state n3: uid-3";
+  text="UID: uid-nx Ver: 543 Cache: keep-active Devices: uid-x Notify: uid-1 uid-2 type: remote state n3: uid-3";
   object* nx=object_new_from(text);  // note object_new_from isn't meant for parsing remote object text!
 
   tests_assert(!!nx, "input text was parsed into an object 2");
@@ -1014,13 +1014,13 @@ void test_from_text() {
 
   tests_assert_equal(object_to_text(nx,textbuff,TEXTBUFFLEN,OBJECT_TO_TEXT_PERSIST), text, "gives same text back from reconstruction 2");
 
-  text="is: remote state n3: uid-3";
+  text="type: remote state n3: uid-3";
   object* nb=object_new_from(text);
   char* nbuid=object_property(nb, "UID");
   char fulltext[256]; snprintf(fulltext, 256, "UID: %s Ver: 1 %s", nbuid, text);
   tests_assert_equal(object_to_text(nb,textbuff,TEXTBUFFLEN,OBJECT_TO_TEXT_PERSIST), fulltext, "gives same text back from reconstruction 3");
 
-  text="is: messed up  : --";
+  text="type: messed up  : --";
   object* nm=object_new_from(text);
   tests_assert(!nm, "does not parse messed up text");
 
@@ -1042,7 +1042,7 @@ void test_from_text() {
   tests_assert(invalid_leading_colon==0,
                "rejects an unescaped leading colon without reading before the value buffer");
 
-  text="UID: uid-1--2-3 Ver: 2 is: messed up name: mangoUID: uid-1-2-3 Ver: 2 is: messed up name: mango";
+  text="UID: uid-1--2-3 Ver: 2 type: messed up name: mangoUID: uid-1-2-3 Ver: 2 type: messed up name: mango";
   nm=object_new_from(text);
   tests_assert(!nm, "does not parse messed up text");
 }
@@ -1763,7 +1763,7 @@ void test_transactions(){
                "checking linked locality observes the local object");
 
   object* remote_peer=object_new_from(
-    "UID: uid-linked-locality-remote Ver: 1 Devices: uid-linked-locality-device is: test replica");
+    "UID: uid-linked-locality-remote Ver: 1 Devices: uid-linked-locality-device type: test replica");
   tests_assert(remote_peer && object_is_remote(remote_peer),
                "linked locality remote fixture is recognised as remote");
   if(remote_peer){
@@ -1988,7 +1988,7 @@ void test_transactions(){
   tests_assert(!strstr(network_helper,"Sub-Of: "),
                "helper owner metadata is excluded from network text");
   object* untrusted_metadata=object_from_text(
-    "UID: uid-network-subof-test Ver: 1 Devices: uid-network-device Sub-Of: uid-owner is: device",
+    "UID: uid-network-subof-test Ver: 1 Devices: uid-network-device Sub-Of: uid-owner type: device",
     true);
   tests_assert(untrusted_metadata!=0,"network object with a Sub-Of field parses");
   if(untrusted_metadata){

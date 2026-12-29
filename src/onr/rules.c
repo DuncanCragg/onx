@@ -40,28 +40,28 @@ static bool is_metadata_match_key(const char* key) {
 }
 
 static bool is_reserved_rule_key(const char* key) {
-  return !strcmp(key, "is")       || !strcmp(key, "when") ||
+  return !strcmp(key, "type")       || !strcmp(key, "when") ||
          !strcmp(key, "Rules")    || !strcmp(key, "Rule") ||
          is_metadata_match_key(key) || starts_with(key, "onr-");
 }
 
 static bool rule_is_applicable(object* target, char* rulepath) {
 
-  char ispath[MAX_PATH_LEN];
-  if(!snprintf_ok(ispath,sizeof(ispath),"%sis",rulepath)) return false;
+  char typepath[MAX_PATH_LEN];
+  if(!snprintf_ok(typepath,sizeof(typepath),"%sis",rulepath)) return false;
 
-  if(!object_property_contains(target, ispath, "rule")) return false;
+  if(!object_property_contains(target, typepath, "rule")) return false;
 
-  uint16_t n = object_property_length(target, ispath);
+  uint16_t n = object_property_length(target, typepath);
   bool has_target_type = false;
   for(uint16_t i = 1; i <= n; i++) {
-    char* type = object_property_get_n(target, ispath, i);
+    char* type = object_property_get_n(target, typepath, i);
     /* "edit" and "rule" identify this as an ONR editing request; they are
-       not target object types. The remaining is-tokens are subset-matched,
+       not target object types. The remaining type tokens are subset-matched,
        so "bcs edit rule" applies to both "bcs" and "amazing bcs" targets. */
     if(!type || !strcmp(type, "rule") || !strcmp(type, "edit")) continue;
     has_target_type = true;
-    if(!object_property_contains(target, "is", type)) return false;
+    if(!object_property_contains(target, "type", type)) return false;
   }
   return has_target_type;
 }
@@ -280,10 +280,10 @@ static bool metadata_condition_matches(object* target, char* rulepath,
 
 /* First pass: every LHS and metadata condition must match before any RHS runs. */
 static bool rule_is_edit_rule(object* target, char* rulepath) {
-  char ispath[MAX_PATH_LEN];
-  snprintf(ispath, sizeof(ispath), "%sis", rulepath);
-  return object_property_contains(target, ispath, "edit") &&
-         object_property_contains(target, ispath, "rule");
+  char typepath[MAX_PATH_LEN];
+  snprintf(typepath, sizeof(typepath), "%sis", rulepath);
+  return object_property_contains(target, typepath, "edit") &&
+         object_property_contains(target, typepath, "rule");
 }
 
 static bool has_single_metadata_match(object* target, char* rulepath,
@@ -527,7 +527,7 @@ bool evaluate_onr_rule(object* o, void* d) {
 
   /* A notifying rule is exposed temporarily as Alerted:. uid-match is the
      sole recipient guard; edit-target is ordinary data, not a delivery key. */
-  if(object_property_contains(o, "Alerted:is", "rule") &&
+  if(object_property_contains(o, "Alerted:type", "rule") &&
      alerted_rule_targets_object(o)) {
     evaluate_rule(o, "Alerted:");
   }

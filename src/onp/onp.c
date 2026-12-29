@@ -22,11 +22,11 @@
 
 #define NUM_NO_LOG_STRINGS 5
 char* nolog[] = {
- "is: clock",
- "is: motion",
- "is: battery",
- "is: touch",
- "is: light",
+ "type: clock",
+ "type: motion",
+ "type: battery",
+ "type: touch",
+ "type: light",
 };
 
 static void on_connect(char* channel);
@@ -192,9 +192,9 @@ bool handle_all_recv(){
     ; if(len==0) break;
       if(len<0){
 #if defined(BOARD_THAT_LOGS_TO_G2D)
-        char* isp = strstr(recv_buff, "is:");
+        char* typep = strstr(recv_buff, "type:");
         if(strlen(recv_buff) < 48) log_write("**/%s/\n",           recv_buff);
-        else                       log_write("**/%.16s//%.32s/\n", recv_buff, isp? isp: "");
+        else                       log_write("**/%.16s//%.32s/\n", recv_buff, typep? typep: "");
 #else
         static uint32_t radio_read_errors=0; radio_read_errors++;
         log_write("\n*** radio_read error: %d %ld { %s }\n\n", len, radio_read_errors,
@@ -540,8 +540,8 @@ void log_sent(char* prefix, uint16_t len, char* chansub) {
     }
     else
     if(len>=5 && !strncmp(send_buff,"UID: ",5)){
-      char* isp=strstr(send_buff, "is:"); if(!isp) return;
-      log_write("[%.60s]%d\n", isp, len);
+      char* typep=strstr(send_buff, "type:"); if(!typep) return;
+      log_write("[%.60s]%d\n", typep, len);
     }
   }
   else{
@@ -557,7 +557,7 @@ void log_recv(char* prefix, uint16_t len, char* chansub, object* o, observe obs)
   if(log_to_g2d){
     char type_values[128];
     if(o){
-      char* types=object_property_values_into(o,"is",type_values,sizeof(type_values));
+      char* types=object_property_values_into(o,"type",type_values,sizeof(type_values));
       log_write("U:%s\n",types? types: "");
     }
     if(obs.uid) log_write("O:%s\n", obs.uid);

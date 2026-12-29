@@ -2,7 +2,7 @@
 #include "user-2d-internal.h"
 
 typedef struct {
-  char*   is;     // space-separated words that must all be in "is"; !word must not be
+  char*   type;     // space-separated words that must all be in "type"; !word must not be
   draw_fn draw;
 } draw_entry;
 
@@ -43,7 +43,7 @@ bool is_a(char* path, char* spec){
     memcpy(word, spec, len);
     word[len]=0;
 
-    if(object_pathpair_contains(user(), path, "is", word) == negate) return false;
+    if(object_pathpair_contains(user(), path, "type", word) == negate) return false;
 
     spec+=len;
   }
@@ -54,7 +54,7 @@ bool is_a(char* path, char* spec){
 
 void draw_by_type(char* path, uint16_t g2d_node) {
   for(size_t i=0; i<NUM_DRAW_ENTRIES; i++){
-    if(is_a(path, draw_table[i].is)){
+    if(is_a(path, draw_table[i].type)){
       draw_table[i].draw(path, g2d_node);
       return;
     }

@@ -129,11 +129,11 @@ object* user(void){ return current_user; }
 
 static char* viewing_object_type(void) {
   if(is_a("viewing", "chat group")) return "chat group";
-  return object_property_get_n(user(), "viewing:is", 1);
+  return object_property_get_n(user(), "viewing:type", 1);
 }
 
 static char* inventory_object_type(void) {
-  return object_property_get_n(user(), "inventory:is", 1);
+  return object_property_get_n(user(), "inventory:type", 1);
 }
 
 // The uid of what's at `index` in the viewed object: a linked object if it's
@@ -322,10 +322,10 @@ void act_grab_index(uint16_t index, bool delete_too){
 
 static void sprintf_propname_from_inv_is(char* propname, uint16_t len){
   if(!len) return;
-  uint16_t ln=object_property_length(user(), "inventory:list:1:is");
+  uint16_t ln=object_property_length(user(), "inventory:list:1:type");
   uint16_t s=0;
   for(uint16_t j=1; j <= ln; j++){
-    char* is=object_property_get_n(user(), "inventory:list:1:is", j);
+    char* type=object_property_get_n(user(), "inventory:list:1:type", j);
     if(!strcmp(is, "editable")) continue;
     s+=snprintf(propname+s, len-s, "%s", is);
     if(s>=len) break; // snprintf returns the untruncated length
@@ -347,7 +347,7 @@ void act_drop_control(uint16_t control){
     else
     if(control==RAW_HEAD){
       char propname[128];
-      if(object_property_contains(user(), "viewing:is", "list")){
+      if(object_property_contains(user(), "viewing:type", "list")){
         snprintf(propname, 128, "list");
       }
       else sprintf_propname_from_inv_is(propname, 128);
@@ -373,12 +373,12 @@ void act_drop_index(uint16_t index){
 
       if(path_ok){
         char propname[128];
-        if(object_pathpair_contains(user(), into_path, "is", "list"))
+        if(object_pathpair_contains(user(), into_path, "type", "list"))
           snprintf(propname, sizeof(propname), "list");
         else
           sprintf_propname_from_inv_is(propname, sizeof(propname));
 
-        char* into_type = object_pathpair_get_n(user(), into_path, "is", 1);
+        char* into_type = object_pathpair_get_n(user(), into_path, "type", 1);
         edit_list_prepend(user(), into_path, into_type, propname, drop_uid);
       }
       edit_delete_at(user(), "inventory", inventory_object_type(), "list", 1);
@@ -418,10 +418,10 @@ bool evaluate_user_2d(object* usr, void* user_event_) {
 
 #ifdef DO_LOG_USER_WORK
   char alerted_types[128];
-  char* alerted_is=object_property_values_into(usr,"Alerted:is",
+  char* alerted_types=object_property_values_into(usr,"Alerted:type",
                                                 alerted_types,sizeof(alerted_types));
   log_write("%ld ue=%ld al=%s\n", current_time, user_event,
-            alerted_is? alerted_is: "");
+            alerted_types? alerted_types: "");
 #endif
 
 /*

@@ -11,7 +11,7 @@
 #include <onn.h>
 #include <ont.h>
 
-static bool discover_io_peer(object* o, char* property, char* is, uint8_t max_num) {
+static bool discover_io_peer(object* o, char* property, char* type, uint8_t max_num) {
 
   if(!max_num) return false;
   uint8_t num_io_peers = object_property_length(o, property);
@@ -30,7 +30,7 @@ static bool discover_io_peer(object* o, char* property, char* is, uint8_t max_nu
 
     // REVISIT: don't want to observe yet, just fetch once
     object_property_set(o, "test-io-peer", uid);
-    bool found = object_property_contains(o, "test-io-peer:is", is);
+    bool found = object_property_contains(o, "test-io-peer:type", is);
     object_property_set(o, "test-io-peer", 0);
 
     if(found){
@@ -68,11 +68,11 @@ bool evaluate_light_logic(object* o, void* d){
     if(timeout) object_property_set(o, "Timer", timeout);
   }
 
-//object_property(o, "button:is"); // REVISIT: "observe the button"?
+//object_property(o, "button:type"); // REVISIT: "observe the button"?
 
-  bool has_bcs_link     = object_property(o, "bcs:1:is");
-  bool has_touch_link   = object_property(o, "touch:1:is");
-  bool has_compass_link = object_property(o, "compass:1:is");
+  bool has_bcs_link     = object_property(o, "bcs:1:type");
+  bool has_touch_link   = object_property(o, "touch:1:type");
+  bool has_compass_link = object_property(o, "compass:1:type");
 
   if(has_bcs_link || has_touch_link || has_compass_link){
 
@@ -101,11 +101,11 @@ bool evaluate_light_logic(object* o, void* d){
     object_property_set_fmt(o, "colour", "%%%02x%02x%02x", brightness, colour, softness);
   }
 
-  if(object_property(o, "button:is")||
-     object_property(o, "bcs:is") ||
-     object_property(o, "touch:is") ||
-     object_property(o, "compass:is")||
-     object_property(o, "motion:is")   ) return true;
+  if(object_property(o, "button:type")||
+     object_property(o, "bcs:type") ||
+     object_property(o, "touch:type") ||
+     object_property(o, "compass:type")||
+     object_property(o, "motion:type")   ) return true;
 
 #ifdef DO_BUTTON_DISCOVERY
   discover_io_peer(o, "button", "button", 4);
