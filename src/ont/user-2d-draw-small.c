@@ -45,9 +45,7 @@ void draw_light(char* path, uint16_t g2d_node) {
 
     char* colour = object_pathpair(user(), path, "colour");
     colours_rgb rgb = colours_parse_string(colour);
-    if(rgb.r + rgb.g + rgb.b < 20){
-      rgb = (colours_rgb){128,128,128};
-    }
+    if(rgb.r + rgb.g + rgb.b < 20) rgb = (colours_rgb){128,128,128};
 
     uint8_t s, m;
     thumbnail_begin(g2d_node, G2D_RGB256(rgb.r,rgb.g,rgb.b), &s, &m);
@@ -64,9 +62,7 @@ void draw_device(char* path, uint16_t g2d_node) {
     uint8_t s, m;
     thumbnail_begin(g2d_node, G2D_CYAN, &s, &m);
     char* t = object_pathpair(user(), path, "name");
-    if(!t){
-      t="device";
-    }
+    if(!t) t="device";
     g2d_node_text(g2d_node, m,m, G2D_BLACK, s, "%s", t);
     return;
   }

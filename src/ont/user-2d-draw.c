@@ -30,28 +30,20 @@ bool is_a(char* path, char* spec){
   while(*spec){
 
     while(*spec==' ') spec++;
-    if(!*spec){
-      break;
-    }
+    if(!*spec) break;
 
     bool negate = (*spec=='!');
-    if(negate){
-      spec++;
-    }
+    if(negate) spec++;
 
     char*  end = strchr(spec, ' ');
     size_t len = end? (size_t)(end-spec): strlen(spec);
 
     char word[32];
-    if(!len || len >= sizeof word){
-      return false;
-    }
+    if(!len || len >= sizeof word) return false;
     memcpy(word, spec, len);
     word[len]=0;
 
-    if(object_pathpair_contains(user(), path, "type", word) == negate){
-      return false;
-    }
+    if(object_pathpair_contains(user(), path, "type", word) == negate) return false;
 
     spec+=len;
   }

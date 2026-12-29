@@ -23,24 +23,18 @@ static bool para_request_values_equal(object* root, char* request_path,
                                       char* property1, char* property2) {
   uint16_t left_count=object_pathpair_length(root,request_path,property1);
   uint16_t right_count=object_pathpair_length(root,request_path,property2);
-  if(left_count!=right_count){
-    return false;
-  }
+  if(left_count!=right_count) return false;
   for(uint16_t i=1;i<=left_count;i++){
     char* left=object_pathpair_get_n(root,request_path,property1,i);
     char* right=object_pathpair_get_n(root,request_path,property2,i);
-    if(!left || !right || strcmp(left,right)){
-      return false;
-    }
+    if(!left || !right || strcmp(left,right)) return false;
   }
   return true;
 }
 
 static char* para_request_peek(object* root, char* request_path,
                                char* property) {
-  if(!para_pathpair_fits(request_path,property)){
-    return 0;
-  }
+  if(!para_pathpair_fits(request_path,property)) return 0;
   char path[MAX_PATH_LEN];
   size_t request_len=strlen(request_path);
   size_t property_len=strlen(property);
@@ -58,9 +52,7 @@ static bool para_sequence_from_request_path(para_sequence* sequence,
     return false;
   }
   sequence->n=object_pathpair_length(root,request_path,property);
-  if(sequence->n>PARA_MERGE_MAX){
-    return false;
-  }
+  if(sequence->n>PARA_MERGE_MAX) return false;
   for(uint16_t i=0;i<sequence->n;i++){
     char* word=object_pathpair_get_n(root,request_path,property,i+1);
     if(!word){ sequence->n=0; return false; }
@@ -79,9 +71,7 @@ static bool para_sequence_from_text(para_sequence* sequence, const char* text,
   char* save = 0;
   for(char* token = strtok_r(storage, " \t\n\r\f\v", &save); token;
       token = strtok_r(0, " \t\n\r\f\v", &save)) {
-    if(sequence->n == PARA_MERGE_MAX){
-      return false;
-    }
+    if(sequence->n == PARA_MERGE_MAX) return false;
     sequence->words[sequence->n++] = token;
   }
   return true;
@@ -104,84 +94,58 @@ static bool para_apply_ui_edit(object* root, char* request_path,
                                const char* expected) {
   para_sequence current = {0}, incoming = {0}, result = {0};
   char incoming_storage[EDIT_RULE_LEN];
-  if(!para_sequence_from_request_path(&current,root,request_path,"text")){
-    return false;
-  }
+  if(!para_sequence_from_request_path(&current,root,request_path,"text")) return false;
 
   if((operation == PARA_SET_TEXT || operation == PARA_PREPEND_TEXT ||
       operation == PARA_APPEND_TEXT || operation == PARA_INSERT_TEXT ||
       operation == PARA_DELETE_EXPECTING_TEXT) &&
      !para_sequence_from_text(&incoming,
        operation == PARA_DELETE_EXPECTING_TEXT? expected: value,
-       incoming_storage, sizeof(incoming_storage))){
-    return false;
-  }
+       incoming_storage, sizeof(incoming_storage))) return false;
 
   switch(operation) {
     case PARA_SET_TEXT:
-      if(!para_sequence_append(&result, &incoming, 0, incoming.n)){
-        return false;
-      }
+      if(!para_sequence_append(&result, &incoming, 0, incoming.n)) return false;
       break;
 
     case PARA_PREPEND_TEXT:
       if(!para_sequence_append(&result, &incoming, 0, incoming.n) ||
-         !para_sequence_append(&result, &current, 0, current.n)){
-        return false;
-      }
+         !para_sequence_append(&result, &current, 0, current.n)) return false;
       break;
 
     case PARA_APPEND_TEXT:
       if(!para_sequence_append(&result, &current, 0, current.n) ||
-         !para_sequence_append(&result, &incoming, 0, incoming.n)){
-        return false;
-      }
+         !para_sequence_append(&result, &incoming, 0, incoming.n)) return false;
       break;
 
     case PARA_INSERT_TEXT: {
       uint16_t at = index? index - 1: 0;
-      if(at > current.n){
-        at = current.n;
-      }
+      if(at > current.n) at = current.n;
       if(!para_sequence_append(&result, &current, 0, at) ||
          !para_sequence_append(&result, &incoming, 0, incoming.n) ||
-         !para_sequence_append(&result, &current, at, current.n - at)){
-        return false;
-      }
+         !para_sequence_append(&result, &current, at, current.n - at)) return false;
       break;
     }
 
     case PARA_DELETE_TEXT: {
-      if(!index){
-        break; /* index zero deletes the whole sequence */
-      }
-      if(index > current.n){
-        return false;
-      }
+      if(!index) break; /* index zero deletes the whole sequence */
+      if(index > current.n) return false;
       uint16_t at = index - 1;
       if(!para_sequence_append(&result, &current, 0, at) ||
          !para_sequence_append(&result, &current, at + 1,
-                               current.n - at - 1)){
-        return false;
-      }
+                               current.n - at - 1)) return false;
       break;
     }
 
     case PARA_DELETE_EXPECTING_TEXT: {
       if(!index || index > current.n || !incoming.n ||
-         (uint32_t)index - 1 + incoming.n > current.n){
-        return false;
-      }
+         (uint32_t)index - 1 + incoming.n > current.n) return false;
       uint16_t at = index - 1;
       for(uint16_t i = 0; i < incoming.n; i++)
-        if(strcmp(current.words[at + i], incoming.words[i])){
-          return false;
-        }
+        if(strcmp(current.words[at + i], incoming.words[i])) return false;
       if(!para_sequence_append(&result, &current, 0, at) ||
          !para_sequence_append(&result, &current, at + incoming.n,
-                               current.n - at - incoming.n)){
-        return false;
-      }
+                               current.n - at - incoming.n)) return false;
       break;
     }
   }
@@ -239,9 +203,7 @@ static void para_mark_edit_error(object* root, char* request_path,
 }
 
 static bool para_pathpair_fits(const char* target_path, const char* property) {
-  if(!target_path || !property){
-    return false;
-  }
+  if(!target_path || !property) return false;
   size_t path_len = strlen(target_path);
   size_t property_len = strlen(property);
   return property_len + 1 < MAX_PATH_LEN &&
@@ -251,13 +213,9 @@ static bool para_pathpair_fits(const char* target_path, const char* property) {
 static bool para_sequence_from_target_path(para_sequence* sequence,
                                            object* root,
                                            char* target_path) {
-  if(!sequence || !root || !para_pathpair_fits(target_path, "text")){
-    return false;
-  }
+  if(!sequence || !root || !para_pathpair_fits(target_path, "text")) return false;
   sequence->n = object_pathpair_length(root, target_path, "text");
-  if(sequence->n > PARA_MERGE_MAX){
-    return false;
-  }
+  if(sequence->n > PARA_MERGE_MAX) return false;
   for(uint16_t i = 0; i < sequence->n; i++) {
     char* word = object_pathpair_get_n(root, target_path, "text", i + 1);
     if(!word) { sequence->n = 0; return false; }
@@ -267,22 +225,16 @@ static bool para_sequence_from_target_path(para_sequence* sequence,
 }
 
 static char* para_target_version_at_path(object* root, char* target_path) {
-  if(!root || !para_pathpair_fits(target_path, "ver-edit")){
-    return 0;
-  }
+  if(!root || !para_pathpair_fits(target_path, "ver-edit")) return 0;
   return object_pathpair(root, target_path, "ver-edit");
 }
 
 static bool para_reset_base(object* root, char* target_path,
                             char* request_path, char* target_uid) {
   para_sequence text = {0};
-  if(!para_sequence_from_target_path(&text, root, target_path)){
-    return false;
-  }
+  if(!para_sequence_from_target_path(&text, root, target_path)) return false;
   char* version = para_target_version_at_path(root, target_path);
-  if(!version){
-    return false;
-  }
+  if(!version) return false;
   return para_update_intent(root,request_path,&text,&text,version,target_uid);
 }
 
@@ -306,9 +258,7 @@ static para_local_intent_state para_inspect_intent(
   }
 
   para_sequence_workspace* work = para_sequence_work();
-  if(workspace){
-    *workspace = work;
-  }
+  if(workspace) *workspace = work;
 
   int32_t age = para_intent_version_age_at_paths(root,target_path,request_path);
   if(!para_sequence_from_request_path(&work->base,root,request_path,"base-text") ||
@@ -320,12 +270,8 @@ static para_local_intent_state para_inspect_intent(
   para_merge_result result = para_sequence_merge3(
     &work->base, &work->desired, &work->current, &work->merged);
 
-  if(age < 0){
-    return PARA_LOCAL_INTENT_STALE;
-  }
-  if(result == PARA_MERGE_LIMIT){
-    return PARA_LOCAL_INTENT_LIMIT;
-  }
+  if(age < 0) return PARA_LOCAL_INTENT_STALE;
+  if(result == PARA_MERGE_LIMIT) return PARA_LOCAL_INTENT_LIMIT;
 
   /* An intention already reflected in the visible paragraph is harmless
      to retire. It must not be rebased and applied again. */
@@ -334,9 +280,7 @@ static para_local_intent_state para_inspect_intent(
     return PARA_LOCAL_INTENT_SATISFIED;
   }
 
-  if(result == PARA_MERGE_CONFLICT){
-    return PARA_LOCAL_INTENT_CONFLICT;
-  }
+  if(result == PARA_MERGE_CONFLICT) return PARA_LOCAL_INTENT_CONFLICT;
 
   /* A version advance matters even when the text has returned to the exact
      same sequence. Rebase the outstanding intention onto that new version,
@@ -350,9 +294,7 @@ static para_local_intent_state para_inspect_intent(
 static bool para_retry_due(object* root, char* request_path,
                             const char* target_version) {
   char* previous_version = para_request_peek(root,request_path,"retry-target-ver");
-  if(!previous_version || strcmp(previous_version, target_version)){
-    return true;
-  }
+  if(!previous_version || strcmp(previous_version, target_version)) return true;
 
   char* last_text = para_request_peek(root,request_path,"retry-at-ms");
   uint32_t last = last_text? (uint32_t)strtoul(last_text, 0, 10): 0;
@@ -368,9 +310,7 @@ typedef struct {
 static bool increment_para_notify_ping(object* shadow, void* context) {
   const para_retry_update* update = context;
   uint32_t ping = (uint32_t)object_property_int32(shadow, "notify-ping") + 1;
-  if(!ping){
-    ping = 1;
-  }
+  if(!ping) ping = 1;
   return object_property_set_fmt(shadow, "notify-ping", "%lu", (unsigned long)ping) &&
          object_property_set_fmt(shadow, "retry-at-ms", "%lu",
                                  (unsigned long)update->retry_at_ms) &&
@@ -382,9 +322,7 @@ static void para_request_send(object* root, char* request_path,
                               char* target_uid,
                               const char* target_version, bool force) {
   (void)target_uid;
-  if(!force && !para_retry_due(root,request_path,target_version)){
-    return;
-  }
+  if(!force && !para_retry_due(root,request_path,target_version)) return;
 
   para_retry_update update = {
     .target_version = target_version,
@@ -396,13 +334,9 @@ static void para_request_send(object* root, char* request_path,
 
 static void para_request_finish_update(object* root, char* target_path,
                                        char* request_path, char* target_uid) {
-  if(para_request_values_equal(root,request_path,"base-text","text")){
-    return;
-  }
+  if(para_request_values_equal(root,request_path,"base-text","text")) return;
   char* version = para_target_version_at_path(root, target_path);
-  if(version){
-    para_request_send(root,request_path,target_uid,version,true);
-  }
+  if(version) para_request_send(root,request_path,target_uid,version,true);
 }
 
 /* Reconcile the UI-owned intent against the paragraph currently visible here.
@@ -414,17 +348,13 @@ static void para_reconcile_intent(char* target_uid, object* root,
                                   char* target_path, char* request_path,
                                   bool send) {
   if(!target_uid || !root || !target_path || !request_path ||
-     !object_pathpair(root,request_path,"base-ver-edit")){
-    return;
-  }
+     !object_pathpair(root,request_path,"base-ver-edit")) return;
 
   para_sequence_workspace* work = 0;
   para_local_intent_state state =
     para_inspect_intent(root,target_path,request_path,&work);
   char* version = para_target_version_at_path(root,target_path);
-  if(!version){
-    return;
-  }
+  if(!version) return;
 
   switch(state) {
     case PARA_LOCAL_INTENT_SATISFIED:
@@ -449,9 +379,7 @@ static void para_reconcile_intent(char* target_uid, object* root,
         para_mark_edit_error(root,request_path,"update-failed");
         return;
       }
-      if(send){
-        para_request_send(root,request_path,target_uid,version,true);
-      }
+      if(send) para_request_send(root,request_path,target_uid,version,true);
       return;
 
     case PARA_LOCAL_INTENT_PENDING:
@@ -465,20 +393,14 @@ static void para_reconcile_intent(char* target_uid, object* root,
 static void submit_para_edit(object* root, char* target_path,
                              para_text_operation operation, uint16_t index,
                              const char* value, const char* expected) {
-  if(!root || !target_path){
-    return;
-  }
+  if(!root || !target_path) return;
   char* target_uid = object_property(root,target_path);
-  if(!is_uid(target_uid)){
-    return;
-  }
+  if(!is_uid(target_uid)) return;
 
   char request_path[MAX_PATH_LEN];
   if(!get_or_make_response_path(root,target_uid,"para-edit-intent-",
                                 "para edit intent",true,
-                                request_path,sizeof(request_path))){
-    return;
-  }
+                                request_path,sizeof(request_path))) return;
 
   bool reset = object_pathpair(root,request_path,"edit-error") != 0;
   if(!reset && object_pathpair(root,request_path,"base-ver-edit")) {
@@ -534,60 +456,44 @@ void para_text_view_maintain(char* path) {
 // ------------------------------------------------------------
 
 void para_edit_set(object* root, char* target_path, char* val) {
-  if(!root || !target_path || !val){
-    return;
-  }
+  if(!root || !target_path || !val) return;
   submit_para_edit(root,target_path,PARA_SET_TEXT,0,val,0);
 }
 
 void para_edit_prepend(object* root, char* target_path, char* val) {
-  if(!root || !target_path || !val){
-    return;
-  }
+  if(!root || !target_path || !val) return;
   submit_para_edit(root,target_path,PARA_PREPEND_TEXT,0,val,0);
 }
 
 void para_edit_append(object* root, char* target_path, char* val) {
-  if(!root || !target_path || !val){
-    return;
-  }
+  if(!root || !target_path || !val) return;
   submit_para_edit(root,target_path,PARA_APPEND_TEXT,0,val,0);
 }
 
 void para_edit_insert(object* root, char* target_path, uint16_t index, char* val) {
-  if(!root || !target_path || !val){
-    return;
-  }
+  if(!root || !target_path || !val) return;
   submit_para_edit(root,target_path,PARA_INSERT_TEXT,index,val,0);
 }
 
 void para_edit_delete_at(object* root, char* target_path, uint16_t index) {
-  if(!root || !target_path){
-    return;
-  }
+  if(!root || !target_path) return;
   submit_para_edit(root,target_path,PARA_DELETE_TEXT,index,0,0);
 }
 
 void para_edit_delete_this(object* root, char* target_path,
                            uint16_t index, char* val) {
-  if(!root || !target_path || !val){
-    return;
-  }
+  if(!root || !target_path || !val) return;
   submit_para_edit(root,target_path,PARA_DELETE_EXPECTING_TEXT,index,0,val);
 }
 
 // ------------------------------------------------------------
 
 uint32_t para_edit_intent_version(char* target_uid) {
-  if(!is_uid(target_uid)){
-    return 0;
-  }
+  if(!is_uid(target_uid)) return 0;
   char request_path[MAX_PATH_LEN];
   if(!get_or_make_response_path(user(),target_uid,"para-edit-intent-",
                                "para edit intent",false,
-                               request_path,sizeof(request_path))){
-    return 0;
-  }
+                               request_path,sizeof(request_path))) return 0;
   return (uint32_t)object_pathpair_int32(user(),request_path,"Ver");
 }
 
@@ -619,9 +525,7 @@ para_text_view* para_text_view_of(char* path) {
   uint16_t n = pending && !error?
     object_pathpair_length(user(),request_path,"text"):
     object_pathpair_length(user(),path,"text");
-  if(n > PARA_VIEW_MAX){
-    n = PARA_VIEW_MAX;
-  }
+  if(n > PARA_VIEW_MAX) n = PARA_VIEW_MAX;
   the_para_view.n = n;
   the_para_view.pending = pending && !error;
   the_para_view.conflict = conflict;
@@ -630,18 +534,14 @@ para_text_view* para_text_view_of(char* path) {
 }
 
 char* para_text_view_word(para_text_view* view, char* path, uint16_t index) {
-  if(!view || !index || index > view->n){
-    return 0;
-  }
+  if(!view || !index || index > view->n) return 0;
   if(view->pending) {
     char* target_uid = object_property(user(),path);
     char request_path[MAX_PATH_LEN];
     if(!target_uid ||
        !get_or_make_response_path(user(),target_uid,"para-edit-intent-",
                                   "para edit intent",false,
-                                  request_path,sizeof(request_path))){
-      return 0;
-    }
+                                  request_path,sizeof(request_path))) return 0;
     return object_pathpair_get_n(user(),request_path,"text",index);
   }
   return object_pathpair_get_n(user(),path,"text",index);

@@ -27,13 +27,9 @@ static void list_ev(bool down, int16_t dx, int16_t dy, uint16_t control, uint16_
   }
   g2d_axis_lock_reset(&page.axis_lock);
 
-  if(g2d_scroll_release(&page.scroll)){
-    return;
-  }
+  if(g2d_scroll_release(&page.scroll)) return;
 
-  if(swipe_release()){
-    return;
-  }
+  if(swipe_release()) return;
 
   if(control!=LIST_BACKGROUND){
     act_tap(control, 0, index);
@@ -41,9 +37,7 @@ static void list_ev(bool down, int16_t dx, int16_t dy, uint16_t control, uint16_
 }
 
 static void title_ev(bool down, int16_t dx, int16_t dy, uint16_t control, uint16_t index){
-  if(!down || page.editor.title){
-    return;
-  }
+  if(!down || page.editor.title) return;
   editor_begin_title(object_pathpair(user(), "viewing", "title:1"));
 }
 
@@ -72,9 +66,7 @@ static uint16_t make_in_scroll_button(uint16_t scroll_g2d_node,
 void draw_list(char* path, uint16_t g2d_node) {
 
   char* title = object_pathpair(user(), path, "title:1");
-  if(!title){
-    title="List";
-  }
+  if(!title) title="List";
 
   // -------------------------------------------------------
 
@@ -92,9 +84,7 @@ void draw_list(char* path, uint16_t g2d_node) {
                                             g2d_node_width(g2d_node),
                                             TITLE_HEIGHT,
                                             title_ev,0,0);
-  if(!title_g2d_node){
-    return;
-  }
+  if(!title_g2d_node) return;
 
   g2d_node_rectangle(title_g2d_node, 0,0,
                      g2d_node_width(title_g2d_node),g2d_node_height(title_g2d_node),
@@ -109,9 +99,7 @@ void draw_list(char* path, uint16_t g2d_node) {
                                                      g2d_node_width(g2d_node),
                                                      g2d_node_height(g2d_node)-TITLE_HEIGHT,
                                                      0,0,0);
-  if(!list_container_g2d_node){
-    return;
-  }
+  if(!list_container_g2d_node) return;
 
   // -------------------------------------------------------
 
@@ -127,21 +115,15 @@ void draw_list(char* path, uint16_t g2d_node) {
                                              g2d_node_width(list_container_g2d_node),
                                              scroll_height,
                                              list_ev,LIST_BACKGROUND,0);
-  if(!scroll_g2d_node){
-    return;
-  }
+  if(!scroll_g2d_node) return;
 
   uint16_t stretch_height=g2d_node_height(list_container_g2d_node)/3;
-  if(page.scroll.past_top){
-    g2d_node_rectangle(list_container_g2d_node,
+  if(page.scroll.past_top) g2d_node_rectangle(list_container_g2d_node,
                                     20,0,
                                     LIST_EL_WIDTH,stretch_height, G2D_GREY_7, G2D_DEFAULT_CORNER_RADIUS);
-  }
-  if(page.scroll.past_bot){
-    g2d_node_rectangle(list_container_g2d_node,
+  if(page.scroll.past_bot) g2d_node_rectangle(list_container_g2d_node,
                                     20,2*stretch_height,
                                     LIST_EL_WIDTH,stretch_height, G2D_GREY_7, G2D_DEFAULT_CORNER_RADIUS);
-  }
 
   uint16_t y=CHILD_HEIGHT-10+20;
 

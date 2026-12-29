@@ -14,21 +14,15 @@ void draw_watch(char* path, uint16_t g2d_node) {
   char* tz=object_pathpair(   user(), path, "watchface:clock:tz:2");
   bool h24=object_pathpair_is(user(), path, "watchface:ampm-24hr", "24hr");
 
-  if(!ts){
-    return;
-  }
+  if(!ts) return;
 
   char* e;
 
   uint64_t tsnum=strtoull(ts,&e,10);
-  if(*e){
-    return;
-  }
+  if(*e) return;
 
   uint32_t tznum=strtoul(tz?tz:"0",&e,10);
-  if(*e){
-    tznum=0;
-  }
+  if(*e) tznum=0;
 
   time_t est=(time_t)(tsnum+tznum);
   struct tm tms={0};
@@ -64,28 +58,14 @@ void draw_watch(char* path, uint16_t g2d_node) {
   g2d_node_text(container_g2d_node, 30, 220, G2D_BLUE, 3, "%s", g2dbuf);
 
   int8_t pcnum=pc? (int8_t)strtol(pc,&e,10): 0;
-  if(pcnum<  0){
-    pcnum=  0;
-  }
-  if(pcnum>100){
-    pcnum=100;
-  }
+  if(pcnum<  0) pcnum=  0;
+  if(pcnum>100) pcnum=100;
 
   uint16_t batt_col;
-  if(ch){
-    batt_col=BATTERY_CHARGING;
-  }
-  else
-  if(pcnum>30){
-    batt_col=BATTERY_HIGH;
-  }
-  else
-  if(pcnum>17){
-    batt_col=BATTERY_MED;
-  }
-  else{
-    batt_col=BATTERY_LOW;
-  }
+  if(ch)       batt_col=BATTERY_CHARGING; else
+  if(pcnum>30) batt_col=BATTERY_HIGH;     else
+  if(pcnum>17) batt_col=BATTERY_MED;
+  else         batt_col=BATTERY_LOW;
 
   g2d_node_text(container_g2d_node, 180, 15, batt_col, 2, "%d%%", pcnum);
 
