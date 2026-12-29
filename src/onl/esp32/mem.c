@@ -44,16 +44,16 @@ static bool find_main_ram_region(intptr_t* start_ram, intptr_t* end_ram){
   for (size_t i = 0; i < n; i++) {
       intptr_t rs = regions[i].start;
       intptr_t re = rs + regions[i].size;
-      if (rs <= hs && hs < re) {
+      if(rs <= hs && hs < re) {
           for (size_t j = i + 1; j < n; j++) {
-              if (regions[j].start == re && regions[j].type == regions[i].type) {
+              if(regions[j].start == re && regions[j].type == regions[i].type) {
                   re += regions[j].size;
               }
           }
           intptr_t s = (rs > hs) ? rs : hs;
           s = (s + 127) & ~(intptr_t)127;
           intptr_t e = (re - 128) & ~(intptr_t)127;
-          if (e <= s || (e - s) < 64 * 1024) {
+          if(e <= s || (e - s) < 64 * 1024) {
               printf("!!!! mem region assignment error: %d\n", (e - s));
               return false;
           }
@@ -109,11 +109,11 @@ static size_t s_line[2];
 
 size_t mem_cache_line(mem_region_t region)
 {
-    if ((unsigned)region > MEM_PSRAM) return 0;
+    if((unsigned)region > MEM_PSRAM) return 0;
     size_t v = s_line[region];
-    if (v == 0) {
+    if(v == 0) {
         size_t a = 0;
-        if (esp_cache_get_alignment(region_cap(region), &a) != ESP_OK || a == 0) {
+        if(esp_cache_get_alignment(region_cap(region), &a) != ESP_OK || a == 0) {
             a = (region == MEM_PSRAM) ? 128 : 64;   /* conservative fallback */
         }
         s_line[region] = v = a;
@@ -129,32 +129,32 @@ size_t mem_padded_size(mem_region_t region, size_t n)
 
 void *mem_alloc_conf(size_t size, mem_region_t region, size_t align, uint32_t flags)
 {
-    if (size && in_interrupt_context()) { note_irq_mem_violation(); return NULL; }
-    if (size == 0 || (unsigned)region > MEM_PSRAM) return NULL;
-    if (align && (align & (align - 1))) return NULL;   /* power of 2 only */
+    if(size && in_interrupt_context()) { note_irq_mem_violation(); return NULL; }
+    if(size == 0 || (unsigned)region > MEM_PSRAM) return NULL;
+    if(align && (align & (align - 1))) return NULL;   /* power of 2 only */
 
     uint32_t caps = MALLOC_CAP_8BIT | region_cap(region);
 
-    if (flags & MEM_F_DMA) {
+    if(flags & MEM_F_DMA) {
         caps |= MALLOC_CAP_DMA;
         flags |= MEM_F_CACHE_ALIGN;
     }
 
-    if (flags & MEM_F_CACHE_ALIGN) {
+    if(flags & MEM_F_CACHE_ALIGN) {
         size_t line = mem_cache_line(region);
-        if (align < line) align = line;
-        if (size > SIZE_MAX - (line - 1)) return NULL;  /* overflow */
+        if(align < line) align = line;
+        if(size > SIZE_MAX - (line - 1)) return NULL;  /* overflow */
         size = ALIGN_UP(size, line);
     }
 
     void *p = align ? heap_caps_aligned_alloc(align, size, caps)
                     : heap_caps_malloc(size, caps);
-    if (!p) return NULL;
+    if(!p) return NULL;
 
-    if (flags & MEM_F_ZERO) {
+    if(flags & MEM_F_ZERO) {
         memset(p, 0, size);
         /* Zeros must reach memory before DMA sees the buffer. */
-        if (flags & MEM_F_DMA) {
+        if(flags & MEM_F_DMA) {
             (void)esp_cache_msync(p, size,
                 ESP_CACHE_MSYNC_FLAG_DIR_C2M | ESP_CACHE_MSYNC_FLAG_TYPE_DATA);
         }
@@ -219,7 +219,7 @@ int mem_cache_invalidate(void *p, size_t n)
 void mem_get_stats(mem_region_t region, mem_stats_t *o)
 {
     memset(o, 0, sizeof *o);
-    if ((unsigned)region > MEM_PSRAM) return;
+    if((unsigned)region > MEM_PSRAM) return;
     multi_heap_info_t i;
     heap_caps_get_info(&i, MALLOC_CAP_8BIT | region_cap(region));
     o->free          = i.total_free_bytes;
@@ -230,8 +230,8 @@ void mem_get_stats(mem_region_t region, mem_stats_t *o)
 
 int mem_region_of(const void *p, mem_region_t *out)
 {
-    if (esp_ptr_external_ram(p)) { *out = MEM_PSRAM; return 0; }
-    if (esp_ptr_internal(p))     { *out = MEM_SRAM;  return 0; }
+    if(esp_ptr_external_ram(p)) { *out = MEM_PSRAM; return 0; }
+    if(esp_ptr_internal(p))     { *out = MEM_SRAM;  return 0; }
     return -1;
 }
 
