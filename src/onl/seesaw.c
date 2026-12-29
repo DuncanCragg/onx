@@ -179,7 +179,7 @@ void seesaw_gpio_interrupts(uint8_t addr, uint32_t gpio_mask, bool enabled){
   };
 
   uint8_t e;
-  if (enabled) e=i2c_write_reg_hilo(i2c_inst, addr, SEESAW_HI_GPIO, SEESAW_LO_GPIO_INTENSET, m, 4);
+  if(enabled) e=i2c_write_reg_hilo(i2c_inst, addr, SEESAW_HI_GPIO, SEESAW_LO_GPIO_INTENSET, m, 4);
   else         e=i2c_write_reg_hilo(i2c_inst, addr, SEESAW_HI_GPIO, SEESAW_LO_GPIO_INTENCLR, m, 4);
 }
 

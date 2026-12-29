@@ -14,7 +14,7 @@ colours_rgb colours_hsv_to_rgb(colours_hsv hsv) {
   uint8_t v = hsv.v;
   colours_rgb rgb;
 
-  if (hsv.s == 0) {
+  if(hsv.s == 0) {
     rgb.r = rgb.g = rgb.b = v / 3;
     return rgb;
   }
@@ -47,9 +47,9 @@ colours_rgb colours_hsv_to_rgb(colours_hsv hsv) {
 }
 
 uint8_t colours_hex_to_int(char c) {
-    if (c >= '0' && c <= '9') return c - '0';
-    if (c >= 'a' && c <= 'f') return c - 'a' + 10;
-    if (c >= 'A' && c <= 'F') return c - 'A' + 10;
+    if(c >= '0' && c <= '9') return c - '0';
+    if(c >= 'a' && c <= 'f') return c - 'a' + 10;
+    if(c >= 'A' && c <= 'F') return c - 'A' + 10;
     return -1;
 }
 
@@ -76,32 +76,32 @@ colours_rgb colours_parse_string(char* cs) {
   uint8_t bs=0;
 
   size_t len = strlen(cs);
-  if (len == 7) { // e.g., "#ff0000"
+  if(len == 7) { // e.g., "#ff0000"
 
     for (int i = 1; i <= 6; i++) {
 
       int val = colours_hex_to_int(cs[i]);
 
-      if (val == -1) return black;
+      if(val == -1) return black;
 
-      if (i <= 2) rb = (rb << 4) | val;
+      if(i <= 2) rb = (rb << 4) | val;
       else
-      if (i <= 4) gc = (gc << 4) | val;
+      if(i <= 4) gc = (gc << 4) | val;
       else        bs = (bs << 4) | val;
     }
   }
   else
-  if (len == 4) { // e.g., "#f00"
+  if(len == 4) { // e.g., "#f00"
 
     for (int i = 1; i <= 3; i++) {
 
       int val = colours_hex_to_int(cs[i]);
 
-      if (val == -1) return black;
+      if(val == -1) return black;
 
-      if (i == 1) rb = (val << 4) | val;
+      if(i == 1) rb = (val << 4) | val;
       else
-      if (i == 2) gc = (val << 4) | val;
+      if(i == 2) gc = (val << 4) | val;
       else        bs = (val << 4) | val;
     }
   }

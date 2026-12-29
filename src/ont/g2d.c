@@ -119,7 +119,7 @@ static uint16_t node_allocate(
   g2d_node_type type
 ) {
 
-  if (next_node == 0){
+  if(next_node == 0){
     return 0;
   }
 
@@ -131,8 +131,8 @@ static uint16_t node_allocate(
   int32_t parent_clip_xbr = 32000;
   int32_t parent_clip_ybr = 32000;
 
-  if (parent_id != 0) {
-    if (parent_id >= next_node){
+  if(parent_id != 0) {
+    if(parent_id >= next_node){
       return 0;
     }
 
@@ -153,7 +153,7 @@ static uint16_t node_allocate(
   const int32_t ybr = ytl + h;
 
   /* Node geometry is half-open: [left,right) and [top,bottom). */
-  if (xtl >= parent_clip_xbr ||
+  if(xtl >= parent_clip_xbr ||
     ytl >= parent_clip_ybr ||
     xbr <= parent_clip_xtl ||
     ybr <= parent_clip_ytl) {
@@ -161,7 +161,7 @@ static uint16_t node_allocate(
   }
 
   /* Node coordinates are stored as signed 16-bit values. */
-  if (xtl < -32768 || xtl > 32767 ||
+  if(xtl < -32768 || xtl > 32767 ||
     ytl < -32768 || ytl > 32767 ||
     xbr < -32768 || xbr > 32767 ||
     ybr < -32768 || ybr > 32767) {
@@ -180,7 +180,7 @@ static uint16_t node_allocate(
   const int32_t clip_ybr =
     min_i32(parent_clip_ybr, max_i32(ybr, 0));
 
-  if (clip_xtl >= clip_xbr || clip_ytl >= clip_ybr){
+  if(clip_xtl >= clip_xbr || clip_ytl >= clip_ybr){
     return 0;
   }
 
@@ -246,7 +246,7 @@ uint16_t g2d_node_create(
    * may innocently pass as a parent (a child of a node that isn't there
    * isn't there either). It must not start a new scene: see g2d_scene_begin().
    */
-  if (parent_id == 0){
+  if(parent_id == 0){
     return 0;
   }
 
@@ -267,7 +267,7 @@ void g2d_node_rectangle(
   uint16_t colour,
   uint8_t corner_radius
 ) {
-  if (node_id == 0){
+  if(node_id == 0){
     return;
   }
 
@@ -277,7 +277,7 @@ void g2d_node_rectangle(
     G2D_NODE_RECTANGLE
   );
 
-  if (id == 0){
+  if(id == 0){
     return;
   }
 
@@ -295,7 +295,7 @@ void g2d_node_text(
   char *fmt,
   ...
 ) {
-  if (node_id == 0 || fmt == NULL || size == 0){
+  if(node_id == 0 || fmt == NULL || size == 0){
     return;
   }
 
@@ -306,7 +306,7 @@ void g2d_node_text(
   const int format_result = vsnprintf(text, sizeof(text), fmt, args);
   va_end(args);
 
-  if (format_result < 0){
+  if(format_result < 0){
     return;
   }
 
@@ -314,18 +314,18 @@ void g2d_node_text(
 
   const size_t length = strlen(text);
 
-  if (length == 0 || length > 127){
+  if(length == 0 || length > 127){
     return;
   }
 
-  if (length + 1 > G2D_TEXT_POOL_SIZE - text_pool_used){
+  if(length + 1 > G2D_TEXT_POOL_SIZE - text_pool_used){
     return;
   }
 
   const uint32_t width = (uint32_t)length * 6u * size;
   const uint32_t height = (uint32_t)8u * size;
 
-  if (width > 65535u || height > 65535u){
+  if(width > 65535u || height > 65535u){
     return;
   }
 
@@ -339,7 +339,7 @@ void g2d_node_text(
     G2D_NODE_TEXT
   );
 
-  if (id == 0){
+  if(id == 0){
     return;
   }
 
@@ -472,7 +472,7 @@ static uint8_t IRAM_ATTR rounded_corner_inset(uint8_t row, uint8_t radius)
 
   for (uint16_t x = 0; x < radius; x++) {
     const int32_t dx = 2 * (int32_t)x + 1 - diameter;
-    if (dx * dx + dy_sq <= diameter_sq){
+    if(dx * dx + dy_sq <= diameter_sq){
       return (uint8_t)x;
     }
   }
@@ -494,13 +494,13 @@ static void IRAM_ATTR draw_rounded_rectangle(
 {
   const int32_t width = (int32_t)xbr - xtl;
   const int32_t height = (int32_t)ybr - ytl;
-  if (width <= 0 || height <= 0) return;
+  if(width <= 0 || height <= 0) return;
 
   uint16_t radius = corner_radius;
-  if (radius > width / 2) radius = (uint16_t)(width / 2);
-  if (radius > height / 2) radius = (uint16_t)(height / 2);
+  if(radius > width / 2) radius = (uint16_t)(width / 2);
+  if(radius > height / 2) radius = (uint16_t)(height / 2);
 
-  if (radius == 0) {
+  if(radius == 0) {
     draw_rectangle(first_y, rows, bpp, cxtl, cytl, cxbr, cybr, colour);
     return;
   }
@@ -510,7 +510,7 @@ static void IRAM_ATTR draw_rounded_rectangle(
   const int32_t middle_bottom_bound = (int32_t)ybr - radius;
   const int32_t middle_top = (int32_t)cytl > middle_top_bound? cytl: middle_top_bound;
   const int32_t middle_bottom = (int32_t)cybr < middle_bottom_bound? cybr: middle_bottom_bound;
-  if (middle_top < middle_bottom) {
+  if(middle_top < middle_bottom) {
     draw_rectangle(first_y, rows, bpp,
                    cxtl, (uint16_t)middle_top,
                    cxbr, (uint16_t)middle_bottom,
@@ -527,7 +527,7 @@ static void IRAM_ATTR draw_rounded_rectangle(
     const int32_t right_bound = (int32_t)xbr - inset;
     const int32_t left = (int32_t)cxtl > left_bound? cxtl: left_bound;
     const int32_t right = (int32_t)cxbr < right_bound? cxbr: right_bound;
-    if (left < right) {
+    if(left < right) {
       draw_rectangle(first_y, rows, bpp,
                      (uint16_t)left, (uint16_t)y,
                      (uint16_t)right, (uint16_t)(y + 1),
@@ -546,7 +546,7 @@ static void IRAM_ATTR draw_rounded_rectangle(
     const int32_t right_bound = (int32_t)xbr - inset;
     const int32_t left = (int32_t)cxtl > left_bound? cxtl: left_bound;
     const int32_t right = (int32_t)cxbr < right_bound? cxbr: right_bound;
-    if (left < right) {
+    if(left < right) {
       draw_rectangle(first_y, rows, bpp,
                      (uint16_t)left, (uint16_t)y,
                      (uint16_t)right, (uint16_t)(y + 1),
@@ -610,9 +610,9 @@ static void IRAM_ATTR draw_text(uint16_t first_y, uint16_t rows, uint8_t bpp,
 
 void IRAM_ATTR g2d_render_rows(uint16_t first_y, uint16_t rows, uint8_t bpp) {
 
-  if (rows == 0 || first_y >= G2D_HEIGHT) return;
+  if(rows == 0 || first_y >= G2D_HEIGHT) return;
 
-  if (rows > (uint16_t)(G2D_HEIGHT - first_y)){
+  if(rows > (uint16_t)(G2D_HEIGHT - first_y)){
       rows = (uint16_t)(G2D_HEIGHT - first_y);
   }
 
@@ -639,11 +639,11 @@ void IRAM_ATTR g2d_render_rows(uint16_t first_y, uint16_t rows, uint8_t bpp) {
 
     uint16_t clip_ybr = node->clip_ybr;
 
-    if ((uint32_t)clip_ybr > chunk_ybr){
+    if((uint32_t)clip_ybr > chunk_ybr){
       clip_ybr = (uint16_t)chunk_ybr;
     }
 
-    if (clip_xtl >= clip_xbr || clip_ytl >= clip_ybr){
+    if(clip_xtl >= clip_xbr || clip_ytl >= clip_ybr){
       continue;
     }
 
@@ -663,7 +663,7 @@ void IRAM_ATTR g2d_render_rows(uint16_t first_y, uint16_t rows, uint8_t bpp) {
       break;
 
     case G2D_NODE_TEXT:
-      if (node->text_length != 0) {
+      if(node->text_length != 0) {
         /*
          * Preserve the text's original screen position, but constrain
          * its drawing clip to this chunk.
@@ -725,7 +725,7 @@ uint16_t g2d_node_width(uint16_t node_id) {
 }
 
 uint16_t g2d_node_height(uint16_t node_id) {
-  if (node_id == 0) return 0;
+  if(node_id == 0) return 0;
   return (uint16_t)(scenegraph[node_id].ybr - scenegraph[node_id].ytl);
 }
 
@@ -735,8 +735,8 @@ static bool is_inside(uint16_t n, int16_t x, int16_t y) {
 
   const g2d_node *node = &scenegraph[n];
 
-  if (x < node->clip_xtl || x >= node->clip_xbr) return false;
-  if (y < node->clip_ytl || y >= node->clip_ybr) return false;
+  if(x < node->clip_xtl || x >= node->clip_xbr) return false;
+  if(y < node->clip_ytl || y >= node->clip_ybr) return false;
 
   return true;
 }
@@ -799,7 +799,7 @@ void g2d_touch_event(bool down, uint16_t tx, uint16_t ty)
   const uint32_t used  = head - tail;
   const uint32_t limit = is_move ? TOUCH_QUEUE_SIZE - 1 : TOUCH_QUEUE_SIZE;
 
-  if (used >= limit) return;   /* overloaded: drop */
+  if(used >= limit) return;   /* overloaded: drop */
 
   touch_event *e = &touch_queue[head & TOUCH_QUEUE_MASK];
 
@@ -841,8 +841,8 @@ static bool touch_dispatch(bool down, uint16_t tx, uint16_t ty)
   int16_t dx = 0;
   int16_t dy = 0;
 
-  if (down) {
-    if (touch_have_last) {
+  if(down) {
+    if(touch_have_last) {
       dx = (int16_t)((int32_t)tx - touch_last_tx);
       dy = (int16_t)((int32_t)ty - touch_last_ty);
     }
@@ -856,12 +856,12 @@ static bool touch_dispatch(bool down, uint16_t tx, uint16_t ty)
     touch_last_ty = 0;
   }
 
-  if (down && touch_cb_node == 0) {
+  if(down && touch_cb_node == 0) {
     const uint16_t last = last_node_id();
 
     for (uint16_t n = last; n > 0 && touch_cb_node == 0; --n) {
 
-      if (!is_inside(n, (int16_t)tx, (int16_t)ty)){
+      if(!is_inside(n, (int16_t)tx, (int16_t)ty)){
         continue;
       }
 
@@ -874,8 +874,8 @@ static bool touch_dispatch(bool down, uint16_t tx, uint16_t ty)
 
   bool dispatched = false;
 
-  if (touch_cb_node) {
-    if (touch_drag_cb == NULL) {
+  if(touch_cb_node) {
+    if(touch_drag_cb == NULL) {
       touch_drag_cb = scenegraph[touch_cb_node].cb;
       touch_drag_cb_control = scenegraph[touch_cb_node].cb_control;
       touch_drag_cb_data = scenegraph[touch_cb_node].cb_data;
@@ -890,7 +890,7 @@ static bool touch_dispatch(bool down, uint16_t tx, uint16_t ty)
     dispatched = true;
   }
 
-  if (!down) touch_release_capture();
+  if(!down) touch_release_capture();
 
   return dispatched;
 }
@@ -918,7 +918,7 @@ bool g2d_pending(void) {
  */
 bool g2d_touch_process(void) {
 
-  if (touch_in_process) return false;   /* not re-entrant */
+  if(touch_in_process) return false;   /* not re-entrant */
   touch_in_process = true;
 
   uint32_t tail = __atomic_load_n(&touch_tail, __ATOMIC_RELAXED);
@@ -935,9 +935,9 @@ bool g2d_touch_process(void) {
     tail++;
     __atomic_store_n(&touch_tail, tail, __ATOMIC_RELEASE);
 
-    if (touch_dispatch(e.down, e.x, e.y)) dispatched = true;
+    if(touch_dispatch(e.down, e.x, e.y)) dispatched = true;
 
-    if (touch_flush_requested) {
+    if(touch_flush_requested) {
       touch_flush_requested = false;
       const uint32_t now = __atomic_load_n(&touch_head, __ATOMIC_ACQUIRE);
       __atomic_store_n(&touch_tail, now, __ATOMIC_RELEASE);
@@ -953,7 +953,7 @@ bool g2d_touch_process(void) {
 /* Discard anything queued and not yet processed. */
 void g2d_touch_flush(void) {
 
-  if (touch_in_process) {
+  if(touch_in_process) {
     touch_flush_requested = true;   /* the drain loop will stop and discard the rest */
     return;
   }

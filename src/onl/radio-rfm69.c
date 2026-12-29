@@ -305,8 +305,8 @@ static void rh_set_opmode(uint8_t rfm_opmode) {
 }
 
 static void rh_set_mode_standby() {
-  if (mode == rh_standby) return;
-  if (rh_power >= 18) {
+  if(mode == rh_standby) return;
+  if(rh_power >= 18) {
     rh_spi_write_register(RFM69_REG_5A_TESTPA1, RFM69_TESTPA1_NORMAL);
     rh_spi_write_register(RFM69_REG_5C_TESTPA2, RFM69_TESTPA2_NORMAL);
   }
@@ -315,8 +315,8 @@ static void rh_set_mode_standby() {
 }
 
 static void rh_set_mode_rx() {
-  if (mode == rh_listening) return;
-  if (rh_power >= 18) {
+  if(mode == rh_listening) return;
+  if(rh_power >= 18) {
     rh_spi_write_register(RFM69_REG_5A_TESTPA1, RFM69_TESTPA1_NORMAL);
     rh_spi_write_register(RFM69_REG_5C_TESTPA2, RFM69_TESTPA2_NORMAL);
   }
@@ -326,8 +326,8 @@ static void rh_set_mode_rx() {
 }
 
 static void rh_set_mode_tx() {
-  if (mode == rh_transmitting) return;
-  if (rh_power >= 18) {
+  if(mode == rh_transmitting) return;
+  if(rh_power >= 18) {
     rh_spi_write_register(RFM69_REG_5A_TESTPA1, RFM69_TESTPA1_BOOST);
     rh_spi_write_register(RFM69_REG_5C_TESTPA2, RFM69_TESTPA2_BOOST);
   }
@@ -363,7 +363,7 @@ static void rh_handle_interrupt(uint8_t pin, uint8_t edge) {
 
 static void rh_set_sync_words(const uint8_t* syncWords, uint8_t len) {
   uint8_t syncconfig = rh_spi_read_register(RFM69_REG_2E_SYNCCONFIG);
-  if (syncWords && len && len <= 4) {
+  if(syncWords && len && len <= 4) {
     rh_spi_write(RFM69_REG_2F_SYNCVALUE1, syncWords, len);
     syncconfig |= RFM69_SYNCCONFIG_SYNCON;
   } else {
@@ -381,7 +381,7 @@ static void rh_set_modem_registers(const modem_config* config) {
 }
 
 static bool rh_set_modem_config(modem_config_choice index) {
-  if (index > (signed int)(sizeof(MODEM_CONFIG_TABLE) / sizeof(modem_config))) return false;
+  if(index > (signed int)(sizeof(MODEM_CONFIG_TABLE) / sizeof(modem_config))) return false;
   modem_config cfg;
   memcpy(&cfg, &MODEM_CONFIG_TABLE[index], sizeof(modem_config));
   rh_set_modem_registers(&cfg);
@@ -405,7 +405,7 @@ static bool rh_set_frequency(float centre) {
 }
 
 static void rh_set_encryption_key(uint8_t* key) {
-  if (key) {
+  if(key) {
     rh_spi_write(RFM69_REG_3E_AESKEY1, key, 16);
     rh_spi_write_register(RFM69_REG_3D_PACKETCONFIG2,
                    rh_spi_read_register(RFM69_REG_3D_PACKETCONFIG2) | RFM69_PACKETCONFIG2_AESON);
@@ -440,8 +440,8 @@ static void rh_set_tx_power(int8_t p, bool ishighpowermodule) {
               | ((rh_power + 14) & RFM69_PALEVEL_OUTPUTPOWER);
     }
   } else {
-    if (rh_power < -18) rh_power = -18;
-    if (rh_power >  13) rh_power =  13; //limit for RFM69W
+    if(rh_power < -18) rh_power = -18;
+    if(rh_power >  13) rh_power =  13; //limit for RFM69W
     palevel = RFM69_PALEVEL_PA0ON | ((rh_power + 18) & RFM69_PALEVEL_OUTPUTPOWER);
   }
   rh_spi_write_register(RFM69_REG_11_PALEVEL, palevel);
@@ -482,7 +482,7 @@ static bool rh_init() {
 
   uint8_t this_device_version = rh_spi_read_register(RFM69_REG_10_VERSION);
   log_write("version number of rfm69 module=%#x\n", this_device_version);
-  if (this_device_version == 00 || this_device_version == 0xff) return false;
+  if(this_device_version == 00 || this_device_version == 0xff) return false;
 
   rh_set_mode_standby();
 

@@ -162,8 +162,8 @@ static esp_err_t backlight_init(void){
 }
 
 static esp_err_t backlight_set(int pct){
-  if (pct < 0) pct = 0;
-  if (pct > 100) pct = 100;
+  if(pct < 0) pct = 0;
+  if(pct > 100) pct = 100;
   ESP_RETURN_ON_ERROR(
     ledc_set_duty(LEDC_LOW_SPEED_MODE, TAB5_LEDC_CH, 1023 * pct / 100),
     "ST7123", "duty"

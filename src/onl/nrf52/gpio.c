@@ -87,7 +87,7 @@ void set_sense(int pin, int hi_lo_dis)
     NRF_P0->PIN_CNF[pin] &= ~GPIO_PIN_CNF_SENSE_Msk;
     NRF_P0->PIN_CNF[pin] |= (hi_lo_dis << GPIO_PIN_CNF_SENSE_Pos);
   }
-#if (GPIO_COUNT == 2)
+#if(GPIO_COUNT == 2)
   else{
     NRF_P1->PIN_CNF[pin-32] &= ~GPIO_PIN_CNF_SENSE_Msk;
     NRF_P1->PIN_CNF[pin-32] |= (hi_lo_dis << GPIO_PIN_CNF_SENSE_Pos);
@@ -103,7 +103,7 @@ bool get_latch_and_clear(uint8_t pin)
     r=!!(NRF_P0->LATCH & b);
     if(r) NRF_P0->LATCH=b;
   }
-#if (GPIO_COUNT == 2)
+#if(GPIO_COUNT == 2)
   else{
     uint32_t b=1<<(pin-32);
     r=!!(NRF_P1->LATCH & b);
@@ -190,7 +190,7 @@ uint8_t gpio_get(uint8_t pin)
 
 void gpio_set(uint8_t pin, uint8_t value)
 {
-  if (value) nrf_gpio_pin_set(pin);
+  if(value) nrf_gpio_pin_set(pin);
   else       nrf_gpio_pin_clear(pin);
 }
 

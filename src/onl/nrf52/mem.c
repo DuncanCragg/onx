@@ -21,7 +21,7 @@ void *_sbrk(int incr){
   static char *brk = &__HeapBase;
   char *prev = brk;
   char *next = (char *)(((uintptr_t)brk + incr + 7) & ~(uintptr_t)7);
-  if (next > &__StackLimit || next < &__HeapBase) {
+  if(next > &__StackLimit || next < &__HeapBase) {
       errno = ENOMEM;
       return (void *)-1;
   }
