@@ -194,10 +194,11 @@ object_transaction_result object_transaction_linked(object* root,
 
 // -------------- getters --------------------------------------------------
 
-/* object reads should be through the evaluating object, its helpers or an object still
-   constructing. UIDs are always readable. Objects are matched by UID, so shadows qualify.
-   currently simply logs any access outside of these constraints, but will give null soon.
-*/
+/* During evaluation, property reads should target the active evaluator object,
+   one of its declared helpers, or an object reached by linked-path traversal. Objects
+   still constructing and the local root are exempt. UID is always readable, and
+   evaluator shadows match their canonical object by UID. Defining DO_PROP_READ_CHECK
+   logs direct property reads outside these cases. */
 
 /** return single property value or nothing if it's a list. */
 char* object_property(object* n, char* path);
