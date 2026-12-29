@@ -31,12 +31,12 @@ void draw_raw(char* path, uint16_t g2d_node) {
   if(is_thumbnail(g2d_node)){
     uint8_t s, m;
     thumbnail_begin(g2d_node, G2D_RGB256(190,190,230), &s, &m);
-    uint16_t ll=object_pathpair_length(user(), path, "is");
+    uint16_t ll=object_pathpair_length(user(), path, "type");
     uint16_t vx=m;
     for(uint16_t i=1; i<=ll; i++){
-      char* is=object_pathpair_get_n(user(), path, "is", i);
-      uint16_t word_width=WORD_SPACING+g2d_text_width(is, s);
-      g2d_node_text(g2d_node, vx,m, G2D_BLACK, s, "%s", is);
+      char* type=object_pathpair_get_n(user(), path, "type", i);
+      uint16_t word_width=WORD_SPACING+g2d_text_width(type, s);
+      g2d_node_text(g2d_node, vx,m, G2D_BLACK, s, "%s", type);
       vx+=word_width+WORD_SPACING;
     }
     return;

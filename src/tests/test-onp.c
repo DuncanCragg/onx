@@ -98,7 +98,7 @@ void run_onp_local_root_inbound_tests(void) {
                "incoming root observation does not create or persist a remote shell");
 
   tests_assert(host_onp_receive(
-                 "UID: uid-0 Ver: 99 Devices: uid-onp-root-sender is: remote-root"),
+                 "UID: uid-0 Ver: 99 Devices: uid-onp-root-sender type: remote-root"),
                "queues an incoming object for the reserved root UID");
   onp_test_loop();
   tests_assert(!onn_local_root(false),
@@ -113,7 +113,7 @@ void run_onp_local_root_inbound_tests(void) {
                "ordinary ONP observations still create remote shells");
 
   tests_assert(host_onp_receive(
-                 "UID: uid-onp-object-control Ver: 1 Devices: uid-onp-object-sender is: remote-replica"),
+                 "UID: uid-onp-object-control Ver: 1 Devices: uid-onp-object-sender type: remote-replica"),
                "queues an ordinary incoming object");
   onp_test_loop();
   object* replica = onn_test_get_object("uid-onp-object-control");
@@ -140,7 +140,7 @@ void run_onp_local_root_outbound_tests(void) {
                "incoming root observation cannot register a remote observer");
 
   tests_assert(host_onp_receive(
-                 "UID: uid-0 Ver: 99 Devices: uid-onp-root-sender-existing is: remote-root compromised: yes"),
+                 "UID: uid-0 Ver: 99 Devices: uid-onp-root-sender-existing type: remote-root compromised: yes"),
                "queues a root object while the local root exists");
   onp_test_loop();
   tests_assert(onn_local_root(false) == local_root,

@@ -40,7 +40,7 @@ bool editor_commit(void){
 
   if(e->title){
     char* target_type = is_a("viewing", "chat group")?
-                        "chat group": object_property_get_n(user(), "viewing:is", 1);
+                        "chat group": object_property_get_n(user(), "viewing:type", 1);
     edit_set(user(), "viewing", target_type, "title", e->word);
     e->title = false;
   }

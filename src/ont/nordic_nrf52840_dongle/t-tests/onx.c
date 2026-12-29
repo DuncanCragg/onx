@@ -149,15 +149,15 @@ static void send_big_radio_data(bool first_send){
 
     log_write("send_big_radio_data first\n");
 
-    snprintf(buf, 1024, "UID: uid-1111-da59-40a5-560b Devices: uid-9bd4-da59-40a5-560b is: device "
+    snprintf(buf, 1024, "UID: uid-1111-da59-40a5-560b Devices: uid-9bd4-da59-40a5-560b type: device "
                         "io: uid-b7e0-376f-59b8-212cc uid-6dd9-c392-4bd7-aa79 uid-b7e0-376f-59b8-212cc");
     radio_write("",buf,strlen(buf));
 
-    snprintf(buf, 1024, "UID: uid-2222-da59-40a5-560b Devices: uid-9bd4-da59-40a5-560b is: device "
+    snprintf(buf, 1024, "UID: uid-2222-da59-40a5-560b Devices: uid-9bd4-da59-40a5-560b type: device "
                         "io: uid-b7e0-376f-59b8-212cc uid-6dd9-c392-4bd7-aa79 uid-b7e0-376f-59b8-212cc");
     radio_write("",buf,strlen(buf));
 
-    snprintf(buf, 1024, "UID: uid-3333-da59-40a5-560b Devices: uid-9bd4-da59-40a5-560b is: device "
+    snprintf(buf, 1024, "UID: uid-3333-da59-40a5-560b Devices: uid-9bd4-da59-40a5-560b type: device "
                         "io: uid-b7e0-376f-59b8-212cc uid-6dd9-c392-4bd7-aa79 uid-b7e0-376f-59b8-212cc");
     radio_write("",buf,strlen(buf));
 
@@ -166,7 +166,7 @@ static void send_big_radio_data(bool first_send){
     log_write("send_big_radio_data response\n");
 
     snprintf(buf, 1024, "UID: uid-4444-f5fb-18bd-881e Devices: uid-pcr-device Notify: uid-c392-a132-1deb-29c6 "
-                        "uid-pcr-device is: device name: Bananas user: uid-c392-a132-1deb-29c6 "
+                        "uid-pcr-device type: device name: Bananas user: uid-c392-a132-1deb-29c6 "
                         "io: uid-d90b-7d12-2ca9-3cbc uid-ac9c-8998-d9f6-f6a7 uid-fce5-31ad-2a29-eba9 "
                         "peers: uid-pcr-device uid-iot-device");
     radio_write("",buf,strlen(buf));

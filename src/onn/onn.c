@@ -66,8 +66,8 @@ static bool    add_notify(object* o, char* notifyuid);
 static bool    rem_notify(object* o, char* notifyuid);
 static void    save_and_notify(object* n);
 static void    show_notifies(object* o);
-static object* object_new_with_uid(value* uid, char* evaluator, char* is);
-static object* new_object(value* uid, value* version, char* evaluator, char* is);
+static object* object_new_with_uid(value* uid, char* evaluator, char* type);
+static object* new_object(value* uid, value* version, char* evaluator, char* type);
 static object* new_shell(value* uid);
 static object* object_from_text_internal(char* obj_text, bool need_uid_ver, bool local_metadata);
 static void    run_evaluators(object* o, void* data, value* alerted, bool timedout);
@@ -177,11 +177,11 @@ static bool property_contains_value(object* o, char* key, char* expected){
 }
 
 static bool object_is_device_internal(object* o){
-  return property_contains_value(o,"is","device");
+  return property_contains_value(o,"type","device");
 }
 
 bool object_is_device(object* o){
-  return o && object_property_contains(o, "is", "device");
+  return o && object_property_contains(o, "type", "device");
 }
 
 static bool object_is_local_device_internal(object* o){
@@ -215,15 +215,15 @@ object* object_new_from(char* obj_text) {
   return n;
 }
 
-static object* object_new_with_uid(value* uid, char* evaluator, char* is) {
-  object* n=new_object(uid, value_new("1"), evaluator, is);
+static object* object_new_with_uid(value* uid, char* evaluator, char* type) {
+  object* n=new_object(uid, value_new("1"), evaluator, type);
   if(!n) return 0;
   n->devices  = 0;
   n->notifies = list_new();
   return n;
 }
 
-static object* new_object(value* uid, value* version, char* evaluator, char* is) {
+static object* new_object(value* uid, value* version, char* evaluator, char* type) {
   object* n=(object*)mem_alloc(sizeof(object));
   if(!n) return 0;
   n->transaction=0;
@@ -234,18 +234,18 @@ static object* new_object(value* uid, value* version, char* evaluator, char* is)
   n->version=version? version: value_new("1");
   n->properties=properties_new();
   if(evaluator) n->evaluator=value_new(evaluator);
-  if(is) property_edit(n, "is", is, LIST_EDIT_MODE_SET);
+  if(type) property_edit(n, "type", type, LIST_EDIT_MODE_SET);
   return n;
 }
 
-object* object_new_unpublished(char* uid, char* evaluator, char* is) {
+object* object_new_unpublished(char* uid, char* evaluator, char* type) {
   if(onn_get_from_cache(uid)){
     log_write("Attempt to create an object with UID %s that already exists\n", uid);
     return 0;
   }
   value* uid_v = uid? value_new(uid): random_uid(onn_test_uid_prefix);
   if(!uid_v) return 0;
-  return object_new_with_uid(uid_v, evaluator, is);
+  return object_new_with_uid(uid_v, evaluator, type);
 }
 
 bool object_publish(object* n){
@@ -260,8 +260,8 @@ bool object_publish(object* n){
   return true;
 }
 
-object* object_new(char* uid, char* evaluator, char* is) {
-  object* n=object_new_unpublished(uid,evaluator,is);
+object* object_new(char* uid, char* evaluator, char* type) {
+  object* n=object_new_unpublished(uid,evaluator,type);
   if(!n) return 0;
   if(!object_publish(n)){
     object_free(n);
@@ -1050,16 +1050,16 @@ void device_init() {
   if(!log_to_g2d){ \
     log_write("--------------------------\n" \
               action " property directly outside its transaction!\n" \
-              "uid: %s is: %s @ %s: '%s'\n" \
+              "uid: %s type: %s @ %s: '%s'\n" \
               "--------------------------\n", \
               value_string(o->uid), \
-              object_property(o, "is:1")? object_property(o, "is:1"): "<none set>", \
+              object_property(o, "type:1")? object_property(o, "type:1"): "<none set>", \
               (p), (v)? (v): "<no val>"); \
   }
 /*
   else { \
     char* uid=value_string(o->uid)+4+15; \
-    log_write(act " %s|%s|%s", object_property(o, "is:1"), (p), (v), uid); \
+    log_write(act " %s|%s|%s", object_property(o, "type:1"), (p), (v), uid); \
   }
 */
 

@@ -20,8 +20,8 @@
     sector = 16 byte header, then records appended
     record = 16 byte header + uid + payload (with its 0) + pad to 4 bytes
 
-  With a 128 byte sector, uid-xxx and the 26 byte test objects below, a record is
-  16 + 7 + 26 = 49 -> 52 bytes, so a sector holds two (16 + 52 + 52 = 120).
+  With a 128 byte sector, uid-xxx and the 28 byte test objects below, a record is
+  16 + 7 + 28 = 51 -> 52 bytes, so a sector holds two (16 + 52 + 52 = 120).
 
   Six sectors. The head moves on when it has no room; the new head is the tail, erased,
   and the live objects of the sector after it are copied in first.
@@ -103,27 +103,27 @@ static void database_test_layout(){
 
   log_write("----------- database layout tests --------------------\n");
 
-  char* test_object_123_1 = "UID: uid-123 Ver: 1 is: x"; // length 25 or 26 with 0
-  char* test_object_456_1 = "UID: uid-456 Ver: 1 is: x"; // these don't update
+  char* test_object_123_1 = "UID: uid-123 Ver: 1 type: x";
+  char* test_object_456_1 = "UID: uid-456 Ver: 1 type: x"; // these don't update
 
-  char* test_object_abc_1 = "UID: uid-abc Ver: 1 is: x";
-  char* test_object_def_1 = "UID: uid-def Ver: 1 is: x";
+  char* test_object_abc_1 = "UID: uid-abc Ver: 1 type: x";
+  char* test_object_def_1 = "UID: uid-def Ver: 1 type: x";
 
-  char* test_object_abc_2 = "UID: uid-abc Ver: 2 is: x";
-  char* test_object_def_2 = "UID: uid-def Ver: 2 is: x";
+  char* test_object_abc_2 = "UID: uid-abc Ver: 2 type: x";
+  char* test_object_def_2 = "UID: uid-def Ver: 2 type: x";
 
-  char* test_object_abc_3 = "UID: uid-abc Ver: 3 is: x";
-  char* test_object_def_3 = "UID: uid-def Ver: 3 is: x";
+  char* test_object_abc_3 = "UID: uid-abc Ver: 3 type: x";
+  char* test_object_def_3 = "UID: uid-def Ver: 3 type: x";
 
-  char* test_object_abc_4 = "UID: uid-abc Ver: 4 is: x";
-  char* test_object_def_4 = "UID: uid-def Ver: 4 is: x";
+  char* test_object_abc_4 = "UID: uid-abc Ver: 4 type: x";
+  char* test_object_def_4 = "UID: uid-def Ver: 4 type: x";
 
-  char* test_object_abc_5 = "UID: uid-abc Ver: 5 is: x";
-  char* test_object_def_5 = "UID: uid-def Ver: 5 is: x";
+  char* test_object_abc_5 = "UID: uid-abc Ver: 5 type: x";
+  char* test_object_def_5 = "UID: uid-def Ver: 5 type: x";
 
-  char* test_object_aaa_1 = "UID: uid-aaa Ver: 1 is: x";
-  char* test_object_bbb_1 = "UID: uid-bbb Ver: 1 is: x";
-  char* test_object_ccc_1 = "UID: uid-ccc Ver: 1 is: x";
+  char* test_object_aaa_1 = "UID: uid-aaa Ver: 1 type: x";
+  char* test_object_bbb_1 = "UID: uid-bbb Ver: 1 type: x";
+  char* test_object_ccc_1 = "UID: uid-ccc Ver: 1 type: x";
 
   uint8_t test_object_len = strlen(test_object_123_1) + 1;
 
@@ -196,19 +196,19 @@ static void database_test_layout(){
   int s;
 
   s=database_get(ds, "uid-123", (uint8_t*)b, 128);
-  tests_assert_equal(b, "UID: uid-123 Ver: 1 is: x", "can get uid-123");
+  tests_assert_equal(b, "UID: uid-123 Ver: 1 type: x", "can get uid-123");
   tests_assert_equal_num(s, test_object_len, "length correct");
 
   s=database_get(ds, "uid-456", (uint8_t*)b, 128);
-  tests_assert_equal(b, "UID: uid-456 Ver: 1 is: x", "can get uid-456");
+  tests_assert_equal(b, "UID: uid-456 Ver: 1 type: x", "can get uid-456");
   tests_assert_equal_num(s, test_object_len, "length correct");
 
   s=database_get(ds, "uid-abc", (uint8_t*)b, 128);
-  tests_assert_equal(b, "UID: uid-abc Ver: 5 is: x", "can get uid-abc");
+  tests_assert_equal(b, "UID: uid-abc Ver: 5 type: x", "can get uid-abc");
   tests_assert_equal_num(s, test_object_len, "length correct");
 
   s=database_get(ds, "uid-def", (uint8_t*)b, 128);
-  tests_assert_equal(b, "UID: uid-def Ver: 5 is: x", "can get uid-def");
+  tests_assert_equal(b, "UID: uid-def Ver: 5 type: x", "can get uid-def");
   tests_assert_equal_num(s, test_object_len, "length correct");
 
   tests_assert_equal_num(database_get(ds, "uid-zzz", (uint8_t*)b, 128), DB_ERR_NOT_FOUND, "unknown uid not found");

@@ -19,10 +19,10 @@ static char* testlinktypes[] = {
 
 void get_linktypes(char* path){
   page.links.num=0;
-  char linktypeis[64];
+  char link_type_path[64];
   for(uint8_t i=0; i<NUM_LINK_TYPES; i++){
-    snprintf(linktypeis, 64, "%s:is", testlinktypes[i]);
-    if(object_pathpair_contains(user(), path, linktypeis, testlinktypes[i])){
+    snprintf(link_type_path, 64, "%s:type", testlinktypes[i]);
+    if(object_pathpair_contains(user(), path, link_type_path, testlinktypes[i])){
       page.links.types[page.links.num++]=testlinktypes[i];
     }
   }
