@@ -63,7 +63,7 @@ void log_arch_rtt_log(const char *fmt, ...) {
   int r = vsnprintf(text, sizeof text, fmt, args);
   va_end(args);
 
-  if (r < 0) {
+  if(r < 0) {
     NRF_LOG_INFO("[log format error]");
     return;
   }
@@ -72,7 +72,7 @@ void log_arch_rtt_log(const char *fmt, ...) {
      stack buffer can safely go out of scope before the log is processed. */
   NRF_LOG_INFO("%s", NRF_LOG_PUSH(text));
 
-  if (r >= (int)sizeof text) {
+  if(r >= (int)sizeof text) {
     // NRF_LOG_INFO("[previous message truncated]");
   }
 }
