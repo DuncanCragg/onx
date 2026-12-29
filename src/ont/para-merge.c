@@ -254,8 +254,8 @@ para_merge_result para_sequence_merge3(const para_sequence* base,
   uint16_t nr = 0, nl = 0;
   memset(skip_local, 0, sizeof(skip_local));
   memset(skip_remote, 0, sizeof(skip_remote));
-  if(!make_diff(base, current, remote_hunks, &nr) ||
-     !make_diff(base, desired, local_hunks, &nl)) return PARA_MERGE_LIMIT;
+  if(!make_diff(base, current, remote_hunks, &nr)) return PARA_MERGE_LIMIT;
+  if(!make_diff(base, desired, local_hunks, &nl)) return PARA_MERGE_LIMIT;
 
   diff_hunk* remote = remote_hunks;
   diff_hunk* local = local_hunks;
@@ -293,8 +293,10 @@ para_merge_result para_sequence_merge3(const para_sequence* base,
     if(take_remote && ri >= nr) take_remote = false;
     if(take_remote) {
       diff_hunk* h = &remote[ri++];
-      if(h->start < cursor || !para_sequence_append(merged, base, cursor, h->start - cursor) ||
-         !para_sequence_append(merged, current, h->replacement_start, h->replacement_count))
+      if(h->start < cursor) return PARA_MERGE_LIMIT;
+      if(!para_sequence_append(merged, base, cursor, h->start - cursor))
+        return PARA_MERGE_LIMIT;
+      if(!para_sequence_append(merged, current, h->replacement_start, h->replacement_count))
         return PARA_MERGE_LIMIT;
       cursor = h->end;
       continue;
@@ -303,8 +305,10 @@ para_merge_result para_sequence_merge3(const para_sequence* base,
     if(li < nl && skip_local[li]) { li++; continue; }
     if(li >= nl) continue;
     diff_hunk* h = &local[li++];
-    if(h->start < cursor || !para_sequence_append(merged, base, cursor, h->start - cursor) ||
-       !para_sequence_append(merged, desired, h->replacement_start, h->replacement_count))
+    if(h->start < cursor) return PARA_MERGE_LIMIT;
+    if(!para_sequence_append(merged, base, cursor, h->start - cursor))
+      return PARA_MERGE_LIMIT;
+    if(!para_sequence_append(merged, desired, h->replacement_start, h->replacement_count))
       return PARA_MERGE_LIMIT;
     cursor = h->end;
   }
