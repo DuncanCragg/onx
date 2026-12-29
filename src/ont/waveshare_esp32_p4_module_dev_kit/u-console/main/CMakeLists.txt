@@ -41,8 +41,8 @@ idf_component_register(
     "../../../../ont/g3d.c"
     "../../../../ont/g2d.c"
     "../../../../ont/g2d-disp-dsi/g2d-disp.c"
-    "../../../../ont/user-2d.c"
-    "../../../../ont/keyboard.c"
+    "../../../../ont/user/user-2d.c"
+    "../../../../ont/user/keyboard.c"
     "../../../../ont/logic-evaluators.c"
 
     "../../../../ont/onx-u.c"
