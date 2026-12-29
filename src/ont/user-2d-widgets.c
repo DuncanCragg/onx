@@ -39,15 +39,21 @@ void view_ev(bool down, int16_t dx, int16_t dy, uint16_t control, uint16_t index
 
   if(down){
 
-    if(g2d_slide_drag(&page.slide, dx, dy)) return;   // sliding the page, or pulling it back
+    if(g2d_slide_drag(&page.slide, dx, dy)){
+      return;   // sliding the page, or pulling it back
+    }
 
     // slid aside, and the touch is on its content
 
     g2d_axis axis=g2d_axis_lock_move(&page.axis_lock, AXIS_SLOP, &dx, &dy);
 
-    if(g2d_slide_pull(&page.slide, axis, dx, dy)) return;
+    if(g2d_slide_pull(&page.slide, axis, dx, dy)){
+      return;
+    }
 
-    if(axis==G2D_AXIS_HORIZONTAL && index && dx) g2d_swipe_drag(&page.swipe, control, index, dx);
+    if(axis==G2D_AXIS_HORIZONTAL && index && dx){
+      g2d_swipe_drag(&page.swipe, control, index, dx);
+    }
 
     return;
   }
@@ -56,11 +62,15 @@ void view_ev(bool down, int16_t dx, int16_t dy, uint16_t control, uint16_t index
 
   // up; let go after sliding or pulling
 
-  if(g2d_slide_release(&page.slide, G2D_WIDTH, G2D_HEIGHT)) return;
+  if(g2d_slide_release(&page.slide, G2D_WIDTH, G2D_HEIGHT)){
+    return;
+  }
 
   // up; on the content: either a swipe or a touch
 
-  if(swipe_release()) return;
+  if(swipe_release()){
+    return;
+  }
 
   act_tap(0, 0, index);
 }
@@ -80,20 +90,32 @@ static const g2d_swipe_zones swipe_zones = {
 
 bool swipe_release(void){
 
-  if(!g2d_swipe_active(&page.swipe)) return false;
+  if(!g2d_swipe_active(&page.swipe)){
+    return false;
+  }
 
   g2d_swipe_zone zone = g2d_swipe_zone_at(&page.swipe, &swipe_zones);
 
   if(zone==G2D_SWIPE_ZONE_GRAB || zone==G2D_SWIPE_ZONE_DELETE){
-    if(page.swipe.control) act_grab_control();
-    else              act_grab_index(page.swipe.index, zone==G2D_SWIPE_ZONE_DELETE);
+    if(page.swipe.control){
+      act_grab_control();
+    }
+    else{
+      act_grab_index(page.swipe.index, zone==G2D_SWIPE_ZONE_DELETE);
+    }
   }
   else
   if(zone==G2D_SWIPE_ZONE_DROP){
-    if(page.swipe.control) act_drop_control(page.swipe.control);
-    else              act_drop_index(page.swipe.index);
+    if(page.swipe.control){
+      act_drop_control(page.swipe.control);
+    }
+    else{
+      act_drop_index(page.swipe.index);
+    }
   }
-  else g2d_swipe_reset(&page.swipe);
+  else{
+    g2d_swipe_reset(&page.swipe);
+  }
 
   return true;
 }
@@ -193,30 +215,42 @@ static void back_ev(bool down, int16_t dx, int16_t dy, uint16_t control, uint16_
     g2d_edge_swipe_drag(&page.back_swipe, dx, dy, (uint32_t)time_ms());
     return;
   }
-  if(g2d_edge_swipe_release(&page.back_swipe, BACK_SWIPE_CONFIRMED_WIDTH)) act_back();
+  if(g2d_edge_swipe_release(&page.back_swipe, BACK_SWIPE_CONFIRMED_WIDTH)){
+    act_back();
+  }
 }
 
 static void draw_back_element(uint16_t g2d_node, int16_t x, int16_t y, uint16_t colour, char* text){
   uint16_t back_el_g2d_node=g2d_node_create(g2d_node, x,y, BACK_EL_W,BACK_EL_H, 0,0,0);
-  if(!back_el_g2d_node) return;   // not on screen yet
+  if(!back_el_g2d_node){
+    return;   // not on screen yet
+  }
   g2d_node_rectangle(back_el_g2d_node, 0,0, BACK_EL_W,BACK_EL_H, colour, G2D_DEFAULT_CORNER_RADIUS);
-  if(text) g2d_node_text(back_el_g2d_node, BACK_EL_W-g2d_text_width(text, 4)-10,15, G2D_BLACK, 4, "%s", text);
+  if(text){
+    g2d_node_text(back_el_g2d_node, BACK_EL_W-g2d_text_width(text, 4)-10,15, G2D_BLACK, 4, "%s", text);
+  }
 }
 
 static void draw_back_list(uint16_t g2d_node){
 
   const g2d_edge_swipe* s = &page.back_swipe;
 
-  if(!s->active || s->dx <= 0) return;
+  if(!s->active || s->dx <= 0){
+    return;
+  }
 
   int16_t sdx = BACK_SWIPE_PULL_OUT_BOOST(s->dx);
-  if(sdx > BACK_SWIPE_STOP) sdx = BACK_SWIPE_STOP;
+  if(sdx > BACK_SWIPE_STOP){
+    sdx = BACK_SWIPE_STOP;
+  }
 
   uint16_t back_swipe_g2d_node = g2d_node_create(g2d_node,
                                                  (sdx - BACK_EL_W),0,
                                                   BACK_EL_W + BACK_EL_R_MARGIN,G2D_HEIGHT,
                                                   0,0,0);
-  if(!back_swipe_g2d_node) return;
+  if(!back_swipe_g2d_node){
+    return;
+  }
   g2d_node_rectangle(back_swipe_g2d_node, 0,0, BACK_EL_W + BACK_EL_R_MARGIN,G2D_HEIGHT, G2D_GREY_1C, G2D_DEFAULT_CORNER_RADIUS);
 
   int16_t y = (G2D_HEIGHT - BACK_EL_H) / 2;
@@ -274,22 +308,30 @@ void draw_aside_offset(char* path, uint16_t g2d_node, int16_t offx, draw_fn asid
                                                       -offx,
                                                       g2d_node_height(g2d_node),
                                                       view_ev,0,0);
-  if(!aside_container_g2d_node) return;
+  if(!aside_container_g2d_node){
+    return;
+  }
 
   uint16_t aside_g2d_node = g2d_node_create(aside_container_g2d_node,
                                             -(G2D_WIDTH+offx),0,
                                             G2D_WIDTH, g2d_node_height(g2d_node),
                                             view_ev,0,0);
-  if(!aside_g2d_node) return;
+  if(!aside_g2d_node){
+    return;
+  }
 
   aside(path, aside_g2d_node);
 }
 
 void draw_slidable_end_with(char* path, uint16_t g2d_node, slidable* pg, draw_fn aside){
 
-  if(pg->g2d_node && pg->with_links && pg->offy < 0) draw_links(path, pg->g2d_node);
+  if(pg->g2d_node && pg->with_links && pg->offy < 0){
+    draw_links(path, pg->g2d_node);
+  }
 
-  if(pg->offx < 0) draw_aside_offset(path, g2d_node, pg->offx, aside);
+  if(pg->offx < 0){
+    draw_aside_offset(path, g2d_node, pg->offx, aside);
+  }
 }
 
 void draw_slidable_end(char* path, uint16_t g2d_node, slidable* pg){

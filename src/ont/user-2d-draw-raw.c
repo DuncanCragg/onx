@@ -4,18 +4,24 @@
 static void raw_ev(bool down, int16_t dx, int16_t dy, uint16_t p_index, uint16_t l_index){
 
   if(down){
-    if(dy) g2d_scroll_drag(&page.scroll, dy);
+    if(dy){
+      g2d_scroll_drag(&page.scroll, dy);
+    }
     return;
   }
 
-  if(g2d_scroll_release(&page.scroll)) return;
+  if(g2d_scroll_release(&page.scroll)){
+    return;
+  }
 
   act_tap(0, p_index, l_index);
 }
 
 static void head_ev(bool down, int16_t dx, int16_t dy, uint16_t control, uint16_t index){
   if(down){
-    if(dx) g2d_swipe_drag(&page.swipe, control, index, dx);
+    if(dx){
+      g2d_swipe_drag(&page.swipe, control, index, dx);
+    }
     return;
   }
   swipe_release();
@@ -51,7 +57,9 @@ void draw_raw(char* path, uint16_t g2d_node) {
                                             g2d_node_width(g2d_node),
                                             TITLE_HEIGHT,
                                             head_ev,RAW_HEAD,0);
-  if(!title_g2d_node) return;
+  if(!title_g2d_node){
+    return;
+  }
 
   g2d_node_rectangle(title_g2d_node, 0,0,
                      g2d_node_width(title_g2d_node),g2d_node_height(title_g2d_node),
@@ -64,12 +72,18 @@ void draw_raw(char* path, uint16_t g2d_node) {
                                                      g2d_node_width(g2d_node),
                                                      g2d_node_height(g2d_node)-TITLE_HEIGHT,
                                                      0,0,0);
-  if(!list_container_g2d_node) return;
+  if(!list_container_g2d_node){
+    return;
+  }
 
   char viewpath[USER_2D_PATH_LEN];
-  if(!path_printf(viewpath, sizeof viewpath, "%s:", path)) return;
+  if(!path_printf(viewpath, sizeof viewpath, "%s:", path)){
+    return;
+  }
   int16_t ol = object_property_size(user(), viewpath);
-  if(ol<0) return;
+  if(ol<0){
+    return;
+  }
 
   uint16_t num_rows=0;
   for(uint16_t p=1; p<=ol; p++){
@@ -91,7 +105,9 @@ void draw_raw(char* path, uint16_t g2d_node) {
                                              g2d_node_width(list_container_g2d_node),
                                              scroll_height,
                                              raw_ev,0,0);
-  if(!scroll_g2d_node) return;
+  if(!scroll_g2d_node){
+    return;
+  }
 
   uint16_t vy=PROP_MARGIN;
 

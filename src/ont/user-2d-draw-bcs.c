@@ -32,7 +32,9 @@ void draw_bcs(char* path, uint16_t g2d_node) {
   uint8_t softness   = (uint8_t)object_pathpair_int32(user(), path, "softness");
 
   colours_rgb rgb = colours_bcs_to_rgb((colours_bcs){ brightness, colour, softness });
-  if(rgb.r + rgb.g + rgb.b < 20) rgb = (colours_rgb){128,128,128};
+  if(rgb.r + rgb.g + rgb.b < 20){
+    rgb = (colours_rgb){128,128,128};
+  }
   uint16_t c = G2D_RGB256(rgb.r,rgb.g,rgb.b);
 
   if(is_thumbnail(g2d_node)){

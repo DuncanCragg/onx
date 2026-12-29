@@ -33,7 +33,9 @@ void draw_message(char* path, uint16_t g2d_node){
   if(container_g2d_node){
     int16_t width = g2d_node_width(g2d_node) - 2 * MESSAGE_SIDE_MARGIN;
     int16_t height = g2d_node_height(g2d_node) - MESSAGE_TOP_MARGIN;
-    if(editable) height -= keyboard_height();
+    if(editable){
+      height -= keyboard_height();
+    }
 
     if(width > 0 && height > 0){
       uint16_t text_container_g2d_node = g2d_node_create(container_g2d_node,
@@ -55,13 +57,16 @@ void draw_message(char* path, uint16_t g2d_node){
                                                0, editor->scroll_y,
                                                width, editor->metrics.lines * TEXT_EDIT_LINE_HEIGHT,
                                                text_word_ev, 0, 0);
-        if(scroll_g2d_node)
+        if(scroll_g2d_node){
           text_layout_words(path, scroll_g2d_node, width, word_count,
                             G2D_BLACK, editable, message_word_at, 0);
+        }
       }
     }
 
-    if(editable) show_keyboard(container_g2d_node, g2d_node_height(g2d_node));
+    if(editable){
+      show_keyboard(container_g2d_node, g2d_node_height(g2d_node));
+    }
   }
 
   draw_slidable_end(path, g2d_node, &page_view);
