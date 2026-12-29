@@ -205,7 +205,8 @@ bool evaluate_clock_sync_logic(object* o, void* d) {
   return true;
 }
 
-/* extern */ char BUILD_TIMEZONE_OFFSET = 0; // REVISIT: get from build line
+// set by the linker (--defsym in the makefile): the address is the value; 0 if unset
+extern char BUILD_TIMEZONE_OFFSET __attribute__((weak));
 
 bool evaluate_clock_logic(object* o, void* d) {
 
@@ -228,14 +229,13 @@ bool evaluate_clock_logic(object* o, void* d) {
 
   if(!object_property(o, "sync-clock")){
     char*   zone=0;
-    int16_t offs=0;
-    offs=(int16_t)(int32_t)&BUILD_TIMEZONE_OFFSET;
+    int32_t offs=(int32_t)(intptr_t)&BUILD_TIMEZONE_OFFSET;
     if(offs==3600) zone="BST"; // probably...
     else
     if(offs==0)    zone="GMT";
     else           zone="XXX"; // probably not...
     char t[32];
-    snprintf(t, 32, "%s %d", zone, offs);
+    snprintf(t, 32, "%s %"PRId32, zone, offs);
     object_property_set(o, "tz", t);
   }
 

@@ -763,7 +763,7 @@ dongle-pcr.hex: libonx-kernel-dongle.a $(DONGLE_PCR_SOURCES:.c=.o)
 magic3.hex: ASSEMBLER_LINE=$(M4_CPU) $(ASSEMBLER_DEFINES_MAGIC3)
 magic3.hex: COMPILE_LINE=$(M4_CC_FLAGS) $(COMPILER_DEFINES_MAGIC3) $(MAGIC3_INCLUDES)
 magic3.hex: libonx-kernel-magic3.a $(MAGIC3_WATCH_SOURCES:.c=.o)
-	$(GCC_ARM_TOOLCHAIN)$(GCC_ARM_PREFIX)-gcc $(M4_LD_FLAGS) $(LD_FILES_MAGIC3) \
+	$(GCC_ARM_TOOLCHAIN)$(GCC_ARM_PREFIX)-gcc $(M4_LD_FLAGS) $(BUILD_SYMBOLS) $(LD_FILES_MAGIC3) \
 		-Wl,-Map=./$(@:.hex=.map) -o ./$(@:.hex=.out) \
 		$(filter %.o,$^) \
 		-Wl,--whole-archive $(filter %.a,$^) -Wl,--no-whole-archive \
@@ -776,7 +776,7 @@ magic3.hex: libonx-kernel-magic3.a $(MAGIC3_WATCH_SOURCES:.c=.o)
 feather-sense-moon.hex: ASSEMBLER_LINE=$(M4_CPU) $(ASSEMBLER_DEFINES_FEATHER_SENSE)
 feather-sense-moon.hex: COMPILE_LINE=$(M4_CC_FLAGS) $(COMPILER_DEFINES_FEATHER_SENSE) $(MOON_INCLUDES)
 feather-sense-moon.hex: libonx-kernel-feather-sense.a $(MOON_SOURCES:.c=.o)
-	$(GCC_ARM_TOOLCHAIN)$(GCC_ARM_PREFIX)-gcc $(M4_LD_FLAGS) $(LD_FILES_FEATHER_SENSE) \
+	$(GCC_ARM_TOOLCHAIN)$(GCC_ARM_PREFIX)-gcc $(M4_LD_FLAGS) $(BUILD_SYMBOLS) $(LD_FILES_FEATHER_SENSE) \
 		-Wl,-Map=./$(@:.hex=.map) -o ./$(@:.hex=.out) \
 		$(filter %.o,$^) \
 		-Wl,--whole-archive $(filter %.a,$^) -Wl,--no-whole-archive \
@@ -789,7 +789,7 @@ feather-sense-moon.hex: libonx-kernel-feather-sense.a $(MOON_SOURCES:.c=.o)
 feather-sense-remote.hex: ASSEMBLER_LINE=$(M4_CPU) $(ASSEMBLER_DEFINES_FEATHER_SENSE)
 feather-sense-remote.hex: COMPILE_LINE=$(M4_CC_FLAGS) $(COMPILER_DEFINES_FEATHER_SENSE) $(REMOTE_INCLUDES)
 feather-sense-remote.hex: libonx-kernel-feather-sense.a $(REMOTE_SOURCES:.c=.o)
-	$(GCC_ARM_TOOLCHAIN)$(GCC_ARM_PREFIX)-gcc $(M4_LD_FLAGS) $(LD_FILES_FEATHER_SENSE) \
+	$(GCC_ARM_TOOLCHAIN)$(GCC_ARM_PREFIX)-gcc $(M4_LD_FLAGS) $(BUILD_SYMBOLS) $(LD_FILES_FEATHER_SENSE) \
 		-Wl,-Map=./$(@:.hex=.map) -o ./$(@:.hex=.out) \
 		$(filter %.o,$^) \
 		-Wl,--whole-archive $(filter %.a,$^) -Wl,--no-whole-archive \
@@ -924,6 +924,11 @@ M4_CC_FLAGS += -Wno-discarded-qualifiers
 M4_CC_FLAGS += -Wno-array-bounds
 M4_CC_FLAGS += -Wno-char-subscripts
 M4_CC_FLAGS += -Wno-misleading-indentation
+
+# values only known at build time, set at each link
+BUILD_SYMBOLS = -Wl,--defsym=BUILD_TIME=$$(date +'%y%m%d%H%M') \
+                -Wl,--defsym=BUILD_TIMESTAMP=$$(date +'%s') \
+                -Wl,--defsym=BUILD_TIMEZONE_OFFSET=$$(date +'%z' | awk '{ print ($$0<0?-1:1)*((substr($$0,2,2)*3600)+(substr($$0,4,2)*60)) }')
 
 M4_LD_FLAGS = $(M4_CPU) -Wl,--gc-sections #-specs=nano.specs
 

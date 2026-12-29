@@ -71,7 +71,8 @@ bool evaluate_touch_in(object* tch, void* d) {
   return true;
 }
 
-/* extern */ char BUILD_TIME = 0; // REVISIT: get from build line
+// set by the linker (--defsym in the makefile): the address is the value; 0 if unset
+extern char BUILD_TIME __attribute__((weak));
 
 bool evaluate_about_in(object* abt, void* d) {
 

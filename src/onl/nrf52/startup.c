@@ -16,6 +16,8 @@
 
 #include <onn.h>
 
+extern char BUILD_TIMESTAMP __attribute__((weak));
+
 #ifndef DO_MEM_REPORTS_EVERY
 #define NO_MEM_REPORTS_EVERY 2000 // DO_MEM_REPORTS_EVERY
 #endif
@@ -26,7 +28,8 @@ int main() {
 
   // boot_init(); // watchdog!
 
-  time_init();
+  uint32_t built=(uint32_t)&BUILD_TIMESTAMP;
+  time_init_set(built? built+4: 0);
 
   log_init();
 
