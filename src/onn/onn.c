@@ -49,6 +49,7 @@ static object* onn_get_from_cache(char* uid);
 static bool    add_to_cache_and_persist(object* n);
 static object* find_object(char* uid, char* nuid, bool notify);
 static item*   property_item(object* n, char* path, object* t, bool notify);
+static void    check_property_read(object* n, char* path, object* root);
 static item*   nested_property_item(object* n, char* path, object* t, bool notify);
 static object_edit_result object_property_edit(object* n, char* path, char* val, uint8_t mode);
 static object_edit_result nested_property_edit(object* n, char* path, uint16_t index, char* val, uint8_t mode);
