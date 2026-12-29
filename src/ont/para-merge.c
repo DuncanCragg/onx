@@ -312,7 +312,8 @@ para_merge_result para_sequence_merge3(const para_sequence* base,
       return PARA_MERGE_LIMIT;
     cursor = h->end;
   }
-  if(cursor > base->n || !para_sequence_append(merged, base, cursor, base->n - cursor))
+  if(cursor > base->n) return PARA_MERGE_LIMIT;
+  if(!para_sequence_append(merged, base, cursor, base->n - cursor))
     return PARA_MERGE_LIMIT;
   return PARA_MERGE_OK;
 }
