@@ -99,16 +99,14 @@ uint32_t mem_irq_violations(void) {
     return __atomic_load_n(&irq_mem_violations_count, __ATOMIC_RELAXED);
 }
 
-static inline uint32_t region_cap(mem_region_t region)
-{
+static inline uint32_t region_cap(mem_region_t region) {
     return (region == MEM_PSRAM) ? MALLOC_CAP_SPIRAM : MALLOC_CAP_INTERNAL;
 }
 
 /* Lazily cached. Racy first-use writes are idempotent, so benign. */
 static size_t s_line[2];
 
-size_t mem_cache_line(mem_region_t region)
-{
+size_t mem_cache_line(mem_region_t region) {
     if((unsigned)region > MEM_PSRAM) return 0;
     size_t v = s_line[region];
     if(v == 0) {
@@ -121,14 +119,12 @@ size_t mem_cache_line(mem_region_t region)
     return v;
 }
 
-size_t mem_padded_size(mem_region_t region, size_t n)
-{
+size_t mem_padded_size(mem_region_t region, size_t n) {
     size_t line = mem_cache_line(region);
     return line ? ALIGN_UP(n, line) : n;
 }
 
-void *mem_alloc_conf(size_t size, mem_region_t region, size_t align, uint32_t flags)
-{
+void *mem_alloc_conf(size_t size, mem_region_t region, size_t align, uint32_t flags) {
     if(size && in_interrupt_context()) { note_irq_mem_violation(); return NULL; }
     if(size == 0 || (unsigned)region > MEM_PSRAM) return NULL;
     if(align && (align & (align - 1))) return NULL;   /* power of 2 only */
@@ -204,20 +200,17 @@ void mem_strncpy(char* dst, const char* src, size_t count) {
   dst[count-1] = 0;
 }
 
-int mem_cache_writeback(void *p, size_t n)
-{
+int mem_cache_writeback(void *p, size_t n) {
     return esp_cache_msync(p, n,
         ESP_CACHE_MSYNC_FLAG_DIR_C2M | ESP_CACHE_MSYNC_FLAG_TYPE_DATA) == ESP_OK ? 0 : -1;
 }
 
-int mem_cache_invalidate(void *p, size_t n)
-{
+int mem_cache_invalidate(void *p, size_t n) {
     return esp_cache_msync(p, n,
         ESP_CACHE_MSYNC_FLAG_DIR_M2C | ESP_CACHE_MSYNC_FLAG_TYPE_DATA) == ESP_OK ? 0 : -1;
 }
 
-void mem_get_stats(mem_region_t region, mem_stats_t *o)
-{
+void mem_get_stats(mem_region_t region, mem_stats_t *o) {
     memset(o, 0, sizeof *o);
     if((unsigned)region > MEM_PSRAM) return;
     multi_heap_info_t i;
@@ -228,8 +221,7 @@ void mem_get_stats(mem_region_t region, mem_stats_t *o)
     o->min_free_ever = i.minimum_free_bytes;
 }
 
-int mem_region_of(const void *p, mem_region_t *out)
-{
+int mem_region_of(const void *p, mem_region_t *out) {
     if(esp_ptr_external_ram(p)) { *out = MEM_PSRAM; return 0; }
     if(esp_ptr_internal(p))     { *out = MEM_SRAM;  return 0; }
     return -1;

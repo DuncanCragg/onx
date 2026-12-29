@@ -135,8 +135,7 @@ static volatile uint32_t radio_progress = 0;
 /* ------------------------------------------------------------------------ */
 /* Locking: mask RADIO_IRQn only. Returns whether it was enabled beforehand. */
 
-static inline uint32_t radio_lock(void)
-{
+static inline uint32_t radio_lock(void) {
     uint32_t was_enabled =
         (NVIC->ISER[(uint32_t)RADIO_IRQn >> 5] >> ((uint32_t)RADIO_IRQn & 31u)) & 1u;
     NVIC_DisableIRQ(RADIO_IRQn);
@@ -145,21 +144,18 @@ static inline uint32_t radio_lock(void)
     return was_enabled;
 }
 
-static inline void radio_unlock(uint32_t was_enabled)
-{
+static inline void radio_unlock(uint32_t was_enabled) {
     if(was_enabled){
         NVIC_EnableIRQ(RADIO_IRQn);
     }
 }
 
-static inline void radio_set_state(radio_state_t s)
-{
+static inline void radio_set_state(radio_state_t s) {
     radio_state = s;
     radio_progress++;
 }
 
-static inline void radio_clear_rx_events(void)
-{
+static inline void radio_clear_rx_events(void) {
     NRF_RADIO->EVENTS_END = 0;
     NRF_RADIO->EVENTS_READY = 0;
     NRF_RADIO->EVENTS_RSSIEND = 0;
@@ -172,14 +168,12 @@ static inline void radio_clear_rx_events(void)
  * (so it's one of ours) but END hasn't happened yet. Lock held, or ISR. Doesn't
  * see a packet whose preamble/address is still arriving (~50us window).
  */
-static inline bool radio_rx_in_flight(void)
-{
+static inline bool radio_rx_in_flight(void) {
     return NRF_RADIO->EVENTS_ADDRESS && !NRF_RADIO->EVENTS_END;
 }
 
 /* Main context, lock held: note when we first see that RX has received a packet */
-static void radio_note_rx_end(void)
-{
+static void radio_note_rx_end(void) {
     if(rx_end_count != seen_end_count) {
         seen_end_count = rx_end_count;
         quiet_since_ms = time_ms();
@@ -188,8 +182,7 @@ static void radio_note_rx_end(void)
 
 /* Main context, lock held: was the last packet probably not the end of its
    message, and has the air not yet been quiet for long enough to be sure? */
-static bool radio_continuation_expected(void)
-{
+static bool radio_continuation_expected(void) {
     radio_note_rx_end();
     return rx_cont_likely && (uint32_t)(time_ms() - quiet_since_ms) < RADIO_QUIET_MS;
 }
@@ -198,8 +191,7 @@ static bool radio_continuation_expected(void)
 /* State machine helpers (lock held, or in the ISR) */
 
 /* Only while RADIO is disabled or in TXIDLE. */
-static bool radio_load_tx_packet_locked(void)
-{
+static bool radio_load_tx_packet_locked(void) {
     int16_t len;
 
     if(!radio_write_buf){
@@ -221,8 +213,7 @@ static bool radio_load_tx_packet_locked(void)
 }
 
 /* Only when RADIO is disabled. */
-static void radio_start_rx_locked(void)
-{
+static void radio_start_rx_locked(void) {
     radio_clear_rx_events();
     rx_cont_likely = false;
     NRF_RADIO->PACKETPTR = (uint32_t)(uintptr_t)rx_packet_buffer[rx_cur];
@@ -233,8 +224,7 @@ static void radio_start_rx_locked(void)
 }
 
 /* Only when RADIO is disabled. */
-static bool radio_start_tx_locked(void)
-{
+static bool radio_start_tx_locked(void) {
     if(!radio_load_tx_packet_locked()){
         return false;
     }
@@ -253,8 +243,7 @@ static bool radio_start_tx_locked(void)
  * underway, that TX is allowed to drain; a write while asleep clears
  * "sleeping" anyway.
  */
-static void radio_resume_from_disabled_locked(bool finish_requested_tx)
-{
+static void radio_resume_from_disabled_locked(bool finish_requested_tx) {
     bool have_tx = false;
 
     if(!sleeping || finish_requested_tx){
@@ -280,8 +269,7 @@ static void radio_resume_from_disabled_locked(bool finish_requested_tx)
  * chance to read yet (it may be waiting on our lock). The ISR sees
  * disabling_from_rx and still processes it.
  */
-static void radio_request_disable_locked(radio_state_t next_state)
-{
+static void radio_request_disable_locked(radio_state_t next_state) {
     disabling_from_rx = (radio_state == RADIO_STATE_RX);
     tx_deferred = false;
     radio_set_state(next_state);
@@ -292,8 +280,7 @@ static void radio_request_disable_locked(radio_state_t next_state)
 
 /* Main context, lock held: if a write is waiting for RX to go quiet, and it
    has (or has waited long enough), switch to TX. */
-static void radio_release_deferred_tx_locked(void)
-{
+static void radio_release_deferred_tx_locked(void) {
     if(!tx_deferred || radio_state != RADIO_STATE_RX){
         return;
     }
@@ -314,8 +301,7 @@ static void radio_release_deferred_tx_locked(void)
  * disable: starting RX/TX on a radio that hasn't stopped would be worse than
  * doing nothing, and the watchdog simply tries again next period.
  */
-static bool radio_recover_locked(void)
-{
+static bool radio_recover_locked(void) {
     uint32_t i;
 
     NRF_RADIO->SHORTS = 0;
@@ -346,8 +332,7 @@ static bool radio_recover_locked(void)
  * which is about the gap the sender leaves between the packets of a long
  * message, so the second packet could be missed.
  */
-static void radio_rx_packet_done(bool rearm)
-{
+static void radio_rx_packet_done(bool rearm) {
     const uint8_t *done = rx_packet_buffer[rx_cur];
     bool crc_ok;
     uint16_t len;
@@ -391,8 +376,7 @@ static void radio_rx_packet_done(bool rearm)
 /* ------------------------------------------------------------------------ */
 /* Public API */
 
-bool radio_init(channel_recv_cb cb)
-{
+bool radio_init(channel_recv_cb cb) {
     uint32_t irq;
 
     recv_cb = cb;
@@ -505,8 +489,7 @@ bool radio_init(channel_recv_cb cb)
  * per received packet, as the original ISR-based driver did, so a handler that
  * reads one frame per call still keeps up.
  */
-void radio_loop(void)
-{
+void radio_loop(void) {
     static uint16_t seen_full = 0, seen_bad = 0;
     static uint32_t seen_at = 0;
 
@@ -583,8 +566,7 @@ void radio_loop(void)
     }
 }
 
-int16_t radio_read(char *buf, uint16_t len)
-{
+int16_t radio_read(char *buf, uint16_t len) {
     uint16_t readable;
     int16_t result;
 
@@ -615,8 +597,7 @@ int16_t radio_read(char *buf, uint16_t len)
     return result ? result : -1;
 }
 
-uint16_t radio_write(char *band, char *buf, uint16_t len)
-{
+uint16_t radio_write(char *band, char *buf, uint16_t len) {
     uint32_t irq;
 
     (void)band; /* Reserved for future channel/band selection. */
@@ -686,8 +667,7 @@ uint16_t radio_write(char *band, char *buf, uint16_t len)
     return len;
 }
 
-uint16_t radio_available(void)
-{
+uint16_t radio_available(void) {
     if(!initialised){
         return 0;
     }
@@ -695,13 +675,11 @@ uint16_t radio_available(void)
     return chunkbuf_current_size(radio_read_buf); /* consumer side, no lock needed */
 }
 
-int8_t radio_last_rssi(void)
-{
+int8_t radio_last_rssi(void) {
     return last_rssi;
 }
 
-void radio_sleep(void)
-{
+void radio_sleep(void) {
     uint32_t irq;
 
     if(!initialised){
@@ -719,8 +697,7 @@ void radio_sleep(void)
     radio_unlock(irq);
 }
 
-void radio_wake(void)
-{
+void radio_wake(void) {
     uint32_t irq;
 
     if(!initialised){
@@ -742,8 +719,7 @@ void radio_wake(void)
 
 /* ------------------------------------------------------------------------ */
 
-void RADIO_IRQHandler(void)
-{
+void RADIO_IRQHandler(void) {
     radio_progress++;
 
     if(NRF_RADIO->EVENTS_END) {

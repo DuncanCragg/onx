@@ -20,8 +20,7 @@ void gpio_init() {
   initialised=true;
 }
 
-void gpio_mode(uint8_t pin, uint8_t mode)
-{
+void gpio_mode(uint8_t pin, uint8_t mode) {
     switch (mode){
     case GPIO_MODE_INPUT:
       nrf_gpio_cfg(pin,
@@ -81,8 +80,7 @@ typedef struct gpio_interrupt {
 static uint8_t                 top_gpio_interrupt=0;
 static volatile gpio_interrupt gpio_interrupts[MAX_GPIO_INTERRUPTS];
 
-void set_sense(int pin, int hi_lo_dis)
-{
+void set_sense(int pin, int hi_lo_dis) {
   if(pin<32){
     NRF_P0->PIN_CNF[pin] &= ~GPIO_PIN_CNF_SENSE_Msk;
     NRF_P0->PIN_CNF[pin] |= (hi_lo_dis << GPIO_PIN_CNF_SENSE_Pos);
@@ -95,8 +93,7 @@ void set_sense(int pin, int hi_lo_dis)
 #endif
 }
 
-bool get_latch_and_clear(uint8_t pin)
-{
+bool get_latch_and_clear(uint8_t pin) {
   bool r=false;
   if(pin<32){
     uint32_t b=1<<pin;
@@ -113,8 +110,7 @@ bool get_latch_and_clear(uint8_t pin)
   return r;
 }
 
-void GPIOTE_IRQHandler()
-{
+void GPIOTE_IRQHandler() {
   if(!(NRF_GPIOTE->EVENTS_PORT)) return;
 
   gpio_disable_interrupts();
@@ -152,8 +148,7 @@ void GPIOTE_IRQHandler()
   }
 }
 
-void gpio_mode_cb(uint8_t pin, uint8_t mode, uint8_t edge, gpio_pin_cb cb)
-{
+void gpio_mode_cb(uint8_t pin, uint8_t mode, uint8_t edge, gpio_pin_cb cb) {
   gpio_mode(pin, mode);
   if(top_gpio_interrupt==MAX_GPIO_INTERRUPTS) return;
   uint8_t i=top_gpio_interrupt++;
@@ -166,8 +161,7 @@ void gpio_mode_cb(uint8_t pin, uint8_t mode, uint8_t edge, gpio_pin_cb cb)
   set_sense(pin, state? GPIO_PIN_CNF_SENSE_Low: GPIO_PIN_CNF_SENSE_High);
 }
 
-void gpio_enable_interrupts()
-{
+void gpio_enable_interrupts() {
   for(uint8_t i=0; i<top_gpio_interrupt; i++){
     uint8_t pin=gpio_interrupts[i].pin;
     uint8_t state=gpio_get(pin);
@@ -176,26 +170,22 @@ void gpio_enable_interrupts()
   }
 }
 
-void gpio_disable_interrupts()
-{
+void gpio_disable_interrupts() {
   for(uint8_t i=0; i<top_gpio_interrupt; i++){
     set_sense(gpio_interrupts[i].pin, GPIO_PIN_CNF_SENSE_Disabled);
   }
 }
 
-uint8_t gpio_get(uint8_t pin)
-{
+uint8_t gpio_get(uint8_t pin) {
   return nrf_gpio_pin_read(pin);
 }
 
-void gpio_set(uint8_t pin, uint8_t value)
-{
+void gpio_set(uint8_t pin, uint8_t value) {
   if(value) nrf_gpio_pin_set(pin);
   else       nrf_gpio_pin_clear(pin);
 }
 
-void gpio_toggle(uint8_t pin)
-{
+void gpio_toggle(uint8_t pin) {
   nrf_gpio_pin_toggle(pin);
 }
 
@@ -250,15 +240,13 @@ bool gpio_usb_powered(){
 }
 
 static bool sleeping=false;
-void gpio_sleep()
-{
+void gpio_sleep() {
   if(sleeping) return;
   sleeping=true;
   NRF_SAADC->ENABLE=(SAADC_ENABLE_ENABLE_Disabled << SAADC_ENABLE_ENABLE_Pos);
 }
 
-void gpio_wake()
-{
+void gpio_wake() {
   if(!sleeping) return;
   sleeping=false;
   NRF_SAADC->ENABLE=(SAADC_ENABLE_ENABLE_Enabled << SAADC_ENABLE_ENABLE_Pos);

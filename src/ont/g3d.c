@@ -145,15 +145,13 @@ void g3d_render(bool g2d_to_display){
 #define BIG         1e30f
 
 /* Monotonic float <-> int32 key: float order == signed int order. Self-inverse. */
-static inline int32_t fkey(float f)
-{
+static inline int32_t fkey(float f) {
     int32_t i;
     memcpy(&i, &f, sizeof i);
     return i ^ ((i >> 31) & 0x7FFFFFFF);
 }
 
-static inline float fkey_to_float(int32_t k)
-{
+static inline float fkey_to_float(int32_t k) {
     k ^= (k >> 31) & 0x7FFFFFFF;
     float f;
     memcpy(&f, &k, sizeof f);
@@ -172,20 +170,17 @@ typedef uint16_t __attribute__((may_alias)) u16a;
 #if G3D_BPP == 2
 typedef uint16_t px_t;
 
-static inline px_t pack_px(uint32_t r, uint32_t g, uint32_t b)
-{
+static inline px_t pack_px(uint32_t r, uint32_t g, uint32_t b) {
     return PX_ENDIAN(((r >> 3) << G3D_R_SHIFT) |
                      ((g >> 2) << G3D_G_SHIFT) |
                      ((b >> 3) << G3D_B_SHIFT));
 }
 
-static inline void store_px(uint8_t *p, px_t v)
-{
+static inline void store_px(uint8_t *p, px_t v) {
     *(u16a *)p = v;
 }
 
-static inline void fill_span(uint8_t *row, int x0, int x1, px_t px)
-{
+static inline void fill_span(uint8_t *row, int x0, int x1, px_t px) {
     u16a *p = (u16a *)row + x0;
     int n = x1 - x0;
 
@@ -208,20 +203,17 @@ static inline void fill_span(uint8_t *row, int x0, int x1, px_t px)
 #else
 typedef uint32_t px_t;
 
-static inline px_t pack_px(uint32_t r, uint32_t g, uint32_t b)
-{
+static inline px_t pack_px(uint32_t r, uint32_t g, uint32_t b) {
     return (r << G3D_R_SHIFT) | (g << G3D_G_SHIFT) | (b << G3D_B_SHIFT);
 }
 
-static inline void store_px(uint8_t *p, px_t v)
-{
+static inline void store_px(uint8_t *p, px_t v) {
     p[0] = (uint8_t)v;
     p[1] = (uint8_t)(v >> 8);
     p[2] = (uint8_t)(v >> 16);
 }
 
-static inline void fill_span(uint8_t *row, int x0, int x1, px_t px)
-{
+static inline void fill_span(uint8_t *row, int x0, int x1, px_t px) {
     uint8_t *p = row + (size_t)x0 * G3D_BPP;
     int n = x1 - x0;
 
@@ -340,8 +332,7 @@ static int          g_count;
 
 // --------------------------------------------------------------
 
-static void prepare_cuboid(const cuboid *o, float c, float s, float cd, float sd, cuboid_frame *f)
-{
+static void prepare_cuboid(const cuboid *o, float c, float s, float cd, float sd, cuboid_frame *f) {
     const float eps        = 1e-8f;
     const float near_plane = 0.05f;
 
@@ -522,8 +513,7 @@ static void prepare_cuboid(const cuboid *o, float c, float s, float cd, float sd
 }
 
 static void prepare_sphere(const cuboid *o, float lx, float ly, float lz,
-                           float ambient, float diffuse, cuboid_frame *f)
-{
+                           float ambient, float diffuse, cuboid_frame *f) {
     const float near_plane = 0.05f;
     const float r = o->half_size.x;
 
@@ -602,8 +592,7 @@ static void prepare_sphere(const cuboid *o, float lx, float ly, float lz,
     f->visible = true;
 }
 
-static void prepare_ao(const cuboid *o)
-{
+static void prepare_ao(const cuboid *o) {
     if(g_ao_n >= G3D_MAX_AO || g_ground_y >= 0.0f){
         return;
     }
@@ -819,8 +808,7 @@ typedef struct {
     float rb, ra, rl;         /* per-row constants */
 } sph_active;
 
-static inline __attribute__((always_inline)) px_t sphere_shade(const sph_active *sa, float rx, float t)
-{
+static inline __attribute__((always_inline)) px_t sphere_shade(const sph_active *sa, float rx, float t) {
     const sphere_params *p = sa->p;
     /* n.L = (oc + t*d).L / r, with d = (rx, ry, -1) */
     const float d = p->dif_ir * (p->ocl + t * (rx * p->lx + sa->rl));
@@ -859,8 +847,7 @@ static const uint8_t g_bayer4[16] = { 0, 8, 2,10,
                                      15, 7,13, 5 };
 #endif
 
-static inline int ao_level(const bgrow *b, int x)
-{
+static inline int ao_level(const bgrow *b, int x) {
     const float fx = (float)x;
     float best = 0.0f;
 
@@ -903,13 +890,11 @@ static inline int ao_level(const bgrow *b, int x)
     return lv > G3D_AO_LEVELS - 1 ? G3D_AO_LEVELS - 1 : lv;
 }
 
-static inline float grid_d(float a)
-{
+static inline float grid_d(float a) {
     return fabsf(a - (float)(int)a - 0.5f);        /* distance to nearest integer line */
 }
 
-static inline __attribute__((always_inline)) px_t bg_px(const bgrow *b, int x)
-{
+static inline __attribute__((always_inline)) px_t bg_px(const bgrow *b, int x) {
     bool line = false;
 
     if(b->grid_x){
@@ -929,8 +914,7 @@ static inline __attribute__((always_inline)) px_t bg_px(const bgrow *b, int x)
     return line ? b->line : b->flat;
 }
 
-static inline __attribute__((always_inline)) void bg_span(uint8_t *row, int x0, int x1, const bgrow *b)
-{
+static inline __attribute__((always_inline)) void bg_span(uint8_t *row, int x0, int x1, const bgrow *b) {
     if(!b->grid_x && !b->grid_z) {
         if(!b->ao) {
             fill_span(row, x0, x1, b->flat);
@@ -953,8 +937,7 @@ static inline __attribute__((always_inline)) void bg_span(uint8_t *row, int x0, 
         store_px(row + (size_t)x * G3D_BPP, bg_px(b, x));
 }
 
-static inline uint32_t lerp8(uint32_t a, uint32_t b, float f)
-{
+static inline uint32_t lerp8(uint32_t a, uint32_t b, float f) {
     return (uint32_t)((float)a + ((float)b - (float)a) * f + 0.5f);
 }
 
@@ -1398,8 +1381,7 @@ void IRAM_ATTR render_rows(uint16_t first_y, uint16_t rows) {
 }
 
 /* Sampled UI texel -> logical RGB565. Buffer endianness follows the display. */
-static inline uint16_t texel16(const uint8_t *p)
-{
+static inline uint16_t texel16(const uint8_t *p) {
 #if G3D_DISP_BIG_END
     return (uint16_t)(((uint16_t)p[0] << 8) | p[1]);
 #else
@@ -1408,8 +1390,7 @@ static inline uint16_t texel16(const uint8_t *p)
 }
 
 /* Logical RGB565 -> shaded display pixel. The LUTs already hold shift, BGR and endian. */
-static inline px_t ui_lut_px(int idx, uint16_t c)
-{
+static inline px_t ui_lut_px(int idx, uint16_t c) {
     return g_ui_lr[idx][c >> 11] |
            g_ui_lg[idx][(c >> 5) & 0x3Fu] |
            g_ui_lb[idx][c & 0x1Fu];
@@ -1455,8 +1436,7 @@ px_t shade_hit(int best, uint8_t best_face, int32_t best_k, int x,
 }
 
 static bool pick_slab(float o, float d, float h, uint8_t fneg, uint8_t fpos,
-                      float *tmin, float *tmax, uint8_t *nmin, uint8_t *nmax)
-{
+                      float *tmin, float *tmax, uint8_t *nmin, uint8_t *nmax) {
     if(fabsf(d) < 1e-8f){
         return !(o < -h || o > h);
     }
@@ -1475,14 +1455,12 @@ static bool pick_slab(float o, float d, float h, uint8_t fneg, uint8_t fpos,
     return *tmin <= *tmax;
 }
 
-static inline float pick_unit(float a)
-{
+static inline float pick_unit(float a) {
     return a < 0.0f ? 0.0f : a > 1.0f ? 1.0f : a;
 }
 
 /* Face-local 0..1 coords as seen from outside the face. */
-static void pick_face_uv(int face, vec3 l, vec3 h, float *u, float *v)
-{
+static void pick_face_uv(int face, vec3 l, vec3 h, float *u, float *v) {
     float a, b;
     switch (face) {
     case FACE_POS_Z: a = (l.x + h.x) / (2*h.x); b = (h.y - l.y) / (2*h.y); break;
@@ -1496,8 +1474,7 @@ static void pick_face_uv(int face, vec3 l, vec3 h, float *u, float *v)
     *v = pick_unit(b);
 }
 
-int g3d_pick(int x, int y, g3d_pick_result *out)
-{
+int g3d_pick(int x, int y, g3d_pick_result *out) {
     g3d_pick_result r;
     r.object = -1;  r.face = -1;  r.u = r.v = 0.0f;
     r.local = (vec3){ 0, 0, 0 };
