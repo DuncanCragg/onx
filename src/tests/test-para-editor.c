@@ -7,7 +7,7 @@
 #include <onr.h>
 #include <ont.h>
 
-#include "user-2d-internal.h"
+#include "user/user-2d-internal.h"
 #include "para-merge.h"
 #include "test-helpers.h"
 

@@ -19,7 +19,7 @@
 
 #include <onx-u.h>
 
-#include <user-2d.h>
+#include <user/user-2d.h>
 
 #include <g2d.h>
 #include <g3d.h>
