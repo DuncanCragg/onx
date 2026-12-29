@@ -33,7 +33,7 @@ void run_chunkbuf_tests(){
   chunkbuf_write(wside, "5678901234567891234", strlen("5678901234567891234"), '\n');
 
   tests_assert( chunkbuf_writable(wside, 13,   -1), "wside writable for 13 more no delim");
-  tests_assert(!chunkbuf_writable(wside, 15, '\n'), "wside not writable for 13 more w. delim");
+  tests_assert(!chunkbuf_writable(wside, 13, '\n'), "wside not writable for 13 more w. delim");
 
   log_write("-------- chunkbuf written -----------\n");
 
