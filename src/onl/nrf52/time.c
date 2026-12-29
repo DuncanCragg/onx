@@ -63,18 +63,18 @@ static void time_program_next(void) {
 
   for (unsigned i = 0; i < TIME_MAX_TIMERS; i++) {
 
-    if (!slots[i].active) continue;
+    if(!slots[i].active) continue;
 
     uint32_t distance = slots[i].deadline - now;
 
-    if (!found || distance < nearest_distance) {
+    if(!found || distance < nearest_distance) {
         found = true;
         nearest_deadline = slots[i].deadline;
         nearest_distance = distance;
     }
   }
 
-  if (!found) {
+  if(!found) {
     nrfx_timer_compare_int_disable( &time_timer, TIME_CC_SCHEDULER);
     return;
   }
@@ -84,7 +84,7 @@ static void time_program_next(void) {
 
 static void time_timer_handler( nrf_timer_event_t event_type, void* p_context) {
 
-  if (event_type == NRF_TIMER_EVENT_COMPARE1) {
+  if(event_type == NRF_TIMER_EVENT_COMPARE1) {
 
     uint32_t now = nrfx_timer_capture( &time_timer, TIME_CC_CAPTURE);
     time_offset_us += (uint32_t)(now - time_offset_counter);
@@ -93,20 +93,20 @@ static void time_timer_handler( nrf_timer_event_t event_type, void* p_context) {
     return;
   }
 
-  if (event_type != NRF_TIMER_EVENT_COMPARE0) return;
+  if(event_type != NRF_TIMER_EVENT_COMPARE0) return;
 
   uint32_t now = nrfx_timer_capture( &time_timer, TIME_CC_CAPTURE);
 
   for (unsigned i = 0; i < TIME_MAX_TIMERS; i++) {
 
-    if (!slots[i].active) continue;
+    if(!slots[i].active) continue;
 
-    if (!time_due(now, slots[i].deadline)) continue;
+    if(!time_due(now, slots[i].deadline)) continue;
 
     time_up_cb cb = slots[i].cb;
     void* arg = slots[i].arg;
 
-    if (slots[i].periodic) {
+    if(slots[i].periodic) {
         slots[i].deadline = now + slots[i].timeout_us;
 
     } else {
@@ -223,7 +223,7 @@ void time_es_set(uint64_t es) {
 }
 
 uint32_t time_s() {
-  if (!initialised) return 0;
+  if(!initialised) return 0;
   return (uint32_t)(time_us()/(1000*1000));
 }
 
@@ -297,7 +297,7 @@ uint16_t time_once_or_tick(time_up_cb cb, void* arg, uint32_t timeout_ms, bool p
 
   int n = time_alloc_slot();
 
-  if (n < 0) {
+  if(n < 0) {
     CRITICAL_SECTION_RETURN(c,0);
   }
 
