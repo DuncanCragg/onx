@@ -17,7 +17,7 @@ struct properties {
   size_t entry_capacity;
   size_t bucket_count;
   hash_item** buckets;
-  hash_item** entries; /* insertion order */
+  hash_item** entries; // insertion order
 };
 
 struct hash_item {
@@ -113,7 +113,7 @@ bool properties_set(properties* op, char* key, void* item_value) {
 
   hash_item* existing = properties_find(op, key);
   if(existing) {
-    /* Replacement ownership stays with the caller, as in the original API. */
+    /* Replacement ownership stays with the caller. */
     existing->item = item_value;
     return true;
   }
@@ -211,7 +211,6 @@ void* properties_del_n(properties* op, size_t index) {
   return key? properties_del(op, key): 0;
 }
 
-/* Use list_vals_set_ins() on this property key. */
 bool properties_set_ins(properties* op, char* key, char* value) {
   if(!op || !key || !value) return false;
   item* current = (item*)properties_get(op, key);
