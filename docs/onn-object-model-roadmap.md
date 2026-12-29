@@ -1,179 +1,122 @@
 # ONN object-model migration roadmap
 
-**Baseline:** `main` at `dfb7bdae3100e78cfb348599c59d82c51172ef5b` (28 December 2026).
+**Baseline:** `main` at `14f67d57fea3039420fe3903dabe80720d15dcb4` (29 December 2026).
 
 ## Goal
 
-Move ONN towards an explicit object lifecycle and enforceable read/write authority in small, reviewable steps. Keep the repository working after each step; do not attempt a big-bang rewrite.
+Move ONN towards an explicit object lifecycle and clear read/write authority. Make changes in small, reviewable steps, keeping the repository working throughout.
 
 ## Working approach
 
 - Work in small PR-sized increments.
-- Keep the Linux, Dongle and Tab5 test suites passing at each stage before proceeding.
-- Add regression tests before or alongside behaviour changes.
-- Preserve existing behaviour where possible until the relevant restriction is ready to be enforced.
+- Keep the Linux, Dongle and Tab5 test suites passing as behaviour changes.
+- Add regression tests before or alongside changes.
+- Preserve existing behaviour until a replacement policy is understood and ready.
 - Do not merge without explicit instruction. Prefer squash merges.
 - Treat this roadmap as a working plan, not an immutable specification; inspect current code before finalising design details.
 
-## Current implementation inventory
+## Current implementation
 
 ### Object lifecycle and publication
 
-The `object` structure in `src/onn/onn.c` now has local-only constructing/live and published state alongside its wire properties, local metadata (including evaluator, cache, persist and timer), and borrowed transaction context. Newly created local objects start constructing; activation is explicit, while persisted local objects are activated during restoration.
+Each object has local-only constructing/live and published state, separate from its wire properties. Newly created local objects begin in the constructing state. They become live through explicit activation; local objects restored from persistence and remote replicas are live.
 
-Existing convenience and loading paths still publish objects immediately, but local construction can now be separated from publication:
+The construction API separates creating an object from making it visible to ONN:
 
-- `object_new_unpublished()` builds a local object in memory without inserting it into the cache or persistence.
-- `object_publish()` inserts a locally constructed object into the cache and persistence. It requires the object to remain unpublished and constructing.
-- `object_new()` is the convenience wrapper that constructs and immediately publishes.
-- `object_new_from()` parses text, checks for a duplicate UID, then publishes through `add_to_cache_and_persist()`.
-- `onn_get_from_cache()` first checks the in-memory cache; on a miss it loads persisted text, parses it and inserts the object into the cache. A restored local object is then activated through the normal API, which queues its evaluator; a remote replica is already live from its `Devices` metadata and is not evaluated locally.
-- `find_object()`, used by linked property traversal, creates and caches/persists a remote shell when a referenced UID is not yet known locally.
-- The ONP receive path parses network text with `object_from_text()` and passes the result to `onn_recv_object()`. A first-seen incoming object is inserted into the cache; later versions are merged into the existing replica.
+- `object_new_unpublished()` creates a local object without putting it in the cache or persistence.
+- `object_publish()` publishes an unpublished, still-constructing object.
+- `object_new()` is the convenience operation that constructs and publishes immediately.
+- `object_activate()` makes a published object live and requests its evaluator to run. Repeated identical pending requests are coalesced.
+- Restored local objects are activated during restoration. Remote replicas are live but are not evaluated locally.
 
-Local construction and publication are separate ONN operations. The agreed response-helper lifecycle is deliberately non-atomic: helper publication and registry-link mutation are distinct operations. A published helper and its registry mapping survive a later owner-evaluator abort and can be reused; a failure between publication and registry insertion can leave an unmapped helper. Generic transaction staging and helper cloning are not planned.
+The ONP receive path parses incoming objects and passes them to ONN. A first-seen object is added to the cache; later versions are merged into the existing replica. A missing UID reached through a linked property path can be represented initially by a remote shell.
 
-### Linked reads and unrestricted cache access
+### Linked reads and cache access
 
-Nested property traversal is already the ONN observation mechanism. A linked path can resolve a UID through `find_object()`; ordinary traversal establishes a Notify subscription and, for remote objects, requests observation through ONP. The explicit `object_property_peek()` path suppresses those observations.
+Linked property traversal is the normal application-level way to reach another object. It follows UID-valued properties and establishes Notify relationships along the path. For remote objects, this also drives the ONP observation exchange. The explicit `object_property_peek()` family reads without creating those observations.
 
-The existing ONN tests cover ordinary linked-read observation, `peek` not observing its target, and a linked observation surviving a failed nested savepoint (`src/tests/test-onn.c`, around the linked-read tests near lines 1561–1625).
+The known production application lookups that formerly used the cache directly have been migrated to linked paths. This includes UI message data, paragraph intent data, generic edit targets and response helpers. `object_transaction_linked()` resolves a linked target, establishes the normal observations and applies the transaction there. Path-pair APIs validate the complete combined path and fail closed for invalid or overlong paths.
 
-The remaining application-level cache lookups identified in this area were response-helper resolution in `src/ont/responses.c` and the associated paragraph-intent access in `src/ont/user-2d-para-edit.c`. PR #37 migrates both to linked paths and ONN transactions.
-
-PR #32 removes the two UI message call sites. Both use the ONN semantic query `object_path_is_local()` rather than inspecting the `Devices` representation. The API resolves and observes the referenced object internally. `user-2d-editor.c` also reads message text through the `viewing:text` linked path. The ONN regression test verifies that the locality query identifies both local and remote linked objects and observes each target.
-
-PR #33 removes the paragraph evaluator's intent-object cache lookup. The evaluator now reads the intent's merge base, desired text and base version through the ONN-provided `Alerted` path. The paragraph already subscribes to that intent through its `Notifying` relationship, which delivers the alert; the evaluator no longer needs a separate object pointer. The version-age helper also supports linked paths, with a test confirming ordinary linked-path observation.
-
-PR #34 removes the generic edit helper's target cache lookup. Generic edit APIs now take a root object and linked target path, read UID and `Ver` through ONN, and therefore establish the target observation before building the same compare-and-set edit rule. UI operations pass `viewing`, `inventory`, or a nested linked/list path. The test driver exercises the API through its own linked target.
-
-All six ONN path-pair wrappers now validate the complete combined path and return a neutral failure result rather than silently reading a truncated path; regression tests cover each wrapper, including null inputs. PR #33 reads the `Alerted` intent fields through ordinary linked property paths. PR #34 reads target `UID`/`Ver` and nested `is` metadata through path-pair calls. PR #35 resolves paragraph UI target UIDs from the root link value without creating a UID-only observation; subsequent text and version reads traverse the linked target and establish the required Notify subscription. PR #37 completes the response-helper read migration: response lookups produce a `responses:<key>` path, property reads traverse that path, and `object_transaction_linked()` resolves and observes the target before applying its transaction. Test-only cache lookups remain permitted.
-
-There are also uses that belong to ONN internals or explicit startup/restore paths, including UID existence checks during creation, linked-path resolution, locality/shell helpers, evaluator dispatch, network receive/merge, and initial restoration in `src/ont/onx-u.c` and board-specific `onx.c` files. Those should be classified explicitly rather than mechanically replaced.
-
-This is a source-level call-site map, not yet a final allow-list. In particular, `onn_get_from_cache()` is more than a memory lookup: it can load an object from persistence and cache it.
+The unrestricted `onn_get_from_cache()` function is now private to `src/onn/onn.c`. It is not an application API: besides checking the in-memory cache, it can load an object from persistence. Tests use the explicitly test-only `onn_test_get_object()` interface, and the Linux test runner checks that this test interface is not used by production code. ONN still uses its private lookup for internal work such as UID existence checks, linked-path resolution, evaluator dispatch and persistence/network handling. Startup and restore code also use dedicated ONN accessors where appropriate, including `onn_local_root()`.
 
 ### Mutation and transaction authority
 
-The property mutation API family funnels through `object_property_edit()` or related guarded helpers. Live objects now reject direct property mutation regardless of their Notify list; only constructing objects and transaction shadows accept the direct property mutation APIs.
+Direct property edits are allowed while an object is constructing. Once it is live, ordinary edits must go through `object_transaction()`.
 
-`object_transaction()` authorises a live target only when it is the active evaluator's own object or an evaluator-less helper whose local `Sub-Of` metadata names that evaluator. `Sub-Of` is the explicit ownership declaration; ONN does not traverse the owner's property graph to validate its links. The caller is responsible for linking the helper where the evaluator needs to find or observe it. Evaluator identity is compared by UID so transaction shadows and nested savepoints retain the same authority. Unowned and cross-owner targets are rejected.
+For a live target, a transaction is authorised when the target is the active evaluator's own object, or when it is an evaluator-less local helper whose `Sub-Of` metadata names that evaluator. Evaluator identity is compared by UID, so the canonical object and its transaction shadows share authority. Nested transactions are savepoints; a nested evaluator does not inherit the outer evaluator's authority. Unowned and cross-owner live targets are rejected.
 
-The evaluator stack records the live object currently being evaluated, while callbacks receive a transaction shadow. Mutation authority is bound to the top active evaluator's target UID, so the original object and its transaction shadows share identity without allowing an outer evaluator frame to retain authority during a nested evaluator run. An active-transaction stack also rejects a second outer transaction on the same UID while its current callback is still running; nested savepoints on the transaction shadow remain valid.
+`Sub-Of` is a persisted, local-only declaration of the helper's direct evaluator-owner. It does not prove that the helper is reachable through the owner's property graph; the caller is responsible for linking it where it needs to be found or observed. The ownership check compares the declaration with the active evaluator's UID. Restored `Sub-Of` metadata is treated as local metadata and is not validated by loading the complete owner graph.
 
-The local metadata setters `object_set_evaluator()`, `object_set_cache()` and `object_set_persist()` are privileged ONN control-plane operations, not ordinary property mutations. They operate on canonical object pointers in either the constructing or live phase, reject transaction shadows, and apply immediately outside evaluator transaction commit/rollback. Changes to published objects queue persistence of the updated metadata.
+The local metadata setters `object_set_evaluator()`, `object_set_cache()` and `object_set_persist()` are privileged ONN control-plane operations. They work on canonical object pointers, not transaction shadows, apply immediately rather than participating in evaluator commit/rollback, and persist changes to published objects.
 
-Existing ONN tests cover transaction commit/rollback, nested savepoints, linked observations during savepoints, evaluator abort semantics, local metadata setter behaviour on canonical objects versus transaction shadows, live unobserved objects, self-mutation, cross-object rejection at outer and nested transaction depths, detached-helper authority via `Sub-Of`, and persistence/network treatment of `Sub-Of`.
+### Helper lifecycle
 
-### Direct mutation call-site classification
+Response helpers follow a deliberately simple, non-atomic lifecycle: construct unpublished, seed `Sub-Of` and initial `Notifying` metadata, publish the helper, then update the owner's registry through `object_transaction_linked()`.
 
-The production mutation call-site review found these broad groups:
+Helper publication and registry mutation are separate operations. A published helper and a completed registry mapping survive a later owner-evaluator abort and can be reused. A failure between publication and registry insertion can leave an unmapped helper. Generic transaction staging, helper cloning and atomic publication/registry updates are not planned.
 
-- Startup/build-time graph seeding: `src/ont/onx-u.c`, the board-specific `onx.c` files for the Moon and i-remote builds, and the Nordic dongle startup hook. These writes populate newly created application/device objects before normal operation.
-- Evaluator-owned writes: `src/ont/para-evaluators.c`, `src/ont/logic-evaluators.c`, `src/onp/logic-evaluators.c`, and the board-specific `io-evaluators.c` files predominantly mutate the evaluator's supplied object. The user UI evaluator mutates its own transaction shadow; its helper functions currently obtain that shadow through the temporary global `user` rebinding described below.
-- UI helper writes: `src/ont/user-2d-edit.c` and `src/ont/user-2d-para-edit.c` update generic edit-rule and paragraph-intent objects through `object_transaction()`. `src/ont/responses.c` creates response objects and updates the responses registry. These are the principal production cases using evaluator-owned helper transactions.
-- Construction-time object seeding: `src/ont/user-2d.c` creates new list items/paragraphs, assigns evaluators and seeds initial properties before scheduling their evaluator.
-- Tests: `src/tests/test-onn.c`, `src/tests/test-rules.c` and `src/tests/test-para-editor.c` exercise transaction patterns through test drivers. The rule and paragraph drivers use constructing objects for fixture setup; `test-onn.c` separately exercises the live-object authority restrictions.
+### Application evaluator context
 
-No additional production path that writes an unrelated evaluator-bearing object was found in this pass. ONN enforces the same-object rule centrally and gives evaluator-less local helpers a separate `Sub-Of` ownership check. This remains a source-level call-site classification, not a substitute for the platform test suites.
+The global `responses` object pointer has been removed. Startup keeps a local construction reference; subsequent application access follows the user's `responses` link.
 
-### Global application object pointers
+The global `user` object pointer has also been removed. The UI evaluator keeps its current transaction shadow in a file-local context, exposed to its helper functions through `user()`. That accessor returns the evaluator's shadow while the user evaluator is running, rather than requiring helpers to perform a UID lookup that would lose transaction-shadow mutation authority.
 
-`src/ont/onx-u.c` defines the global `object* user`, exported by `src/ont/onx-u.h`.
+### Local-root network boundary
 
-The `user` pointer is not merely a convenient cache of the user object. `evaluate_user_2d()` temporarily rebinds it to the evaluator's transaction shadow while the UI evaluator runs, then restores the previous pointer. Several `user-2d*.c` helpers rely on this implicit evaluator context. Removing the global therefore needs a deliberate way to pass or obtain the current user shadow; replacing reads with a UID lookup alone will not preserve write behaviour.
+The local root has the reserved UID `uid-0`, exposed through `onn_local_root()`. ONP rejects incoming observation/object traffic directed at that UID and prevents the local root being sent as an ordinary remote object. Linux tests exercise the local-root ingress/egress boundary.
 
-The global `responses` pointer has been removed. Startup keeps its construction reference local to `init_onx()`; subsequent application lookups and test helper lookups resolve the registry through the user's `responses` link. Tests retain a function-local registry pointer for direct assertions. Startup still records the registry UID on the user and in the `uid-0` configuration object, and assigns its local ownership through `Sub-Of`.
+The Linux ONP harness also compiles the real ONP implementation against a fake serial transport. Tests cover basic OBS/UID exchange, malformed packets, object version updates and the resulting outbound notification path.
 
-## Stages
+### Read-authority diagnostics
 
-**Stage 1 — inventory and baseline review: complete.** The audit has classified the cache access, construction, mutation and evaluator-transaction call sites. The implementation now has explicit per-object lifecycle state, live-object mutation authority, persisted helper ownership and linked-path helper transactions. The Linux, Dongle and Tab5 test suites pass at this baseline.
+PR #49 added a central, compile-time opt-in diagnostic for direct property reads. It checks ordinary property reads and the `Ver`, `Timer` and `Devices` fast paths. It allows reads of the active evaluator's own object, its declared helpers, objects reached during linked-path traversal, objects still being constructed, the local root, and UID values. Evaluator shadows are matched to their canonical object by UID.
 
-### 1. Inventory and baseline tests
+The former global internal-access switch was removed. Public device-classification helpers use the checked property API; ONN's own receive and restoration code uses a private raw property accessor for its internal classification work. The diagnostic reports suspicious reads but does not block them. It is disabled by default, so device logs can be gathered with it enabled before deciding which cases represent genuine application-level violations.
 
-- Complete the production-use inventory for `onn_get_from_cache()`, direct mutation APIs, object creation, restoration and remote-replica creation.
-- Identify all uses of the global `user` and `responses` pointers, including the temporary rebinding to the user evaluator shadow.
-- Map transaction, nested-savepoint and object-publication behaviour.
-- Confirm which existing tests already protect linked reads, peek semantics, savepoints and direct mutation before observation.
-- Add any missing baseline tests that can be expressed against current APIs without prematurely enforcing the new policy.
+## Completed stages
 
-**Exit condition:** the relevant call sites and existing behaviours are understood, and baseline tests cover the invariants that can be tested before introducing lifecycle state.
+**1. Inventory and baseline review — complete.** Production cache access, direct mutation, object creation/restoration, evaluator transactions and publication paths have been reviewed. The relevant baseline behaviours have regression coverage.
 
-### 2. Explicit object lifecycle
+**2. Explicit object lifecycle — complete.** Per-object constructing/live state, publication and activation are implemented. Restored local objects and remote replicas enter the live phase; remote replicas are not evaluated locally.
 
-- Introduce a per-object constructing/live state and a one-way activation operation.
-- Newly created local objects begin in the constructing state.
-- Restored persisted objects and remotely received replicas must be live; they must not become permissive merely because they are being loaded.
-- Route explicit activation and local persistence restoration through the same evaluator-scheduling path. Identical pending requests are coalesced, so startup may make the request unconditionally.
-- Keep remote replicas live without running their evaluators locally.
-- Resolve how construction interacts with cache publication, persistence and rollback.
+**3. Linked read discipline and cache boundary — complete.** Known production application cache lookups have been migrated to linked paths or explicit peek APIs. The cache lookup implementation is private to ONN, with test-only access separated and checked by the Linux test runner. Linked-path observation behaviour and path-pair validation have regression tests.
 
-**Progress:** PR #30 introduced the local-only `live` flag and public `object_activate()` / `object_is_live()` API. PR #31 routes production construction boundaries through activation: the common UI graph, Moon and i-remote graphs, dynamically created UI objects and response objects are activated after their initial properties/evaluator metadata are set. The device object is created by ONN in the constructing state unless `Cache: keep-active` persistence restores it during `onn_init()`, in which case `onn_get_from_cache()` activates it immediately. For application graphs keyed by `uid-0`, startup seeds and activates the device only in the fresh-graph branch; the restored-graph branch relies on keep-active restoration. Device-only dongle startup seeds and activates the device only when it is not already live. Persisted local objects, including the local device object, are live immediately when restored; remote replicas remain live without local evaluation. Repeated activation or startup evaluator requests are safe because identical pending notifications are coalesced. `object_activate_with_data()` supports a caller-supplied event payload. This still does not change read or mutation permissions.
+**4. Live-object mutation authority — complete.** Live mutation is routed through evaluator transactions. The active evaluator can mutate its own object, while unrelated live objects are rejected. Nested savepoints, re-entrancy and the separate privileged metadata setters are covered by tests.
 
-**Exit condition:** lifecycle transitions are explicit and tested, including restored and remote objects.
+**5. Helper ownership and mutation — complete.** Persisted `Sub-Of` ownership and `object_transaction_linked()` support owner-bound helper transactions. The intentionally non-atomic helper publication/registry lifecycle is documented and tested, including reuse after an owner-evaluator abort.
 
-### 3. Read discipline
+**6. Remove global application object pointers — complete.** The global `responses` pointer and global `user` pointer have been removed. The user evaluator's transaction shadow is available through the scoped `user()` accessor.
 
-- Migrate production cache lookups to linked property paths, or to the explicit ONN `peek` API where observation is deliberately unwanted.
-- Ensure normal linked reads establish observations for the objects traversed by multi-hop paths.
-- Restrict `onn_get_from_cache()` to ONN internals, initialisation and tests, with enforcement and regression tests.
-- Check that the migration does not accidentally suppress required Notify subscriptions or introduce unwanted ones.
+**7. Local-root ONP boundary and protocol tests — complete.** The reserved local-root UID is protected at the ONP boundary, with Linux tests for root traffic and basic OBS/UID exchange.
 
-**Progress:** PR #32 migrates UI message locality and text reads to linked ONN paths. PR #33 migrates paragraph-intent reads through the `Alerted` linked path. PR #34 migrates generic edit target metadata and nested UI `is` reads to path-pair calls. PR #35 migrates paragraph UI target text/version reads for submission, reconciliation and view handling to linked paths, while resolving target UIDs directly from the root link without a redundant UID-only observation. PR #36 adds owner-bound helper mutation through `Sub-Of`. PR #37 adds `object_transaction_linked()` and moves response-helper lookup, reads and mutations onto linked paths. The known application-level `onn_get_from_cache()` response-helper lookups are removed; ONN internals, startup/restore paths and tests still use the cache API.
+**8. Read-authority diagnostic — implemented; audit remains open.** The opt-in diagnostic is in place. The remaining task is to examine real device logs and decide which direct reads should be replaced with linked reads, treated as legitimate internal access, or eventually rejected.
 
-**Exit condition:** production code no longer uses unrestricted cache lookup outside the declared privileged areas.
+## Design agreements
 
-### 4. Mutation authority
+- No device-wide bootstrap permission mode is planned. The relevant lifecycle distinction is per object: constructing versus live.
+- Restored local objects and remote replicas are live.
+- `Sub-Of` names the direct evaluator-owner, even when a helper is linked through another helper. It declares ownership; it does not validate graph reachability.
+- The existing `object_transaction(target, callback, context)` API remains the mutation entry point.
+- Response helpers use the simple eager, non-atomic lifecycle described above. Do not add generic ONN staging or cloning machinery for this case.
+- The local metadata setters are privileged control-plane operations on canonical object pointers, outside evaluator transaction commit/rollback.
+- Restored `Sub-Of` metadata is not validated by loading owner graphs. An orphan declaration does not by itself authorise a transaction; the active evaluator UID must still match it.
 
-- Enforce mutation authority centrally through the existing `object_transaction()` path rather than introducing a parallel family of setters.
-- In the live phase, an evaluator may mutate its own object, but not an unrelated live object.
-- Add direct tests of `object_transaction()` for unauthorised targets, including nested-transaction attempts to bypass the rule.
-- Preserve construction/test privileges explicitly rather than relying on the current empty-Notify exception.
+## Outstanding issues
 
-**Progress:** `object_transaction()` checks the top active evaluator's local target UID, or an evaluator-less local helper's `Sub-Of` owner. The tests cover a live object with no Notify subscribers, owner self-mutation, reentrant outer-transaction rejection, cross-evaluator and cross-helper rejection (including nested savepoint attempts), and a detached helper authorised by its `Sub-Of` declaration. PR #41 records the separate policy for local metadata setters.
+### 1. Read authority: decide what direct reads should be allowed
 
-**Exit condition:** unauthorised direct and nested mutations are rejected, with authorised self-mutation still working and existing Linux, Dongle and Tab5 suites passing.
+Application evaluators should normally read their own object, their declared helpers, or other objects by following links in the object graph. A direct pointer-based read of an unrelated object bypasses that model and may also bypass the expected observation relationship.
 
-### 5. Helper ownership and mutation
+The new diagnostic identifies these direct reads but deliberately does not stop them. The next step is to review logs from real devices, distinguish genuine application reads from legitimate ONN control-plane work, and then decide which cases should be migrated to linked paths and whether any remaining cases should be blocked.
 
-- Add persisted `Sub-Of` metadata for helper objects, managed through ONN APIs.
-- `Sub-Of` always identifies the direct evaluator-owner, not an intermediate helper.
-- A helper must not have an evaluator of its own.
-- Allow an evaluator to mutate its own helper objects, but no other evaluator's helpers.
-- Keep the owner's inverse/reference link as an ordinary lower-case application property (for example, `user:responses`), not ONN metadata.
-- Construct helpers unpublished, seed their direct `Sub-Of` owner and initial `Notifying` metadata, publish them, then update the owner's registry through `object_transaction_linked()`.
-- Keep helper publication and registry mutation as separate ONN operations. They are not rolled back with a later owner-evaluator abort; a published helper and its mapping remain available for reuse.
-- Do not add general transaction staging, object cloning or nested staged-savepoint machinery to make this lifecycle atomic.
-- Test owner authority, linked registry updates and reuse after an owner-evaluator abort.
+### 2. Construction-time mutation: define who may edit objects before they go live
 
-**Progress:** PR #36 adds persisted local-only `Sub-Of` metadata and ONN getter/setter APIs. The responses registry is evaluator-less and owned by the user object; response helpers are assigned to the same owner. `Sub-Of` alone determines helper transaction ownership; callers are responsible for placing helpers in the owner's linked object graph where required. PR #37 lets the active evaluator resolve and transact on owned helpers through linked paths, without application-level cache lookups. PR #38 separates local construction from publication and seeds response-helper ownership/Notify metadata before publishing. The established lifecycle publishes the helper first, then commits its registry mapping through `object_transaction_linked()`. PR #43 records and tests the deliberate non-atomic behaviour: a completed helper and mapping can survive a later owner-evaluator abort and be reused. A failure between publication and registry insertion can leave an unmapped helper. Generic ONN transaction staging and helper cloning are not planned.
+A newly created object must be seeded with its initial properties and metadata before it is activated. The current constructing state permits direct property edits, and transaction access to constructing objects is broader than the owner-restricted rule used for live objects. This supports startup and test-fixture setup, but it also means construction is currently a privileged phase with few restrictions.
 
-**Exit condition:** helpers can be created and mutated by their declared owner, while cross-owner mutation is rejected; callers maintain the required object links and helper publication/registry effects are explicitly independent of owner-evaluator rollback.
+The policy decision is whether that broad construction privilege is acceptable, or whether construction should be restricted to the code that creates and initialises the object. Any tighter rule must still support legitimate startup graph creation and test setup.
 
-### 6. Remove the remaining global object pointer
+### 3. Local-root integrity: check what happens when the saved root is wrong
 
-**Progress:** The global `responses` pointer has been removed from startup and test interfaces. Startup retains a local construction reference, and subsequent lookups traverse the user's `responses` link. The global `user` pointer and its temporary evaluator-shadow rebinding remain outstanding.
+The network boundary prevents another device from introducing or observing an object using the reserved local-root UID. That protects normal ONP traffic, but it does not prove that an object loaded from local persistence under that UID is actually a valid local root.
 
-- Replace the global `object* user` with an explicit mechanism for accessing the user object and its active evaluator shadow.
-- Migrate all consumers and remove the global pointer and its special rebinding.
-- Preserve transaction-shadow mutation rights; a UID lookup alone is insufficient.
-- Verify persistence, replication and startup behaviour after the migration.
-
-**Exit condition:** no production dependency remains on the global `user` pointer; all three test suites pass.
-
-## Design agreements and open questions
-
-Agreed direction:
-
-- No device-wide/global bootstrap permission mode is proposed. The relevant distinction is per-object constructing versus live.
-- Restored and remote objects are live.
-- `Sub-Of` points directly to the evaluator-owner, even when the helper is linked through another helper. It declares ownership only; the caller is responsible for linking the helper into the appropriate object graph.
-- The existing `object_transaction(target, callback, context)` API remains the mutation entry point; enforce policy centrally rather than adding a second helper-setter family.
-- Response helpers use the simple eager lifecycle: construct unpublished, seed `Sub-Of` and `Notifying`, publish, then update the registry through `object_transaction_linked()`. Helper publication and registry mutation are separate commits and are not rolled back with a later owner-evaluator abort. Do not introduce generic ONN staging or cloning machinery for this case.
-- Local metadata setters `object_set_evaluator()`, `object_set_cache()` and `object_set_persist()` are privileged control-plane operations on canonical object pointers in the constructing or live phase. They reject transaction shadows, apply immediately outside evaluator commit/rollback, and persist changes to published objects.
-- Construction/test privileges should be explicit. The empty-Notify mutation exception is not the intended long-term policy.
-
-Remaining questions:
-
-- What explicit transaction privilege should apply to constructing objects, including test/setup use?
-- Should persisted local-only `Sub-Of` metadata be validated against restored ownership graphs, and what should happen on validation failure if legacy database compatibility is required?
+A damaged, stale or otherwise incorrect persisted entry could still be returned by `onn_local_root()`. The remaining work is to decide what integrity checks belong on local-root restoration, and whether an invalid entry should be rejected, repaired or replaced.
