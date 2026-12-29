@@ -249,8 +249,9 @@ object* object_new_unpublished(char* uid, char* evaluator, char* type) {
 }
 
 bool object_publish(object* n){
-  if(!n || n->published || n->transaction || n->live || list_size(n->devices))
+  if(!n || n->published || n->transaction || n->live || list_size(n->devices)){
     return false;
+  }
   char* uid=value_string(n->uid);
   if(!uid || !*uid || onn_get_from_cache(uid)) return false;
   if(!add_to_cache_and_persist(n)) return false;
@@ -364,23 +365,23 @@ static object* object_from_text_internal(char* obj_text, bool need_uid_ver, bool
     val=get_val(&p); if(!val     ||     !*val) FREE_BREAK_1;
 
     if(!strcmp(key,"UID")) uid=value_new(val);
-    else
+    else{
     if(!strcmp(key,"Ver")) version=value_new(val);
-    else
+    else{
     if(!strcmp(key,"Devices") && !devices) devices=mem_strdup(val);
-    else
+    else{
     if(!strcmp(key,"Notify") && !notifies) notifies=mem_strdup(val);
-    else
+    else{
     if(!strcmp(key,"Eval")) evaluator=value_new(val);
-    else
+    else{
     if(!strcmp(key,"Cache")) cache=value_new(val);
-    else
+    else{
     if(!strcmp(key,"Persist")) persist=value_new(val);
-    else
+    else{
     if(!strcmp(key,"Timer")) timer=value_new(val);
-    else
+    else{
     if(!strcmp(key,"Sub-Of") && local_metadata) sub_of=value_new(val);
-    else
+    else{
     if(isupper((unsigned char)(*key)));
     else {
       if(!n){
@@ -391,6 +392,15 @@ static object* object_from_text_internal(char* obj_text, bool need_uid_ver, bool
       }
       if(!n){ log_write("Can't build object: %s\n", uid? value_string(uid): "no uid"); return 0; }
       if(!property_edit(n, key, val, LIST_EDIT_MODE_SET)) FREE_BREAK_1;
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
     }
     mem_freestr(key); key=0;
     mem_freestr(val); val=0;
@@ -543,8 +553,9 @@ void object_set_evaluator(object* n, char* evaluator) {
 }
 
 bool object_set_sub_of(object* n, char* owner_uid){
-  if(!n || n->transaction || !is_uid(owner_uid) || !object_is_local(n) || n->evaluator)
+  if(!n || n->transaction || !is_uid(owner_uid) || !object_is_local(n) || n->evaluator){
     return false;
+  }
   object* owner=onn_get_from_cache(owner_uid);
   if(!owner || !object_is_local(owner) || !owner->evaluator) return false;
   if(n->sub_of) return value_is(n->sub_of, owner_uid);
@@ -1155,8 +1166,9 @@ static list* transaction_value_list_copy(list* source){
 
 static bool transaction_notify_action_add(object* n, char action, char* uid){
   if(!n->transaction) return false;
-  if(!n->transaction->notify_actions)
+  if(!n->transaction->notify_actions){
     n->transaction->notify_actions=list_new();
+  }
   if(!n->transaction->notify_actions) return false;
   value* entry=value_new_fmt("%c%s",action,uid);
   if(!entry) return false;
@@ -1256,15 +1268,17 @@ static object_edit_result replace_property_item(object* n, char* key, item* repl
    The copied item owns its own references and independent list storage. */
 object_edit_result object_property_copy(object* n, char* source_path, char* destination_path){
   char key[MAX_PATH_LEN];
-  if(!n || !source_path || !direct_property_key(destination_path,key,sizeof(key)))
+  if(!n || !source_path || !direct_property_key(destination_path,key,sizeof(key))){
     return OBJECT_EDIT_FAILED;
+  }
   if(!object_mutation_allowed(n)){
     NOT_IN_EVAL(n, "Editing", "E!", destination_path, source_path)
     return OBJECT_EDIT_FAILED;
   }
   item* source=property_item(n,source_path,n,true);
-  if(!item_is_type(source,ITEM_VALUE) && !item_is_type(source,ITEM_LIST))
+  if(!item_is_type(source,ITEM_VALUE) && !item_is_type(source,ITEM_LIST)){
     return OBJECT_EDIT_FAILED;
+  }
   item* replacement=item_copy(source);
   if(!replacement) return OBJECT_EDIT_FAILED;
   return replace_property_item(n,key,replacement);
@@ -1276,8 +1290,9 @@ object_edit_result object_property_copy(object* n, char* source_path, char* dest
 object_edit_result object_property_set_values(object* n, char* path,
                                               const char* const values[], size_t count){
   char key[MAX_PATH_LEN];
-  if(!n || !direct_property_key(path,key,sizeof(key)) || (count && !values))
+  if(!n || !direct_property_key(path,key,sizeof(key)) || (count && !values)){
     return OBJECT_EDIT_FAILED;
+  }
   if(!object_mutation_allowed(n)){
     NOT_IN_EVAL(n, "Editing", "E!", path, count==1? values[0]: "<multiple values>")
     return OBJECT_EDIT_FAILED;
@@ -1290,8 +1305,9 @@ object_edit_result object_property_set_values(object* n, char* path,
   }
 
   item* previous=(item*)properties_get(n->properties,key);
-  if(property_item_matches_values(previous,values,count))
+  if(property_item_matches_values(previous,values,count)){
     return OBJECT_EDIT_UNCHANGED;
+  }
 
   if(!count){
     if(!previous) return OBJECT_EDIT_UNCHANGED;
@@ -1360,21 +1376,24 @@ object_edit_result object_property_edit(object* n, char* path, char* val, uint8_
     if(n->transaction) return transaction_timer_edit(n,val,mode);
     bool zero=val && !strcmp(val, "0");
     if(zero) return zero_timer(n)? OBJECT_EDIT_CHANGED: OBJECT_EDIT_FAILED;
-    if(mode==LIST_EDIT_MODE_DELETE)
+    if(mode==LIST_EDIT_MODE_DELETE){
       return n->timer? (stop_timer(n)? OBJECT_EDIT_CHANGED: OBJECT_EDIT_FAILED):
                       OBJECT_EDIT_UNCHANGED;
+    }
     return set_timer(n, val)? OBJECT_EDIT_CHANGED: OBJECT_EDIT_FAILED;
   }
   if(!strcmp(path, "Notifying")){
-    if(!(mode==LIST_EDIT_MODE_APPEND || mode==LIST_EDIT_MODE_DELETE))
+    if(!(mode==LIST_EDIT_MODE_APPEND || mode==LIST_EDIT_MODE_DELETE)){
       return OBJECT_EDIT_FAILED;
+    }
     if(!is_uid(val)) return OBJECT_EDIT_FAILED;
 
     if(n->transaction){
       if(mode==LIST_EDIT_MODE_APPEND){
         bool existed=list_vals_has(n->notifies,val);
-        if(!existed && !list_vals_set_add(n->notifies,val))
+        if(!existed && !list_vals_set_add(n->notifies,val)){
           return OBJECT_EDIT_FAILED;
+        }
         if(!transaction_notify_action_add(n,'+',val)){
           if(!existed) list_vals_set_del(n->notifies,val);
           return OBJECT_EDIT_FAILED;
@@ -1557,8 +1576,9 @@ object_edit_result property_edit(object* n, char* key, char* val, uint8_t mode){
 
 object_edit_result nested_property_edit(object* n, char* path, uint16_t index, char* val, uint8_t mode){
 
-  if(mode!=LIST_EDIT_MODE_DELETE && (strchr(val, ' ') || strchr(val, '\n')))
+  if(mode!=LIST_EDIT_MODE_DELETE && (strchr(val, ' ') || strchr(val, '\n'))){
     return OBJECT_EDIT_FAILED;
+  }
 
   size_t m=strlen(path)+1;
   char key[m]; memcpy(key, path, m);
@@ -1579,8 +1599,9 @@ object_edit_result nested_property_edit(object* n, char* path, uint16_t index, c
     else if(index==1){
       value* replacement=value_new(val);
       if(!replacement) return OBJECT_EDIT_FAILED;
-      if(properties_set(n->properties, key, replacement))
+      if(properties_set(n->properties, key, replacement)){
         result=OBJECT_EDIT_CHANGED;
+      }
       else {
         value_free(replacement);
         result=OBJECT_EDIT_FAILED;
@@ -1618,8 +1639,9 @@ object_edit_result nested_property_edit(object* n, char* path, uint16_t index, c
           value* added=value_new(val);
           if(!added) break;
           size_t at=(mode==LIST_EDIT_MODE_PREPEND)? index: (size_t)index+1;
-          if(list_ins_n(l, at, added))
+          if(list_ins_n(l, at, added)){
             result=OBJECT_EDIT_CHANGED;
+          }
           else value_free(added);
           break;
         }
@@ -1826,21 +1848,24 @@ void set_to_notify(value* uid, void* data, value* alerted, uint64_t timeout){
       }
       ;            to_notify[n].uid=uid_ref; // Publish type last for thread safety.
       if(data){    to_notify[n].details.data    = data;       to_notify[n].type=TO_NOTIFY_DATA;    }
-      else
+      else{
       if(alerted){ to_notify[n].details.alerted = alerted_ref; to_notify[n].type=TO_NOTIFY_ALERTED; }
-      else
+      else{
       if(timeout){ to_notify[n].details.timeout = timeout;    to_notify[n].type=TO_NOTIFY_TIMEOUT; }
       else {
                    to_notify[n].details.timeout=0;            to_notify[n].type=TO_NOTIFY_NONE;
+      }
+      }
       }
       if(n>highest_to_notify) highest_to_notify=n;
       break;
     }
     if(n==MAX_TO_NOTIFY){ log_write("no free notification entries\n"); }
-    else
+    else{
     if(timeout && new_soonest){
       int32_t t=timeout-time_ms();
       if(t>=0) time_once(just_wake_up, 0, t);
+    }
     }
   }
   else{
@@ -1930,8 +1955,9 @@ bool onn_has_pending_evaluator_work(void) {
   for(uint16_t n=0; n<MAX_TO_NOTIFY; n++){
     uint8_t type=to_notify[n].type;
     if(type==TO_NOTIFY_FREE) continue;
-    if(type==TO_NOTIFY_TIMEOUT && to_notify[n].details.timeout>curtime)
+    if(type==TO_NOTIFY_TIMEOUT && to_notify[n].details.timeout>curtime){
       continue;
+    }
     pending=true;
     break;
   }
@@ -2137,8 +2163,9 @@ static void transaction_shadow_discard(object* shadow){
   properties_free(shadow->properties,true);
   value_free(shadow->timer);
   list_free(shadow->notifies,true);
-  if(shadow->transaction)
+  if(shadow->transaction){
     list_free(shadow->transaction->notify_actions,true);
+  }
 }
 
 static void commit_transaction_notify_actions(object* n, list* actions){
@@ -2209,21 +2236,24 @@ static bool object_transaction_is_active(object* target){
 
 object_transaction_result object_transaction(
     object* n, object_transaction_mutator mutate, void* context){
-  if(!n || !n->properties || !mutate || !object_transaction_allowed(n))
+  if(!n || !n->properties || !mutate || !object_transaction_allowed(n)){
     return OBJECT_TRANSACTION_FAILED;
+  }
 
   bool nested=n->transaction!=0;
-  if(!nested && object_transaction_is_active(n))
+  if(!nested && object_transaction_is_active(n)){
     return OBJECT_TRANSACTION_FAILED;
+  }
 
   transaction_context transaction={0};
   if(nested){
     transaction.timer_action=n->transaction->timer_action;
     transaction.timer_revision=n->transaction->timer_revision;
     transaction.timer_expired=n->transaction->timer_expired;
-    if(n->transaction->notify_actions)
+    if(n->transaction->notify_actions){
       transaction.notify_actions=
         transaction_value_list_copy(n->transaction->notify_actions);
+    }
   }
 
   object shadow=*n;
@@ -2348,14 +2378,16 @@ object_transaction_result object_transaction_linked(
     object* root, char* path,
     object_transaction_mutator mutate, void* context){
   if(!root || !path || !*path || !mutate || !active_evaluators ||
-     !value_equal(active_evaluators->target->uid,root->uid))
+     !value_equal(active_evaluators->target->uid,root->uid)){
     return OBJECT_TRANSACTION_FAILED;
+  }
   char* uid=object_property(root,path);
   if(!is_uid(uid)) return OBJECT_TRANSACTION_FAILED;
   object* target=0;
   if(root->transaction && value_is(root->uid,uid)){
-    if(!list_vals_set_add(root->notifies,value_string(root->uid)))
+    if(!list_vals_set_add(root->notifies,value_string(root->uid))){
       return OBJECT_TRANSACTION_FAILED;
+    }
     target=root;
   }
   else target=find_object(uid,value_string(root->uid),true);
@@ -2648,8 +2680,9 @@ static bool run_evaluator_transaction(object* shadow, void* context){
 
 static bool expire_timer_transaction(object* shadow, void* context){
   (void)context;
-  if(object_property_set(shadow,"Timer","0")==OBJECT_EDIT_FAILED)
+  if(object_property_set(shadow,"Timer","0")==OBJECT_EDIT_FAILED){
     return false;
+  }
   shadow->transaction->timer_expired=true;
   return true;
 }
@@ -2668,8 +2701,9 @@ void run_evaluators(object* o, void* data, value* alerted, bool timedout){
   o->alerted=alerted? alerted: 0;
 
   if(timedout &&
-     object_transaction(o,expire_timer_transaction,0)==OBJECT_TRANSACTION_FAILED)
+     object_transaction(o,expire_timer_transaction,0)==OBJECT_TRANSACTION_FAILED){
     log_write("ONN timer expiry transaction failed for %s\n",value_string(o->uid));
+  }
 
   list* evals=(list*)properties_get(evaluators,value_string(o->evaluator));
   for(int i=1; i<=list_size(evals); i++){
