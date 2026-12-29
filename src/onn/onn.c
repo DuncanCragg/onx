@@ -690,7 +690,6 @@ char* object_property_values_into(object* n, char* path,
 
 #ifdef DO_PROP_READ_CHECK
 static bool property_read_allowed(object* n, char* path, object* root){
-  if(!n || !path) return false;
   if(n!=root) return true;
   if(!strcmp(path,"UID") || !n->live ||
      value_is(n->uid,ONN_LOCAL_ROOT_UID)) return true;
@@ -706,8 +705,8 @@ static void check_property_read(object* n, char* path, object* root){
     log_write("WARNING: %s reading '%s' of %s\n",
               active_evaluators && active_evaluators->target?
                 value_string(active_evaluators->target->uid): "no eval active",
-              path? path: "null path",
-              n? value_string(n->uid): "null object");
+              path,
+              value_string(n->uid));
 #ifdef DO_PROP_READ_CHECK_STACK_DUMP
     __builtin_trap();
 #endif
@@ -720,8 +719,8 @@ static void check_property_read(object* n, char* path, object* root){
 }
 
 item* property_item(object* n, char* path, object* t, bool notify) {
-  check_property_read(n,path,t);
   if(!n || !path) return 0;
+  check_property_read(n,path,t);
 
   // REVISIT: why dupe these here? can't go "x:y:Alerted|Timer", or can u?
   if(!strcmp(path, "UID"))     return (item*)n->uid;
