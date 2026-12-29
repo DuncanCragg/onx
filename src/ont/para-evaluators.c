@@ -11,10 +11,10 @@ static bool para_intent_targets(object* o) {
   char* uid = object_property(o, "UID");
   char* target_uid = object_property(o, "Alerted:target-uid");
   return uid && target_uid && !strcmp(uid, target_uid) &&
-         object_property_contains(o, "is", "para") &&
-         object_property_contains(o, "Alerted:is", "para") &&
-         object_property_contains(o, "Alerted:is", "edit") &&
-         object_property_contains(o, "Alerted:is", "intent");
+         object_property_contains(o, "type", "para") &&
+         object_property_contains(o, "Alerted:type", "para") &&
+         object_property_contains(o, "Alerted:type", "edit") &&
+         object_property_contains(o, "Alerted:type", "intent");
 }
 
 /* Apply a notifying paragraph intent to the locally owned paragraph. ONN

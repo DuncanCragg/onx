@@ -2,7 +2,7 @@
 #include "user-2d-internal.h"
 
 /*
- * draw-document: "is: para list" or "is: document" (synonyms).
+ * draw-document: "type: para list" or "type: document" (synonyms).
  *
  * A list of paragraphs shown with their full text, each para as tall as its
  * text needs, black on white, with a 1-pixel G2D_GREY_1D line between paras.
@@ -17,7 +17,7 @@
  * each line is one text node (not one per word), and only paras on screen get
  * any nodes at all.
  *
- * A "para" is anything with "para" in its "is", and not "list".
+ * A "para" is anything with "para" in its "type", and not "list".
  * Other things in the list are drawn as their thumbnail.
  */
 

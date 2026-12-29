@@ -31,7 +31,7 @@ static bool edit_escape_tokens(const char* in, char* out, size_t size) {
 static bool generic_edit_rule_type(const char* target_type,
                                    char* out, size_t out_size) {
   /* The caller supplies the target's semantic type tokens. The ONR matcher
-     treats the rule's type tokens as a subset of the target's is tokens. */
+     treats the rule's type tokens as a subset of the target's type tokens. */
   return target_type && *target_type &&
          snprintf_ok(out, out_size, "%s edit rule", target_type);
 }
@@ -48,14 +48,14 @@ typedef struct {
    atomically rather than generating a series of live-object writes. */
 static bool update_generic_edit_request(object* shadow, void* context) {
   const generic_edit_update* update = context;
-  if(!object_property_set(shadow, "is", update->type)) return false;
+  if(!object_property_set(shadow, "type", update->type)) return false;
   if(!object_property_set(shadow, "uid-match", update->target_uid) ||
      !object_property_set(shadow, "ver-match", update->version)) return false;
 
   char key[EDIT_KEYPATH_LEN];
   for(int16_t i = object_property_size(shadow, ":"); i >= 1; i--) {
     if(!object_property_key_esc(shadow, ":", i, key, sizeof(key))) continue;
-    if(!strcmp(key, "is") || !strcmp(key, "uid-match") ||
+    if(!strcmp(key, "type") || !strcmp(key, "uid-match") ||
        !strcmp(key, "ver-match") || !strcmp(key, "onr-ping")) continue;
     if(!object_property_set(shadow, key, 0)) return false;
   }
