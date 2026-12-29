@@ -706,8 +706,8 @@ static void check_property_read(object* n, char* path, object* root){
     log_write("WARNING: %s reading '%s' of %s\n",
               active_evaluators && active_evaluators->target?
                 value_string(active_evaluators->target->uid): "no eval active",
-              path,
-              value_string(n->uid));
+              path? path: "null path",
+              n? value_string(n->uid): "null object");
 #ifdef DO_PROP_READ_CHECK_STACK_DUMP
     __builtin_trap();
 #endif
@@ -721,6 +721,7 @@ static void check_property_read(object* n, char* path, object* root){
 
 item* property_item(object* n, char* path, object* t, bool notify) {
   check_property_read(n,path,t);
+  if(!n || !path) return 0;
 
   // REVISIT: why dupe these here? can't go "x:y:Alerted|Timer", or can u?
   if(!strcmp(path, "UID"))     return (item*)n->uid;
