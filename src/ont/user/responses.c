@@ -21,8 +21,8 @@ bool get_or_make_response_path(object* root,
     return false;
 
   char key[MAX_UID_LEN + 32];
-  if(!snprintf_ok(key, sizeof(key), "%s%s", prefix, target_uid) ||
-     !snprintf_ok(path, path_size, "responses:%s", key)) return false;
+  if(!snprintf_ok(key, sizeof(key), "%s%s", prefix, target_uid)) return false;
+  if(!snprintf_ok(path, path_size, "responses:%s", key)) return false;
 
   char* owner_uid = object_property(root, "UID");
   if(!is_uid(owner_uid)) return false;
@@ -33,16 +33,22 @@ bool get_or_make_response_path(object* root,
 
   object* response = object_new_unpublished(0, 0, (char*)type);
   if(!response) return false;
-  if(!object_set_sub_of(response, owner_uid) ||
-     !object_property_setwise_insert(response, "Notifying", target_uid)){
+  if(!object_set_sub_of(response, owner_uid)){
+    object_free(response);
+    return false;
+  }
+  if(!object_property_setwise_insert(response, "Notifying", target_uid)){
     object_free(response);
     return false;
   }
 
   char new_response_uid[MAX_UID_LEN];
   char* new_uid=object_property(response,"UID");
-  if(!is_uid(new_uid) ||
-     !snprintf_ok(new_response_uid,sizeof(new_response_uid),"%s",new_uid)){
+  if(!is_uid(new_uid)){
+    object_free(response);
+    return false;
+  }
+  if(!snprintf_ok(new_response_uid,sizeof(new_response_uid),"%s",new_uid)){
     object_free(response);
     return false;
   }
