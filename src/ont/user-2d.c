@@ -418,10 +418,10 @@ bool evaluate_user_2d(object* usr, void* user_event_) {
 
 #ifdef DO_LOG_USER_WORK
   char alerted_types[128];
-  char* alerted_types=object_property_values_into(usr,"Alerted:type",
+  char* alerted_type_values=object_property_values_into(usr,"Alerted:type",
                                                 alerted_types,sizeof(alerted_types));
   log_write("%ld ue=%ld al=%s\n", current_time, user_event,
-            alerted_types? alerted_types: "");
+            alerted_type_values? alerted_type_values: "");
 #endif
 
 /*
