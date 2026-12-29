@@ -69,19 +69,16 @@ static volatile uint16_t next_node = 1;
 static char text_pool[G2D_TEXT_POOL_SIZE];
 static size_t text_pool_used = 0;
 
-static int32_t min_i32(int32_t a, int32_t b)
-{
+static int32_t min_i32(int32_t a, int32_t b) {
   return a < b ? a : b;
 }
 
-static int32_t max_i32(int32_t a, int32_t b)
-{
+static int32_t max_i32(int32_t a, int32_t b) {
   return a > b ? a : b;
 }
 
 
-static uint16_t last_node_id(void)
-{
+static uint16_t last_node_id(void) {
   return next_node ? (uint16_t)(next_node - 1u) : MAX_NODES - 1;
 }
 
@@ -463,8 +460,7 @@ static void IRAM_ATTR draw_rectangle(uint16_t first_y, uint16_t rows, uint8_t bp
  * Pixel centres are tested against the quarter-circle, avoiding floating
  * point and keeping the inner loop small for the usual 4-pixel radius.
  */
-static uint8_t IRAM_ATTR rounded_corner_inset(uint8_t row, uint8_t radius)
-{
+static uint8_t IRAM_ATTR rounded_corner_inset(uint8_t row, uint8_t radius) {
   const int32_t diameter = 2 * (int32_t)radius;
   const int32_t diameter_sq = diameter * diameter;
   const int32_t dy = 2 * (int32_t)row + 1 - diameter;
@@ -490,8 +486,7 @@ static void IRAM_ATTR draw_rounded_rectangle(
   int16_t xtl, int16_t ytl, int16_t xbr, int16_t ybr,
   uint8_t corner_radius,
   uint16_t cxtl, uint16_t cytl, uint16_t cxbr, uint16_t cybr,
-  uint16_t colour)
-{
+  uint16_t colour) {
   const int32_t width = (int32_t)xbr - xtl;
   const int32_t height = (int32_t)ybr - ytl;
   if(width <= 0 || height <= 0) return;
@@ -781,8 +776,7 @@ static touch_event touch_queue[TOUCH_QUEUE_SIZE];
 static uint32_t    touch_head = 0;   /* written by g2d_touch_event only            */
 static uint32_t    touch_tail = 0;   /* written by the consumer side (main loop)   */
 
-void g2d_touch_event(bool down, uint16_t tx, uint16_t ty)
-{
+void g2d_touch_event(bool down, uint16_t tx, uint16_t ty) {
   /* Producer-only state: was the previous raw event a 'down'? */
   static bool prev_down = false;
 
@@ -827,8 +821,7 @@ static uint16_t    touch_drag_cb_data = 0;
 static bool touch_in_process = false;
 static bool touch_flush_requested = false;
 
-static void touch_release_capture(void)
-{
+static void touch_release_capture(void) {
   touch_cb_node = 0;
   touch_drag_cb = NULL;
   touch_drag_cb_control = 0;
@@ -836,8 +829,7 @@ static void touch_release_capture(void)
 }
 
 /* Returns true if a node callback was invoked. */
-static bool touch_dispatch(bool down, uint16_t tx, uint16_t ty)
-{
+static bool touch_dispatch(bool down, uint16_t tx, uint16_t ty) {
   int16_t dx = 0;
   int16_t dy = 0;
 
