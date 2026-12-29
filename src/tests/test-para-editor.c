@@ -72,8 +72,9 @@ static object* para_test_local_conflict=0;
 
 static object* test_para_edit_intent_lookup(char* target_uid) {
   char path[MAX_UID_LEN + 48];
-  if(!snprintf_ok(path,sizeof(path),"responses:para-edit-intent-%s",target_uid))
+  if(!snprintf_ok(path,sizeof(path),"responses:para-edit-intent-%s",target_uid)){
     return 0;
+  }
   char* uid=test_user? object_property(test_user,path): 0;
   return uid? onn_test_get_object(uid): 0;
 }

@@ -147,8 +147,9 @@ static inline uint32_t radio_lock(void)
 
 static inline void radio_unlock(uint32_t was_enabled)
 {
-    if (was_enabled)
+    if (was_enabled){
         NVIC_EnableIRQ(RADIO_IRQn);
+    }
 }
 
 static inline void radio_set_state(radio_state_t s)
@@ -201,16 +202,18 @@ static bool radio_load_tx_packet_locked(void)
 {
     int16_t len;
 
-    if (!radio_write_buf)
+    if (!radio_write_buf){
         return false;
+    }
 
     len = chunkbuf_read(radio_write_buf,
                         (char *)(tx_packet_buffer + 1),
                         RADIO_MAX_PACKET_SIZE,
                         -1);
 
-    if (len <= 0)
+    if (len <= 0){
         return false;
+    }
 
     tx_packet_buffer[0] = (uint8_t)len;
     NRF_RADIO->PACKETPTR = (uint32_t)(uintptr_t)tx_packet_buffer;
@@ -232,8 +235,9 @@ static void radio_start_rx_locked(void)
 /* Only when RADIO is disabled. */
 static bool radio_start_tx_locked(void)
 {
-    if (!radio_load_tx_packet_locked())
+    if (!radio_load_tx_packet_locked()){
         return false;
+    }
 
     radio_clear_rx_events();
     NRF_RADIO->SHORTS = RADIO_TX_SHORTS;
@@ -253,11 +257,13 @@ static void radio_resume_from_disabled_locked(bool finish_requested_tx)
 {
     bool have_tx = false;
 
-    if (!sleeping || finish_requested_tx)
+    if (!sleeping || finish_requested_tx){
         have_tx = radio_start_tx_locked();
+    }
 
-    if (have_tx)
+    if (have_tx){
         return;
+    }
 
     if (sleeping) {
         NRF_RADIO->SHORTS = 0;
@@ -288,13 +294,16 @@ static void radio_request_disable_locked(radio_state_t next_state)
    has (or has waited long enough), switch to TX. */
 static void radio_release_deferred_tx_locked(void)
 {
-    if (!tx_deferred || radio_state != RADIO_STATE_RX)
+    if (!tx_deferred || radio_state != RADIO_STATE_RX){
         return;
-    if (radio_rx_in_flight())
+    }
+    if (radio_rx_in_flight()){
         return;
+    }
     if (radio_continuation_expected() &&
-        (uint32_t)(time_ms() - defer_since_ms) < RADIO_HOLD_MAX_MS)
+        (uint32_t)(time_ms() - defer_since_ms) < RADIO_HOLD_MAX_MS){
         return;
+    }
     radio_request_disable_locked(RADIO_STATE_SWITCH_TO_TX);
 }
 
@@ -315,8 +324,9 @@ static bool radio_recover_locked(void)
     for (i = 0; i < RADIO_SPIN_LIMIT &&
                 (NRF_RADIO->STATE & RADIO_STATE_STATE_Msk) != RADIO_STATE_STATE_Disabled; i++) {
     }
-    if ((NRF_RADIO->STATE & RADIO_STATE_STATE_Msk) != RADIO_STATE_STATE_Disabled)
+    if ((NRF_RADIO->STATE & RADIO_STATE_STATE_Msk) != RADIO_STATE_STATE_Disabled){
         return false;
+    }
 
     NRF_RADIO->EVENTS_DISABLED = 0;
     NRF_RADIO->EVENTS_END = 0;
@@ -372,8 +382,9 @@ static void radio_rx_packet_done(bool rearm)
     }
     else {
         chunkbuf_write(radio_read_buf, (char *)(done + 1), len, -1);
-        if (rx_packets_pending < 0xFFFFu)
+        if (rx_packets_pending < 0xFFFFu){
             rx_packets_pending++;
+        }
     }
 }
 
@@ -386,12 +397,14 @@ bool radio_init(channel_recv_cb cb)
 
     recv_cb = cb;
 
-    if (initialised)
+    if (initialised){
         return true;
+    }
 
     radio_read_buf = chunkbuf_new(RADIO_READ_BUFFER_SIZE, true);
-    if (!radio_read_buf)
+    if (!radio_read_buf){
         return false;
+    }
 
     radio_write_buf = chunkbuf_new(RADIO_WRITE_BUFFER_SIZE, true);
     if (!radio_write_buf) {
@@ -479,8 +492,9 @@ bool radio_init(channel_recv_cb cb)
 
     initialised = true;
 
-    if (recv_cb)
+    if (recv_cb){
         recv_cb(true, "radio");
+    }
 
     return true;
 }
@@ -501,14 +515,16 @@ void radio_loop(void)
     channel_recv_cb cb;
     bool watchdog_fired = false, watchdog_failed = false;
 
-    if (!initialised)
+    if (!initialised){
         return;
+    }
 
     irq = radio_lock();
 
     n = rx_packets_pending;
-    if (n > RADIO_CALLBACKS_PER_LOOP)
+    if (n > RADIO_CALLBACKS_PER_LOOP){
         n = RADIO_CALLBACKS_PER_LOOP;
+    }
     rx_packets_pending = (uint16_t)(rx_packets_pending - n);
 
     cb = recv_cb;
@@ -528,10 +544,12 @@ void radio_loop(void)
             wd_since = now;
         }
         else if (now - wd_since > RADIO_WATCHDOG_MS) {
-            if (radio_recover_locked())
+            if (radio_recover_locked()){
                 watchdog_fired = true;
-            else
+            }
+            else{
                 watchdog_failed = true;
+            }
             wd_progress = radio_progress;
             wd_since = now;
         }
@@ -557,10 +575,12 @@ void radio_loop(void)
         seen_at = time_ms();
     }
 
-    if (watchdog_fired)
+    if (watchdog_fired){
         log_write("radio: watchdog restarted the radio\n");
-    if (watchdog_failed)
+    }
+    if (watchdog_failed){
         log_write("radio: watchdog could not disable the radio, will retry\n");
+    }
 }
 
 int16_t radio_read(char *buf, uint16_t len)
@@ -568,14 +588,16 @@ int16_t radio_read(char *buf, uint16_t len)
     uint16_t readable;
     int16_t result;
 
-    if (!initialised || !buf || !len)
+    if (!initialised || !buf || !len){
         return 0;
+    }
 
     /* No lock, see the concurrency notes at the top. */
     readable = chunkbuf_readable(radio_read_buf, RADIO_NL_DELIM);
 
-    if (!readable)
+    if (!readable){
         return 0;
+    }
 
     /* readable includes the checksum byte and the delimiter(s), all of which
        chunkbuf_read() writes into buf (as zeroes), so buf must hold them all. */
@@ -600,8 +622,9 @@ uint16_t radio_write(char *band, char *buf, uint16_t len)
     (void)band; /* Reserved for future channel/band selection. */
 
     if (!initialised || !buf || !len ||
-        len > (RADIO_WRITE_BUFFER_SIZE - 3u))
+        len > (RADIO_WRITE_BUFFER_SIZE - 3u)){
         return 0;
+    }
 
     /*
      * Append to the queue WITHOUT masking RADIO: copying a few hundred bytes
@@ -642,8 +665,9 @@ uint16_t radio_write(char *band, char *buf, uint16_t len)
 
         case RADIO_STATE_SLEEP:
             /* Already disabled: start TX directly without waiting for an event. */
-            if (!radio_start_tx_locked())
+            if (!radio_start_tx_locked()){
                 radio_start_rx_locked();
+            }
             break;
 
         case RADIO_STATE_TX:
@@ -664,8 +688,9 @@ uint16_t radio_write(char *band, char *buf, uint16_t len)
 
 uint16_t radio_available(void)
 {
-    if (!initialised)
+    if (!initialised){
         return 0;
+    }
 
     return chunkbuf_current_size(radio_read_buf); /* consumer side, no lock needed */
 }
@@ -679,14 +704,16 @@ void radio_sleep(void)
 {
     uint32_t irq;
 
-    if (!initialised)
+    if (!initialised){
         return;
+    }
 
     irq = radio_lock();
     sleeping = true;
 
-    if (radio_state == RADIO_STATE_RX)
+    if (radio_state == RADIO_STATE_RX){
         radio_request_disable_locked(RADIO_STATE_SWITCH_TO_SLEEP);
+    }
 
     /* If transmitting, finish the queued stream, then enter DISABLED. */
     radio_unlock(irq);
@@ -696,15 +723,17 @@ void radio_wake(void)
 {
     uint32_t irq;
 
-    if (!initialised)
+    if (!initialised){
         return;
+    }
 
     irq = radio_lock();
     if (sleeping) {
         sleeping = false;
         if (radio_state == RADIO_STATE_SLEEP) {
-            if (!radio_start_tx_locked())
+            if (!radio_start_tx_locked()){
                 radio_start_rx_locked();
+            }
         }
         /* If a DISABLE transition is underway, its ISR will resume operation. */
     }
@@ -768,8 +797,9 @@ void RADIO_IRQHandler(void)
         NRF_RADIO->EVENTS_DISABLED = 0;
 
         /* END can land between the check above and here: don't lose it */
-        if (disabling_from_rx && NRF_RADIO->EVENTS_END)
+        if (disabling_from_rx && NRF_RADIO->EVENTS_END){
             radio_rx_packet_done(false);
+        }
         disabling_from_rx = false;
 
         if (st == RADIO_STATE_SWITCH_TO_TX ||

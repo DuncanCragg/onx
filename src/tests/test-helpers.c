@@ -43,8 +43,9 @@ bool tests_has_notify(object* o, const char* subscriber_uid) {
 
     /* The next serialised field starts with a key ending in ':'. */
     if(token_len && token[token_len - 1] == ':') break;
-    if(token_len == uid_len && !memcmp(token, subscriber_uid, uid_len))
+    if(token_len == uid_len && !memcmp(token, subscriber_uid, uid_len)){
       return true;
+    }
   }
   return false;
 }

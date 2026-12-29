@@ -119,8 +119,9 @@ static uint16_t node_allocate(
   g2d_node_type type
 ) {
 
-  if (next_node == 0)
+  if (next_node == 0){
     return 0;
+  }
 
   int32_t parent_xtl = 0;
   int32_t parent_ytl = 0;
@@ -131,8 +132,9 @@ static uint16_t node_allocate(
   int32_t parent_clip_ybr = 32000;
 
   if (parent_id != 0) {
-    if (parent_id >= next_node)
+    if (parent_id >= next_node){
       return 0;
+    }
 
     const g2d_node *parent = &scenegraph[parent_id];
 
@@ -178,8 +180,9 @@ static uint16_t node_allocate(
   const int32_t clip_ybr =
     min_i32(parent_clip_ybr, max_i32(ybr, 0));
 
-  if (clip_xtl >= clip_xbr || clip_ytl >= clip_ybr)
+  if (clip_xtl >= clip_xbr || clip_ytl >= clip_ybr){
     return 0;
+  }
 
   const uint16_t id = next_node;
   g2d_node *node = &scenegraph[id];
@@ -243,8 +246,9 @@ uint16_t g2d_node_create(
    * may innocently pass as a parent (a child of a node that isn't there
    * isn't there either). It must not start a new scene: see g2d_scene_begin().
    */
-  if (parent_id == 0)
+  if (parent_id == 0){
     return 0;
+  }
 
   return node_allocate(
     parent_id, x, y, w, h,
@@ -263,8 +267,9 @@ void g2d_node_rectangle(
   uint16_t colour,
   uint8_t corner_radius
 ) {
-  if (node_id == 0)
+  if (node_id == 0){
     return;
+  }
 
   const uint16_t id = node_allocate(
     node_id, x, y, w, h,
@@ -272,8 +277,9 @@ void g2d_node_rectangle(
     G2D_NODE_RECTANGLE
   );
 
-  if (id == 0)
+  if (id == 0){
     return;
+  }
 
   scenegraph[id].colour = colour;
   scenegraph[id].corner_radius = corner_radius;
@@ -289,8 +295,9 @@ void g2d_node_text(
   char *fmt,
   ...
 ) {
-  if (node_id == 0 || fmt == NULL || size == 0)
+  if (node_id == 0 || fmt == NULL || size == 0){
     return;
+  }
 
   char text[128];
 
@@ -299,24 +306,28 @@ void g2d_node_text(
   const int format_result = vsnprintf(text, sizeof(text), fmt, args);
   va_end(args);
 
-  if (format_result < 0)
+  if (format_result < 0){
     return;
+  }
 
   text[sizeof(text) - 1] = '\0';
 
   const size_t length = strlen(text);
 
-  if (length == 0 || length > 127)
+  if (length == 0 || length > 127){
     return;
+  }
 
-  if (length + 1 > G2D_TEXT_POOL_SIZE - text_pool_used)
+  if (length + 1 > G2D_TEXT_POOL_SIZE - text_pool_used){
     return;
+  }
 
   const uint32_t width = (uint32_t)length * 6u * size;
   const uint32_t height = (uint32_t)8u * size;
 
-  if (width > 65535u || height > 65535u)
+  if (width > 65535u || height > 65535u){
     return;
+  }
 
   const uint16_t id = node_allocate(
     node_id,
@@ -328,8 +339,9 @@ void g2d_node_text(
     G2D_NODE_TEXT
   );
 
-  if (id == 0)
+  if (id == 0){
     return;
+  }
 
   g2d_node *node = &scenegraph[id];
 
@@ -460,8 +472,9 @@ static uint8_t IRAM_ATTR rounded_corner_inset(uint8_t row, uint8_t radius)
 
   for (uint16_t x = 0; x < radius; x++) {
     const int32_t dx = 2 * (int32_t)x + 1 - diameter;
-    if (dx * dx + dy_sq <= diameter_sq)
+    if (dx * dx + dy_sq <= diameter_sq){
       return (uint8_t)x;
+    }
   }
 
   return radius;
@@ -599,8 +612,9 @@ void IRAM_ATTR g2d_render_rows(uint16_t first_y, uint16_t rows, uint8_t bpp) {
 
   if (rows == 0 || first_y >= G2D_HEIGHT) return;
 
-  if (rows > (uint16_t)(G2D_HEIGHT - first_y))
+  if (rows > (uint16_t)(G2D_HEIGHT - first_y)){
       rows = (uint16_t)(G2D_HEIGHT - first_y);
+  }
 
   memset(g2d_buf, 0xff, (G2D_WIDTH * bpp) * rows);
 
@@ -625,11 +639,13 @@ void IRAM_ATTR g2d_render_rows(uint16_t first_y, uint16_t rows, uint8_t bpp) {
 
     uint16_t clip_ybr = node->clip_ybr;
 
-    if ((uint32_t)clip_ybr > chunk_ybr)
+    if ((uint32_t)clip_ybr > chunk_ybr){
       clip_ybr = (uint16_t)chunk_ybr;
+    }
 
-    if (clip_xtl >= clip_xbr || clip_ytl >= clip_ybr)
+    if (clip_xtl >= clip_xbr || clip_ytl >= clip_ybr){
       continue;
+    }
 
     switch ((g2d_node_type)node->type) {
     case G2D_NODE_RECTANGLE:
@@ -845,8 +861,9 @@ static bool touch_dispatch(bool down, uint16_t tx, uint16_t ty)
 
     for (uint16_t n = last; n > 0 && touch_cb_node == 0; --n) {
 
-      if (!is_inside(n, (int16_t)tx, (int16_t)ty))
+      if (!is_inside(n, (int16_t)tx, (int16_t)ty)){
         continue;
+      }
 
       touch_cb_node = n;
 

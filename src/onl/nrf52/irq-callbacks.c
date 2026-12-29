@@ -61,8 +61,9 @@ static bool enqueue_callback(const irq_callback_event_t* event) {
         event->callback.timer.expected_generation;
       callback_queue[head].callback.timer.queued_count=event->callback.timer.queued_count;
       if(event->callback.timer.queued_count &&
-         *event->callback.timer.queued_count < UINT8_MAX)
+         *event->callback.timer.queued_count < UINT8_MAX){
         (*event->callback.timer.queued_count)++;
+      }
     }
     else{
       callback_queue[head].callback.gpio.cb=event->callback.gpio.cb;
@@ -130,21 +131,24 @@ void irq_callbacks_loop(void) {
         bool current=false;
         app_util_critical_region_enter(&irq_state);
         if(event.callback.timer.queued_count &&
-           *event.callback.timer.queued_count)
+           *event.callback.timer.queued_count){
           (*event.callback.timer.queued_count)--;
+        }
         current=event.callback.timer.generation &&
                 *event.callback.timer.generation==
                   event.callback.timer.expected_generation;
         app_util_critical_region_exit(irq_state);
 
-        if(current && event.callback.timer.cb)
+        if(current && event.callback.timer.cb){
           event.callback.timer.cb(event.callback.timer.arg);
+        }
         break;
       }
 
       case IRQ_CALLBACK_GPIO:
-        if(event.callback.gpio.cb)
+        if(event.callback.gpio.cb){
           event.callback.gpio.cb(event.callback.gpio.pin, event.callback.gpio.edge);
+        }
         break;
     }
   }

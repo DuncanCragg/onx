@@ -258,12 +258,15 @@ static para_local_intent_state para_inspect_intent(
   if(workspace) *workspace = work;
 
   int32_t age = para_intent_version_age_at_paths(root,target_path,request_path);
-  if(!para_sequence_from_request_path(&work->base,root,request_path,"base-text"))
+  if(!para_sequence_from_request_path(&work->base,root,request_path,"base-text")){
     return PARA_LOCAL_INTENT_LIMIT;
-  if(!para_sequence_from_request_path(&work->desired,root,request_path,"text"))
+  }
+  if(!para_sequence_from_request_path(&work->desired,root,request_path,"text")){
     return PARA_LOCAL_INTENT_LIMIT;
-  if(!para_sequence_from_target_path(&work->current, root, target_path))
+  }
+  if(!para_sequence_from_target_path(&work->current, root, target_path)){
     return PARA_LOCAL_INTENT_LIMIT;
+  }
 
   para_merge_result result = para_sequence_merge3(
     &work->base, &work->desired, &work->current, &work->merged);

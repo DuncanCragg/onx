@@ -90,8 +90,9 @@ static object_edit_result rule_test_mutate(object* target, char* path,
                                            rule_test_edit_kind kind){
   init_rule_test_driver();
   if(!rule_test_driver_ready || !target) return OBJECT_EDIT_FAILED;
-  if(rule_test_pending_count>=RULE_TEST_MAX_PENDING_EDITS)
+  if(rule_test_pending_count>=RULE_TEST_MAX_PENDING_EDITS){
     return OBJECT_EDIT_FAILED;
+  }
   rule_test_pending_edits[rule_test_pending_count++]=
     (rule_test_edit){target,path,value,kind,OBJECT_EDIT_FAILED};
   if(!rule_test_driver_scheduled){
