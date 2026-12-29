@@ -194,11 +194,11 @@ object_transaction_result object_transaction_linked(object* root,
 
 // -------------- getters --------------------------------------------------
 
-/* During evaluation, property reads should target the active evaluator object,
-   one of its declared helpers, or an object reached by linked-path traversal. Objects
-   still constructing and the local root are exempt. UID is always readable, and
-   evaluator shadows match their canonical object by UID. Defining DO_PROP_READ_CHECK
-   logs direct property reads outside these cases. */
+/* Property reads should target the active evaluator object, one of its declared
+   helpers, or an object reached by linked-path traversal. Objects still constructing
+   and the local root are exempt. UID is always readable, and evaluator shadows match
+   their canonical object by UID. Defining DO_PROP_READ_CHECK logs direct property
+   reads outside these cases. */
 
 /** return single property value or nothing if it's a list. */
 char* object_property(object* n, char* path);
