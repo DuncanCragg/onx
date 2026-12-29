@@ -63,7 +63,7 @@ typedef struct {
 /** create a new local Object.
     uid:       if any (will generate one otherwise)
     evaluator: name of callback function, set in onn_set_evaluators(), to get and set values on this Object
-    type:        string type name (e.g. "light", "button")
+    type:       space-separated type tags (e.g. "light button")
  */
 object* object_new(char* uid, char* evaluator, char* type);
 

@@ -953,7 +953,7 @@ void test_from_text() {
 
   tests_assert_equal(    object_property(         n4, "UID"), "uid-4",     "object_new_from parses uid");
   tests_assert_equal_num(object_property_int32(   n4, "Ver"), 321,         "object_new_from parses version");
-  tests_assert(          object_property_contains(n4, "type", "remote"),     "object_new_from parses is");
+  tests_assert(          object_property_contains(n4, "type", "remote"),     "object_new_from parses type");
   tests_assert(          object_property_contains(n4, "type", "state"),      "object_new_from parses is");
   tests_assert_equal(    object_property(         n4, "type:1"), "remote",   "object_new_from parses 'type' first list item" );
   tests_assert_equal(    object_property(         n4, "type:2"), "state",    "object_new_from parses 'type' second list item" );
