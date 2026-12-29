@@ -49,6 +49,7 @@ static object* onn_get_from_cache(char* uid);
 static bool    add_to_cache_and_persist(object* n);
 static object* find_object(char* uid, char* nuid, bool notify);
 static item*   property_item(object* n, char* path, object* t, bool notify);
+static void    check_property_read(object* n, char* path, object* root);
 static item*   nested_property_item(object* n, char* path, object* t, bool notify);
 static object_edit_result object_property_edit(object* n, char* path, char* val, uint8_t mode);
 static object_edit_result nested_property_edit(object* n, char* path, uint16_t index, char* val, uint8_t mode);
@@ -159,17 +160,37 @@ bool is_shell(char* uid){
   return object_is_shell(o);
 }
 
-static bool internal_prop_access = false;
+static bool property_contains_value(object* o, char* key, char* expected){
+  if(!o) return false;
+  item* i=properties_get(o->properties,key);
+  if(i && i->type==ITEM_VALUE) return value_is((value*)i,expected);
+  if(i && i->type==ITEM_LIST){
+    for(int j=1; j<=list_size((list*)i); j++){
+      item* y=list_get_n((list*)i,j);
+      if(y && y->type==ITEM_VALUE && value_is((value*)y,expected)) return true;
+    }
+  }
+  return false;
+}
+
+static bool object_is_device_internal(object* o){
+  return property_contains_value(o,"is","device");
+}
 
 bool object_is_device(object* o){
-  internal_prop_access = true;
-  bool r = o && object_property_contains(o, "is", "device");
-  internal_prop_access = false;
-  return r;
+  return o && object_property_contains(o, "is", "device");
+}
+
+static bool object_is_local_device_internal(object* o){
+  return object_is_local(o) && object_is_device_internal(o);
 }
 
 bool object_is_local_device(object* o){
   return object_is_local(o) && object_is_device(o);
+}
+
+static bool object_is_remote_device_internal(object* o){
+  return object_is_remote(o) && object_is_device_internal(o);
 }
 
 bool object_is_remote_device(object* o){
@@ -568,7 +589,10 @@ char* object_get_persist(object* n){
 // ------------------------------------------------------
 
 static char* object_property_observe(object* n, char* path, bool notify) {
-  if(!n) return 0;
+  if(!n || !path) return 0;
+  if(!strcmp(path, "UID") || !strcmp(path, "Ver") ||
+     !strcmp(path, "Timer") || !strcmp(path, "Devices"))
+    check_property_read(n,path,n);
   if(!strcmp(path, "UID"))     return value_string(n->uid);
   if(!strcmp(path, "Ver"))     return value_string(n->version);
   if(!strcmp(path, "Timer"))   return value_string(n->timer);
@@ -664,28 +688,39 @@ char* object_property_values_into(object* n, char* path,
   return 0;
 }
 
-item* property_item(object* n, char* path, object* t, bool notify) {
-
-#define NO_PROP_READ_CHECK // DO_PROP_READ_CHECK
 #ifdef DO_PROP_READ_CHECK
-  bool is_uid   = !strcmp(path,"UID");
-  bool is_root  = n && value_is(n->uid, ONN_LOCAL_ROOT_UID);
-  bool obj_eval = active_evaluators && n && value_equal(active_evaluators->target->uid, n->uid);
-  bool obj_sub  = evaluator_owns_helper(n);
-  bool in_path  = (n != t);
+static bool property_read_allowed(object* n, char* path, object* root){
+  if(n!=root) return true;
+  if(!strcmp(path,"UID") || !n->live ||
+     value_is(n->uid,ONN_LOCAL_ROOT_UID)) return true;
+  bool obj_eval=active_evaluators && active_evaluators->target &&
+                value_equal(active_evaluators->target->uid,n->uid);
+  return obj_eval || evaluator_owns_helper(n);
+}
+#endif
 
-  if(!internal_prop_access && !is_uid && !is_root && !obj_eval && !obj_sub && !in_path){
-
+static void check_property_read(object* n, char* path, object* root){
+#ifdef DO_PROP_READ_CHECK
+  if(!property_read_allowed(n,path,root)){
     log_write("WARNING: %s reading '%s' of %s\n",
-              active_evaluators? value_string(active_evaluators->target->uid): "no eval active",
+              active_evaluators && active_evaluators->target?
+                value_string(active_evaluators->target->uid): "no eval active",
               path,
-              n? value_string(n->uid): "null object");
-
+              value_string(n->uid));
 #ifdef DO_PROP_READ_CHECK_STACK_DUMP
-     __builtin_trap();
+    __builtin_trap();
 #endif
   }
+#else
+  (void)n;
+  (void)path;
+  (void)root;
 #endif
+}
+
+item* property_item(object* n, char* path, object* t, bool notify) {
+  if(!n || !path) return 0;
+  check_property_read(n,path,t);
 
   // REVISIT: why dupe these here? can't go "x:y:Alerted|Timer", or can u?
   if(!strcmp(path, "UID"))     return (item*)n->uid;
@@ -2660,7 +2695,7 @@ static void keep_active_cb(const char* uid, void* ctx){
   log_write("keep_active: %s\n", uid);
   object* o=onn_get_from_cache((char*)uid);
   if(!o){ log_write("keep_active: could not load %s\n", uid); return; }
-  if(object_is_local_device(o)) onn_device_object = o;
+  if(object_is_local_device_internal(o)) onn_device_object = o;
   set_to_notify(o->uid, 0, 0, 0);
 }
 
@@ -2878,7 +2913,7 @@ void onn_recv_object(object* n) {
     object_free(n);
   }
   o->live=true;
-  if(object_is_remote_device(o)){
+  if(object_is_remote_device_internal(o)){
     add_notify(o, value_string(onn_device_object->uid));
     add_notify(onn_device_object, value_string(o->uid));
   }
