@@ -1,5 +1,5 @@
-#ifndef __DSI__H
-#define __DSI__H
+#ifndef DSI_H
+#define DSI_H
 
 #include <dsi-props.h>
 

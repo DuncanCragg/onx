@@ -1,5 +1,5 @@
-#ifndef __ASSERT_H__
-#define __ASSERT_H__
+#ifndef TESTS_H
+#define TESTS_H
 
 #include <stdbool.h>
 #include <stdint.h>

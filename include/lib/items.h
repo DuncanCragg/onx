@@ -49,12 +49,12 @@ bool properties_equal(properties* op1, properties* op2);
 }while(0)
 
 #define item_free(i) do{\
-  void* __i__ = (i); \
-  if(!__i__)                              break; else \
-  if(item_is_type(__i__,ITEM_PROPERTIES)) properties_free((properties*)__i__, true); else \
-  if(item_is_type(__i__,ITEM_LIST))       list_free((list*)__i__, true); else \
-  if(item_is_type(__i__,ITEM_VALUE))      value_free((value*)__i__); else \
-  { log_write("item_free(not an item)! %p %s %d\n", __i__, __FUNCTION__, __LINE__); } \
+  void* item_ = (i); \
+  if(!item_)                              break; else \
+  if(item_is_type(item_,ITEM_PROPERTIES)) properties_free((properties*)item_, true); else \
+  if(item_is_type(item_,ITEM_LIST))       list_free((list*)item_, true); else \
+  if(item_is_type(item_,ITEM_VALUE))      value_free((value*)item_); else \
+  { log_write("item_free(not an item)! %p %s %d\n", item_, __FUNCTION__, __LINE__); } \
 } while(0)
 
 

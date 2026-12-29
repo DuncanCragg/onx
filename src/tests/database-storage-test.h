@@ -1,5 +1,5 @@
-#ifndef __DB_STORAGE_TEST__
-#define __DB_STORAGE_TEST__
+#ifndef DB_STORAGE_TEST_H
+#define DB_STORAGE_TEST_H
 
 #include <stdint.h>
 #include <stdbool.h>

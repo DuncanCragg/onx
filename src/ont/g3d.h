@@ -1,5 +1,5 @@
-#ifndef __G3D_H__
-#define __G3D_H__
+#ifndef G3D_H
+#define G3D_H
 
 #include <stdbool.h>
 #include <stddef.h>

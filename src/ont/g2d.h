@@ -1,5 +1,5 @@
-#ifndef __G2D_H__
-#define __G2D_H__
+#ifndef G2D_H
+#define G2D_H
 
 #include <stdint.h>
 #include <stdbool.h>

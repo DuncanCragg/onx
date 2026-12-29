@@ -1,5 +1,5 @@
-#ifndef __ONX_U_H__
-#define __ONX_U_H__
+#ifndef ONX_U_H
+#define ONX_U_H
 
 #include <onn.h>
 #include <g3d.h>

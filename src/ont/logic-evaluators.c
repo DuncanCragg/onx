@@ -205,7 +205,7 @@ bool evaluate_clock_sync_logic(object* o, void* d) {
   return true;
 }
 
-/* extern */ char __BUILD_TIMEZONE_OFFSET = 0; // REVISIT: get from build line
+/* extern */ char BUILD_TIMEZONE_OFFSET = 0; // REVISIT: get from build line
 
 bool evaluate_clock_logic(object* o, void* d) {
 
@@ -229,7 +229,7 @@ bool evaluate_clock_logic(object* o, void* d) {
   if(!object_property(o, "sync-clock")){
     char*   zone=0;
     int16_t offs=0;
-    offs=(int16_t)(int32_t)&__BUILD_TIMEZONE_OFFSET;
+    offs=(int16_t)(int32_t)&BUILD_TIMEZONE_OFFSET;
     if(offs==3600) zone="BST"; // probably...
     else
     if(offs==0)    zone="GMT";

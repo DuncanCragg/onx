@@ -71,13 +71,13 @@ bool evaluate_touch_in(object* tch, void* d) {
   return true;
 }
 
-/* extern */ char __BUILD_TIME = 0; // REVISIT: get from build line
+/* extern */ char BUILD_TIME = 0; // REVISIT: get from build line
 
 bool evaluate_about_in(object* abt, void* d) {
 
   object_property_set_fmt(abt, "cpu",        "%d%%", boot_cpu());
   object_property_set_fmt(abt, "mem",        "%ld",  mem_used());
-  object_property_set_fmt(abt, "build-info", "%lu", (unsigned long)&__BUILD_TIME);
+  object_property_set_fmt(abt, "build-info", "%lu", (unsigned long)&BUILD_TIME);
 
   return true;
 }
