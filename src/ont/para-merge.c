@@ -23,8 +23,9 @@ bool para_sequence_from_property(para_sequence* sequence, object* o,
 
 static int32_t para_intent_version_age_values(int32_t target_version,
                                                 int32_t base_version) {
-  if(target_version < 1 || base_version < 1 || base_version > target_version)
+  if(target_version < 1 || base_version < 1 || base_version > target_version){
     return -1;
+  }
   return target_version - base_version;
 }
 
@@ -294,10 +295,12 @@ para_merge_result para_sequence_merge3(const para_sequence* base,
     if(take_remote) {
       diff_hunk* h = &remote[ri++];
       if(h->start < cursor) return PARA_MERGE_LIMIT;
-      if(!para_sequence_append(merged, base, cursor, h->start - cursor))
+      if(!para_sequence_append(merged, base, cursor, h->start - cursor)){
         return PARA_MERGE_LIMIT;
-      if(!para_sequence_append(merged, current, h->replacement_start, h->replacement_count))
+      }
+      if(!para_sequence_append(merged, current, h->replacement_start, h->replacement_count)){
         return PARA_MERGE_LIMIT;
+      }
       cursor = h->end;
       continue;
     }
@@ -306,15 +309,18 @@ para_merge_result para_sequence_merge3(const para_sequence* base,
     if(li >= nl) continue;
     diff_hunk* h = &local[li++];
     if(h->start < cursor) return PARA_MERGE_LIMIT;
-    if(!para_sequence_append(merged, base, cursor, h->start - cursor))
+    if(!para_sequence_append(merged, base, cursor, h->start - cursor)){
       return PARA_MERGE_LIMIT;
-    if(!para_sequence_append(merged, desired, h->replacement_start, h->replacement_count))
+    }
+    if(!para_sequence_append(merged, desired, h->replacement_start, h->replacement_count)){
       return PARA_MERGE_LIMIT;
+    }
     cursor = h->end;
   }
   if(cursor > base->n) return PARA_MERGE_LIMIT;
-  if(!para_sequence_append(merged, base, cursor, base->n - cursor))
+  if(!para_sequence_append(merged, base, cursor, base->n - cursor)){
     return PARA_MERGE_LIMIT;
+  }
   return PARA_MERGE_OK;
 }
 
