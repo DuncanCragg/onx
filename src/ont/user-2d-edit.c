@@ -68,8 +68,9 @@ static bool update_generic_edit_request(object* shadow, void* context) {
 
 static bool edit_target_details(object* root, char* target_path,
                                  char** target_uid, char** target_version) {
-  if(!root || !target_path || !*target_path || !target_uid || !target_version)
+  if(!root || !target_path || !*target_path || !target_uid || !target_version){
     return false;
+  }
 
   /* The link value gives us the UID without observing the target.
      Reading Ver below establishes the observation needed by the edit rule. */

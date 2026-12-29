@@ -68,8 +68,9 @@ static uint16_t message_bubble_width(int16_t view_width){
   int16_t width = (int16_t)(view_width * 3 / 4);
   int16_t maximum = view_width - 2 * CHAT_SIDE_MARGIN;
   if(width > maximum) width = maximum;
-  if(width < 2 * CHAT_BUBBLE_PAD_X + CHAT_CHAR_WIDTH)
+  if(width < 2 * CHAT_BUBBLE_PAD_X + CHAT_CHAR_WIDTH){
     width = maximum;
+  }
   return width > 0? (uint16_t)width: 1;
 }
 

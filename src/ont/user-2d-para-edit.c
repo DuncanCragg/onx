@@ -48,8 +48,9 @@ static bool para_sequence_from_request_path(para_sequence* sequence,
                                             object* root,
                                             char* request_path,
                                             char* property) {
-  if(!sequence || !root || !para_pathpair_fits(request_path,property))
+  if(!sequence || !root || !para_pathpair_fits(request_path,property)){
     return false;
+  }
   sequence->n=object_pathpair_length(root,request_path,property);
   if(sequence->n>PARA_MERGE_MAX) return false;
   for(uint16_t i=0;i<sequence->n;i++){
@@ -63,8 +64,9 @@ static bool para_sequence_from_request_path(para_sequence* sequence,
 
 static bool para_sequence_from_text(para_sequence* sequence, const char* text,
                                     char* storage, size_t storage_size) {
-  if(!sequence || !snprintf_ok(storage, storage_size, "%s", text? text: ""))
+  if(!sequence || !snprintf_ok(storage, storage_size, "%s", text? text: "")){
     return false;
+  }
   sequence->n = 0;
   char* save = 0;
   for(char* token = strtok_r(storage, " \t\n\r\f\v", &save); token;
@@ -166,11 +168,13 @@ static bool update_para_intent(object* shadow, void* context) {
                                 update->base->words, update->base->n) ||
      !object_property_set_values(shadow, "text",
                                 update->desired->words, update->desired->n) ||
-     !object_property_set(shadow, "base-ver-edit", (char*)update->version))
+     !object_property_set(shadow, "base-ver-edit", (char*)update->version)){
     return false;
+  }
   if(update->target_uid &&
-     !object_property_set(shadow, "target-uid", (char*)update->target_uid))
+     !object_property_set(shadow, "target-uid", (char*)update->target_uid)){
     return false;
+  }
   return object_property_set(shadow, "edit-error", 0);
 }
 
@@ -249,8 +253,9 @@ static para_local_intent_state para_inspect_intent(
     object* root, char* target_path, char* request_path,
     para_sequence_workspace** workspace) {
   if(!root || !target_path || !request_path ||
-     !object_pathpair(root,request_path,"base-ver-edit"))
+     !object_pathpair(root,request_path,"base-ver-edit")){
     return PARA_LOCAL_INTENT_LIMIT;
+  }
 
   para_sequence_workspace* work = para_sequence_work();
   if(workspace) *workspace = work;
@@ -258,8 +263,9 @@ static para_local_intent_state para_inspect_intent(
   int32_t age = para_intent_version_age_at_paths(root,target_path,request_path);
   if(!para_sequence_from_request_path(&work->base,root,request_path,"base-text") ||
      !para_sequence_from_request_path(&work->desired,root,request_path,"text") ||
-     !para_sequence_from_target_path(&work->current, root, target_path))
+     !para_sequence_from_target_path(&work->current, root, target_path)){
     return PARA_LOCAL_INTENT_LIMIT;
+  }
 
   para_merge_result result = para_sequence_merge3(
     &work->base, &work->desired, &work->current, &work->merged);
@@ -270,16 +276,18 @@ static para_local_intent_state para_inspect_intent(
   /* An intention already reflected in the visible paragraph is harmless
      to retire. It must not be rebased and applied again. */
   if(result == PARA_MERGE_OK &&
-     para_sequence_equal(&work->merged, &work->current))
+     para_sequence_equal(&work->merged, &work->current)){
     return PARA_LOCAL_INTENT_SATISFIED;
+  }
 
   if(result == PARA_MERGE_CONFLICT) return PARA_LOCAL_INTENT_CONFLICT;
 
   /* A version advance matters even when the text has returned to the exact
      same sequence. Rebase the outstanding intention onto that new version,
      so the target can accept the retry under its N=1 freshness window. */
-  if(age > 0 || !para_sequence_equal(&work->base, &work->current))
+  if(age > 0 || !para_sequence_equal(&work->base, &work->current)){
     return PARA_LOCAL_INTENT_REBASE;
+  }
   return PARA_LOCAL_INTENT_PENDING;
 }
 
@@ -350,8 +358,9 @@ static void para_reconcile_intent(char* target_uid, object* root,
 
   switch(state) {
     case PARA_LOCAL_INTENT_SATISFIED:
-      if(!para_update_intent(root,request_path,&work->current,&work->current,version,0))
+      if(!para_update_intent(root,request_path,&work->current,&work->current,version,0)){
         para_mark_edit_error(root,request_path,"update-failed");
+      }
       return;
 
     case PARA_LOCAL_INTENT_STALE:
@@ -374,8 +383,9 @@ static void para_reconcile_intent(char* target_uid, object* root,
       return;
 
     case PARA_LOCAL_INTENT_PENDING:
-      if(send && para_retry_due(root,request_path,version))
+      if(send && para_retry_due(root,request_path,version)){
         para_request_send(root,request_path,target_uid,version,false);
+      }
       return;
   }
 }
@@ -438,8 +448,9 @@ void para_text_view_maintain(char* path) {
   if(target_uid &&
      get_or_make_response_path(user(),target_uid,"para-edit-intent-",
                                "para edit intent",false,
-                               request_path,sizeof(request_path)))
+                               request_path,sizeof(request_path))){
     para_reconcile_intent(target_uid,user(),path,request_path,true);
+  }
 }
 
 // ------------------------------------------------------------
@@ -506,8 +517,9 @@ para_text_view* para_text_view_of(char* path) {
       para_inspect_intent(user(),path,request_path,0);
     conflict = state == PARA_LOCAL_INTENT_CONFLICT;
     if(state == PARA_LOCAL_INTENT_STALE ||
-       state == PARA_LOCAL_INTENT_LIMIT)
+       state == PARA_LOCAL_INTENT_LIMIT){
       error = true;
+    }
   }
 
   uint16_t n = pending && !error?

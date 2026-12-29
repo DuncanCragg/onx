@@ -55,9 +55,10 @@ void draw_message(char* path, uint16_t g2d_node){
                                                0, editor->scroll_y,
                                                width, editor->metrics.lines * TEXT_EDIT_LINE_HEIGHT,
                                                text_word_ev, 0, 0);
-        if(scroll_g2d_node)
+        if(scroll_g2d_node){
           text_layout_words(path, scroll_g2d_node, width, word_count,
                             G2D_BLACK, editable, message_word_at, 0);
+        }
       }
     }
 

@@ -373,10 +373,12 @@ void act_drop_index(uint16_t index){
 
       if(path_ok){
         char propname[128];
-        if(object_pathpair_contains(user(), into_path, "type", "list"))
+        if(object_pathpair_contains(user(), into_path, "type", "list")){
           snprintf(propname, sizeof(propname), "list");
-        else
+        }
+        else{
           sprintf_propname_from_inv_is(propname, sizeof(propname));
+        }
 
         char* into_type = object_pathpair_get_n(user(), into_path, "type", 1);
         edit_list_prepend(user(), into_path, into_type, propname, drop_uid);
