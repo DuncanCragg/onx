@@ -17,8 +17,9 @@ bool get_or_make_response_path(object* root,
                                bool create,
                                char* path,
                                size_t path_size) {
-  if(!root || !is_uid(target_uid) || !prefix || !type || !path || !path_size)
+  if(!root || !is_uid(target_uid) || !prefix || !type || !path || !path_size){
     return false;
+  }
 
   char key[MAX_UID_LEN + 32];
   if(!snprintf_ok(key, sizeof(key), "%s%s", prefix, target_uid)) return false;
