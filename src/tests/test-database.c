@@ -20,8 +20,8 @@
     sector = 16 byte header, then records appended
     record = 16 byte header + uid + payload (with its 0) + pad to 4 bytes
 
-  With a 128 byte sector, uid-xxx and the 26 byte test objects below, a record is
-  16 + 7 + 26 = 49 -> 52 bytes, so a sector holds two (16 + 52 + 52 = 120).
+  With a 128 byte sector, uid-xxx and the 28 byte test objects below, a record is
+  16 + 7 + 28 = 51 -> 52 bytes, so a sector holds two (16 + 52 + 52 = 120).
 
   Six sectors. The head moves on when it has no room; the new head is the tail, erased,
   and the live objects of the sector after it are copied in first.
@@ -103,7 +103,7 @@ static void database_test_layout(){
 
   log_write("----------- database layout tests --------------------\n");
 
-  char* test_object_123_1 = "UID: uid-123 Ver: 1 type: x"; // length 25 or 26 with 0
+  char* test_object_123_1 = "UID: uid-123 Ver: 1 type: x";
   char* test_object_456_1 = "UID: uid-456 Ver: 1 type: x"; // these don't update
 
   char* test_object_abc_1 = "UID: uid-abc Ver: 1 type: x";
