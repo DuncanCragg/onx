@@ -112,7 +112,7 @@ void g3d_render(bool g2d_to_display){
 
       uint16_t h = G3D_HEIGHT - y;
 
-      if (h > G3D_LINES_PER_CHUNK) h = G3D_LINES_PER_CHUNK;
+      if(h > G3D_LINES_PER_CHUNK) h = G3D_LINES_PER_CHUNK;
 
       render_rows(y, h);
 
@@ -189,7 +189,7 @@ static inline void fill_span(uint8_t *row, int x0, int x1, px_t px)
     u16a *p = (u16a *)row + x0;
     int n = x1 - x0;
 
-    if ((x0 & 1) && n > 0) {
+    if((x0 & 1) && n > 0) {
         *p++ = px;
         --n;
     }
@@ -200,7 +200,7 @@ static inline void fill_span(uint8_t *row, int x0, int x1, px_t px)
     for (; n >= 2; n -= 2)
         *q++ = v;
 
-    if (n){
+    if(n){
         *(u16a *)q = px;
     }
 }
@@ -233,7 +233,7 @@ static inline void fill_span(uint8_t *row, int x0, int x1, px_t px)
         --n;
     }
 
-    if (n >= 4) {
+    if(n >= 4) {
         const uint32_t b = px & 0xFFu;
         const uint32_t g = (px >> 8) & 0xFFu;
         const uint32_t r = (px >> 16) & 0xFFu;
@@ -383,18 +383,18 @@ static void prepare_cuboid(const cuboid *o, float c, float s, float cd, float sd
                 vy[corner]    = wy - CAM_Y;
                 depth[corner] = -(g_ys * rxw + g_yc * rzw);
 
-                if (depth[corner] < min_depth) min_depth = depth[corner];
-                if (depth[corner] > max_depth) max_depth = depth[corner];
+                if(depth[corner] < min_depth) min_depth = depth[corner];
+                if(depth[corner] > max_depth) max_depth = depth[corner];
                 ++corner;
             }
         }
     }
 
-    if (max_depth <= 0.0f){
+    if(max_depth <= 0.0f){
         return;
     }
 
-    if (min_depth <= near_plane) {
+    if(min_depth <= near_plane) {
         f->x_min = 0;
         f->x_max = G3D_WIDTH - 1;
         f->y_min = 0;
@@ -411,13 +411,13 @@ static void prepare_cuboid(const cuboid *o, float c, float s, float cd, float sd
             const float screen_x = (sx + 1.0f) * (0.5f * G3D_WIDTH) - 0.5f;
             const float screen_y = (1.0f - sy) * (0.5f * G3D_HEIGHT) - 0.5f;
 
-            if (screen_x < min_sx) min_sx = screen_x;
-            if (screen_x > max_sx) max_sx = screen_x;
-            if (screen_y < min_sy) min_sy = screen_y;
-            if (screen_y > max_sy) max_sy = screen_y;
+            if(screen_x < min_sx) min_sx = screen_x;
+            if(screen_x > max_sx) max_sx = screen_x;
+            if(screen_y < min_sy) min_sy = screen_y;
+            if(screen_y > max_sy) max_sy = screen_y;
         }
 
-        if (max_sx < -1.0f || min_sx > (float)G3D_WIDTH ||
+        if(max_sx < -1.0f || min_sx > (float)G3D_WIDTH ||
             max_sy < -1.0f || min_sy > (float)G3D_HEIGHT) {
             return;
         }
@@ -427,13 +427,13 @@ static void prepare_cuboid(const cuboid *o, float c, float s, float cd, float sd
         f->y_min = min_sy <= 1.0f ? 0 : (int)floorf(min_sy) - 1;
         f->y_max = max_sy >= (float)G3D_HEIGHT - 2.0f ? G3D_HEIGHT - 1 : (int)ceilf(max_sy) + 1;
 
-        if (f->x_min < 0) f->x_min = 0;
-        if (f->x_max >= G3D_WIDTH) f->x_max = G3D_WIDTH - 1;
-        if (f->y_min < 0) f->y_min = 0;
-        if (f->y_max >= G3D_HEIGHT) f->y_max = G3D_HEIGHT - 1;
+        if(f->x_min < 0) f->x_min = 0;
+        if(f->x_max >= G3D_WIDTH) f->x_max = G3D_WIDTH - 1;
+        if(f->y_min < 0) f->y_min = 0;
+        if(f->y_max >= G3D_HEIGHT) f->y_max = G3D_HEIGHT - 1;
     }
 
-    if (f->x_min > f->x_max || f->y_min > f->y_max){
+    if(f->x_min > f->x_max || f->y_min > f->y_max){
         return;
     }
 
@@ -454,8 +454,8 @@ static void prepare_cuboid(const cuboid *o, float c, float s, float cd, float sd
         bool valid = true;
 
         /* X slab */
-        if (fabsf(local_dx) < eps) {
-            if (f->origin_x < -hx || f->origin_x > hx){
+        if(fabsf(local_dx) < eps) {
+            if(f->origin_x < -hx || f->origin_x > hx){
                 valid = false;
             }
         } else {
@@ -465,7 +465,7 @@ static void prepare_cuboid(const cuboid *o, float c, float s, float cd, float sd
             float near_t, far_t;
             uint8_t near_face, far_face;
 
-            if (t1 < t2) {
+            if(t1 < t2) {
                 near_t = t1; far_t = t2;
                 near_face = FACE_NEG_X; far_face = FACE_POS_X;
             } else {
@@ -473,15 +473,15 @@ static void prepare_cuboid(const cuboid *o, float c, float s, float cd, float sd
                 near_face = FACE_POS_X; far_face = FACE_NEG_X;
             }
 
-            if (near_t > tmin) { tmin = near_t; nmin_face = near_face; }
-            if (far_t  < tmax) { tmax = far_t;  nmax_face = far_face; }
-            if (tmin > tmax) valid = false;
+            if(near_t > tmin) { tmin = near_t; nmin_face = near_face; }
+            if(far_t  < tmax) { tmax = far_t;  nmax_face = far_face; }
+            if(tmin > tmax) valid = false;
         }
 
         /* Z slab */
-        if (valid) {
-            if (fabsf(local_dz) < eps) {
-                if (f->origin_z < -hz || f->origin_z > hz){
+        if(valid) {
+            if(fabsf(local_dz) < eps) {
+                if(f->origin_z < -hz || f->origin_z > hz){
                     valid = false;
                 }
             } else {
@@ -491,7 +491,7 @@ static void prepare_cuboid(const cuboid *o, float c, float s, float cd, float sd
                 float near_t, far_t;
                 uint8_t near_face, far_face;
 
-                if (t1 < t2) {
+                if(t1 < t2) {
                     near_t = t1; far_t = t2;
                     near_face = FACE_NEG_Z; far_face = FACE_POS_Z;
                 } else {
@@ -499,15 +499,15 @@ static void prepare_cuboid(const cuboid *o, float c, float s, float cd, float sd
                     near_face = FACE_POS_Z; far_face = FACE_NEG_Z;
                 }
 
-                if (near_t > tmin) { tmin = near_t; nmin_face = near_face; }
-                if (far_t  < tmax) { tmax = far_t;  nmax_face = far_face; }
-                if (tmin > tmax) valid = false;
+                if(near_t > tmin) { tmin = near_t; nmin_face = near_face; }
+                if(far_t  < tmax) { tmax = far_t;  nmax_face = far_face; }
+                if(tmin > tmax) valid = false;
             }
         }
 
         column *col = &f->col[x];
 
-        if (valid) {
+        if(valid) {
             col->tmin = fkey(tmin);
             col->tmax = fkey(tmax);
             col->nmin = nmin_face;
@@ -545,11 +545,11 @@ static void prepare_sphere(const cuboid *o, float lx, float ly, float lz,
     const float Lx = g_yc * lx - g_ys * lz;
     const float Lz = g_ys * lx + g_yc * lz;
 
-    if (zc + r <= 0.0f){
+    if(zc + r <= 0.0f){
         return;
     }
 
-    if (zc - r <= near_plane) {
+    if(zc - r <= near_plane) {
         f->x_min = 0;
         f->x_max = G3D_WIDTH - 1;
         f->y_min = 0;
@@ -571,7 +571,7 @@ static void prepare_sphere(const cuboid *o, float lx, float ly, float lz,
         const float min_sy = (1.0f - my1 * SCALE) * (0.5f * G3D_HEIGHT) - 0.5f;
         const float max_sy = (1.0f - my0 * SCALE) * (0.5f * G3D_HEIGHT) - 0.5f;
 
-        if (max_sx < -1.0f || min_sx > (float)G3D_WIDTH ||
+        if(max_sx < -1.0f || min_sx > (float)G3D_WIDTH ||
             max_sy < -1.0f || min_sy > (float)G3D_HEIGHT) {
             return;
         }
@@ -581,13 +581,13 @@ static void prepare_sphere(const cuboid *o, float lx, float ly, float lz,
         f->y_min = min_sy <= 1.0f ? 0 : (int)floorf(min_sy) - 1;
         f->y_max = max_sy >= (float)G3D_HEIGHT - 2.0f ? G3D_HEIGHT - 1 : (int)ceilf(max_sy) + 1;
 
-        if (f->x_min < 0) f->x_min = 0;
-        if (f->x_max >= G3D_WIDTH) f->x_max = G3D_WIDTH - 1;
-        if (f->y_min < 0) f->y_min = 0;
-        if (f->y_max >= G3D_HEIGHT) f->y_max = G3D_HEIGHT - 1;
+        if(f->x_min < 0) f->x_min = 0;
+        if(f->x_max >= G3D_WIDTH) f->x_max = G3D_WIDTH - 1;
+        if(f->y_min < 0) f->y_min = 0;
+        if(f->y_max >= G3D_HEIGHT) f->y_max = G3D_HEIGHT - 1;
     }
 
-    if (f->x_min > f->x_max || f->y_min > f->y_max){
+    if(f->x_min > f->x_max || f->y_min > f->y_max){
         return;
     }
 
@@ -604,7 +604,7 @@ static void prepare_sphere(const cuboid *o, float lx, float ly, float lz,
 
 static void prepare_ao(const cuboid *o)
 {
-    if (g_ao_n >= G3D_MAX_AO || g_ground_y >= 0.0f){
+    if(g_ao_n >= G3D_MAX_AO || g_ground_y >= 0.0f){
         return;
     }
 
@@ -617,11 +617,11 @@ static void prepare_ao(const cuboid *o)
     a->xc = g_yc * rxw - g_ys * rzw;
     a->dc = -(g_ys * rxw + g_yc * rzw);
 
-    if (o->sphere) {
+    if(o->sphere) {
         const float r = o->half_size.x;
         const float h = cy - g_ground_y;         /* centre height above ground */
 
-        if (h > r || h <= -r){
+        if(h > r || h <= -r){
             return;                              /* not touching the ground */
         }
 
@@ -636,7 +636,7 @@ static void prepare_ao(const cuboid *o)
     } else {
         const float hy = o->half_size.y;
 
-        if (cy - hy >= g_ground_y || cy + hy <= g_ground_y){
+        if(cy - hy >= g_ground_y || cy + hy <= g_ground_y){
             return;                              /* doesn't cross the ground plane */
         }
 
@@ -663,20 +663,20 @@ static void prepare_ao(const cuboid *o)
 
 bool g3d_set_scene(const cuboid *scene, size_t object_count, vec3 camera_pos, float camera_yaw) {
 
-    if (!scene || object_count > G3D_MAX_OBJECTS){
+    if(!scene || object_count > G3D_MAX_OBJECTS){
         return false;
     }
 
     {
         size_t nbox = 0, npanel = 0;
         for (size_t k = 0; k < object_count; ++k) {
-            if (scene[k].sphere){
+            if(scene[k].sphere){
                 continue;
             }
             ++nbox;
-            if (scene[k].ui_panel) ++npanel;
+            if(scene[k].ui_panel) ++npanel;
         }
-        if (nbox > G3D_MAX_BOXES || npanel > G3D_MAX_PANELS){
+        if(nbox > G3D_MAX_BOXES || npanel > G3D_MAX_PANELS){
             return false;
         }
     }
@@ -716,7 +716,7 @@ bool g3d_set_scene(const cuboid *scene, size_t object_count, vec3 camera_pos, fl
 
         prepare_ao(o);
 
-        if (o->sphere) {
+        if(o->sphere) {
             prepare_sphere(o, lx, ly, lz, ambient, diffuse, &g_frame[i]);
             continue;
         }
@@ -741,7 +741,7 @@ bool g3d_set_scene(const cuboid *scene, size_t object_count, vec3 camera_pos, fl
         for (int k = 0; k < 6; ++k) {
             const float ndotl = ln[k] > 0.0f ? ln[k] : 0.0f;
             float intensity = ambient + diffuse * ndotl;
-            if (intensity > 1.0f) intensity = 1.0f;
+            if(intensity > 1.0f) intensity = 1.0f;
             shade[k] = (uint8_t)(intensity * 255.0f + 0.5f);
             g_face_px[i][k] = pack_px(shade[k], shade[k], shade[k]);
         }
@@ -750,7 +750,7 @@ bool g3d_set_scene(const cuboid *scene, size_t object_count, vec3 camera_pos, fl
         f->ui = o->ui_panel;
         f->ui_affine = false;
 
-        if (f->ui) {
+        if(f->ui) {
 
             const int pi = panel_n++;
             f->ui_idx = (uint8_t)pi;
@@ -766,7 +766,7 @@ bool g3d_set_scene(const cuboid *scene, size_t object_count, vec3 camera_pos, fl
             f->ui_sy = sy;
 
             /* Face-on (Y rotation ~0, front towards camera): fast path. */
-            if (fabsf(sd) < FACE_ON_TOLERANCE && cd > 0.0f) {
+            if(fabsf(sd) < FACE_ON_TOLERANCE && cd > 0.0f) {
                 const float t = f->origin_z - o->half_size.z; /* constant depth */
                 f->ui_affine = true;
                 f->ui_u0 = ui_bias_x + (f->origin_x + t * (cd * RX0 + sd)) * sx;
@@ -825,7 +825,7 @@ static inline __attribute__((always_inline)) px_t sphere_shade(const sph_active 
     /* n.L = (oc + t*d).L / r, with d = (rx, ry, -1) */
     const float d = p->dif_ir * (p->ocl + t * (rx * p->lx + sa->rl));
     float i = p->amb + (d > 0.0f ? d : 0.0f);
-    if (i > 1.0f) i = 1.0f;
+    if(i > 1.0f) i = 1.0f;
     const uint32_t sh = (uint32_t)(i * 255.0f + 0.5f);
     return pack_px(sh, sh, sh);
 }
@@ -866,31 +866,31 @@ static inline int ao_level(const bgrow *b, int x)
 
     for (int j = 0; j < b->ar_n; ++j) {
         const ao_row *r = &b->ar[j];
-        if (x < r->x0 || x > r->x1){
+        if(x < r->x0 || x > r->x1){
             continue;
         }
 
         float s;                                   /* 1 at the contact line, 0 at the halo edge */
-        if (r->sphere) {
+        if(r->sphere) {
             const float dx = r->lx0 + fx * r->lxd;
             s = (r->rs2 - (dx * dx + r->lz0)) * r->k;
         } else {
             float dx = fabsf(r->lx0 + fx * r->lxd) - r->hx;
             float dz = fabsf(r->lz0 + fx * r->lzd) - r->hz;
-            if (dx < 0.0f) dx = 0.0f;
-            if (dz < 0.0f) dz = 0.0f;
+            if(dx < 0.0f) dx = 0.0f;
+            if(dz < 0.0f) dz = 0.0f;
             s = (G3D_AO_R - (dx > dz ? dx : dz)) * r->k;
         }
 
-        if (s <= 0.0f){
+        if(s <= 0.0f){
             continue;
         }
-        if (s > 1.0f) s = 1.0f;
+        if(s > 1.0f) s = 1.0f;
         s *= s;                                    /* soft tail */
-        if (s > best) best = s;
+        if(s > best) best = s;
     }
 
-    if (best <= 0.0f){
+    if(best <= 0.0f){
         return 0;
     }
 
@@ -912,16 +912,16 @@ static inline __attribute__((always_inline)) px_t bg_px(const bgrow *b, int x)
 {
     bool line = false;
 
-    if (b->grid_x){
+    if(b->grid_x){
         line = grid_d(b->gx0 + (float)x * b->gdx) < b->ghx;
     }
-    if (!line && b->grid_z){
+    if(!line && b->grid_z){
         line = grid_d(b->gz0 + (float)x * b->gdz) < b->ghz;
     }
 
-    if (b->ao && x >= b->ax0 && x <= b->ax1) {
+    if(b->ao && x >= b->ax0 && x <= b->ax1) {
         const int lv = ao_level(b, x);
-        if (lv){
+        if(lv){
             return line ? b->lv_line[lv] : b->lv_flat[lv];
         }
     }
@@ -931,22 +931,22 @@ static inline __attribute__((always_inline)) px_t bg_px(const bgrow *b, int x)
 
 static inline __attribute__((always_inline)) void bg_span(uint8_t *row, int x0, int x1, const bgrow *b)
 {
-    if (!b->grid_x && !b->grid_z) {
-        if (!b->ao) {
+    if(!b->grid_x && !b->grid_z) {
+        if(!b->ao) {
             fill_span(row, x0, x1, b->flat);
             return;
         }
         /* AO only: fast fill outside the AO interval, per-pixel inside. */
         const int a = x0 > b->ax0 ? x0 : b->ax0;
         const int e = x1 < b->ax1 + 1 ? x1 : b->ax1 + 1;
-        if (a >= e) {
+        if(a >= e) {
             fill_span(row, x0, x1, b->flat);
             return;
         }
-        if (x0 < a) fill_span(row, x0, a, b->flat);
+        if(x0 < a) fill_span(row, x0, a, b->flat);
         for (int x = a; x < e; ++x)
             store_px(row + (size_t)x * G3D_BPP, bg_px(b, x));
-        if (e < x1) fill_span(row, e, x1, b->flat);
+        if(e < x1) fill_span(row, e, x1, b->flat);
         return;
     }
     for (int x = x0; x < x1; ++x)
@@ -967,9 +967,9 @@ static px_t shade_hit(int best, uint8_t best_face, int32_t best_k, int x,
  */
 void IRAM_ATTR render_rows(uint16_t first_y, uint16_t rows) {
 
-    if (first_y >= G3D_HEIGHT || rows == 0) return;
+    if(first_y >= G3D_HEIGHT || rows == 0) return;
 
-    if (rows > (uint16_t)(G3D_HEIGHT - first_y)){
+    if(rows > (uint16_t)(G3D_HEIGHT - first_y)){
         rows = (uint16_t)(G3D_HEIGHT - first_y);
     }
 
@@ -1001,7 +1001,7 @@ void IRAM_ATTR render_rows(uint16_t first_y, uint16_t rows) {
         uint32_t frgb[3] = {0, 0, 0}, lrgb[3] = {0, 0, 0};
         int32_t gk = KEY_BIG;                             /* ground depth key; BIG = no ground this row */
 
-        if (ry < 0.0f && g_ground_y < 0.0f) {
+        if(ry < 0.0f && g_ground_y < 0.0f) {
             const float t  = g_ground_y * inv_ry;         /* ground depth for this row */
             const float ic = 1.0f / G3D_CELL;
             gk = fkey(t);
@@ -1016,11 +1016,11 @@ void IRAM_ATTR render_rows(uint16_t first_y, uint16_t rows) {
 
             /* Grid contrast: 1 up close, 0 once cells are about a pixel. */
             float alpha = (G3D_FADE_FAR - foot) * (1.0f / (G3D_FADE_FAR - G3D_FADE_NEAR));
-            if (alpha > 1.0f) alpha = 1.0f;
+            if(alpha > 1.0f) alpha = 1.0f;
 
             /* Haze toward the sky colour. */
             float haze = t * (1.0f / G3D_HAZE_DIST);
-            if (haze > 1.0f) haze = 1.0f;
+            if(haze > 1.0f) haze = 1.0f;
 
             const uint32_t gr = lerp8(GND_R, FAR_R, haze);
             const uint32_t gg = lerp8(GND_G, FAR_G, haze);
@@ -1032,7 +1032,7 @@ void IRAM_ATTR render_rows(uint16_t first_y, uint16_t rows) {
             frgb[2] = lrgb[2] = gb;
 
 
-            if (alpha > 0.02f) {
+            if(alpha > 0.02f) {
                 const uint32_t lr = lerp8(lerp8(GND_R, LINE_R, alpha), FAR_R, haze);
                 const uint32_t lg = lerp8(lerp8(GND_G, LINE_G, alpha), FAR_G, haze);
                 const uint32_t lb = lerp8(lerp8(GND_B, LINE_B, alpha), FAR_B, haze);
@@ -1051,9 +1051,9 @@ void IRAM_ATTR render_rows(uint16_t first_y, uint16_t rows) {
                 bgr.gdx = t * yc * DX * ic;
                 bgr.ghx = hwx;
 
-                if (ys == 0.0f) {
+                if(ys == 0.0f) {
                     /* No yaw: z is constant along the row, so it's a whole-row line or nothing. */
-                    if (grid_d(bz + 1024.5f) < hwz) {
+                    if(grid_d(bz + 1024.5f) < hwz) {
                         bgr.flat = bgr.line;
                         bgr.grid_x = false;
                         frgb[0] = lrgb[0];  frgb[1] = lrgb[1];  frgb[2] = lrgb[2];
@@ -1066,7 +1066,7 @@ void IRAM_ATTR render_rows(uint16_t first_y, uint16_t rows) {
                 }
             }
 
-            if (g_ao_n) {
+            if(g_ao_n) {
                 const float inv_t = ry / g_ground_y;      /* 1/t, no divide */
                 int ax0 = G3D_WIDTH, ax1 = -1;
 
@@ -1074,16 +1074,16 @@ void IRAM_ATTR render_rows(uint16_t first_y, uint16_t rows) {
                     const ao_obj *a = &g_ao[j];
                     const float dz = t - a->dc;
                     const float w2 = a->rb * a->rb - dz * dz;
-                    if (w2 <= 0.0f){
+                    if(w2 <= 0.0f){
                         continue;                         /* row misses this object's halo */
                     }
 
                     const float w = sqrtf(w2);
                     float fx0 = ((a->xc - w) * inv_t - RX0) * INV_DX;
                     float fx1 = ((a->xc + w) * inv_t - RX0) * INV_DX;
-                    if (fx0 < 0.0f) fx0 = 0.0f;
-                    if (fx1 > (float)(G3D_WIDTH - 1)) fx1 = (float)(G3D_WIDTH - 1);
-                    if (fx0 > fx1){
+                    if(fx0 < 0.0f) fx0 = 0.0f;
+                    if(fx1 > (float)(G3D_WIDTH - 1)) fx1 = (float)(G3D_WIDTH - 1);
+                    if(fx0 > fx1){
                         continue;
                     }
 
@@ -1091,10 +1091,10 @@ void IRAM_ATTR render_rows(uint16_t first_y, uint16_t rows) {
                     r->sphere = a->sphere;
                     r->x0 = (int)fx0;
                     r->x1 = (int)fx1 + 1;
-                    if (r->x1 > G3D_WIDTH - 1) r->x1 = G3D_WIDTH - 1;
+                    if(r->x1 > G3D_WIDTH - 1) r->x1 = G3D_WIDTH - 1;
                     r->k = a->k;
 
-                    if (a->sphere) {
+                    if(a->sphere) {
                         r->lx0 = RX0 * t - a->xc;
                         r->lxd = DX * t;
                         r->lz0 = dz * dz;
@@ -1108,11 +1108,11 @@ void IRAM_ATTR render_rows(uint16_t first_y, uint16_t rows) {
                         r->hz = a->hz;
                     }
 
-                    if (r->x0 < ax0) ax0 = r->x0;
-                    if (r->x1 > ax1) ax1 = r->x1;
+                    if(r->x0 < ax0) ax0 = r->x0;
+                    if(r->x1 > ax1) ax1 = r->x1;
                 }
 
-                if (bgr.ar_n) {
+                if(bgr.ar_n) {
                     bgr.ao = true;
                     bgr.ax0 = ax0;
                     bgr.ax1 = ax1;
@@ -1145,11 +1145,11 @@ void IRAM_ATTR render_rows(uint16_t first_y, uint16_t rows) {
             ui_row_y[i] = -1;
             ui_row_kv[i] = 0.0f;
 
-            if (!f->visible || y < f->y_min || y > f->y_max){
+            if(!f->visible || y < f->y_min || y > f->y_max){
                 continue;
             }
 
-            if (f->sphere) {
+            if(f->sphere) {
                 row_active[i] = true;
                 continue;
             }
@@ -1157,8 +1157,8 @@ void IRAM_ATTR render_rows(uint16_t first_y, uint16_t rows) {
             const float oy = f->origin_y;
             const float half_y = f->half_y;
 
-            if (y_parallel) {
-                if (oy < -half_y || oy > half_y){
+            if(y_parallel) {
+                if(oy < -half_y || oy > half_y){
                     continue;
                 }
                 y_near_t[i] = KEY_NBIG;
@@ -1169,7 +1169,7 @@ void IRAM_ATTR render_rows(uint16_t first_y, uint16_t rows) {
                 const float t1 = (-half_y - oy) * inv_ry;
                 const float t2 = ( half_y - oy) * inv_ry;
 
-                if (t1 < t2) {
+                if(t1 < t2) {
                     y_near_t[i] = fkey(t1);  y_far_t[i] = fkey(t2);
                     y_near_face[i] = FACE_NEG_Y;
                     y_far_face[i] = FACE_POS_Y;
@@ -1182,16 +1182,16 @@ void IRAM_ATTR render_rows(uint16_t first_y, uint16_t rows) {
 
             row_active[i] = true;
 
-            if (f->ui) {
-                if (f->ui_affine) {
+            if(f->ui) {
+                if(f->ui_affine) {
                     const float v = f->ui_v0 + ry * f->ui_dv;
 
-                    if (v >= 0.0f && v < ui_h) {
+                    if(v >= 0.0f && v < ui_h) {
                         ui_row_y[i] = (int)v;
 
                         const uint8_t* line_cache = g2d_rowcache_get((uint16_t)ui_row_y[i]);
 
-                        if (line_cache) {
+                        if(line_cache) {
                             memcpy(g2d_affine_line[f->ui_idx], line_cache, (size_t)G2D_WIDTH * G2D_BPP_SAMPLED);
                         } else {
                             ui_row_y[i] = -1;
@@ -1212,7 +1212,7 @@ void IRAM_ATTR render_rows(uint16_t first_y, uint16_t rows) {
         boundaries[boundary_count++] = G3D_WIDTH;
 
         for (int i = 0; i < count; ++i) {
-            if (!row_active[i]){
+            if(!row_active[i]){
                 continue;
             }
             boundaries[boundary_count++] = g_frame[i].x_min;
@@ -1231,7 +1231,7 @@ void IRAM_ATTR render_rows(uint16_t first_y, uint16_t rows) {
 
         int unique_count = 0;
         for (int i = 0; i < boundary_count; ++i) {
-            if (unique_count == 0 ||
+            if(unique_count == 0 ||
                 boundaries[i] != boundaries[unique_count - 1]) {
                 boundaries[unique_count++] = boundaries[i];
             }
@@ -1241,7 +1241,7 @@ void IRAM_ATTR render_rows(uint16_t first_y, uint16_t rows) {
             const int x_start = boundaries[seg];
             const int x_end = boundaries[seg + 1];
 
-            if (x_start >= x_end){
+            if(x_start >= x_end){
                 continue;
             }
 
@@ -1251,11 +1251,11 @@ void IRAM_ATTR render_rows(uint16_t first_y, uint16_t rows) {
             int sphere_count = 0;
 
             for (int i = 0; i < count; ++i) {
-                if (row_active[i] &&
+                if(row_active[i] &&
                     x_start >= g_frame[i].x_min &&
                     x_start <= g_frame[i].x_max) {
 
-                    if (g_frame[i].sphere) {
+                    if(g_frame[i].sphere) {
                         const sphere_params *sp = &g_frame[i].sph;
                         sph_active *sa = &sact[sphere_count++];
                         sa->p  = sp;
@@ -1275,13 +1275,13 @@ void IRAM_ATTR render_rows(uint16_t first_y, uint16_t rows) {
             }
 
             /* Fast path: nothing here but sky. */
-            if (active_count == 0 && sphere_count == 0) {
+            if(active_count == 0 && sphere_count == 0) {
                 bg_span(row, x_start, x_end, &bgr);
                 continue;
             }
 
             /* Fast path: single candidate, no best-t bookkeeping. */
-            if (active_count == 1 && sphere_count == 0) {
+            if(active_count == 1 && sphere_count == 0) {
                 const active *a = &act[0];
                 const int id = a->id;
                 const int row_y = ui_row_y[id];
@@ -1295,10 +1295,10 @@ void IRAM_ATTR render_rows(uint16_t first_y, uint16_t rows) {
                     uint8_t nf = col->nmin;
                     uint8_t ff = col->nmax;
 
-                    if (a->yn > tmin) { tmin = a->yn; nf = a->nf; }
-                    if (a->yf < tmax) { tmax = a->yf; ff = a->ff; }
+                    if(a->yn > tmin) { tmin = a->yn; nf = a->nf; }
+                    if(a->yf < tmax) { tmax = a->yf; ff = a->ff; }
 
-                    if (tmin > tmax || tmax < 0) {
+                    if(tmin > tmax || tmax < 0) {
                         store_px(row + (size_t)x * G3D_BPP, bg_px(&bgr, x));
                         continue;
                     }
@@ -1306,10 +1306,10 @@ void IRAM_ATTR render_rows(uint16_t first_y, uint16_t rows) {
                     int32_t t;
                     uint8_t face;
 
-                    if (tmin >= 0) { t = tmin; face = nf; }
+                    if(tmin >= 0) { t = tmin; face = nf; }
                     else           { t = tmax; face = ff; }
 
-                    if (t >= gk) {
+                    if(t >= gk) {
                         store_px(row + (size_t)x * G3D_BPP, bg_px(&bgr, x));
                         continue;
                     }
@@ -1335,20 +1335,20 @@ void IRAM_ATTR render_rows(uint16_t first_y, uint16_t rows) {
                     uint8_t nf = col->nmin;
                     uint8_t ff = col->nmax;
 
-                    if (act[a].yn > tmin) { tmin = act[a].yn; nf = act[a].nf; }
-                    if (act[a].yf < tmax) { tmax = act[a].yf; ff = act[a].ff; }
+                    if(act[a].yn > tmin) { tmin = act[a].yn; nf = act[a].nf; }
+                    if(act[a].yf < tmax) { tmax = act[a].yf; ff = act[a].ff; }
 
-                    if (tmin > tmax || tmax < 0){
+                    if(tmin > tmax || tmax < 0){
                         continue;
                     }
 
                     int32_t t;
                     uint8_t face;
 
-                    if (tmin >= 0) { t = tmin; face = nf; }
+                    if(tmin >= 0) { t = tmin; face = nf; }
                     else           { t = tmax; face = ff; }
 
-                    if (t < best_k) {
+                    if(t < best_k) {
                         best_k = t;
                         best = act[a].id;
                         best_face = face;
@@ -1362,19 +1362,19 @@ void IRAM_ATTR render_rows(uint16_t first_y, uint16_t rows) {
                     const float a = rx * rx + sa->ra;
                     const float h = b * b - a * sa->p->c;
 
-                    if (h < 0.0f){
+                    if(h < 0.0f){
                         continue;
                     }
 
                     const float t = (-b - sqrtf(h)) / a;
 
-                    if (t < 0.0f){
+                    if(t < 0.0f){
                         continue;
                     }
 
                     const int32_t k = fkey(t);
 
-                    if (k < best_k) {
+                    if(k < best_k) {
                         best_k = k;
                         sbest = s;
                         st = t;
@@ -1383,9 +1383,9 @@ void IRAM_ATTR render_rows(uint16_t first_y, uint16_t rows) {
 
                 px_t px;
 
-                if (best_k >= gk || (sbest < 0 && best < 0)) {
+                if(best_k >= gk || (sbest < 0 && best < 0)) {
                     px = bg_px(&bgr, x);                  /* miss, or behind the ground */
-                } else if (sbest >= 0) {
+                } else if(sbest >= 0) {
                     px = sphere_shade(&sact[sbest], rx, st);
                 } else {
                     px = shade_hit(best, best_face, best_k, x, ui_row_y[best], ui_row_kv[best], ui_w, ui_h);
@@ -1421,16 +1421,16 @@ px_t shade_hit(int best, uint8_t best_face, int32_t best_k, int x,
 
     px_t px = g_face_px[best][best_face];
 
-    if (best_face == FACE_POS_Z && row_y != -1) {
+    if(best_face == FACE_POS_Z && row_y != -1) {
         const cuboid_frame *f = &g_frame[best];
         float u;
 
-        if (row_y >= 0) {
+        if(row_y >= 0) {
 
             /* Face-on: no t, no per-pixel v. */
             u = f->ui_u0 + (float)x * f->ui_du;
 
-            if (u >= 0.0f && u < ui_w) {
+            if(u >= 0.0f && u < ui_w) {
                 const uint8_t *p = g2d_affine_line[f->ui_idx] + (size_t)(uint16_t)u * G2D_BPP_SAMPLED;
                 px = ui_lut_px(f->ui_idx, texel16(p));
             }
@@ -1442,9 +1442,9 @@ px_t shade_hit(int best, uint8_t best_face, int32_t best_k, int x,
             u = f->ui_a + best_t * (f->ui_b + (float)x * f->ui_d);
             const float v = f->ui_v0 + best_t * row_kv;
 
-            if (v >= 0.0f && v < ui_h && u >= 0.0f && u < ui_w) {
+            if(v >= 0.0f && v < ui_h && u >= 0.0f && u < ui_w) {
                 const uint8_t *p = g2d_scene_sample((uint16_t)u, (uint16_t)v);
-                if (p){
+                if(p){
                     px = ui_lut_px(f->ui_idx, texel16(p));
                 }
             }
@@ -1457,7 +1457,7 @@ px_t shade_hit(int best, uint8_t best_face, int32_t best_k, int x,
 static bool pick_slab(float o, float d, float h, uint8_t fneg, uint8_t fpos,
                       float *tmin, float *tmax, uint8_t *nmin, uint8_t *nmax)
 {
-    if (fabsf(d) < 1e-8f){
+    if(fabsf(d) < 1e-8f){
         return !(o < -h || o > h);
     }
 
@@ -1467,11 +1467,11 @@ static bool pick_slab(float o, float d, float h, uint8_t fneg, uint8_t fpos,
     float nt, ft;
     uint8_t nf, ff;
 
-    if (t1 < t2) { nt = t1; ft = t2; nf = fneg; ff = fpos; }
+    if(t1 < t2) { nt = t1; ft = t2; nf = fneg; ff = fpos; }
     else         { nt = t2; ft = t1; nf = fpos; ff = fneg; }
 
-    if (nt > *tmin) { *tmin = nt; *nmin = nf; }
-    if (ft < *tmax) { *tmax = ft; *nmax = ff; }
+    if(nt > *tmin) { *tmin = nt; *nmin = nf; }
+    if(ft < *tmax) { *tmax = ft; *nmax = ff; }
     return *tmin <= *tmax;
 }
 
@@ -1504,7 +1504,7 @@ int g3d_pick(int x, int y, g3d_pick_result *out)
     r.depth = 0.0f;  r.ui = false;  r.ground = false;
     r.ground_pos = (vec3){ 0, 0, 0 };
 
-    if (g_ready && x >= 0 && y >= 0 && x < G3D_WIDTH && y < G3D_HEIGHT) {
+    if(g_ready && x >= 0 && y >= 0 && x < G3D_WIDTH && y < G3D_HEIGHT) {
 
         const float rx = RX0 + (float)x * DX;
         const float ry = (1.0f - (2.0f * (float)y + 1.0f) * INV_HEIGHT) * INV_SCALE;
@@ -1513,19 +1513,19 @@ int g3d_pick(int x, int y, g3d_pick_result *out)
         for (int i = 0; i < g_count; ++i) {
             const cuboid_frame *f = &g_frame[i];
 
-            if (!f->visible || x < f->x_min || x > f->x_max || y < f->y_min || y > f->y_max){
+            if(!f->visible || x < f->x_min || x > f->x_max || y < f->y_min || y > f->y_max){
                 continue;
             }
 
-            if (f->sphere) {
+            if(f->sphere) {
                 const sphere_params *p = &f->sph;
                 const float a = rx * rx + ry * ry + 1.0f;
                 const float b = rx * p->ocx + ry * p->ocy - p->ocz;
                 const float h = b * b - a * p->c;
-                if (h < 0.0f) continue;
+                if(h < 0.0f) continue;
 
                 const float t = (-b - sqrtf(h)) / a;
-                if (t < 0.0f || t >= best) continue;
+                if(t < 0.0f || t >= best) continue;
 
                 const float rad = g_obj[i].half_size.x;
                 const vec3 lc = { p->ocx + t * rx, p->ocy + t * ry, p->ocz - t };   /* camera space */
@@ -1550,16 +1550,16 @@ int g3d_pick(int x, int y, g3d_pick_result *out)
             float tmin = -BIG, tmax = BIG;
             uint8_t nmin = FACE_POS_X, nmax = FACE_POS_X;
 
-            if (!pick_slab(f->origin_x, dx, hs.x, FACE_NEG_X, FACE_POS_X, &tmin, &tmax, &nmin, &nmax)) continue;
-            if (!pick_slab(f->origin_y, ry, hs.y, FACE_NEG_Y, FACE_POS_Y, &tmin, &tmax, &nmin, &nmax)) continue;
-            if (!pick_slab(f->origin_z, dz, hs.z, FACE_NEG_Z, FACE_POS_Z, &tmin, &tmax, &nmin, &nmax)) continue;
-            if (tmax < 0.0f) continue;
+            if(!pick_slab(f->origin_x, dx, hs.x, FACE_NEG_X, FACE_POS_X, &tmin, &tmax, &nmin, &nmax)) continue;
+            if(!pick_slab(f->origin_y, ry, hs.y, FACE_NEG_Y, FACE_POS_Y, &tmin, &tmax, &nmin, &nmax)) continue;
+            if(!pick_slab(f->origin_z, dz, hs.z, FACE_NEG_Z, FACE_POS_Z, &tmin, &tmax, &nmin, &nmax)) continue;
+            if(tmax < 0.0f) continue;
 
             float t;  uint8_t face;
-            if (tmin >= 0.0f) { t = tmin; face = nmin; }
+            if(tmin >= 0.0f) { t = tmin; face = nmin; }
             else              { t = tmax; face = nmax; }
 
-            if (t >= best) continue;
+            if(t >= best) continue;
 
             best = t;
             r.object = i;  r.face = face;  r.depth = t;
@@ -1569,9 +1569,9 @@ int g3d_pick(int x, int y, g3d_pick_result *out)
         }
 
         /* Ground occludes anything further away than it. */
-        if (ry < 0.0f && g_ground_y < 0.0f) {
+        if(ry < 0.0f && g_ground_y < 0.0f) {
             const float tg = g_ground_y / ry;
-            if (tg < best) {
+            if(tg < best) {
                 r.object = -1;  r.face = -1;  r.ui = false;
                 r.ground = true;  r.depth = tg;
                 r.ground_pos = (vec3){ CAM_X + tg * (g_yc * rx - g_ys),
@@ -1581,7 +1581,7 @@ int g3d_pick(int x, int y, g3d_pick_result *out)
         }
     }
 
-    if (out) *out = r;
+    if(out) *out = r;
     return r.object;
 }
 
