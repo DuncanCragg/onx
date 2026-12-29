@@ -156,10 +156,12 @@ char* bytes_to_chars_or_hex(char* buf){
   for(uint16_t i=0; i< BYTES_TO_CHARS_OR_HEX_BUF_LEN; i++){
     char c=buf[i];
     if(c>=' ' && c<=126) n+=snprintf(bytes_to_chars_or_hex_buf+n,BYTES_TO_CHARS_OR_HEX_BUF_LEN-n,"%c",       c);
-    else
+    else{
     if(c=='\n')          n+=snprintf(bytes_to_chars_or_hex_buf+n,BYTES_TO_CHARS_OR_HEX_BUF_LEN-n,"\n");
-    else
+    else{
                          n+=snprintf(bytes_to_chars_or_hex_buf+n,BYTES_TO_CHARS_OR_HEX_BUF_LEN-n,"<0x%02x>", c);
+    }
+    }
 
     if(n>=BYTES_TO_CHARS_OR_HEX_BUF_LEN){
       bytes_to_chars_or_hex_buf[BYTES_TO_CHARS_OR_HEX_BUF_LEN-2]='#';
@@ -350,14 +352,19 @@ void on_connect(char* channel) {
 }
 
 static void ONP_TIMER_IRAM_ATTR connect_time_cb(void* token) {
-  if(token == &connect_serial_token)
+  if(token == &connect_serial_token){
     __atomic_fetch_add(&connected_serial_due, 1u, __ATOMIC_RELAXED);
-  else
-  if(token == &connect_radio_token)
+  }
+  else{
+  if(token == &connect_radio_token){
     __atomic_fetch_add(&connected_radio_due, 1u, __ATOMIC_RELAXED);
-  else
-  if(token == &connect_ipv6_token)
+  }
+  else{
+  if(token == &connect_ipv6_token){
     __atomic_fetch_add(&connected_ipv6_due, 1u, __ATOMIC_RELAXED);
+  }
+  }
+  }
 }
 
 static bool recv_observe(uint16_t len, char* chansub){
@@ -538,10 +545,11 @@ void log_sent(char* prefix, uint16_t len, char* chansub) {
     if(len>=5 && !strncmp(send_buff,"OBS: ",5)){
       log_write("[%s]%d\n", send_buff, len);
     }
-    else
+    else{
     if(len>=5 && !strncmp(send_buff,"UID: ",5)){
       char* typep=strstr(send_buff, "type:"); if(!typep) return;
       log_write("[%.60s]%d\n", typep, len);
+    }
     }
   }
   else{
