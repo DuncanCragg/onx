@@ -192,6 +192,13 @@ object_transaction_result object_transaction_linked(object* root,
                                                     object_transaction_mutator mutate,
                                                     void* context);
 
+// -------------- getters --------------------------------------------------
+
+/* object reads should be through the evaluating object, its helpers or an object still
+   constructing. UIDs are always readable. Objects are matched by UID, so shadows qualify.
+   currently simply logs any access outside of these constraints, but will give null soon.
+*/
+
 /** return single property value or nothing if it's a list. */
 char* object_property(object* n, char* path);
 

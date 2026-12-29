@@ -56,6 +56,7 @@ static object_edit_result property_edit(object* n, char* key, char* val, uint8_t
 static bool    transaction_metadata_path(char* path);
 static bool    object_mutation_allowed(object* n);
 static size_t  property_value_count(item* i);
+static bool    evaluator_owns_helper(object* target);
 
 static bool    add_notify(object* o, char* notifyuid);
 static bool    rem_notify(object* o, char* notifyuid);
@@ -158,8 +159,13 @@ bool is_shell(char* uid){
   return object_is_shell(o);
 }
 
+static bool internal_prop_access = false;
+
 bool object_is_device(object* o){
-  return o && object_property_contains(o, "is", "device");
+  internal_prop_access = true;
+  bool r = o && object_property_contains(o, "is", "device");
+  internal_prop_access = false;
+  return r;
 }
 
 bool object_is_local_device(object* o){
@@ -659,6 +665,28 @@ char* object_property_values_into(object* n, char* path,
 }
 
 item* property_item(object* n, char* path, object* t, bool notify) {
+
+#define NO_PROP_READ_CHECK // DO_PROP_READ_CHECK
+#ifdef DO_PROP_READ_CHECK
+  bool is_uid   = !strcmp(path,"UID");
+  bool is_root  = n && value_is(n->uid, ONN_LOCAL_ROOT_UID);
+  bool obj_eval = active_evaluators && n && value_equal(active_evaluators->target->uid, n->uid);
+  bool obj_sub  = evaluator_owns_helper(n);
+  bool in_path  = (n != t);
+
+  if(!internal_prop_access && !is_uid && !is_root && !obj_eval && !obj_sub && !in_path){
+
+    log_write("WARNING: %s reading '%s' of %s\n",
+              active_evaluators? value_string(active_evaluators->target->uid): "no eval active",
+              path,
+              n? value_string(n->uid): "null object");
+
+#ifdef DO_PROP_READ_CHECK_STACK_DUMP
+     __builtin_trap();
+#endif
+  }
+#endif
+
   // REVISIT: why dupe these here? can't go "x:y:Alerted|Timer", or can u?
   if(!strcmp(path, "UID"))     return (item*)n->uid;
   if(!strcmp(path, "Ver"))     return (item*)n->version;
