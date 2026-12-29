@@ -108,7 +108,7 @@ void spi_write(uint8_t* buf, uint32_t len) {
 // -------------------------------------
 
 void spi_enable(bool state) {
-  if (state) NRF_SPIM3->ENABLE = 7;
+  if(state) NRF_SPIM3->ENABLE = 7;
   else       NRF_SPIM3->ENABLE = 0;
 }
 
