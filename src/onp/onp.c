@@ -157,10 +157,10 @@ char* bytes_to_chars_or_hex(char* buf){
     char c=buf[i];
     if(c>=' ' && c<=126) n+=snprintf(bytes_to_chars_or_hex_buf+n,BYTES_TO_CHARS_OR_HEX_BUF_LEN-n,"%c",       c);
     else{
-    if(c=='\n')          n+=snprintf(bytes_to_chars_or_hex_buf+n,BYTES_TO_CHARS_OR_HEX_BUF_LEN-n,"\n");
-    else{
-                         n+=snprintf(bytes_to_chars_or_hex_buf+n,BYTES_TO_CHARS_OR_HEX_BUF_LEN-n,"<0x%02x>", c);
-    }
+      if(c=='\n')          n+=snprintf(bytes_to_chars_or_hex_buf+n,BYTES_TO_CHARS_OR_HEX_BUF_LEN-n,"\n");
+      else{
+        n+=snprintf(bytes_to_chars_or_hex_buf+n,BYTES_TO_CHARS_OR_HEX_BUF_LEN-n,"<0x%02x>", c);
+      }
     }
 
     if(n>=BYTES_TO_CHARS_OR_HEX_BUF_LEN){
@@ -356,14 +356,14 @@ static void ONP_TIMER_IRAM_ATTR connect_time_cb(void* token) {
     __atomic_fetch_add(&connected_serial_due, 1u, __ATOMIC_RELAXED);
   }
   else{
-  if(token == &connect_radio_token){
-    __atomic_fetch_add(&connected_radio_due, 1u, __ATOMIC_RELAXED);
-  }
-  else{
-  if(token == &connect_ipv6_token){
-    __atomic_fetch_add(&connected_ipv6_due, 1u, __ATOMIC_RELAXED);
-  }
-  }
+    if(token == &connect_radio_token){
+      __atomic_fetch_add(&connected_radio_due, 1u, __ATOMIC_RELAXED);
+    }
+    else{
+      if(token == &connect_ipv6_token){
+        __atomic_fetch_add(&connected_ipv6_due, 1u, __ATOMIC_RELAXED);
+      }
+    }
   }
 }
 
@@ -546,10 +546,10 @@ void log_sent(char* prefix, uint16_t len, char* chansub) {
       log_write("[%s]%d\n", send_buff, len);
     }
     else{
-    if(len>=5 && !strncmp(send_buff,"UID: ",5)){
-      char* typep=strstr(send_buff, "type:"); if(!typep) return;
-      log_write("[%.60s]%d\n", typep, len);
-    }
+      if(len>=5 && !strncmp(send_buff,"UID: ",5)){
+        char* typep=strstr(send_buff, "type:"); if(!typep) return;
+        log_write("[%.60s]%d\n", typep, len);
+      }
     }
   }
   else{
