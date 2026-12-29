@@ -216,7 +216,7 @@ object* object_new_from(char* obj_text) {
 }
 
 static object* object_new_with_uid(value* uid, char* evaluator, char* type) {
-  object* n=new_object(uid, value_new("1"), evaluator, is);
+  object* n=new_object(uid, value_new("1"), evaluator, type);
   if(!n) return 0;
   n->devices  = 0;
   n->notifies = list_new();
@@ -234,7 +234,7 @@ static object* new_object(value* uid, value* version, char* evaluator, char* typ
   n->version=version? version: value_new("1");
   n->properties=properties_new();
   if(evaluator) n->evaluator=value_new(evaluator);
-  if(is) property_edit(n, "type", is, LIST_EDIT_MODE_SET);
+  if(type) property_edit(n, "type", type, LIST_EDIT_MODE_SET);
   return n;
 }
 
@@ -245,7 +245,7 @@ object* object_new_unpublished(char* uid, char* evaluator, char* type) {
   }
   value* uid_v = uid? value_new(uid): random_uid(onn_test_uid_prefix);
   if(!uid_v) return 0;
-  return object_new_with_uid(uid_v, evaluator, is);
+  return object_new_with_uid(uid_v, evaluator, type);
 }
 
 bool object_publish(object* n){
@@ -261,7 +261,7 @@ bool object_publish(object* n){
 }
 
 object* object_new(char* uid, char* evaluator, char* type) {
-  object* n=object_new_unpublished(uid,evaluator,is);
+  object* n=object_new_unpublished(uid,evaluator,type);
   if(!n) return 0;
   if(!object_publish(n)){
     object_free(n);

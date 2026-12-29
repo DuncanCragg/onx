@@ -48,7 +48,7 @@ static bool is_reserved_rule_key(const char* key) {
 static bool rule_is_applicable(object* target, char* rulepath) {
 
   char typepath[MAX_PATH_LEN];
-  if(!snprintf_ok(typepath,sizeof(typepath),"%sis",rulepath)) return false;
+  if(!snprintf_ok(typepath,sizeof(typepath),"%stype",rulepath)) return false;
 
   if(!object_property_contains(target, typepath, "rule")) return false;
 
@@ -281,7 +281,7 @@ static bool metadata_condition_matches(object* target, char* rulepath,
 /* First pass: every LHS and metadata condition must match before any RHS runs. */
 static bool rule_is_edit_rule(object* target, char* rulepath) {
   char typepath[MAX_PATH_LEN];
-  snprintf(typepath, sizeof(typepath), "%sis", rulepath);
+  snprintf(typepath, sizeof(typepath), "%stype", rulepath);
   return object_property_contains(target, typepath, "edit") &&
          object_property_contains(target, typepath, "rule");
 }

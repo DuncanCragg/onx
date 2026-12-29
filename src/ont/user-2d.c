@@ -326,8 +326,8 @@ static void sprintf_propname_from_inv_is(char* propname, uint16_t len){
   uint16_t s=0;
   for(uint16_t j=1; j <= ln; j++){
     char* type=object_property_get_n(user(), "inventory:list:1:type", j);
-    if(!strcmp(is, "editable")) continue;
-    s+=snprintf(propname+s, len-s, "%s", is);
+    if(!strcmp(type, "editable")) continue;
+    s+=snprintf(propname+s, len-s, "%s", type);
     if(s>=len) break; // snprintf returns the untruncated length
     s+=snprintf(propname+s, len-s, "-");
     if(s>=len) break;

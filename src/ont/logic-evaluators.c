@@ -30,7 +30,7 @@ static bool discover_io_peer(object* o, char* property, char* type, uint8_t max_
 
     // REVISIT: don't want to observe yet, just fetch once
     object_property_set(o, "test-io-peer", uid);
-    bool found = object_property_contains(o, "test-io-peer:type", is);
+    bool found = object_property_contains(o, "test-io-peer:type", type);
     object_property_set(o, "test-io-peer", 0);
 
     if(found){

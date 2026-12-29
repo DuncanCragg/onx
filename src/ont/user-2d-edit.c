@@ -31,7 +31,7 @@ static bool edit_escape_tokens(const char* in, char* out, size_t size) {
 static bool generic_edit_rule_type(const char* target_type,
                                    char* out, size_t out_size) {
   /* The caller supplies the target's semantic type tokens. The ONR matcher
-     treats the rule's type tokens as a subset of the target's is tokens. */
+     treats the rule's type tokens as a subset of the target's type tokens. */
   return target_type && *target_type &&
          snprintf_ok(out, out_size, "%s edit rule", target_type);
 }
