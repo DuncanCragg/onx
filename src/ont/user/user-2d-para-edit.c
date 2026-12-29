@@ -64,9 +64,8 @@ static bool para_sequence_from_request_path(para_sequence* sequence,
 
 static bool para_sequence_from_text(para_sequence* sequence, const char* text,
                                     char* storage, size_t storage_size) {
-  if(!sequence || !snprintf_ok(storage, storage_size, "%s", text? text: "")){
-    return false;
-  }
+  if(!sequence) return false;
+  if(!snprintf_ok(storage, storage_size, "%s", text? text: "")) return false;
   sequence->n = 0;
   char* save = 0;
   for(char* token = strtok_r(storage, " \t\n\r\f\v", &save); token;
@@ -165,12 +164,10 @@ typedef struct {
 static bool update_para_intent(object* shadow, void* context) {
   const para_intent_update* update = context;
   if(!object_property_set_values(shadow, "base-text",
-                                update->base->words, update->base->n) ||
-     !object_property_set_values(shadow, "text",
-                                update->desired->words, update->desired->n) ||
-     !object_property_set(shadow, "base-ver-edit", (char*)update->version)){
-    return false;
-  }
+                                  update->base->words, update->base->n)) return false;
+  if(!object_property_set_values(shadow, "text",
+                                  update->desired->words, update->desired->n)) return false;
+  if(!object_property_set(shadow, "base-ver-edit", (char*)update->version)) return false;
   if(update->target_uid &&
      !object_property_set(shadow, "target-uid", (char*)update->target_uid)){
     return false;
