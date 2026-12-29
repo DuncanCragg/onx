@@ -265,8 +265,11 @@ static void open_device(uint8_t addr){
   // from here on, keep the device open even if it isn't usable: that way we
   // still get DEV_GONE when it's unplugged.
   const usb_config_desc_t* cfg = 0;
-  if(usb_host_get_active_config_descriptor(dev, &cfg) != ESP_OK ||
-     !parse_cdc((const uint8_t*)cfg, cfg->wTotalLength)){
+  if(usb_host_get_active_config_descriptor(dev, &cfg) != ESP_OK){
+    log_write("serial: not a CDC device\n");
+    return;
+  }
+  if(!parse_cdc((const uint8_t*)cfg, cfg->wTotalLength)){
     log_write("serial: not a CDC device\n");
     return;
   }
@@ -277,9 +280,15 @@ static void open_device(uint8_t addr){
   }
   iface_claimed = true;
 
-  if(usb_host_transfer_alloc(TX_BLOCK, 0, &xfer_out) != ESP_OK ||
-     usb_host_transfer_alloc(RX_XFER_SIZE + 512, 0, &xfer_in) != ESP_OK ||
-     usb_host_transfer_alloc(USB_SETUP_PACKET_SIZE + 16, 0, &xfer_ctrl) != ESP_OK){
+  if(usb_host_transfer_alloc(TX_BLOCK, 0, &xfer_out) != ESP_OK){
+    log_write("serial: transfer alloc failed\n");
+    return;
+  }
+  if(usb_host_transfer_alloc(RX_XFER_SIZE + 512, 0, &xfer_in) != ESP_OK){
+    log_write("serial: transfer alloc failed\n");
+    return;
+  }
+  if(usb_host_transfer_alloc(USB_SETUP_PACKET_SIZE + 16, 0, &xfer_ctrl) != ESP_OK){
     log_write("serial: transfer alloc failed\n");
     return;
   }
