@@ -1352,16 +1352,18 @@ static bool transaction_reorder_property(object* shadow, void* context){
 }
 
 static bool transaction_change_property_and_notify(object* shadow, void* context){
-  if(!object_property_set(shadow,"metadata-save-property","persisted"))
+  if(!object_property_set(shadow,"metadata-save-property","persisted")){
     return false;
+  }
   return object_property_setwise_insert(shadow,"Notifying",(char*)context)!=
          OBJECT_EDIT_FAILED;
 }
 
 static bool transaction_add_remove_notify(object* shadow, void* context){
   const char* uid=context;
-  if(object_property_add(shadow,"Notifying",(char*)uid)==OBJECT_EDIT_FAILED)
+  if(object_property_add(shadow,"Notifying",(char*)uid)==OBJECT_EDIT_FAILED){
     return false;
+  }
   return object_property_remove(shadow,"Notifying",(char*)uid)!=OBJECT_EDIT_FAILED;
 }
 
@@ -1449,30 +1451,36 @@ static bool evaluate_transaction_helper_owner(object* shadow, void* context){
   helper_transaction_request* request=(helper_transaction_request*)context;
   if(!request){
     char* alerted=object_property(shadow,"Alerted");
-    if(alerted && !strcmp(alerted,unpublished_helper_alert_uid))
+    if(alerted && !strcmp(alerted,unpublished_helper_alert_uid)){
       unpublished_helper_alert_seen=true;
+    }
     return true;
   }
-  if(object_property_set(shadow,"self-edit","yes")==OBJECT_EDIT_FAILED)
+  if(object_property_set(shadow,"self-edit","yes")==OBJECT_EDIT_FAILED){
     return false;
+  }
   request->direct_result=object_transaction(request->helper,
                                              set_transaction_helper_value,
                                              (void*)request->value);
-  if(request->linked_path)
+  if(request->linked_path){
     request->linked_result=object_transaction_linked(
       shadow,(char*)request->linked_path,set_transaction_linked_helper_value,
       (void*)request->value);
-  if(request->root_target)
+  }
+  if(request->root_target){
     request->root_result=object_transaction(request->root_target,
                                               set_transaction_helper_value,
                                               (void*)request->value);
-  if(request->secondary_helper)
+  }
+  if(request->secondary_helper){
     request->secondary_result=object_transaction(
       request->secondary_helper,set_transaction_helper_value,
       (void*)request->value);
-  if(request->try_nested)
+  }
+  if(request->try_nested){
     request->savepoint_result=object_transaction(
       shadow,try_transaction_helper_from_nested_shadow,request);
+  }
   return true;
 }
 
