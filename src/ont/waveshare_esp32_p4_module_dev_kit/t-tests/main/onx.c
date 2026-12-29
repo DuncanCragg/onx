@@ -139,9 +139,10 @@ void startup_core0_loop(){
     const char* arg=(const char*)atomic_load_explicit(&tick_arg, memory_order_relaxed);
     uint32_t core=atomic_load_explicit(&tick_core, memory_order_relaxed);
     uint32_t irq=atomic_load_explicit(&tick_in_interrupt, memory_order_relaxed);
-    if(ticks <= 8)
+    if(ticks <= 8){
       log_write("tick_cb #%lu \"%s\" in_interrupt_context=%lu core_id=%lu\n",
                 (unsigned long)ticks, arg? arg: "", (unsigned long)irq, (unsigned long)core);
+    }
     tick_seen=ticks;
   }
 
