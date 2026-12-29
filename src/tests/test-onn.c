@@ -1130,7 +1130,7 @@ void test_persistence() {
 
   // not currently testing anything here REVISIT
 //object* nn=object_new("uid-n", "eval_default", "volatile");
-//object_set_persist(nn, "none");
+//object_set_persist(nn, "1000");
 
   onn_set_evaluators("eval_persistence_timer", evaluate_persistence_timer, 0);
   object* nt=object_new("uid-t", "eval_persistence_timer", "timer persist");
@@ -1277,7 +1277,7 @@ static bool transaction_attempt_local_metadata_setters(object* shadow,
     (local_metadata_shadow_checks*)context;
   object_set_evaluator(shadow,"eval_transaction_watcher");
   object_set_cache(shadow,"keep-active");
-  object_set_persist(shadow,"none");
+  object_set_persist(shadow,"1000");
   char metadata[MAX_OBJ_TEXT_LEN];
   object_to_text(shadow,metadata,sizeof(metadata),OBJECT_TO_TEXT_PERSIST);
   checks->evaluator_unchanged=
@@ -1530,14 +1530,14 @@ void test_transactions(){
 
   object_set_evaluator(target,"eval_transaction_watcher");
   object_set_cache(target,"keep-active");
-  object_set_persist(target,"none");
+  object_set_persist(target,"1000");
   char live_metadata[MAX_OBJ_TEXT_LEN];
   object_to_text(target,live_metadata,sizeof(live_metadata),OBJECT_TO_TEXT_PERSIST);
   tests_assert(strstr(live_metadata,"Eval: eval_transaction_watcher")!=0,
                "live canonical object accepts evaluator metadata changes");
   tests_assert_equal(object_get_cache(target),"keep-active",
                      "live canonical object accepts cache metadata changes");
-  tests_assert_equal(object_get_persist(target),"none",
+  tests_assert_equal(object_get_persist(target),"1000",
                      "live canonical object accepts persistence metadata changes");
   object_set_evaluator(target,"eval_transaction_target");
   object_set_cache(target,0);
@@ -1731,9 +1731,9 @@ void test_transactions(){
   tests_assert_equal_num(object_property_int32(target,"Ver"),version,
                          "persisted transaction retains committed Ver");
 
-  /* Persist:none suppresses property-only saves, but a Notifying metadata
+  /* Persist:1000 suppresses property-only saves, but a Notifying metadata
      change in the same transaction must still queue a metadata save. */
-  object_set_persist(target,"none");
+  object_set_persist(target,"1000");
   onn_persist_flush();
   result=run_transaction_in_evaluator(transaction_change_property_and_notify,
                                       "uid-transaction-metadata-watcher");
@@ -1742,12 +1742,12 @@ void test_transactions(){
   onn_persist_flush();
   onn_un_cache("uid-transaction-target");
   target=onn_test_get_object("uid-transaction-target");
-  tests_assert(target!=0,"Persist:none target reloads after metadata update");
+  tests_assert(target!=0,"Persist:1000 target reloads after metadata update");
   if(target){
     char persisted_text[MAX_OBJ_TEXT_LEN];
     object_to_text(target,persisted_text,sizeof(persisted_text),OBJECT_TO_TEXT_PERSIST);
     tests_assert(strstr(persisted_text,"Notify: uid-transaction-watcher uid-transaction-metadata-watcher")!=0,
-                 "combined transaction persists new Notify metadata despite Persist:none");
+                 "combined transaction persists new Notify metadata despite Persist:1000");
     tests_assert_equal(object_property(target,"metadata-save-property"),"persisted",
                        "metadata-triggered save serialises the committed object state");
   }
@@ -2119,6 +2119,31 @@ static void test_local_root_access(){
   tests_assert_equal(object_property(local_root, "xyz"), "abc", "it's the right local_root object");
 }
 
+static void test_persist_policies(){
+  object* o=object_new("uid-persist-every", 0, "test");
+  if(!o) return;
+  object_set_persist(o, "10");
+  for(int i=2; i<=13; i++) object_property_set_fmt(o, "count", "%d", i);
+  onn_persist_flush();
+  onn_un_cache("uid-persist-every");
+  o=onn_test_get_object("uid-persist-every");
+  tests_assert(o!=0, "numbered persistence reloads");
+  tests_assert_equal(object_property(o, "count"), "10", "content is from the last step");
+  tests_assert_equal_num(object_property_int32(o, "Ver"), 20, "Ver resumes one step on");
+  onn_un_cache("uid-persist-every");
+  o=onn_test_get_object("uid-persist-every");
+  tests_assert_equal_num(object_property_int32(o, "Ver"), 30, "a second restart never reuses Ver");
+
+  object* y=object_new("uid-persist-sync", 0, "test");
+  if(!y) return;
+  object_set_persist(y, "sync");
+  object_property_set(y, "state", "kept");
+  tests_assert(!onn_test_is_dirty("uid-persist-sync"), "sync writes without waiting for a flush");
+  onn_un_cache("uid-persist-sync");
+  y=onn_test_get_object("uid-persist-sync");
+  tests_assert_equal(object_property(y, "state"), "kept", "sync content reloads");
+}
+
 void run_onn_tests() {
 
   log_write("\n----------ONN tests-----------\n");
@@ -2223,6 +2248,7 @@ void run_onn_tests() {
   test_transactions();
 
   test_local_root_access();
+  test_persist_policies();
 }
 
 // ---------------------------------------------------------------------------------

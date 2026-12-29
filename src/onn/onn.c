@@ -81,6 +81,9 @@ static void    persistence_save(object* o, bool saving_metadata);
 static bool    persistence_get(char* uid, char* buf, uint16_t size);
 static bool    persistence_loop();
 static void    persistence_flush();
+static int32_t persist_every(object* o);
+static int     persistence_write(object* o);
+static void    persistence_write_now(object* o);
 
 static void    device_init();
 
@@ -593,7 +596,9 @@ void object_set_persist(object* n, char* persist){
   value* previous=n->persist;
   n->persist=replacement;
   value_free(previous);
-  if(n->published) persistence_save(n, true);
+  if(!n->published) return;
+  if(n->persist) persistence_write_now(n);
+  else           persistence_save(n, true);
 }
 
 char* object_get_persist(object* n){
@@ -2079,11 +2084,15 @@ bool rem_notify(object* o, char* notifyuid){
   return false;
 }
 
-static void persist_and_notify(object* o){
-  persistence_save(o, false);
+static void notify_observers(object* o){
   for(int i=1; i<=list_size(o->notifies); i++){
     set_to_notify(list_get_n(o->notifies,i), 0, o->uid, 0);
   }
+}
+
+static void persist_and_notify(object* o){
+  persistence_save(o, false);
+  notify_observers(o);
 }
 
 void save_and_notify(object* o){
@@ -2357,10 +2366,6 @@ object_transaction_result object_transaction(
 
   if(timer_changed) commit_transaction_timer(n,timer_action);
 
-  /* Subscription metadata must be persisted even when the same
-     transaction also changes ordinary properties. Persist:none suppresses
-     property-only saves, not metadata-triggered object saves. */
-  if(notifies_changed) persistence_save(n,true);
   commit_transaction_notify_actions(n,transaction.notify_actions);
 
   if(next_version){
@@ -2368,7 +2373,11 @@ object_transaction_result object_transaction(
     n->version=next_version;
     value_free(previous_version);
   }
-  if(save_and_notify) persist_and_notify(n);
+  /* Subscription metadata is persisted whatever the Persist policy. Saving
+     comes after the Ver update so an immediate write is current. */
+  if(notifies_changed)     persistence_save(n,true);
+  else if(save_and_notify) persistence_save(n,false);
+  if(save_and_notify)      notify_observers(n);
 
   transaction_shadow_discard(&shadow);
   return OBJECT_TRANSACTION_CHANGED;
@@ -2600,7 +2609,19 @@ static object* onn_get_from_cache(char* uid) {
     object_free(o);
     return 0;
   }
-  if(object_is_local(o)) object_activate(o);
+  if(object_is_local(o)){
+    int32_t every=persist_every(o);
+    if(every){
+      int64_t ver=(int64_t)value_int32(o->version)+every;
+      value* next=value_new_fmt("%ld", (long)(ver>INT32_MAX? INT32_MAX: ver));
+      if(next){
+        value_free(o->version);
+        o->version=next;
+        persistence_write_now(o);
+      }
+    }
+    object_activate(o);
+  }
   return o;
 }
 
@@ -2815,19 +2836,35 @@ static bool persistence_loop() {
   return false;
 }
 
-static void persistence_save(object* o, bool saving_metadata) {
+/* Persist: unset is async, "sync" writes at once, a number N saves content
+   only when Ver is a multiple of N (and then writes at once). */
+static int32_t persist_every(object* o) {
+  char* p=object_get_persist(o);
+  if(!p) return 0;
+  char* end=0;
+  long n=strtol(p, &end, 10);
+  return (end!=p && !*end && n>0 && n<=INT32_MAX)? (int32_t)n: 0;
+}
 
-  if(!objects_to_save || !persistence_mounted() || !o) return;
-
-  char* uid=value_string(o->uid);
-  if(!saving_metadata){
-    char* p=object_get_persist(o);
-    if(p && !strcmp(p, "none")) return;
-  }
+static void persistence_mark_dirty(char* uid) {
   if(properties_get(objects_to_save, uid)) return;       // already dirty
   if(!properties_set(objects_to_save, uid, uid)){
     log_write("onn_persist: dirty list full, %s will NOT be saved\n", uid);
   }
+}
+
+static void persistence_save(object* o, bool saving_metadata) {
+
+  if(!objects_to_save || !persistence_mounted() || !o) return;
+
+  char* p=object_get_persist(o);
+  int32_t every=persist_every(o);
+  bool at_step=every && !(value_int32(o->version) % every);
+
+  if(every && !at_step && !saving_metadata) return;
+
+  if(at_step || (p && !strcmp(p, "sync"))) persistence_write_now(o);
+  else persistence_mark_dirty(value_string(o->uid));
 }
 
 #define NO_LOG_FLUSH_TIME_AND_ERASES // DO_LOG_FLUSH_TIME_AND_ERASES
@@ -2861,6 +2898,33 @@ void onn_persist_flush() {
 
 static int last_persist_err = DB_OK;
 
+static int persistence_write(object* o) {
+
+  object_to_text(o, persist_buf, MAX_OBJ_TEXT_LEN, OBJECT_TO_TEXT_PERSIST);
+  size_t len=strlen(persist_buf);
+  if(len >= MAX_OBJ_TEXT_LEN-1) return DB_ERR_TOO_BIG;   // object_to_text truncates silently
+
+  char* cch=object_get_cache(o);
+  uint8_t flags=(cch && !strcmp(cch, "keep-active"))? DB_FLAG_KEEP_ACTIVE: 0;
+
+  return database_put(ds, value_string(o->uid), (uint32_t)value_int32(o->version), flags,
+                      (uint8_t*)persist_buf, (uint16_t)(len+1));
+}
+
+// a failed write stays dirty, so the next flush retries it
+static void persistence_write_now(object* o) {
+  if(!objects_to_save || !persistence_mounted()) return;
+  char* uid=value_string(o->uid);
+  int rc=persistence_write(o);
+  if(rc==DB_OK){ properties_del(objects_to_save, uid); return; }
+  log_write("onn_persist: %s not saved now (%s)\n", uid, database_strerror(rc));
+  persistence_mark_dirty(uid);
+}
+
+bool onn_test_is_dirty(char* uid){
+  return objects_to_save && properties_get(objects_to_save, uid);
+}
+
 static void persistence_flush() {
 
   // walk backwards so removing an entry never disturbs the ones still to visit
@@ -2878,19 +2942,7 @@ static void persistence_flush() {
       continue;
     }
 
-    object_to_text(o, persist_buf, MAX_OBJ_TEXT_LEN, OBJECT_TO_TEXT_PERSIST);
-    size_t len=strlen(persist_buf);
-    if(len >= MAX_OBJ_TEXT_LEN-1){                      // object_to_text truncates silently
-      log_write("onn_persist: %s does not fit in MAX_OBJ_TEXT_LEN, NOT SAVED\n", uid);
-      properties_del(objects_to_save, uid);
-      continue;
-    }
-
-    char* cch=object_get_cache(o);
-    uint8_t flags=(cch && !strcmp(cch, "keep-active"))? DB_FLAG_KEEP_ACTIVE: 0;
-
-    int rc=database_put(ds, uid, (uint32_t)value_int32(o->version), flags,
-                        (uint8_t*)persist_buf, (uint16_t)(len+1));
+    int rc=persistence_write(o);
     if(rc==DB_OK){
       properties_del(objects_to_save, uid);
       last_persist_err=DB_OK;

@@ -115,7 +115,8 @@ void object_set_cache(object* n, char* cache);
 /** read Cache: (keep-active) flag. */
 char* object_get_cache(object* n);
 
-/** Set the persistence policy: "none", "async" or "sync". */
+/** Set the persistence policy: unset writes on the next flush, "sync" writes
+    at once, and a number N saves content at every Nth Ver. */
 void object_set_persist(object* n, char* persist);
 
 /** read persist prop */
