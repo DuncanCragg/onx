@@ -109,21 +109,21 @@ static bool para_apply_ui_edit(object* root, char* request_path,
       break;
 
     case PARA_PREPEND_TEXT:
-      if(!para_sequence_append(&result, &incoming, 0, incoming.n) ||
-         !para_sequence_append(&result, &current, 0, current.n)) return false;
+      if(!para_sequence_append(&result, &incoming, 0, incoming.n)) return false;
+      if(!para_sequence_append(&result, &current, 0, current.n)) return false;
       break;
 
     case PARA_APPEND_TEXT:
-      if(!para_sequence_append(&result, &current, 0, current.n) ||
-         !para_sequence_append(&result, &incoming, 0, incoming.n)) return false;
+      if(!para_sequence_append(&result, &current, 0, current.n)) return false;
+      if(!para_sequence_append(&result, &incoming, 0, incoming.n)) return false;
       break;
 
     case PARA_INSERT_TEXT: {
       uint16_t at = index? index - 1: 0;
       if(at > current.n) at = current.n;
-      if(!para_sequence_append(&result, &current, 0, at) ||
-         !para_sequence_append(&result, &incoming, 0, incoming.n) ||
-         !para_sequence_append(&result, &current, at, current.n - at)) return false;
+      if(!para_sequence_append(&result, &current, 0, at)) return false;
+      if(!para_sequence_append(&result, &incoming, 0, incoming.n)) return false;
+      if(!para_sequence_append(&result, &current, at, current.n - at)) return false;
       break;
     }
 
@@ -131,8 +131,8 @@ static bool para_apply_ui_edit(object* root, char* request_path,
       if(!index) break; /* index zero deletes the whole sequence */
       if(index > current.n) return false;
       uint16_t at = index - 1;
-      if(!para_sequence_append(&result, &current, 0, at) ||
-         !para_sequence_append(&result, &current, at + 1,
+      if(!para_sequence_append(&result, &current, 0, at)) return false;
+      if(!para_sequence_append(&result, &current, at + 1,
                                current.n - at - 1)) return false;
       break;
     }
@@ -143,8 +143,8 @@ static bool para_apply_ui_edit(object* root, char* request_path,
       uint16_t at = index - 1;
       for(uint16_t i = 0; i < incoming.n; i++)
         if(strcmp(current.words[at + i], incoming.words[i])) return false;
-      if(!para_sequence_append(&result, &current, 0, at) ||
-         !para_sequence_append(&result, &current, at + incoming.n,
+      if(!para_sequence_append(&result, &current, 0, at)) return false;
+      if(!para_sequence_append(&result, &current, at + incoming.n,
                                current.n - at - incoming.n)) return false;
       break;
     }
@@ -261,11 +261,12 @@ static para_local_intent_state para_inspect_intent(
   if(workspace) *workspace = work;
 
   int32_t age = para_intent_version_age_at_paths(root,target_path,request_path);
-  if(!para_sequence_from_request_path(&work->base,root,request_path,"base-text") ||
-     !para_sequence_from_request_path(&work->desired,root,request_path,"text") ||
-     !para_sequence_from_target_path(&work->current, root, target_path)){
+  if(!para_sequence_from_request_path(&work->base,root,request_path,"base-text"))
     return PARA_LOCAL_INTENT_LIMIT;
-  }
+  if(!para_sequence_from_request_path(&work->desired,root,request_path,"text"))
+    return PARA_LOCAL_INTENT_LIMIT;
+  if(!para_sequence_from_target_path(&work->current, root, target_path))
+    return PARA_LOCAL_INTENT_LIMIT;
 
   para_merge_result result = para_sequence_merge3(
     &work->base, &work->desired, &work->current, &work->merged);
