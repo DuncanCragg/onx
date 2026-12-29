@@ -691,11 +691,12 @@ char* object_property_values_into(object* n, char* path,
 #ifdef DO_PROP_READ_CHECK
 static bool property_read_allowed(object* n, char* path, object* root){
   if(!n || !path) return false;
+  if(n!=root) return true;
   if(!strcmp(path,"UID") || !n->live ||
      value_is(n->uid,ONN_LOCAL_ROOT_UID)) return true;
   bool obj_eval=active_evaluators && active_evaluators->target &&
                 value_equal(active_evaluators->target->uid,n->uid);
-  return obj_eval || evaluator_owns_helper(n) || n!=root;
+  return obj_eval || evaluator_owns_helper(n);
 }
 #endif
 
