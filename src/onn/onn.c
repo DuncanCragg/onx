@@ -7,6 +7,9 @@
 #include <ctype.h>
 #include <sys/stat.h>
 
+#define NO_PROP_READ_CHECK            // DO_PROP_READ_CHECK
+#define NO_PROP_READ_CHECK_STACK_DUMP // DO_PROP_READ_CHECK_STACK_DUMP
+
 #if defined(ESP_PLATFORM)
 #include <esp_attr.h>
 #define ONN_TIMER_IRAM_ATTR IRAM_ATTR
@@ -589,17 +592,25 @@ char* object_get_persist(object* n){
 // ------------------------------------------------------
 
 static char* object_property_observe(object* n, char* path, bool notify) {
+
   if(!n || !path) return 0;
-  if(!strcmp(path, "UID") || !strcmp(path, "Ver") ||
-     !strcmp(path, "Timer") || !strcmp(path, "Devices"))
+
+  if(!strcmp(path, "UID")    ||
+     !strcmp(path, "Ver")    ||
+     !strcmp(path, "Timer")  ||
+     !strcmp(path, "Devices")   ){
+
     check_property_read(n,path,n);
-  if(!strcmp(path, "UID"))     return value_string(n->uid);
-  if(!strcmp(path, "Ver"))     return value_string(n->version);
-  if(!strcmp(path, "Timer"))   return value_string(n->timer);
-  if(!strcmp(path, "Devices")) return value_string(list_get_n(n->devices, 1));
-                     // REVISIT Device<s> but only returns the first!!
+
+    if(!strcmp(path, "UID"))     return value_string(n->uid);
+    if(!strcmp(path, "Ver"))     return value_string(n->version);
+    if(!strcmp(path, "Timer"))   return value_string(n->timer);
+    if(!strcmp(path, "Devices")) return value_string(list_get_n(n->devices, 1));
+                               // REVISIT Device<s> but only returns the first!!
+  }
 
   item* i=property_item(n,path,n,notify);
+
   if(i && i->type==ITEM_VALUE) return value_string((value*)i);
   if(i && i->type==ITEM_LIST){
     item* j=list_get_n((list*)i,1);
@@ -690,12 +701,19 @@ char* object_property_values_into(object* n, char* path,
 
 #ifdef DO_PROP_READ_CHECK
 static bool property_read_allowed(object* n, char* path, object* root){
-  if(n!=root) return true;
-  if(!strcmp(path,"UID") || !n->live ||
-     value_is(n->uid,ONN_LOCAL_ROOT_UID)) return true;
-  bool obj_eval=active_evaluators && active_evaluators->target &&
-                value_equal(active_evaluators->target->uid,n->uid);
-  return obj_eval || evaluator_owns_helper(n);
+
+  bool reading_in_path = n != root;
+
+  if(!n->live                             ||
+     value_is(n->uid, ONN_LOCAL_ROOT_UID) ||
+     reading_in_path                      ||
+     !strcmp(path,"UID")                     ) return true;
+
+  bool evaluator_for_n = active_evaluators &&
+                         active_evaluators->target &&
+             value_equal(active_evaluators->target->uid, n->uid);
+
+  return evaluator_for_n  || evaluator_owns_helper(n);
 }
 #endif
 
