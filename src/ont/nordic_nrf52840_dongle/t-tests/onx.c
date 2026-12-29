@@ -279,7 +279,7 @@ void startup_core0_loop(){
     char_recvd=0;
   }
 
-  if (led_state_prev != led_state){
+  if(led_state_prev != led_state){
     led_state_prev = led_state;
     user_io_led_set(1,0,led_state,0);
     log_write("#%d %d %d\n", led_state, random_ish_byte(), random_byte());
