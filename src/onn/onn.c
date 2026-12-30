@@ -547,11 +547,7 @@ char* get_val(char** sp) {
 
 void object_set_evaluator(object* n, char* evaluator) {
   if(!n || n->transaction) return;
-  value* replacement=(evaluator && *evaluator)? value_new(evaluator): 0;
-  if(evaluator && *evaluator && !replacement) return;
-  value* previous=n->evaluator;
-  n->evaluator=replacement;
-  value_free(previous);
+  if(!value_swap_or_clear(&n->evaluator, (evaluator && *evaluator)? evaluator: 0)) return;
   if(n->published) persistence_save(n, true);
 }
 
@@ -562,9 +558,7 @@ bool object_set_sub_of(object* n, char* owner_uid){
   object* owner=onn_get_from_cache(owner_uid);
   if(!owner || !object_is_local(owner) || !owner->evaluator) return false;
   if(n->sub_of) return value_is(n->sub_of, owner_uid);
-  value* replacement=value_new(owner_uid);
-  if(!replacement) return false;
-  n->sub_of=replacement;
+  if(!value_swap_or_clear(&n->sub_of, owner_uid)) return false;
   if(n->published) persistence_save(n,true);
   return true;
 }
@@ -577,11 +571,7 @@ char* object_get_sub_of(object* n){
 
 void object_set_cache(object* n, char* cache) {
   if(!n || n->transaction) return;
-  value* replacement=(!cache || !*cache)? 0: value_new(cache);
-  if(cache && *cache && !replacement) return;
-  value* previous=n->cache;
-  n->cache=replacement;
-  value_free(previous);
+  if(!value_swap_or_clear(&n->cache, (cache && *cache)? cache: 0)) return;
   if(n->published) persistence_save(n, true);
 }
 
@@ -591,11 +581,7 @@ char* object_get_cache(object* n) {
 
 void object_set_persist(object* n, char* persist){
   if(!n || n->transaction) return;
-  value* replacement=(!persist || !*persist)? 0: value_new(persist);
-  if(persist && *persist && !replacement) return;
-  value* previous=n->persist;
-  n->persist=replacement;
-  value_free(previous);
+  if(!value_swap_or_clear(&n->persist, (persist && *persist)? persist: 0)) return;
   if(!n->published) return;
   if(n->persist) persistence_write_now(n);
   else           persistence_save(n, true);
@@ -1015,11 +1001,7 @@ static bool set_timer(object* n, char* timer) {
   uint32_t tm=strtol(timer,&e,10);
   if(*e) return false;
 
-  value* replacement=value_new(timer);
-  if(!replacement) return false;
-  value* previous=n->timer;
-  n->timer=replacement;
-  value_free(previous);
+  if(!value_swap_or_clear(&n->timer, timer)) return false;
 
   if(n->published) set_to_notify(n->uid, 0, 0, time_ms()+tm);
   return true;
@@ -1031,10 +1013,7 @@ static void run_timer(object* n){
 }
 
 static bool zero_timer(object* n) {
-  value* replacement=value_new("0");
-  if(!replacement) return false;
-  value_free(n->timer);
-  n->timer=replacement;
+  if(!value_swap_or_clear(&n->timer, "0")) return false;
   save_and_notify(n);
   return true;
 }
@@ -1186,10 +1165,7 @@ static bool transaction_notify_action_add(object* n, char action, char* uid){
 
 static object_edit_result transaction_timer_edit(object* n, char* val, uint8_t mode){
   if(val && !strcmp(val,"0")){
-    value* replacement=value_new("0");
-    if(!replacement) return OBJECT_EDIT_FAILED;
-    value_free(n->timer);
-    n->timer=replacement;
+    if(!value_swap_or_clear(&n->timer, "0")) return OBJECT_EDIT_FAILED;
     n->transaction->timer_action=TRANSACTION_TIMER_ZERO;
     n->transaction->timer_revision++;
     return OBJECT_EDIT_CHANGED;
@@ -1207,10 +1183,7 @@ static object_edit_result transaction_timer_edit(object* n, char* val, uint8_t m
   char* end;
   strtol(val,&end,10);
   if(*end) return OBJECT_EDIT_FAILED;
-  value* replacement=value_new(val);
-  if(!replacement) return OBJECT_EDIT_FAILED;
-  value_free(n->timer);
-  n->timer=replacement;
+  if(!value_swap_or_clear(&n->timer, val)) return OBJECT_EDIT_FAILED;
   n->transaction->timer_action=TRANSACTION_TIMER_SET;
   n->transaction->timer_revision++;
   return OBJECT_EDIT_CHANGED;
