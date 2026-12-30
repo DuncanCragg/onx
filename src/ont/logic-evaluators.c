@@ -63,12 +63,17 @@ bool evaluate_light_logic(object* o, void* d){
     object_property_set(o, "light", "on");
     light_on=true;
   }
-  if(light_on && keep_awake_state){
+  if(light_on && (keep_awake_state || !object_property(o, "Timer"))){
     char* timeout=object_property(o, "timeout");
     if(timeout) object_property_set(o, "Timer", timeout);
   }
+  if( light_on &&
+     !keep_awake_state &&
+     !object_property(o, "timeout") &&
+      object_property_is(o, "button:state", "up")){
 
-//object_property(o, "button:type"); // REVISIT: "observe the button"?
+    object_property_set(o, "light", "off");
+  }
 
   bool has_bcs_link     = object_property(o, "bcs:1:type");
   bool has_touch_link   = object_property(o, "touch:1:type");
@@ -124,10 +129,6 @@ bool evaluate_light_logic(object* o, void* d){
   discover_io_peer(o, "motion", "motion", 4);
 #endif
 
-  if(light_on && object_property_is(o, "button:state", "up")){
-
-    object_property_set(o, "light", "off");
-  }
   return true;
 }
 
