@@ -114,6 +114,21 @@ value* value_new_fmt(char* fmt, ...){
   return value_new(valbuf);
 }
 
+bool value_swap(value** dst, value* v){
+  if(!v) return false;
+  value* p=*dst;
+  *dst=v;
+  value_free(p);
+  return true;
+}
+
+bool value_swap_or_clear(value** dst, char* s){
+  if(s) return value_swap(dst, value_new(s));
+  value_free(*dst);
+  *dst=0;
+  return true;
+}
+
 value* value_ref(value* v) {
   if(!v) return 0;
   CRITICAL_SECTION_ENTER(cs);

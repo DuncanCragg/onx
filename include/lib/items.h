@@ -119,6 +119,8 @@ value*  value_new_fmt(char* fmt, ...);
 value*  value_ref(value* v);
 char*   value_string(value* v);
 bool    value_equal(value* v1, value* v2);
+bool    value_swap(value** dst, value* v);
+bool    value_swap_or_clear(value** dst, char* s);
 int32_t value_int32(value* v);
 bool    value_num_greater(value* v1, value* v2);
 bool    value_is(value* v, char* s);
