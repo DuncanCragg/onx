@@ -2790,8 +2790,6 @@ static bool persistence_loop() {
   return false;
 }
 
-/* Persist: unset is async, "sync" writes at once, a number N saves content
-   only when Ver is a multiple of N (and then writes at once). */
 static int32_t persist_every(object* o) {
   char* p=object_get_persist(o);
   if(!p) return 0;
@@ -2865,7 +2863,6 @@ static int persistence_write(object* o) {
                       (uint8_t*)persist_buf, (uint16_t)(len+1));
 }
 
-// a failed write stays dirty, so the next flush retries it
 static void persistence_write_now(object* o) {
   if(!objects_to_save || !persistence_mounted()) return;
   char* uid=value_string(o->uid);
