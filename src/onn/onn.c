@@ -2072,15 +2072,7 @@ void save_and_notify(object* o){
 
   if(!o || o->transaction || !o->published) return;
 
-  if(object_is_local(o)){
-    int32_t v = value_int32(o->version);
-    value* replacement=value_new_fmt("%ld", (long)v+1);
-    if(replacement){
-      value* previous=o->version;
-      o->version=replacement;
-      value_free(previous);
-    }
-  }
+  if(object_is_local(o)) value_swap(&o->version, value_inc(o->version, 1));
 
   persist_and_notify(o);
 }
@@ -2312,13 +2304,12 @@ object_transaction_result object_transaction(
 
   value* next_version=0;
   if(save_and_notify && object_is_local(n)){
-    int32_t version=value_int32(n->version);
-    if(version==INT32_MAX){
+    if(value_int32(n->version)==INT32_MAX){
       log_write("ONN transaction version overflow for %s\n", value_string(n->uid));
       transaction_shadow_discard(&shadow);
       return OBJECT_TRANSACTION_FAILED;
     }
-    next_version=value_new_fmt("%ld",(long)version+1);
+    next_version=value_inc(n->version, 1);
     if(!next_version){
       transaction_shadow_discard(&shadow);
       return OBJECT_TRANSACTION_FAILED;
@@ -2341,11 +2332,7 @@ object_transaction_result object_transaction(
 
   commit_transaction_notify_actions(n,transaction.notify_actions);
 
-  if(next_version){
-    value* previous_version=n->version;
-    n->version=next_version;
-    value_free(previous_version);
-  }
+  value_swap(&n->version, next_version);
   /* Subscription metadata is persisted whatever the Persist policy. Saving
      comes after the Ver update so an immediate write is current. */
   if(notifies_changed)     persistence_save(n,true);
@@ -2584,14 +2571,8 @@ static object* onn_get_from_cache(char* uid) {
   }
   if(object_is_local(o)){
     int32_t every=persist_every(o);
-    if(every){
-      int64_t ver=(int64_t)value_int32(o->version)+every;
-      value* next=value_new_fmt("%ld", (long)(ver>INT32_MAX? INT32_MAX: ver));
-      if(next){
-        value_free(o->version);
-        o->version=next;
-        persistence_write_now(o);
-      }
+    if(every && value_swap(&o->version, value_inc(o->version, every))){
+      persistence_write_now(o);
     }
     object_activate(o);
   }
