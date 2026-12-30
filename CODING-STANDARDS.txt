@@ -1,0 +1,53 @@
+
+Coding standards
+----------------
+
+--------------
+spaces either side of infix, such as + - ==
+--------------
+
+--------------
+"if(.." no space, not "if (.."
+--------------
+
+--------------
+if(){
+  single line
+}
+
+not
+
+if()
+  single line
+--------------
+
+void func(){
+}
+
+not
+
+void func()
+{
+}
+
+--------------
+
+don't chain side-effecting or action functions in an if():
+
+if(!do_this() || do_that() == BAD) error_case();
+
+instead
+
+if(!do_this()) error_case();
+if(do_that() == BAD) error_case();
+
+or accumulate a bool
+
+--------------
+
+--------------
+
+--------------
+--------------
+--------------
+
