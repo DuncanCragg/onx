@@ -129,6 +129,11 @@ bool value_swap_or_clear(value** dst, char* s){
   return true;
 }
 
+value* value_inc(value* v, int32_t inc) {
+  int64_t v1=(int64_t)value_int32(v) + inc;
+  return value_new_fmt("%ld", (long)(v1 > INT32_MAX? INT32_MAX: v1));
+}
+
 value* value_ref(value* v) {
   if(!v) return 0;
   CRITICAL_SECTION_ENTER(cs);
