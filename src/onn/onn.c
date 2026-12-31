@@ -208,29 +208,34 @@ bool object_is_remote_device(object* o){
 
 // ----------------------------------------------------------
 
+static bool object_ensure_owner(object* n, char* operation) {
+  char* uid=value_string(n->uid);
+  char* current_owner = object_get_owner(n);
+  if(current_owner && !is_uid(current_owner)) {
+    log_write("Cannot %s: object %s has invalid Owner UID %s\n",
+              operation, uid, current_owner);
+    return false;
+  }
+  if(current_owner) return true;
+  char* owner_uid = object_default_owner_uid(n);
+  if(!owner_uid) {
+    log_write("Cannot %s: no default Owner available for object %s\n",
+              operation, uid);
+    return false;
+  }
+  if(!object_set_owner(n, owner_uid)) {
+    log_write("Cannot %s: failed to set Owner %s for object %s\n",
+              operation, owner_uid, uid);
+    return false;
+  }
+  return true;
+}
+
 object* object_new_from(char* obj_text) {
   object* n=object_from_text(obj_text, false);
   if(!n) return 0;
-  if(object_is_local(n)) {
-    char* current_owner = object_get_owner(n);
-    if(current_owner && !is_uid(current_owner)) {
-      log_write("Cannot create local object %s: invalid Owner UID %s\n",
-                value_string(n->uid), current_owner);
-      goto err_return;
-    }
-    if(!current_owner) {
-      char* owner_uid = object_default_owner_uid(n);
-      if(!owner_uid) {
-        log_write("Cannot create local object %s: no default Owner available\n",
-                  value_string(n->uid));
-        goto err_return;
-      }
-      if(!object_set_owner(n, owner_uid)) {
-        log_write("Cannot create local object %s: failed to set Owner %s\n",
-                  value_string(n->uid), owner_uid);
-        goto err_return;
-      }
-    }
+  if(object_is_local(n) && !object_ensure_owner(n, "create local object")) {
+    goto err_return;
   }
   char* uid=value_string(n->uid);
   if(onn_get_from_cache(uid)){
@@ -286,18 +291,8 @@ bool object_publish(object* n){
   if(!n || n->published || n->transaction || n->live || list_size(n->devices)) {
     return false;
   }
-  char* current_owner = object_get_owner(n);
-  if(current_owner && !is_uid(current_owner)) {
+  if(!object_ensure_owner(n, "publish")) {
     return false;
-  }
-  if(!current_owner) {
-    char* owner_uid = object_default_owner_uid(n);
-    if(!owner_uid) {
-      return false;
-    }
-    if(!object_set_owner(n, owner_uid)) {
-      return false;
-    }
   }
   char* uid=value_string(n->uid);
   if(!uid || !*uid || onn_get_from_cache(uid)) return false;
