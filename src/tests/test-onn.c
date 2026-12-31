@@ -68,8 +68,8 @@ void test_object_set_up() {
   tests_assert(     !object_property(         nr, "type:1:"),           "cannot end in :" );
   tests_assert(     !object_property_is(      nr, "type:2:",  "uid"),   "cannot end in :" );
 
-  onn_set_evaluators("eval_default", evaluate_setup, 0);
-  object* n1=object_new("uid-1", "eval_default", "setup");
+  onn_set_evaluators("eval_test_setup", evaluate_setup, 0);
+  object* n1=object_new("uid-1", "eval_test_setup", "setup");
   // UID: uid-1  type: setup
   tests_assert(      n1,                                     "object_new created an object");
   char* local_device_owner = object_get_owner(onn_device_object);
@@ -112,7 +112,7 @@ void test_object_set_up() {
                     object_property_set(           n1, "state", "good");
   tests_assert(     !object_is_live(n1),                      "initial property edits do not activate an object");
 
-  object* n_data=object_new(0, "eval_default", "setup");
+  object* n_data=object_new(0, "eval_test_setup", "setup");
   tests_assert(      n_data!=0,                               "object for initial evaluator data is created");
   tests_assert(      object_activate_with_data(n_data,&activation_data_marker),
                      "activation can supply initial evaluator data");
@@ -355,7 +355,7 @@ void test_object_set_up() {
   tests_assert(     !object_property_key(     n1, ":", 0),          "key of 0th item is 0");
   tests_assert(     !object_property_val(     n1, ":", 0),          "val of 0th item is 0");
 
-  object* nv=object_new("uid-6", "eval_default", "varargs");
+  object* nv=object_new("uid-6", "eval_test_setup", "varargs");
   tests_assert(      object_property_set(     nv, "v", "x"),                  "can set val");
   tests_assert(      object_property_add(     nv, "v", "y"),                  "can add val");
   tests_assert(      object_property_set_list(nv, "v", "a", "b", 0),          "can set two vals using varargs");
@@ -374,7 +374,7 @@ void test_object_set_up() {
   tests_assert(      object_property_length(  nv, "x")==2,                    "property 'x' is a list of two");
   tests_assert(      object_property_is(      nv, "x:1", "(*)"),              "list items are correct");
   tests_assert(      object_property_is(      nv, "x:2", "[20]"),             "list items are correct");
-  // { UID: uid-6  Eval: eval_default  type: varargs  v: a b c d  w: e f  x: (*) [20] }
+  // { UID: uid-6  Eval: eval_test_setup  type: varargs  v: a b c d  w: e f  x: (*) [20] }
   tests_assert(      object_property_set_n(   nv, "w", 1, "E"),          "can set 1st el in list");
   tests_assert(      object_property_is(      nv, "w:1", "E"),           "list items are correct");
   tests_assert(      object_property_set_n(   nv, "v", 3, "C"),          "can set 3rd el in list");
@@ -396,7 +396,7 @@ void test_object_set_up() {
                          "deleting a missing nested index in a single value succeeds unchanged");
   tests_assert(     !object_property_get_n(   nv, "v", 2),               "can't get 2nd el in non-list");
   tests_assert(     !object_property(         nv, "v:2"),                "can't get 2nd el in non-list");
-  // { UID: uid-6 Eval: eval_default type: varargs v: d w: E f x: 10 20 }
+  // { UID: uid-6 Eval: eval_test_setup type: varargs v: d w: E f x: 10 20 }
 
   tests_assert(      object_activate(n1),                     "local object can be explicitly activated");
   tests_assert(      object_is_live(n1),                      "explicit activation enters the live phase");
@@ -1202,7 +1202,7 @@ void test_persistence() {
   tests_drain_onn();
 
   // not currently testing anything here REVISIT
-//object* nn=object_new("uid-n", "eval_default", "volatile");
+//object* nn=object_new("uid-n", "eval_test_setup", "volatile");
 //object_set_persist(nn, "1000");
 
   onn_set_evaluators("eval_persistence_timer", evaluate_persistence_timer, 0);
