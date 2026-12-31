@@ -46,6 +46,27 @@ NOT
 if(!do_this() || do_that() == BAD) error_case();
 --------------
 
+
+--------------
+I like similar code lines to be vertically-aligned so you can compare and contrast them,
+which often means introducing "redundant" spacing or extra newlines. For example
+
+if()
+else
+if()
+else
+if
+
+NOT
+
+if()
+else if()
+else if()
+
+.. because the if()s aren't vertically aligned so it's harder to compare their conditions.
+--------------
+
+
 --------------
 avoid comments in .c files, just .h files, where they should be /* .. */
 
