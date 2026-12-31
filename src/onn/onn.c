@@ -416,7 +416,7 @@ static object* object_from_text_internal(char* obj_text, bool need_uid_ver, bool
         owner=0;
         owned=true;
       }
-      if(!n){ log_write("Can't build object: %s\\n", uid? value_string(uid): "no uid"); return 0; }
+      if(!n){ log_write("Can't build object: %s\n", uid? value_string(uid): "no uid"); return 0; }
       if(!property_edit(n, key, val, LIST_EDIT_MODE_SET)) FREE_BREAK_1;
     }
     mem_freestr(key); key=0;
