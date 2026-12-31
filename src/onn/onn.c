@@ -398,22 +398,11 @@ static object* object_from_text_internal(char* obj_text, bool need_uid_ver, bool
     key=get_key(&p); if(!key) break; if(!*key) FREE_BREAK_1;
     val=get_val(&p); if(!val     ||     !*val) FREE_BREAK_1;
 
-    if(!strcmp(key,"Owner")) {
-      value* parsed_owner=value_new(val);
-      if(!parsed_owner) FREE_BREAK_1;
-      if(n) {
-        value_free(n->owner);
-        n->owner=parsed_owner;
-      }
-      else {
-        value_free(owner);
-        owner=parsed_owner;
-      }
-    }
-    else{
     if(!strcmp(key,"UID")) uid=value_new(val);
     else{
     if(!strcmp(key,"Ver")) version=value_new(val);
+    else{
+    if(!strcmp(key,"Owner")) owner=value_new(val);
     else{
     if(!strcmp(key,"Devices") && !devices) devices=mem_strdup(val);
     else{
@@ -439,6 +428,7 @@ static object* object_from_text_internal(char* obj_text, bool need_uid_ver, bool
       }
       if(!n){ log_write("Can't build object: %s\n", uid? value_string(uid): "no uid"); return 0; }
       if(!property_edit(n, key, val, LIST_EDIT_MODE_SET)) FREE_BREAK_1;
+    }
     }
     }
     }
