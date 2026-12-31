@@ -293,8 +293,10 @@ static bool change_rule_is_authorised(object* target, char* rulepath) {
   }
   char* request_owner = object_property(target, owner_path);
   char* target_owner = object_get_owner(target);
-  if(is_uid(request_owner) && is_uid(target_owner) &&
-     !strcmp(request_owner, target_owner)) {
+  if(!is_uid(request_owner) || !is_uid(target_owner)) {
+    return false;
+  }
+  if(!strcmp(request_owner, target_owner)) {
     return true;
   }
   return object_property_contains(target, "type", "changeable");
