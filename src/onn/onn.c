@@ -234,8 +234,10 @@ static bool object_ensure_owner(object* n, char* operation) {
 object* object_new_from(char* obj_text) {
   object* n=object_from_text(obj_text, false);
   if(!n) return 0;
-  if(object_is_local(n) && !object_ensure_owner(n, "create local object")) {
-    goto err_return;
+  if(object_is_local(n)) {
+    if(!object_ensure_owner(n, "create local object")) {
+      goto err_return;
+    }
   }
   char* uid=value_string(n->uid);
   if(onn_get_from_cache(uid)){
