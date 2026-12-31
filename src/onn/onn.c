@@ -2679,18 +2679,15 @@ static object* onn_get_from_cache(char* uid) {
   if(!persistence_get(uid, obj_text, MAX_OBJ_TEXT_LEN)) return 0;
 
   o=object_from_text_internal(obj_text, true, true);
-  bool owner_migrated = false;
-  if(o && object_is_local(o) && !object_get_owner(o)) {
-    char* owner_uid = object_default_owner_uid(o);
-    if(owner_uid) {
-      owner_migrated = object_set_owner(o, owner_uid);
-    }
+  if(o && object_is_local(o) && !is_uid(object_get_owner(o))) {
+    log_write("persisted local object %s has no valid Owner\n", uid);
+    object_free(o);
+    return 0;
   }
   if(!o || !add_to_cache(o)){
     object_free(o);
     return 0;
   }
-  if(owner_migrated) persistence_save(o, true);
   if(object_is_local(o)){
     int32_t every=persist_every(o);
     if(every && value_swap(&o->version, value_inc(o->version, every))){
@@ -2846,15 +2843,6 @@ static void keep_active_cb(const char* uid, void* ctx){
   if(!o){ log_write("keep_active: could not load %s\n", uid); return; }
   if(object_is_local_device_internal(o)) {
     onn_device_object = o;
-    for(int i=1; i<=properties_size(objects_cache); i++) {
-      object* cached = properties_get_n(objects_cache, i);
-      if(object_is_local(cached) && !object_get_owner(cached)) {
-        char* owner_uid = object_default_owner_uid(cached);
-        if(owner_uid) {
-          object_set_owner(cached, owner_uid);
-        }
-      }
-    }
   }
   set_to_notify(o->uid, 0, 0, 0);
 }
