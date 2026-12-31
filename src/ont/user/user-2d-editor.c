@@ -15,9 +15,6 @@ static bool message_edit_word(const char* word, uint16_t index, bool deleting) {
   if(!is_uid(uid)) {
     return false;
   }
-  if(!is_uid(local_owner)) {
-    return false;
-  }
   if(!object_path_is_owned_by(user(), "viewing", local_owner)) {
     return false;
   }
