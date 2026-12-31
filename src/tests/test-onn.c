@@ -74,8 +74,8 @@ void test_object_set_up() {
   tests_assert(      n1,                                     "object_new created an object");
   char* local_device_owner = object_get_owner(onn_device_object);
   tests_assert(is_uid(local_device_owner), "local device has an Owner identity");
-  tests_assert(object_is_owned_by(n1, local_device_owner),
-               "new local objects are owned by the local device");
+  tests_assert_equal(object_get_owner(n1), local_device_owner,
+                     "new local objects are owned by the local device");
   tests_assert_equal(object_property(n1, "Owner"), local_device_owner,
                      "Owner is exposed through ONN metadata access");
   bool owner_in_property_map=false;
