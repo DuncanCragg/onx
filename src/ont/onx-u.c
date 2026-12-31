@@ -169,10 +169,10 @@ void init_onx(){
     backlight =object_new(0, "eval_backlight", "light changeable");
     bcs       =object_new(0, "eval_changeable",  "bcs changeable");
     oclock    =object_new(0, "eval_clock",     "clock event");
-    watchface =object_new(0, "eval_changeable",  "watchface changeable");
-    home      =object_new(0, "eval_changeable",  "list changeable");
-    allobjects=object_new(0, "eval_changeable",  "list changeable");
-    inventory =object_new(0, "eval_changeable",  "list changeable");
+    watchface =object_new(0, "eval_changeable",  "watchface");
+    home      =object_new(0, "eval_changeable",  "list");
+    allobjects=object_new(0, "eval_changeable",  "list");
+    inventory =object_new(0, "eval_changeable",  "list");
     watch     =object_new(0, "eval_changeable", "watch");
     notes     =object_new(0, "eval_changeable", "para list changeable");
     para1     =object_new(0, "eval_para",      "para editable");
