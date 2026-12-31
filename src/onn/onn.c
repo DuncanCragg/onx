@@ -219,7 +219,11 @@ object* object_new_from(char* obj_text) {
     }
     if(!current_owner) {
       char* owner_uid = object_default_owner_uid(n);
-      if(!owner_uid || !object_set_owner(n, owner_uid)) {
+      if(!owner_uid) {
+        object_free(n);
+        return 0;
+      }
+      if(!object_set_owner(n, owner_uid)) {
         object_free(n);
         return 0;
       }
@@ -279,7 +283,11 @@ bool object_publish(object* n){
   }
   if(!current_owner) {
     char* owner_uid = object_default_owner_uid(n);
-    if(!owner_uid || !object_set_owner(n, owner_uid)) {
+    if(!owner_uid) {
+        object_free(n);
+        return 0;
+      }
+      if(!object_set_owner(n, owner_uid)) {
       return false;
     }
   }
