@@ -76,6 +76,8 @@ void test_object_set_up() {
   tests_assert(is_uid(local_device_owner), "local device has an Owner identity");
   tests_assert(object_is_owned_by(n1, local_device_owner),
                "new local objects are owned by the local device");
+  tests_assert_equal(object_property(n1, "Owner"), local_device_owner,
+                     "Owner is exposed through ONN metadata access");
   tests_assert_equal_num(object_property_set(n1, "Owner", "uid-other-owner"),
                          OBJECT_EDIT_FAILED,
                          "ordinary property writes cannot replace Owner");
@@ -802,7 +804,7 @@ void test_remote_object() {
   tests_assert(merge_target && object_is_live(merge_target),
                "parsed remote shells are live before receiving an update");
   if(merge_target){
-    char* update_text="UID: uid-merge-test Ver: 1 Devices: uid-x Notify: uid-observer-b uid-observer-c type: remote state: updated";
+    char* update_text="UID: uid-merge-test Ver: 1 Owner: uid-remote-owner Devices: uid-x Notify: uid-observer-b uid-observer-c type: remote state: updated";
     object* incoming=object_from_text(update_text,true);
     tests_assert(incoming!=0,"builds a newer remote object update");
     if(incoming){
@@ -813,6 +815,8 @@ void test_remote_object() {
                          "replaces the remote Devices metadata");
       tests_assert_equal(object_property(merge_target,"state"),"updated",
                          "replaces remote object properties");
+      tests_assert_equal(object_get_owner(merge_target),"uid-remote-owner",
+                         "updates the remote Owner metadata");
       tests_assert(object_is_live(merge_target),
                    "received remote updates leave their replica live");
       char merged_text[MAX_OBJ_TEXT_LEN];
@@ -883,10 +887,19 @@ void test_to_text() {
   object* n3=onn_test_get_object("uid-3");
   object* n4=onn_test_get_object("uid-4");
 
-  char* n1text="UID: uid-1 Ver: 45 Eval: eval_remote_notify_n1 Notify: uid-3 type: setup state: good mostly 1: a c 3: not ok 4: not ok 2: ok m8";
-  char* n2text="UID: uid-2 Ver: 7 Eval: eval_remote_notify_n2 Notify: uid-3 type: local-state state: better\\: n1: uid-1";
-  char* n3text="UID: uid-3 Ver: 10 Eval: eval_local_notify_n3 Notify: uid-3 uid-2 uid-4 type: local state n2: uid-2 self: uid-3 n*: uid-1 uid-2 uid-3 uid-4 uid-5 state: changed";
-  char* n4text="UID: uid-4 Ver: 322 Eval: eval_remote_notify_n4 Notify: uid-1 uid-2 type: remote state ab: m\\: :c:d\\: n n3: uid-3 x:y: a :z:q\\: b last: one state: good";
+  char n1text[512], n2text[512], n3text[512], n4text[512];
+  snprintf(n1text,sizeof(n1text),
+           "UID: uid-1 Ver: 45 Owner: %s Eval: eval_remote_notify_n1 Notify: uid-3 type: setup state: good mostly 1: a c 3: not ok 4: not ok 2: ok m8",
+           object_get_owner(n1));
+  snprintf(n2text,sizeof(n2text),
+           "UID: uid-2 Ver: 7 Owner: %s Eval: eval_remote_notify_n2 Notify: uid-3 type: local-state state: better\\: n1: uid-1",
+           object_get_owner(n2));
+  snprintf(n3text,sizeof(n3text),
+           "UID: uid-3 Ver: 10 Owner: %s Eval: eval_local_notify_n3 Notify: uid-3 uid-2 uid-4 type: local state n2: uid-2 self: uid-3 n*: uid-1 uid-2 uid-3 uid-4 uid-5 state: changed",
+           object_get_owner(n3));
+  snprintf(n4text,sizeof(n4text),
+           "UID: uid-4 Ver: 322 Owner: %s Eval: eval_remote_notify_n4 Notify: uid-1 uid-2 type: remote state ab: m\\: :c:d\\: n n3: uid-3 x:y: a :z:q\\: b last: one state: good",
+           object_get_owner(n4));
 
   tests_assert_equal(object_to_text(n1,textbuff,TEXTBUFFLEN,OBJECT_TO_TEXT_PERSIST), n1text, "converts uid-1 to correct text");
   tests_assert_equal(object_to_text(n2,textbuff,TEXTBUFFLEN,OBJECT_TO_TEXT_PERSIST), n2text, "converts uid-2 to correct text");
@@ -1017,8 +1030,12 @@ void test_from_text() {
   tests_assert_equal(property_values_small,"",
                      "insufficient property-values buffer remains empty");
 
-  char* totext="UID: uid-4 Ver: 321 Eval: eval_remote_notify_n4 Notify: uid-1 uid-2 type: remote state ab: m\\: :c:d\\: n n3: uid-3 x:y: a :z:q\\: b last: one";
-  tests_assert_equal(object_to_text(        n4,textbuff,TEXTBUFFLEN,OBJECT_TO_TEXT_PERSIST), totext, "gives same text back from reconstruction 1");
+  char totext[TEXTBUFFLEN];
+  snprintf(totext,sizeof(totext),
+           "UID: uid-4 Ver: 321 Owner: %s Eval: eval_remote_notify_n4 Notify: uid-1 uid-2 type: remote state ab: m\\: :c:d\\: n n3: uid-3 x:y: a :z:q\\: b last: one",
+           object_get_owner(n4));
+  tests_assert_equal(object_to_text(n4,textbuff,TEXTBUFFLEN,OBJECT_TO_TEXT_PERSIST), totext,
+                     "gives same text back from reconstruction 1");
 
   onn_set_evaluators("eval_remote_notify_n4", apply_test_property_update, 0);
   test_property_update n4_update={TEST_PROPERTY_UPDATE_TAG,1,
@@ -1050,7 +1067,9 @@ void test_from_text() {
   text="type: remote state n3: uid-3";
   object* nb=object_new_from(text);
   char* nbuid=object_property(nb, "UID");
-  char fulltext[256]; snprintf(fulltext, 256, "UID: %s Ver: 1 %s", nbuid, text);
+  char fulltext[256];
+  snprintf(fulltext, sizeof(fulltext), "UID: %s Ver: 1 Owner: %s %s",
+           nbuid, object_get_owner(nb), text);
   tests_assert_equal(object_to_text(nb,textbuff,TEXTBUFFLEN,OBJECT_TO_TEXT_PERSIST), fulltext, "gives same text back from reconstruction 3");
 
   text="type: messed up  : --";
@@ -1210,12 +1229,16 @@ void test_persistence() {
   tests_assert(restore_target!=0,"activation test object is created");
   if(!restore_target) return;
   char restore_uid[MAX_UID_LEN];
+  char restore_owner[MAX_UID_LEN];
   snprintf(restore_uid,sizeof(restore_uid),"%s",object_property(restore_target,"UID"));
+  snprintf(restore_owner,sizeof(restore_owner),"%s",object_get_owner(restore_target));
   onn_persist_flush();
   onn_un_cache(restore_uid);
   onn_persist_reload();
   restore_target=onn_test_get_object(restore_uid);
   tests_assert(restore_target!=0,"activation test object reloads from persistence");
+  tests_assert_equal(object_get_owner(restore_target),restore_owner,
+                     "Owner is restored from persistence");
   tests_assert(object_is_live(restore_target),
                "loading from persistence activates the object automatically");
   tests_drain_onn();
