@@ -280,10 +280,8 @@ static bool metadata_condition_matches(object* target, char* rulepath,
 static bool rule_is_change_rule(object* target, char* rulepath) {
   char typepath[MAX_PATH_LEN];
   snprintf(typepath, sizeof(typepath), "%stype", rulepath);
-  if(!object_property_contains(target, typepath, "change")) {
-    return false;
-  }
-  return object_property_contains(target, typepath, "rule");
+  return object_property_contains(target, typepath, "change") &&
+         object_property_contains(target, typepath, "rule");
 }
 
 static bool change_rule_is_authorised(object* target, char* rulepath) {
