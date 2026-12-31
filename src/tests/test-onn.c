@@ -78,6 +78,13 @@ void test_object_set_up() {
                "new local objects are owned by the local device");
   tests_assert_equal(object_property(n1, "Owner"), local_device_owner,
                      "Owner is exposed through ONN metadata access");
+  bool owner_in_property_map=false;
+  for(uint16_t i=1; i<=object_property_size(n1, ":"); i++){
+    char* key=object_property_key(n1, ":", i);
+    if(key && !strcmp(key,"Owner")) owner_in_property_map=true;
+  }
+  tests_assert(!owner_in_property_map,
+               "Owner is stored outside the ordinary property map");
   tests_assert_equal_num(object_property_set(n1, "Owner", "uid-other-owner"),
                          OBJECT_EDIT_FAILED,
                          "ordinary property writes cannot replace Owner");
@@ -996,6 +1003,13 @@ void test_from_text() {
   if(!n4) return;
   tests_assert(!object_is_live(n4),
                "locally parsed text remains in construction until activated");
+
+  object* late_owner=object_from_text(
+    "UID: uid-late-owner Ver: 1 type: test Owner: uid-owner-late",true);
+  tests_assert(late_owner!=0,"parses Owner after ordinary properties");
+  tests_assert_equal(object_get_owner(late_owner),"uid-owner-late",
+                     "late Owner metadata is retained outside the property map");
+  object_free(late_owner);
 
   tests_assert_equal(    object_property(         n4, "UID"), "uid-4",     "object_new_from parses uid");
   tests_assert_equal_num(object_property_int32(   n4, "Ver"), 321,         "object_new_from parses version");
