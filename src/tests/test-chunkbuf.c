@@ -12,11 +12,11 @@ void run_chunkbuf_tests(){
 
   log_write("-------- chunkbuf tests ---------\n");
 
-  chunkbuf* wside = chunkbuf_new(130+20*4+22, true);
-  chunkbuf* rside = chunkbuf_new(130+20*4+22, true);
+  chunkbuf* wside = chunkbuf_new(132+20*4+22, true);
+  chunkbuf* rside = chunkbuf_new(132+20*4+22, true);
 
   // this exact string has a checksum that's \n
-  #define CHKSUM_IS_NL "UID: uid-cb3c-ae72-bf87-7c00 Ver: 2 Devices: uid-c124-447c-ad00-e529 Notify: uid-5cef-4db6-79f0-0197 type: editable light light: off"
+  #define CHKSUM_IS_NL "UID: uid-cb3c-ae72-bf87-7c!< Ver: 2 Devices: uid-c124-447c-ad00-e529 Notify: uid-5cef-4db6-79f0-0197 type: changeable light light: off"
   tests_assert(chunkbuf_writable(wside, strlen(CHKSUM_IS_NL), '\n'), "wside writable");
   chunkbuf_write(wside, CHKSUM_IS_NL, strlen(CHKSUM_IS_NL), '\n');
 
@@ -39,7 +39,7 @@ void run_chunkbuf_tests(){
 
   for(int i=0; ; i++){
     char pkt[7];
-    int n=218-i*7;
+    int n=220-i*7;
     if(n>0) tests_assert_equal_num(chunkbuf_readable(wside, -1), n, "wside readable");
     int16_t rn = chunkbuf_read(wside, pkt, 7, -1);
   ; if(!rn) break;
@@ -54,13 +54,13 @@ void run_chunkbuf_tests(){
   log_write("-------- chunkbuf transferred ---\n");
 
   for(int l=1; ; l++){
-    char line[134];
+    char line[136];
     uint16_t rd = chunkbuf_readable(rside, '\n');
   ; if(!rd) break;
-    tests_assert_equal_num(rd, l==1? 134: l==3? 14: 21, "---- rside readable (wrong when pkt lost)");
+    tests_assert_equal_num(rd, l==1? 136: l==3? 14: 21, "---- rside readable (wrong when pkt lost)");
     int16_t rn = chunkbuf_read(rside, line, sizeof(line), '\n');
     log_write("rn=%d line: \"%s\" len: %d\n", rn, line, strlen(line));
-    if(l==1) tests_assert_equal_num(rn, 132, "first line is 132 long");
+    if(l==1) tests_assert_equal_num(rn, 134, "first line is 132 long");
     else
     if(l==3) tests_assert_equal_num(rn, CHUNKBUF_ERR_CHECKSUM_FAILED,  "line corrupt");
     else

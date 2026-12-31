@@ -65,7 +65,7 @@ value* value_new(char* val) {
 #if defined(DO_LOG_VALUE_REFS)
     if(ours->refs == 33 && strcmp(val,"1")
                        && strncmp(val,"uid-",4)
-                       && strcmp(val,"editable") // static candidates
+                       && strcmp(val,"editable") && strcmp(val,"changeable") // static candidates
                        && !strchr(val, ' ')){
       log_write("VREF! #%d %s\n", ours->refs, ours->val);
     }

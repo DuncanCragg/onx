@@ -32,6 +32,10 @@ bool evaluate_setup(object* n1, void* d) {
   return true;
 }
 
+static bool set_owner_in_transaction(object* shadow, void* context) {
+  return object_property_set(shadow, "Owner", (char*)context) != OBJECT_EDIT_FAILED;
+}
+
 void test_object_set_up() {
 
   object* nr=object_new(0, 0, "random uid");
@@ -58,11 +62,30 @@ void test_object_set_up() {
   object* n1=object_new("uid-1", "eval_default", "setup");
   // UID: uid-1  type: setup
   tests_assert(      n1,                                     "object_new created an object");
+  char* local_device_owner=object_get_owner(onn_device_object);
+  tests_assert(is_uid(local_device_owner), "local device has an Owner identity");
+  tests_assert(object_is_owned_by(n1, local_device_owner),
+               "new local objects are owned by the local device");
+  tests_assert_equal_num(object_property_set(n1, "Owner", "uid-other-owner"),
+                         OBJECT_EDIT_FAILED,
+                         "ordinary property writes cannot replace Owner");
+  tests_assert_equal_num(object_transaction(n1, set_owner_in_transaction,
+                                             "uid-other-owner"),
+                         OBJECT_TRANSACTION_FAILED,
+                         "evaluator transactions cannot change Owner");
   tests_assert(     !object_is_live(n1),                      "new local object starts in construction state");
   tests_assert(      onn_test_get_object("uid-1")==n1,        "onn_test_get_object can find uid-1");
   tests_assert(     !onn_test_get_object("uid-2"),            "onn_test_get_object can't find uid-2");
 
   tests_assert(      object_property_is(    n1, "UID", "uid-1"),  "object_new saves uid as a (virtual) property");
+  char owner_text[MAX_OBJ_TEXT_LEN];
+  object_to_text(n1, owner_text, sizeof(owner_text), OBJECT_TO_TEXT_NETWORK);
+  object* owner_replica=object_from_text(owner_text, true);
+  tests_assert(owner_replica && object_is_remote(owner_replica),
+               "network text retains the object's remote host metadata");
+  tests_assert_equal(object_get_owner(owner_replica), local_device_owner,
+                     "Owner is retained in the network representation");
+  object_free(owner_replica);
   tests_assert_equal(object_property(       n1, "type"), "setup",   "object_property returns 'type'" );
   tests_assert(      object_property_is(    n1, "type",  "setup"),  "object_property_is says 'type' is 'setup'");
   tests_assert_equal_num(object_property_length(n1, "type"), 1,     "property 'type' is a single value");

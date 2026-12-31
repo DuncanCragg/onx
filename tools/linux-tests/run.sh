@@ -49,7 +49,7 @@ cc "${CFLAGS[@]}" \
   "$ROOT/src/tests/test-helpers.c" \
   "$ROOT/src/ont/para-evaluators.c" \
   "$ROOT/src/ont/para-merge.c" \
-  "$ROOT/src/ont/user/user-2d-edit.c" \
+  "$ROOT/src/ont/user/user-2d-change.c" \
   "$ROOT/src/ont/user/user-2d-para-edit.c" \
   "$ROOT/src/ont/user/responses.c" \
   "$ROOT/src/tests/test-rules.c" \

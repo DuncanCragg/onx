@@ -191,18 +191,18 @@ bool get_or_make_response_path(object* root,
                                 char* path,
                                 size_t path_size);
 
-// -------------------- user-2d-edit.c --------------------
+// -------------------- user-2d-change.c --------------------
 //
 // Generic object edits: pass the root object and a linked path to the target.
 // These create typed ONR edit rules guarded by uid-match/ver-match. Reading
 // the target UID and version through the path establishes the normal observation.
-void edit_set(         object* root, char* target_path, char* target_type, char* key,                 char* val);
-void edit_set_int(     object* root, char* target_path, char* target_type, char* key,                 int   val);
-void edit_list_prepend(object* root, char* target_path, char* target_type, char* key,                 char* val);
-void edit_list_append( object* root, char* target_path, char* target_type, char* key,                 char* val);
-void edit_list_insert( object* root, char* target_path, char* target_type, char* key, uint16_t index, char* val);
-void edit_delete_at(   object* root, char* target_path, char* target_type, char* key, uint16_t index);
-void edit_delete_this( object* root, char* target_path, char* target_type, char* key, uint16_t index, char* val);
+void change_set(         object* root, char* target_path, char* target_type, char* key,                 char* val);
+void change_set_int(     object* root, char* target_path, char* target_type, char* key,                 int   val);
+void change_list_prepend(object* root, char* target_path, char* target_type, char* key,                 char* val);
+void change_list_append( object* root, char* target_path, char* target_type, char* key,                 char* val);
+void change_list_insert( object* root, char* target_path, char* target_type, char* key, uint16_t index, char* val);
+void change_delete_at(   object* root, char* target_path, char* target_type, char* key, uint16_t index);
+void change_delete_this( object* root, char* target_path, char* target_type, char* key, uint16_t index, char* val);
 
 // ------------------- user-2d-para-edit.c ----------------------------
 //

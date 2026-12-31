@@ -58,7 +58,7 @@ idf_component_register(
     "../../../../ont/user/user-2d-draw-small.c"
     "../../../../ont/user/user-2d-draw-watch.c"
     "../../../../ont/user/user-2d-draw.c"
-    "../../../../ont/user/user-2d-edit.c"
+    "../../../../ont/user/user-2d-change.c"
     "../../../../ont/user/user-2d-para-edit.c"
     "../../../../ont/user/user-2d-widgets.c"
 

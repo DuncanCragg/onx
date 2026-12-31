@@ -21,14 +21,14 @@ static bool message_edit_word(const char* word, uint16_t index, bool deleting){
     if(!index || index > count) return false;
     char* current = object_pathpair_get_n(user(), "viewing", "text", index);
     if(!current || strcmp(current, word)) return false;
-    edit_delete_this(user(), "viewing", "message", "text", index, (char*)word);
+    change_delete_this(user(), "viewing", "message", "text", index, (char*)word);
   }
   else if(index > count){
-    edit_list_append(user(), "viewing", "message", "text", (char*)word);
+    change_list_append(user(), "viewing", "message", "text", (char*)word);
   }
   else{
     if(!index) return false;
-    edit_list_insert(user(), "viewing", "message", "text", index, (char*)word);
+    change_list_insert(user(), "viewing", "message", "text", index, (char*)word);
   }
 
   return true;
@@ -41,7 +41,7 @@ bool editor_commit(void){
   if(e->title){
     char* target_type = is_a("viewing", "chat group")?
                         "chat group": object_property_get_n(user(), "viewing:type", 1);
-    edit_set(user(), "viewing", target_type, "title", e->word);
+    change_set(user(), "viewing", target_type, "title", e->word);
     e->title = false;
   }
   else if(editor_is_message()){

@@ -102,6 +102,11 @@ bool object_is_live(object* n);
 /** Set or clear the local evaluator callback without queuing an evaluation. */
 void object_set_evaluator(object* n, char* evaluator);
 
+/** Read an object's immutable Owner UID and compare direct or linked objects. */
+char* object_get_owner(object* n);
+bool object_is_owned_by(object* n, char* owner_uid);
+bool object_path_is_owned_by(object* root, char* path, char* owner_uid);
+
 /** Assign immutable, persisted local ownership to an evaluator-less local helper.
     Sub-Of is excluded from network serialisation. */
 bool object_set_sub_of(object* n, char* owner_uid);

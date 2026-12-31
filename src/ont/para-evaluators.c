@@ -7,14 +7,21 @@
 #include "para-merge.h"
 
 
-static bool para_intent_targets(object* o) {
+static bool para_edit_targets(object* o) {
   char* uid = object_property(o, "UID");
   char* target_uid = object_property(o, "Alerted:target-uid");
   return uid && target_uid && !strcmp(uid, target_uid) &&
          object_property_contains(o, "type", "para") &&
          object_property_contains(o, "Alerted:type", "para") &&
-         object_property_contains(o, "Alerted:type", "edit") &&
-         object_property_contains(o, "Alerted:type", "intent");
+         object_property_contains(o, "Alerted:type", "edit");
+}
+
+static bool para_edit_is_authorised(object* o) {
+  char* target_owner=object_get_owner(o);
+  char* request_owner=object_property(o, "Alerted:Owner");
+  if(is_uid(target_owner) && is_uid(request_owner) &&
+     !strcmp(target_owner, request_owner)) return true;
+  return object_property_contains(o, "type", "editable");
 }
 
 /* Apply a notifying paragraph intent to the locally owned paragraph. ONN
@@ -31,7 +38,8 @@ static bool para_intent_targets(object* o) {
    evaluator's transaction. */
 bool evaluate_para_requests(object* o, void* d) {
   (void)d;
-  if(!o || !para_intent_targets(o)) return true;
+  if(!o || !para_edit_targets(o)) return true;
+  if(!para_edit_is_authorised(o)) return true;
 
   /* Alerted is ONN's reference to the object that raised this evaluation.
      Read the intent through that path rather than resolving its UID via cache. */

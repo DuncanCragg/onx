@@ -58,7 +58,10 @@ void draw_bcs(char* path, uint16_t g2d_node) {
   int16_t c_so = g2d_slider_offset_of(&page.c_slider, colour);
   int16_t s_so = g2d_slider_offset_of(&page.s_slider, softness);
 
-  if(object_pathpair_contains(user(), path, "type", "editable")){
+  char* local_owner=object_get_owner(onn_device_object);
+  bool can_change=object_path_is_owned_by(user(), path, local_owner) ||
+                  object_pathpair_contains(user(), path, "type", "changeable");
+  if(can_change){
     g2d_slider_sync(&page.b_slider, brightness);
     g2d_slider_sync(&page.c_slider, colour);
     g2d_slider_sync(&page.s_slider, softness);

@@ -7,12 +7,12 @@
 #define EDIT_KEYPATH_LEN 48
 #define EDIT_RULE_LEN 256
 
-static bool edit_keypath(char* out, const char* key, uint16_t index) {
+static bool change_keypath(char* out, const char* key, uint16_t index) {
   return index? snprintf_ok(out, EDIT_KEYPATH_LEN, "%s\\:%u", key, index):
                 snprintf_ok(out, EDIT_KEYPATH_LEN, "%s", key);
 }
 
-static bool edit_escape_tokens(const char* in, char* out, size_t size) {
+static bool change_escape_tokens(const char* in, char* out, size_t size) {
   char tmp[EDIT_RULE_LEN];
   if(!snprintf_ok(tmp, sizeof(tmp), "%s", in)) return false;
   out[0] = 0;
@@ -28,12 +28,12 @@ static bool edit_escape_tokens(const char* in, char* out, size_t size) {
   return true;
 }
 
-static bool generic_edit_rule_type(const char* target_type,
+static bool generic_change_rule_type(const char* target_type,
                                    char* out, size_t out_size) {
   /* The caller supplies the target's semantic type tokens. The ONR matcher
      treats the rule's type tokens as a subset of the target's type tokens. */
   return target_type && *target_type &&
-         snprintf_ok(out, out_size, "%s edit rule", target_type);
+         snprintf_ok(out, out_size, "%s change rule", target_type);
 }
 
 typedef struct {
@@ -42,12 +42,12 @@ typedef struct {
   char* version;
   char* keypath;
   char* operation;
-} generic_edit_update;
+} generic_change_update;
 
 /* The rule is a helper owned by this UI evaluator. Update its complete request
    atomically rather than generating a series of live-object writes. */
-static bool update_generic_edit_request(object* shadow, void* context) {
-  const generic_edit_update* update = context;
+static bool update_generic_change_request(object* shadow, void* context) {
+  const generic_change_update* update = context;
   if(!object_property_set(shadow, "type", update->type)) return false;
   if(!object_property_set(shadow, "uid-match", update->target_uid)) return false;
   if(!object_property_set(shadow, "ver-match", update->version)) return false;
@@ -73,7 +73,7 @@ static bool edit_target_details(object* root, char* target_path,
   }
 
   /* The link value gives us the UID without observing the target.
-     Reading Ver below establishes the observation needed by the edit rule. */
+     Reading Ver below establishes the observation needed by the change rule. */
   *target_uid = object_property(root, target_path);
   if(!is_uid(*target_uid)) return false;
 
@@ -81,7 +81,7 @@ static bool edit_target_details(object* root, char* target_path,
   return *target_version != 0;
 }
 
-static void submit_generic_edit(object* root, char* target_path,
+static void submit_generic_change(object* root, char* target_path,
                                 const char* target_type,
                                 char* keypath, char* operation) {
   char* target_uid = 0;
@@ -89,76 +89,76 @@ static void submit_generic_edit(object* root, char* target_path,
   if(!edit_target_details(root, target_path, &target_uid, &version)) return;
 
   char type[EDIT_KEYPATH_LEN];
-  if(!generic_edit_rule_type(target_type, type, sizeof(type))) return;
+  if(!generic_change_rule_type(target_type, type, sizeof(type))) return;
 
   char request_path[MAX_PATH_LEN];
-  if(!get_or_make_response_path(root,target_uid,"edit-rule-",type,true,
+  if(!get_or_make_response_path(root,target_uid,"change-rule-",type,true,
                                 request_path,sizeof(request_path))) return;
 
-  generic_edit_update update = { type, target_uid, version, keypath, operation };
+  generic_change_update update = { type, target_uid, version, keypath, operation };
   (void)object_transaction_linked(root,request_path,
-                                  update_generic_edit_request,&update);
+                                  update_generic_change_request,&update);
 }
 
-void edit_set(object* root, char* target_path, char* target_type,
+void change_set(object* root, char* target_path, char* target_type,
               char* key, char* val) {
   if(!root || !target_path || !target_type || !key || !val) return;
   char escaped[EDIT_RULE_LEN], rule[EDIT_RULE_LEN];
-  if(!edit_escape_tokens(val, escaped, sizeof(escaped))) return;
+  if(!change_escape_tokens(val, escaped, sizeof(escaped))) return;
   if(!snprintf_ok(rule, sizeof(rule), "=> %s", escaped)) return;
-  submit_generic_edit(root, target_path, target_type, key, rule);
+  submit_generic_change(root, target_path, target_type, key, rule);
 }
 
-void edit_set_int(object* root, char* target_path, char* target_type,
+void change_set_int(object* root, char* target_path, char* target_type,
                   char* key, int val) {
   char number[16];
   snprintf(number, sizeof(number), "%d", val);
-  edit_set(root, target_path, target_type, key, number);
+  change_set(root, target_path, target_type, key, number);
 }
 
-void edit_list_prepend(object* root, char* target_path,
+void change_list_prepend(object* root, char* target_path,
                        char* target_type, char* key, char* val) {
   if(!root || !target_path || !target_type || !key || !val) return;
   char escaped[EDIT_RULE_LEN], rule[EDIT_RULE_LEN];
-  if(!edit_escape_tokens(val, escaped, sizeof(escaped))) return;
+  if(!change_escape_tokens(val, escaped, sizeof(escaped))) return;
   if(!snprintf_ok(rule, sizeof(rule), "=> %s @.", escaped)) return;
-  submit_generic_edit(root, target_path, target_type, key, rule);
+  submit_generic_change(root, target_path, target_type, key, rule);
 }
 
-void edit_list_append(object* root, char* target_path,
+void change_list_append(object* root, char* target_path,
                       char* target_type, char* key, char* val) {
   if(!root || !target_path || !target_type || !key || !val) return;
   char escaped[EDIT_RULE_LEN], rule[EDIT_RULE_LEN];
-  if(!edit_escape_tokens(val, escaped, sizeof(escaped))) return;
+  if(!change_escape_tokens(val, escaped, sizeof(escaped))) return;
   if(!snprintf_ok(rule, sizeof(rule), "=> @. %s", escaped)) return;
-  submit_generic_edit(root, target_path, target_type, key, rule);
+  submit_generic_change(root, target_path, target_type, key, rule);
 }
 
-void edit_list_insert(object* root, char* target_path,
+void change_list_insert(object* root, char* target_path,
                       char* target_type, char* key, uint16_t index, char* val) {
   if(!root || !target_path || !target_type || !key || !val) return;
   char escaped[EDIT_RULE_LEN], rule[EDIT_RULE_LEN], keypath[EDIT_KEYPATH_LEN];
-  if(!edit_escape_tokens(val, escaped, sizeof(escaped))) return;
+  if(!change_escape_tokens(val, escaped, sizeof(escaped))) return;
   if(!snprintf_ok(rule, sizeof(rule), "=> %s @.", escaped)) return;
-  if(!edit_keypath(keypath, key, index)) return;
-  submit_generic_edit(root, target_path, target_type, keypath, rule);
+  if(!change_keypath(keypath, key, index)) return;
+  submit_generic_change(root, target_path, target_type, keypath, rule);
 }
 
-void edit_delete_at(object* root, char* target_path,
+void change_delete_at(object* root, char* target_path,
                     char* target_type, char* key, uint16_t index) {
   if(!root || !target_path || !target_type || !key) return;
   char keypath[EDIT_KEYPATH_LEN];
-  if(!edit_keypath(keypath, key, index)) return;
-  submit_generic_edit(root, target_path, target_type, keypath, "=>");
+  if(!change_keypath(keypath, key, index)) return;
+  submit_generic_change(root, target_path, target_type, keypath, "=>");
 }
 
-void edit_delete_this(object* root, char* target_path,
+void change_delete_this(object* root, char* target_path,
                       char* target_type, char* key, uint16_t index, char* val){
   if(!root || !target_path || !target_type || !key || !val) return;
   char escaped[EDIT_RULE_LEN], rule[EDIT_RULE_LEN], keypath[EDIT_KEYPATH_LEN];
-  if(!edit_escape_tokens(val, escaped, sizeof(escaped))) return;
+  if(!change_escape_tokens(val, escaped, sizeof(escaped))) return;
   if(!snprintf_ok(rule, sizeof(rule), "%s =>", escaped)) return;
-  if(!edit_keypath(keypath, key, index)) return;
-  submit_generic_edit(root, target_path, target_type, keypath, rule);
+  if(!change_keypath(keypath, key, index)) return;
+  submit_generic_change(root, target_path, target_type, keypath, rule);
 }
 
