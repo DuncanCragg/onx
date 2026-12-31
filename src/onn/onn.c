@@ -1359,7 +1359,8 @@ static object_edit_result replace_property_item(object* n, char* key, item* repl
    The copied item owns its own references and independent list storage. */
 object_edit_result object_property_copy(object* n, char* source_path, char* destination_path){
   char key[MAX_PATH_LEN];
-  if(!n || !source_path || !direct_property_key(destination_path,key,sizeof(key))){
+  if(!n || !source_path || owner_metadata_path(destination_path) ||
+     !direct_property_key(destination_path,key,sizeof(key))){
     return OBJECT_EDIT_FAILED;
   }
   if(!object_mutation_allowed(n)){
@@ -1381,7 +1382,8 @@ object_edit_result object_property_copy(object* n, char* source_path, char* dest
 object_edit_result object_property_set_values(object* n, char* path,
                                               const char* const values[], size_t count){
   char key[MAX_PATH_LEN];
-  if(!n || !direct_property_key(path,key,sizeof(key)) || (count && !values)){
+  if(!n || owner_metadata_path(path) ||
+     !direct_property_key(path,key,sizeof(key)) || (count && !values)){
     return OBJECT_EDIT_FAILED;
   }
   if(!object_mutation_allowed(n)){
