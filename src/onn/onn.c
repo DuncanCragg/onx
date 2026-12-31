@@ -609,14 +609,6 @@ char* object_get_owner(object* n) {
   return value_string(n? n->owner: 0);
 }
 
-bool object_is_owned_by(object* n, char* owner_uid) {
-  if(!n || !is_uid(owner_uid)) {
-    return false;
-  }
-  char* actual = object_get_owner(n);
-  return actual && !strcmp(actual, owner_uid);
-}
-
 bool object_path_is_owned_by(object* root, char* path, char* owner_uid) {
   if(!root || !path || !*path || !is_uid(owner_uid)) {
     return false;
