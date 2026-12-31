@@ -102,7 +102,7 @@ bool object_is_live(object* n);
 /** Set or clear the local evaluator callback without queuing an evaluation. */
 void object_set_evaluator(object* n, char* evaluator);
 
-/** Read an object's immutable Owner UID. */
+/** Read an object's immutable Owner UID, or null if it is absent or invalid. */
 char* object_get_owner(object* n);
 
 /** Compare the Owner of the object reached through a linked path. */
