@@ -114,11 +114,6 @@ bool evaluate_user(object* usr, void* d) {
   return evaluate_user_2d(usr, d);
 }
 
-bool evaluate_default(object* obj, void* d) {
-  log_write("evaluate_default d=%p\n", d);
-  return true;
-}
-
 void init_onx(){
 
   log_write("Starting ONX.....\n");
@@ -127,7 +122,6 @@ void init_onx(){
   magic3_io_evaluators_init();
 #endif
 
-  onn_set_evaluators("eval_default",   evaluate_onr_rule, evaluate_default, 0);
   onn_set_evaluators("eval_changeable",  evaluate_onr_rule, 0);
   onn_set_evaluators("eval_clock",     evaluate_clock_sync_logic, evaluate_clock_logic, 0);
   onn_set_evaluators("eval_user",      evaluate_user, 0);
@@ -179,8 +173,8 @@ void init_onx(){
     home      =object_new(0, "eval_changeable",  "list changeable");
     allobjects=object_new(0, "eval_changeable",  "list changeable");
     inventory =object_new(0, "eval_changeable",  "list changeable");
-    watch     =object_new(0, "eval_default",   "watch");
-    notes     =object_new(0, "eval_default",   "para list changeable");
+    watch     =object_new(0, "eval_changeable", "watch");
+    notes     =object_new(0, "eval_changeable", "para list changeable");
     para1     =object_new(0, "eval_para",      "para editable");
     para2     =object_new(0, "eval_para",      "para editable");
     chatgroup =object_new(0, "eval_changeable",  "chat group changeable");
