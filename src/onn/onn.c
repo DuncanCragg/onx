@@ -213,30 +213,24 @@ object* object_new_from(char* obj_text) {
   if(!n) return 0;
   if(object_is_local(n)) {
     char* current_owner = object_get_owner(n);
-    if(current_owner && !is_uid(current_owner)) {
-      object_free(n);
-      return 0;
-    }
+    if(current_owner && !is_uid(current_owner)) goto err_return;
     if(!current_owner) {
       char* owner_uid = object_default_owner_uid(n);
-      if(!owner_uid) {
-        object_free(n);
-        return 0;
-      }
-      if(!object_set_owner(n, owner_uid)) {
-        object_free(n);
-        return 0;
-      }
+      if(!owner_uid) goto err_return;
+      if(!object_set_owner(n, owner_uid)) goto err_return;
     }
   }
   char* uid=value_string(n->uid);
   if(onn_get_from_cache(uid)){
     log_write("Attempt to create an object with UID %s that already exists\n", uid);
-    object_free(n);
-    return 0;
+    goto err_return;
   }
-  if(!add_to_cache_and_persist(n)){ object_free(n); return 0; }
+  if(!add_to_cache_and_persist(n)) goto err_return;
   return n;
+
+err_return:
+  object_free(n);
+  return 0;
 }
 
 static object* object_new_with_uid(value* uid, char* evaluator, char* type) {
