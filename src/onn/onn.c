@@ -211,11 +211,6 @@ bool object_is_remote_device(object* o){
 static bool object_ensure_owner(object* n, char* operation) {
   char* uid=value_string(n->uid);
   char* current_owner = object_get_owner(n);
-  if(current_owner && !is_uid(current_owner)) {
-    log_write("Cannot %s: object %s has invalid Owner UID %s\n",
-              operation, uid, current_owner);
-    return false;
-  }
   if(current_owner) return true;
   char* owner_uid = object_default_owner_uid(n);
   if(!owner_uid) {
@@ -606,7 +601,8 @@ static bool object_set_owner(object* n, char* owner_uid) {
 }
 
 char* object_get_owner(object* n) {
-  return value_string(n? n->owner: 0);
+  char* owner_uid=value_string(n? n->owner: 0);
+  return is_uid(owner_uid)? owner_uid: 0;
 }
 
 bool object_path_is_owned_by(object* o, char* path, char* owner_uid) {
@@ -617,8 +613,7 @@ bool object_path_is_owned_by(object* o, char* path, char* owner_uid) {
 static char* object_default_owner_uid(object* n) {
   if(n && n->sub_of) {
     object* parent = onn_get_from_cache(value_string(n->sub_of));
-    char* parent_owner = object_get_owner(parent);
-    return is_uid(parent_owner)? parent_owner: 0;
+    return object_get_owner(parent);
   }
   if(onn_device_object) {
     return value_string(onn_device_object->uid);
@@ -638,9 +633,6 @@ bool object_set_sub_of(object* n, char* parent_uid) {
     return false;
   }
   char* parent_owner = object_get_owner(parent);
-  if(!is_uid(parent_owner)) {
-    return false;
-  }
   if(!object_set_owner(n, parent_owner)) {
     return false;
   }
@@ -2660,7 +2652,7 @@ static object* onn_get_from_cache(char* uid) {
   if(!persistence_get(uid, obj_text, MAX_OBJ_TEXT_LEN)) return 0;
 
   o=object_from_text_internal(obj_text, true, true);
-  if(o && object_is_local(o) && !is_uid(object_get_owner(o))) {
+  if(o && object_is_local(o) && !object_get_owner(o)) {
     log_write("persisted local object %s has no valid Owner\n", uid);
     object_free(o);
     return 0;
