@@ -214,19 +214,19 @@ object* object_new_from(char* obj_text) {
   if(object_is_local(n)) {
     char* current_owner = object_get_owner(n);
     if(current_owner && !is_uid(current_owner)) {
-      log_write("Cannot create local object %s: invalid Owner UID %s\\n",
+      log_write("Cannot create local object %s: invalid Owner UID %s\n",
                 value_string(n->uid), current_owner);
       goto err_return;
     }
     if(!current_owner) {
       char* owner_uid = object_default_owner_uid(n);
       if(!owner_uid) {
-        log_write("Cannot create local object %s: no default Owner available\\n",
+        log_write("Cannot create local object %s: no default Owner available\n",
                   value_string(n->uid));
         goto err_return;
       }
       if(!object_set_owner(n, owner_uid)) {
-        log_write("Cannot create local object %s: failed to set Owner %s\\n",
+        log_write("Cannot create local object %s: failed to set Owner %s\n",
                   value_string(n->uid), owner_uid);
         goto err_return;
       }
@@ -234,11 +234,11 @@ object* object_new_from(char* obj_text) {
   }
   char* uid=value_string(n->uid);
   if(onn_get_from_cache(uid)){
-    log_write("Attempt to create an object with UID %s that already exists\\n", uid);
+    log_write("Attempt to create an object with UID %s that already exists\n", uid);
     goto err_return;
   }
   if(!add_to_cache_and_persist(n)) {
-    log_write("Cannot create object %s: failed to add it to the ONN cache\\n", uid);
+    log_write("Cannot create object %s: failed to add it to the ONN cache\n", uid);
     goto err_return;
   }
   return n;
