@@ -1201,7 +1201,6 @@ object_edit_result object_property_set_n(object* n, char* path, uint16_t index, 
     NOT_IN_EVAL(n, "Editing", "E!", path, val)
     return OBJECT_EDIT_FAILED;
   }
-  if(!strcmp(path, "Timer") || !strcmp(path, "Notifying")) return OBJECT_EDIT_FAILED;
   bool del=(!val || !*val);
   uint8_t mode=del? LIST_EDIT_MODE_DELETE: LIST_EDIT_MODE_SET;
   return nested_property_edit(n, path, index, val, mode);
@@ -1243,15 +1242,13 @@ static bool is_metadata_key(const char* key){
 
 static bool metadata_property_path(char* path){
   if(!path || !*path) return false;
-  bool timer=!strcmp(path,"Timer");
-  bool notifying=!strcmp(path,"Notifying");
   size_t length=strlen(path)+1;
   char key[length];
   memcpy(key,path,length);
   char* colon=find_unescaped_colon(key);
   if(colon) *colon=0;
   remove_char_in_place(key,'\\');
-  return is_metadata_key(key) && !timer && !notifying;
+  return is_metadata_key(key);
 }
 
 static bool object_mutation_allowed(object* n){
@@ -1457,9 +1454,7 @@ object_edit_result object_property_edit(object* n, char* path, char* val, uint8_
     log_write("null object passed to object_property_edit(%s %s %d)\n", path, val, mode);
     return OBJECT_EDIT_FAILED;
   }
-  if(!path || !*path || metadata_property_path(path)) {
-    return OBJECT_EDIT_FAILED;
-  }
+  if(!path || !*path) return OBJECT_EDIT_FAILED;
   if(!object_mutation_allowed(n)){
     NOT_IN_EVAL(n, "Editing", "E!", path, val);
     return OBJECT_EDIT_FAILED;
@@ -1527,6 +1522,7 @@ object_edit_result object_property_edit(object* n, char* path, char* val, uint8_
     value_free(uid);
     return OBJECT_EDIT_CHANGED;
   }
+  if(metadata_property_path(path)) return OBJECT_EDIT_FAILED;
   if(find_unescaped_colon(path)){
     return nested_property_edit(n, path, 0, val, mode);
   }
