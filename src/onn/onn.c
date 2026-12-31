@@ -2282,10 +2282,10 @@ static bool evaluator_owns_object(object* target){
 }
 
 static bool evaluator_owns_helper(object* target){
-  object* owner=active_evaluators? active_evaluators->target: 0;
+  object* evaluator_target=active_evaluators? active_evaluators->target: 0;
   return target && object_is_local(target) && !target->evaluator &&
-         target->sub_of && owner &&
-         value_equal(owner->uid,target->sub_of);
+         target->sub_of && evaluator_target &&
+         value_equal(evaluator_target->uid,target->sub_of);
 }
 
 static bool object_transaction_allowed(object* target){
