@@ -399,26 +399,16 @@ static object* object_from_text_internal(char* obj_text, bool need_uid_ver, bool
     val=get_val(&p); if(!val     ||     !*val) FREE_BREAK_1;
 
     if(!strcmp(key,"UID")) uid=value_new(val);
-    else{
-    if(!strcmp(key,"Ver")) version=value_new(val);
-    else{
-    if(!strcmp(key,"Owner")) owner=value_new(val);
-    else{
-    if(!strcmp(key,"Devices") && !devices) devices=mem_strdup(val);
-    else{
-    if(!strcmp(key,"Notify") && !notifies) notifies=mem_strdup(val);
-    else{
-    if(!strcmp(key,"Eval")) evaluator=value_new(val);
-    else{
-    if(!strcmp(key,"Cache")) cache=value_new(val);
-    else{
-    if(!strcmp(key,"Persist")) persist=value_new(val);
-    else{
-    if(!strcmp(key,"Timer")) timer=value_new(val);
-    else{
-    if(!strcmp(key,"Sub-Of") && local_metadata) sub_of=value_new(val);
-    else{
-    if(!isupper((unsigned char)(*key))) {
+    else if(!strcmp(key,"Ver")) version=value_new(val);
+    else if(!strcmp(key,"Owner")) owner=value_new(val);
+    else if(!strcmp(key,"Devices") && !devices) devices=mem_strdup(val);
+    else if(!strcmp(key,"Notify") && !notifies) notifies=mem_strdup(val);
+    else if(!strcmp(key,"Eval")) evaluator=value_new(val);
+    else if(!strcmp(key,"Cache")) cache=value_new(val);
+    else if(!strcmp(key,"Persist")) persist=value_new(val);
+    else if(!strcmp(key,"Timer")) timer=value_new(val);
+    else if(!strcmp(key,"Sub-Of") && local_metadata) sub_of=value_new(val);
+    else if(!isupper((unsigned char)(*key))) {
       if(!n){
         if(need_uid_ver && (!uid || !version)) FREE_BREAK_1;
         if(!uid) uid=random_uid(onn_test_uid_prefix);
@@ -426,18 +416,8 @@ static object* object_from_text_internal(char* obj_text, bool need_uid_ver, bool
         owner=0;
         owned=true;
       }
-      if(!n){ log_write("Can't build object: %s\n", uid? value_string(uid): "no uid"); return 0; }
+      if(!n){ log_write("Can't build object: %s\\n", uid? value_string(uid): "no uid"); return 0; }
       if(!property_edit(n, key, val, LIST_EDIT_MODE_SET)) FREE_BREAK_1;
-    }
-    }
-    }
-    }
-    }
-    }
-    }
-    }
-    }
-    }
     }
     mem_freestr(key); key=0;
     mem_freestr(val); val=0;
