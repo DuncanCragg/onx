@@ -436,7 +436,6 @@ static object* object_from_text_internal(char* obj_text, bool need_uid_ver, bool
         if(need_uid_ver && (!uid || !version)) FREE_BREAK_1;
         if(!uid) uid=random_uid(onn_test_uid_prefix);
         n=object_from_parts(uid, version, owner, devices, notifies, evaluator, cache, persist, timer, sub_of);
-        owner=0;
         owned=true;
       }
       if(!n){ log_write("Can't build object: %s\n", uid? value_string(uid): "no uid"); return 0; }
@@ -447,7 +446,6 @@ static object* object_from_text_internal(char* obj_text, bool need_uid_ver, bool
   }
   if(!n && !failed && uid && (version || !need_uid_ver)){
     n=object_from_parts(uid, version, owner, devices, notifies, evaluator, cache, persist, timer, sub_of);
-    owner=0;
     owned=true;
   }
   if(n && list_size(n->devices)) n->live=true;
