@@ -439,7 +439,6 @@ static object* object_from_text_internal(char* obj_text, bool need_uid_ver, bool
     }
     }
     }
-    }
     mem_freestr(key); key=0;
     mem_freestr(val); val=0;
   }
