@@ -42,8 +42,8 @@ static bool para_edit_is_authorised(object* o) {
    evaluator's transaction. */
 bool evaluate_para_requests(object* o, void* d) {
   (void)d;
-  if(!o || !is_target_of_para_edit_request(o)) return true;
-  if(!para_edit_is_authorised(o)) return true;
+  if(!(is_target_of_para_edit_request(o) &&
+       para_edit_is_authorised(o))) return true;
 
   /* Alerted is ONN's reference to the object that raised this evaluation.
      Read the intent through that path rather than resolving its UID via cache. */
