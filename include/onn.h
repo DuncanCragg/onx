@@ -106,7 +106,7 @@ void object_set_evaluator(object* n, char* evaluator);
 char* object_get_owner(object* n);
 
 /** Compare the Owner of the object reached through a linked path. */
-bool object_path_is_owned_by(object* root, char* path, char* owner_uid);
+bool object_path_is_owned_by(object* o, char* path, char* owner_uid);
 
 /** Assign an immutable, persisted direct evaluator-parent relationship to a
     local helper. The helper inherits the parent's Owner; Sub-Of stays local. */
