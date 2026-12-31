@@ -284,10 +284,9 @@ bool object_publish(object* n){
   if(!current_owner) {
     char* owner_uid = object_default_owner_uid(n);
     if(!owner_uid) {
-        object_free(n);
-        return 0;
-      }
-      if(!object_set_owner(n, owner_uid)) {
+      return false;
+    }
+    if(!object_set_owner(n, owner_uid)) {
       return false;
     }
   }
