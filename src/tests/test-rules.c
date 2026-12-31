@@ -135,9 +135,9 @@ static void send_edit(object* edit, char* key, char* rule){
   rule_test_loop();
 }
 
-void run_evaluate_edit_rule_tests() {
+void run_evaluate_change_rule_tests() {
 
-  log_write("------edit rule tests-----\n");
+  log_write("------change rule tests-----\n");
 
   onn_set_evaluators("eval_onr_rule", evaluate_onr_rule, 0);
 
@@ -577,7 +577,7 @@ void run_evaluate_edit_rule_tests() {
 
   rule_test_loop(); time_delay_ms(150);
 
-  // ----- target-type edit rules and mandatory optimistic locking -----
+  // ----- target-type change rules and mandatory optimistic locking -----
 
   object* bcs_target = object_new(0, "eval_onr_rule", "amazing bcs");
   char bcs_uid[MAX_UID_LEN];
@@ -585,7 +585,7 @@ void run_evaluate_edit_rule_tests() {
   test_property_set(bcs_target, "brightness", "128");
   rule_test_loop();
 
-  object* bcs_rule = object_new(0, 0, "bcs edit rule");
+  object* bcs_rule = object_new(0, 0, "bcs change rule");
   test_property_set(bcs_rule, "uid-match", bcs_uid);
   char bcs_ver[32];
   snprintf(bcs_ver, sizeof(bcs_ver), "%s", object_property(bcs_target, "Ver"));
@@ -594,7 +594,7 @@ void run_evaluate_edit_rule_tests() {
   test_property_add(bcs_rule, "Notifying", bcs_uid);
   rule_test_loop();
   tests_assert_equal(object_property(bcs_target, "brightness"), "220",
-                     "bcs edit rule matches a target with additional is-tags");
+                     "bcs change rule matches a target with additional is-tags");
 
   test_property_remove(bcs_rule, "Notifying", bcs_uid);
   test_property_set(bcs_target, "brightness", "128");
@@ -608,13 +608,13 @@ void run_evaluate_edit_rule_tests() {
   snprintf(unguarded_uid, sizeof(unguarded_uid), "%s",
            object_property(unguarded_target, "UID"));
   test_property_set(unguarded_target, "brightness", "128");
-  object* unguarded_rule = object_new(0, 0, "bcs edit rule");
+  object* unguarded_rule = object_new(0, 0, "bcs change rule");
   test_property_set(unguarded_rule, "uid-match", unguarded_uid);
   test_property_set(unguarded_rule, "brightness", "128 => 220");
   test_property_add(unguarded_rule, "Notifying", unguarded_uid);
   rule_test_loop();
   tests_assert_equal(object_property(unguarded_target, "brightness"), "128",
-                     "edit rule without ver-match is not applied");
+                     "change rule without ver-match is not applied");
 
 }
 

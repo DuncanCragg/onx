@@ -16,7 +16,7 @@ void run_chunkbuf_tests(){
   chunkbuf* rside = chunkbuf_new(132+20*4+22, true);
 
   // this exact string has a checksum that's \n
-  #define CHKSUM_IS_NL "UID: uid-cb3c-ae72-bf87-7c!< Ver: 2 Devices: uid-c124-447c-ad00-e529 Notify: uid-5cef-4db6-79f0-0197 type: changeable light light: off"
+  #define CHKSUM_IS_NL "UID: uid-cb3c-ae72-bf87-7c.4 Ver: 2 Devices: uid-c124-447c-ad00-e529 Notify: uid-5cef-4db6-79f0-0197 type: changeable light light: off"
   tests_assert(chunkbuf_writable(wside, strlen(CHKSUM_IS_NL), '\n'), "wside writable");
   chunkbuf_write(wside, CHKSUM_IS_NL, strlen(CHKSUM_IS_NL), '\n');
 

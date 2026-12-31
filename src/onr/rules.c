@@ -40,8 +40,9 @@ static bool is_metadata_match_key(const char* key) {
 }
 
 static bool is_reserved_rule_key(const char* key) {
-  return !strcmp(key, "type")       || !strcmp(key, "when") ||
-         !strcmp(key, "Rules")    || !strcmp(key, "Rule") ||
+  return !strcmp(key, "type")       || !strcmp(key, "Owner") ||
+         !strcmp(key, "when")       || !strcmp(key, "Rules") ||
+         !strcmp(key, "Rule") ||
          is_metadata_match_key(key) || starts_with(key, "onr-");
 }
 
@@ -279,17 +280,23 @@ static bool metadata_condition_matches(object* target, char* rulepath,
 static bool rule_is_change_rule(object* target, char* rulepath) {
   char typepath[MAX_PATH_LEN];
   snprintf(typepath, sizeof(typepath), "%stype", rulepath);
-  return object_property_contains(target, typepath, "change") &&
-         object_property_contains(target, typepath, "rule");
+  if(!object_property_contains(target, typepath, "change")) {
+    return false;
+  }
+  return object_property_contains(target, typepath, "rule");
 }
 
 static bool change_rule_is_authorised(object* target, char* rulepath) {
   char owner_path[MAX_PATH_LEN];
-  if(!snprintf_ok(owner_path, sizeof(owner_path), "%sOwner", rulepath)) return false;
-  char* request_owner=object_property(target, owner_path);
-  char* target_owner=object_get_owner(target);
+  if(!snprintf_ok(owner_path, sizeof(owner_path), "%sOwner", rulepath)) {
+    return false;
+  }
+  char* request_owner = object_property(target, owner_path);
+  char* target_owner = object_get_owner(target);
   if(is_uid(request_owner) && is_uid(target_owner) &&
-     !strcmp(request_owner, target_owner)) return true;
+     !strcmp(request_owner, target_owner)) {
+    return true;
+  }
   return object_property_contains(target, "type", "changeable");
 }
 
@@ -305,11 +312,18 @@ static bool scan_rule_conditions(object* target, char* rulepath) {
 
   if(!rule_is_applicable(target, rulepath)) return false;
 
-  bool change_rule=rule_is_change_rule(target, rulepath);
-  if(change_rule && !change_rule_is_authorised(target, rulepath)) return false;
-  if(change_rule &&
-     (!has_single_metadata_match(target, rulepath, "uid-match") ||
-      !has_single_metadata_match(target, rulepath, "ver-match"))) return false;
+  bool change_rule = rule_is_change_rule(target, rulepath);
+  if(change_rule) {
+    if(!change_rule_is_authorised(target, rulepath)) {
+      return false;
+    }
+    if(!has_single_metadata_match(target, rulepath, "uid-match")) {
+      return false;
+    }
+    if(!has_single_metadata_match(target, rulepath, "ver-match")) {
+      return false;
+    }
+  }
 
   int16_t size = object_property_size(target, rulepath);
   rule_key k;

@@ -62,7 +62,7 @@ void test_object_set_up() {
   object* n1=object_new("uid-1", "eval_default", "setup");
   // UID: uid-1  type: setup
   tests_assert(      n1,                                     "object_new created an object");
-  char* local_device_owner=object_get_owner(onn_device_object);
+  char* local_device_owner = object_get_owner(onn_device_object);
   tests_assert(is_uid(local_device_owner), "local device has an Owner identity");
   tests_assert(object_is_owned_by(n1, local_device_owner),
                "new local objects are owned by the local device");
@@ -80,7 +80,7 @@ void test_object_set_up() {
   tests_assert(      object_property_is(    n1, "UID", "uid-1"),  "object_new saves uid as a (virtual) property");
   char owner_text[MAX_OBJ_TEXT_LEN];
   object_to_text(n1, owner_text, sizeof(owner_text), OBJECT_TO_TEXT_NETWORK);
-  object* owner_replica=object_from_text(owner_text, true);
+  object* owner_replica = object_from_text(owner_text, true);
   tests_assert(owner_replica && object_is_remote(owner_replica),
                "network text retains the object's remote host metadata");
   tests_assert_equal(object_get_owner(owner_replica), local_device_owner,

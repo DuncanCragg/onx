@@ -10,17 +10,25 @@
 static bool para_edit_targets(object* o) {
   char* uid = object_property(o, "UID");
   char* target_uid = object_property(o, "Alerted:target-uid");
-  return uid && target_uid && !strcmp(uid, target_uid) &&
-         object_property_contains(o, "type", "para") &&
-         object_property_contains(o, "Alerted:type", "para") &&
-         object_property_contains(o, "Alerted:type", "edit");
+  if(!uid || !target_uid || strcmp(uid, target_uid)) {
+    return false;
+  }
+  if(!object_property_contains(o, "type", "para")) {
+    return false;
+  }
+  if(!object_property_contains(o, "Alerted:type", "para")) {
+    return false;
+  }
+  return object_property_contains(o, "Alerted:type", "edit");
 }
 
 static bool para_edit_is_authorised(object* o) {
-  char* target_owner=object_get_owner(o);
-  char* request_owner=object_property(o, "Alerted:Owner");
+  char* target_owner = object_get_owner(o);
+  char* request_owner = object_property(o, "Alerted:Owner");
   if(is_uid(target_owner) && is_uid(request_owner) &&
-     !strcmp(target_owner, request_owner)) return true;
+     !strcmp(target_owner, request_owner)) {
+    return true;
+  }
   return object_property_contains(o, "type", "editable");
 }
 

@@ -52,7 +52,7 @@ extern void run_properties_tests();
 extern void run_database_tests();
 extern void run_chunkbuf_tests();
 extern void run_onn_tests();
-extern void run_evaluate_edit_rule_tests();
+extern void run_evaluate_change_rule_tests();
 extern void run_evaluate_onr_rule_tests();
 extern void run_para_editor_tests();
 
@@ -121,7 +121,7 @@ void run_tests() {
   run_chunkbuf_tests();
 
   run_onn_tests();
-  run_evaluate_edit_rule_tests();
+  run_evaluate_change_rule_tests();
   run_evaluate_onr_rule_tests();
   run_para_editor_tests();
 

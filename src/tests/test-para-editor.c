@@ -280,7 +280,7 @@ static void set_para_test_viewing(char* uid){
 
 static void run_para_intent_age_tests(void) {
   object* target = object_new(0, 0, "para version target");
-  object* intent = object_new(0, 0, "para version intent");
+  object* intent = object_new(0, 0, "para version edit");
   tests_assert(object_property_set(target, "ver-edit", "33"),
                "version target starts at 33");
   tests_assert(object_property_set(intent, "base-ver-edit", "33"),
@@ -304,7 +304,7 @@ static void run_para_intent_age_tests(void) {
                          "an intent based on a future version is invalid");
 
   object* unversioned_target = object_new(0, 0, "unversioned para target");
-  object* unversioned_intent = object_new(0, 0, "para version intent");
+  object* unversioned_intent = object_new(0, 0, "para version edit");
   char unversioned_target_uid[MAX_UID_LEN], unversioned_intent_uid[MAX_UID_LEN];
   snprintf(unversioned_target_uid, sizeof(unversioned_target_uid), "%s",
            object_property(unversioned_target, "UID"));
@@ -1087,7 +1087,7 @@ void run_para_editor_tests(void) {
      observable. ONN must hand the intent to ONP for the owner and leave it
      pending on this device until the owner's updated paragraph comes back. */
   object* offline_para=object_new_from(
-    "UID: uid-para-offline-target Ver: 1 Devices: uid-offline-owner Eval: eval_para_editor_test type: para editable ver-edit: 1 text: cat sat mat");
+    "UID: uid-para-offline-target Ver: 1 Owner: uid-offline-owner Devices: uid-offline-owner Eval: eval_para_editor_test type: para editable ver-edit: 1 text: cat sat mat");
   tests_assert(offline_para && object_is_remote(offline_para),
                "offline paragraph fixture is a remote replica");
   if(offline_para) {
@@ -1127,9 +1127,9 @@ void run_para_editor_tests(void) {
                          responses_version + 1,
                          "response index creation commits once");
   tests_assert_equal_num(object_property_int32(bcs_rule, "Ver"), 2,
-                         "multi-field edit-rule request commits once");
+                         "multi-field change-rule request commits once");
   tests_assert(object_property_contains(bcs_rule, "type", "bcs") &&
-               object_property_contains(bcs_rule, "type", "edit") &&
+               object_property_contains(bcs_rule, "type", "change") &&
                object_property_contains(bcs_rule, "type", "rule"),
                "generic BCS request type is bcs change rule");
   tests_assert_equal(object_property(bcs_rule, "uid-match"), bcs_uid,
@@ -1146,67 +1146,80 @@ void run_para_editor_tests(void) {
   tests_assert_equal(object_property(bcs, "colour"), "111",
                      "generic BCS change rule applies with matching version");
 
-  object* foreign_changeable_bcs=object_new_from(
+  object* foreign_changeable_bcs = object_new_from(
     "UID: uid-bcs-foreign-changeable Ver: 1 Owner: uid-other-owner Eval: eval_onr_rule type: bcs changeable colour: 128");
   tests_assert(foreign_changeable_bcs && object_activate(foreign_changeable_bcs),
                "foreign-owned changeable BCS is hosted locally");
   char foreign_changeable_uid[MAX_UID_LEN];
   snprintf(foreign_changeable_uid, sizeof(foreign_changeable_uid), "%s",
            object_property(foreign_changeable_bcs, "UID"));
-  run_para_test_action((para_test_action){.type=PARA_TEST_CHANGE_INT,
-    .uid=foreign_changeable_uid,.target_type="bcs",.key="colour",.number=111});
+  run_para_test_action((para_test_action){ .type = PARA_TEST_CHANGE_INT,
+    .uid = foreign_changeable_uid, .target_type = "bcs", .key = "colour", .number = 111});
   onn_loop();
   tests_assert_equal(object_property(foreign_changeable_bcs, "colour"), "111",
                      "a non-owner can change a changeable object");
   char foreign_rule_key[MAX_UID_LEN + 32];
   snprintf(foreign_rule_key, sizeof(foreign_rule_key),
            "change-rule-%s", foreign_changeable_uid);
-  object* foreign_change_rule=onn_test_get_object(
+  object* foreign_change_rule = onn_test_get_object(
     object_property(responses, foreign_rule_key));
   tests_assert(foreign_change_rule &&
                object_is_owned_by(foreign_change_rule, object_get_owner(test_user)),
                "change rule carries its requester's object owner");
 
-  object* foreign_closed_bcs=object_new_from(
+  object* foreign_closed_bcs = object_new_from(
     "UID: uid-bcs-foreign-closed Ver: 1 Owner: uid-other-owner Eval: eval_onr_rule type: bcs colour: 128");
   tests_assert(foreign_closed_bcs && object_activate(foreign_closed_bcs),
                "foreign-owned non-changeable BCS is hosted locally");
   char foreign_closed_uid[MAX_UID_LEN];
   snprintf(foreign_closed_uid, sizeof(foreign_closed_uid), "%s",
            object_property(foreign_closed_bcs, "UID"));
-  run_para_test_action((para_test_action){.type=PARA_TEST_CHANGE_INT,
-    .uid=foreign_closed_uid,.target_type="bcs",.key="colour",.number=111});
+  run_para_test_action((para_test_action){ .type = PARA_TEST_CHANGE_INT,
+    .uid = foreign_closed_uid, .target_type = "bcs", .key = "colour", .number = 111});
   onn_loop();
   tests_assert_equal(object_property(foreign_closed_bcs, "colour"), "128",
                      "a non-owner cannot change an object without changeable");
 
-  object* owner_only_bcs=object_new(0, "eval_onr_rule", "bcs");
+  object* owner_only_bcs = object_new(0, "eval_onr_rule", "bcs");
   char owner_only_bcs_uid[MAX_UID_LEN];
   snprintf(owner_only_bcs_uid, sizeof(owner_only_bcs_uid), "%s",
            object_property(owner_only_bcs, "UID"));
   object_property_set(owner_only_bcs, "colour", "128");
-  run_para_test_action((para_test_action){.type=PARA_TEST_CHANGE_INT,
-    .uid=owner_only_bcs_uid,.target_type="bcs",.key="colour",.number=111});
+  run_para_test_action((para_test_action){ .type = PARA_TEST_CHANGE_INT,
+    .uid = owner_only_bcs_uid, .target_type = "bcs", .key = "colour", .number = 111});
   onn_loop();
   tests_assert_equal(object_property(owner_only_bcs, "colour"), "111",
                      "an owner can change an object without changeable");
 
-  object* foreign_editable_para=object_new_from(
+  object* owner_only_para = object_new(0, "eval_para_editor_test", "para");
+  object_property_set(owner_only_para, "ver-edit", "1");
+  object_property_set(owner_only_para, "text", "cat sat mat");
+  tests_assert(owner_only_para && object_activate(owner_only_para),
+               "owner-only paragraph is hosted locally");
+  char owner_only_para_uid[MAX_UID_LEN];
+  snprintf(owner_only_para_uid, sizeof(owner_only_para_uid), "%s",
+           object_property(owner_only_para, "UID"));
+  (void)new_para_intent(owner_only_para_uid, "cat sat mat", "cat sat mat rug");
+  tests_drain_onn();
+  tests_assert_property_values_equal(owner_only_para, "text", "cat sat mat rug",
+                     "an owner can edit a paragraph without editable");
+
+  object* foreign_editable_para = object_new_from(
     "UID: uid-para-foreign-editable Ver: 1 Owner: uid-other-owner Eval: eval_para_editor_test type: para editable ver-edit: 1 text: cat sat mat");
   tests_assert(foreign_editable_para && object_activate(foreign_editable_para),
                "foreign-owned editable paragraph is hosted locally");
-  (void)new_para_intent("uid-para-foreign-editable","cat sat mat","cat sat mat rug");
+  (void)new_para_intent("uid-para-foreign-editable", "cat sat mat", "cat sat mat rug");
   tests_drain_onn();
-  tests_assert_property_values_equal(foreign_editable_para,"text","cat sat mat rug",
+  tests_assert_property_values_equal(foreign_editable_para, "text", "cat sat mat rug",
                      "a non-owner can submit a para edit to an editable paragraph");
 
-  object* foreign_closed_para=object_new_from(
+  object* foreign_closed_para = object_new_from(
     "UID: uid-para-foreign-closed Ver: 1 Owner: uid-other-owner Eval: eval_para_editor_test type: para ver-edit: 1 text: cat sat mat");
   tests_assert(foreign_closed_para && object_activate(foreign_closed_para),
                "foreign-owned non-editable paragraph is hosted locally");
-  (void)new_para_intent("uid-para-foreign-closed","cat sat mat","cat sat mat rug");
+  (void)new_para_intent("uid-para-foreign-closed", "cat sat mat", "cat sat mat rug");
   tests_drain_onn();
-  tests_assert_property_values_equal(foreign_closed_para,"text","cat sat mat",
+  tests_assert_property_values_equal(foreign_closed_para, "text", "cat sat mat",
                      "a non-owner cannot submit a para edit to a non-editable paragraph");
 
   /* A later simple edit uses the new target Ver and therefore becomes a new
@@ -1216,7 +1229,7 @@ void run_para_editor_tests(void) {
     .target_type="bcs",.key="colour",.number=55});
   tests_assert_equal_num(object_property_int32(bcs_rule, "Ver"),
                          bcs_rule_version + 1,
-                         "reused edit-rule request commits atomically");
+                         "reused change-rule request commits atomically");
   onn_loop();
   tests_assert_equal(object_property(bcs, "colour"), "55",
                      "a new simple edit uses the latest target version");

@@ -58,7 +58,9 @@ static object_edit_result object_property_edit(object* n, char* path, char* val,
 static object_edit_result nested_property_edit(object* n, char* path, uint16_t index, char* val, uint8_t mode);
 static object_edit_result property_edit(object* n, char* key, char* val, uint8_t mode);
 static bool    transaction_metadata_path(char* path);
+static bool    owner_metadata_path(char* path);
 static bool    object_set_owner(object* n, char* owner_uid);
+static char*   object_default_owner_uid(object* n);
 static bool    object_mutation_allowed(object* n);
 static size_t  property_value_count(item* i);
 static bool    evaluator_owns_helper(object* target);
@@ -210,9 +212,12 @@ object* object_new_from(char* obj_text) {
   object* n=object_from_text(obj_text, false);
   if(!n) return 0;
   if(object_is_local(n) && !object_get_owner(n)) {
-    char* owner_uid=onn_device_object? value_string(onn_device_object->uid):
-                    object_is_device_internal(n)? value_string(n->uid): 0;
-    if(!owner_uid || !object_set_owner(n, owner_uid)) {
+    char* owner_uid = object_default_owner_uid(n);
+    if(!owner_uid) {
+      object_free(n);
+      return 0;
+    }
+    if(!object_set_owner(n, owner_uid)) {
       object_free(n);
       return 0;
     }
@@ -265,9 +270,13 @@ bool object_publish(object* n){
     return false;
   }
   if(!object_get_owner(n)) {
-    char* owner_uid=onn_device_object? value_string(onn_device_object->uid):
-                    object_is_device_internal(n)? value_string(n->uid): 0;
-    if(!owner_uid || !object_set_owner(n, owner_uid)) return false;
+    char* owner_uid = object_default_owner_uid(n);
+    if(!owner_uid) {
+      return false;
+    }
+    if(!object_set_owner(n, owner_uid)) {
+      return false;
+    }
   }
   char* uid=value_string(n->uid);
   if(!uid || !*uid || onn_get_from_cache(uid)) return false;
@@ -566,11 +575,17 @@ void object_set_evaluator(object* n, char* evaluator) {
 }
 
 static bool object_set_owner(object* n, char* owner_uid) {
-  if(!n || n->transaction || !is_uid(owner_uid) || !object_is_local(n)) return false;
-  char* current=object_property_peek(n, "Owner");
-  if(current) return !strcmp(current, owner_uid);
-  value* owner=value_new(owner_uid);
-  if(!owner) return false;
+  if(!n || n->transaction || !is_uid(owner_uid) || !object_is_local(n)) {
+    return false;
+  }
+  char* current = object_property_peek(n, "Owner");
+  if(current) {
+    return !strcmp(current, owner_uid);
+  }
+  value* owner = value_new(owner_uid);
+  if(!owner) {
+    return false;
+  }
   if(!properties_set(n->properties, "Owner", owner)) {
     value_free(owner);
     return false;
@@ -584,28 +599,62 @@ char* object_get_owner(object* n) {
 }
 
 bool object_is_owned_by(object* n, char* owner_uid) {
-  if(!n || !is_uid(owner_uid)) return false;
-  char* actual=object_get_owner(n);
+  if(!n || !is_uid(owner_uid)) {
+    return false;
+  }
+  char* actual = object_get_owner(n);
   return actual && !strcmp(actual, owner_uid);
 }
 
 bool object_path_is_owned_by(object* root, char* path, char* owner_uid) {
-  if(!root || !path || !*path || !is_uid(owner_uid)) return false;
-  char* actual=object_pathpair(root, path, "Owner");
+  if(!root || !path || !*path || !is_uid(owner_uid)) {
+    return false;
+  }
+  char* actual = object_pathpair(root, path, "Owner");
   return actual && !strcmp(actual, owner_uid);
 }
 
-bool object_set_sub_of(object* n, char* owner_uid){
-  if(!n || n->transaction || !is_uid(owner_uid) || !object_is_local(n) || n->evaluator){
+static char* object_default_owner_uid(object* n) {
+  if(n && n->sub_of) {
+    object* parent = onn_get_from_cache(value_string(n->sub_of));
+    char* parent_owner = object_get_owner(parent);
+    if(is_uid(parent_owner)) {
+      return parent_owner;
+    }
+  }
+  if(onn_device_object) {
+    return value_string(onn_device_object->uid);
+  }
+  if(object_is_device_internal(n)) {
+    return value_string(n->uid);
+  }
+  return 0;
+}
+
+bool object_set_sub_of(object* n, char* parent_uid) {
+  if(!n || n->transaction || !is_uid(parent_uid) || !object_is_local(n) || n->evaluator) {
     return false;
   }
-  object* owner=onn_get_from_cache(owner_uid);
-  if(!owner || !object_is_local(owner) || !owner->evaluator) return false;
-  char* parent_owner=object_get_owner(owner);
-  if(!is_uid(parent_owner) || !object_set_owner(n, parent_owner)) return false;
-  if(n->sub_of) return value_is(n->sub_of, owner_uid);
-  if(!value_swap_or_clear(&n->sub_of, owner_uid)) return false;
-  if(n->published) persistence_save(n,true);
+  object* parent = onn_get_from_cache(parent_uid);
+  if(!parent || !object_is_local(parent) || !parent->evaluator) {
+    return false;
+  }
+  char* parent_owner = object_get_owner(parent);
+  if(!is_uid(parent_owner)) {
+    return false;
+  }
+  if(!object_set_owner(n, parent_owner)) {
+    return false;
+  }
+  if(n->sub_of) {
+    return value_is(n->sub_of, parent_uid);
+  }
+  if(!value_swap_or_clear(&n->sub_of, parent_uid)) {
+    return false;
+  }
+  if(n->published) {
+    persistence_save(n, true);
+  }
   return true;
 }
 
@@ -1124,7 +1173,9 @@ object_edit_result object_property_set(object* n, char* path, char* val) {
 }
 
 object_edit_result object_property_set_n(object* n, char* path, uint16_t index, char* val){
-  if(!n || !path || !*path || !index) return OBJECT_EDIT_FAILED;
+  if(!n || !path || !*path || !index || owner_metadata_path(path)) {
+    return OBJECT_EDIT_FAILED;
+  }
 
   if(!object_mutation_allowed(n)){
     NOT_IN_EVAL(n, "Editing", "E!", path, val)
@@ -1171,6 +1222,21 @@ static bool is_metadata_key(const char* key){
          !strcmp(key,"Persist") || !strcmp(key,"Timer") ||
          !strcmp(key,"Notifying") || !strcmp(key,"Alerted") ||
          !strcmp(key,"Owner");
+}
+
+static bool owner_metadata_path(char* path) {
+  if(!path || !*path) {
+    return false;
+  }
+  size_t length = strlen(path) + 1;
+  char key[length];
+  memcpy(key, path, length);
+  char* colon = find_unescaped_colon(key);
+  if(colon) {
+    *colon = 0;
+  }
+  remove_char_in_place(key, '\\');
+  return !strcmp(key, "Owner");
 }
 
 static bool transaction_metadata_path(char* path){
@@ -1389,7 +1455,9 @@ object_edit_result object_property_edit(object* n, char* path, char* val, uint8_
     log_write("null object passed to object_property_edit(%s %s %d)\n", path, val, mode);
     return OBJECT_EDIT_FAILED;
   }
-  if(!path || !*path || !strcmp(path, "Owner")) return OBJECT_EDIT_FAILED;
+  if(!path || !*path || owner_metadata_path(path)) {
+    return OBJECT_EDIT_FAILED;
+  }
   if(!object_mutation_allowed(n)){
     NOT_IN_EVAL(n, "Editing", "E!", path, val);
     return OBJECT_EDIT_FAILED;
@@ -2612,11 +2680,12 @@ static object* onn_get_from_cache(char* uid) {
   if(!persistence_get(uid, obj_text, MAX_OBJ_TEXT_LEN)) return 0;
 
   o=object_from_text_internal(obj_text, true, true);
-  bool owner_migrated=false;
+  bool owner_migrated = false;
   if(o && object_is_local(o) && !object_get_owner(o)) {
-    char* owner_uid=onn_device_object? value_string(onn_device_object->uid):
-                    object_is_device_internal(o)? value_string(o->uid): 0;
-    if(owner_uid) owner_migrated=object_set_owner(o, owner_uid);
+    char* owner_uid = object_default_owner_uid(o);
+    if(owner_uid) {
+      owner_migrated = object_set_owner(o, owner_uid);
+    }
   }
   if(!o || !add_to_cache(o)){
     object_free(o);
@@ -2778,11 +2847,13 @@ static void keep_active_cb(const char* uid, void* ctx){
   if(!o){ log_write("keep_active: could not load %s\n", uid); return; }
   if(object_is_local_device_internal(o)) {
     onn_device_object = o;
-    char* owner_uid=value_string(o->uid);
     for(int i=1; i<=properties_size(objects_cache); i++) {
-      object* cached=properties_get_n(objects_cache, i);
+      object* cached = properties_get_n(objects_cache, i);
       if(object_is_local(cached) && !object_get_owner(cached)) {
-        object_set_owner(cached, owner_uid);
+        char* owner_uid = object_default_owner_uid(cached);
+        if(owner_uid) {
+          object_set_owner(cached, owner_uid);
+        }
       }
     }
   }

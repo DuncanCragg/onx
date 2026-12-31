@@ -9,10 +9,21 @@ static bool editor_is_message(void){
   return is_a("viewing", "message");
 }
 
-static bool message_edit_word(const char* word, uint16_t index, bool deleting){
+static bool message_edit_word(const char* word, uint16_t index, bool deleting) {
   char* uid = object_property(user(), "viewing");
-  if(!is_uid(uid) || !object_path_is_local(user(), "viewing") ||
-     (deleting && !word)) return false;
+  char* local_owner = object_get_owner(onn_device_object);
+  if(!is_uid(uid)) {
+    return false;
+  }
+  if(!is_uid(local_owner)) {
+    return false;
+  }
+  if(!object_path_is_owned_by(user(), "viewing", local_owner)) {
+    return false;
+  }
+  if(deleting && !word) {
+    return false;
+  }
 
   uint16_t count = object_pathpair_length(user(), "viewing", "text");
   if(count > PARA_VIEW_MAX || (!deleting && count >= PARA_VIEW_MAX)) return false;
@@ -41,7 +52,9 @@ bool editor_commit(void){
   if(e->title){
     char* target_type = is_a("viewing", "chat group")?
                         "chat group": object_property_get_n(user(), "viewing:type", 1);
-    change_set(user(), "viewing", target_type, "title", e->word);
+    if(user_can_change_path("viewing", "changeable")) {
+      change_set(user(), "viewing", target_type, "title", e->word);
+    }
     e->title = false;
   }
   else if(editor_is_message()){
