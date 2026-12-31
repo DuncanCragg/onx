@@ -25,8 +25,8 @@ bool get_or_make_response_path(object* root,
   if(!snprintf_ok(key, sizeof(key), "%s%s", prefix, target_uid)) return false;
   if(!snprintf_ok(path, path_size, "responses:%s", key)) return false;
 
-  char* owner_uid = object_property(root, "UID");
-  if(!is_uid(owner_uid)) return false;
+  char* parent_uid = object_property(root, "UID");
+  if(!is_uid(parent_uid)) return false;
 
   char* response_uid = object_property(root, path);
   if(response_uid) return object_path_is_local(root, path);
@@ -34,7 +34,7 @@ bool get_or_make_response_path(object* root,
 
   object* response = object_new_unpublished(0, 0, (char*)type);
   if(!response) return false;
-  if(!object_set_sub_of(response, owner_uid)){
+  if(!object_set_sub_of(response, parent_uid)){
     object_free(response);
     return false;
   }
