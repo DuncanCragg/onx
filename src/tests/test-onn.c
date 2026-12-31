@@ -1011,6 +1011,13 @@ void test_from_text() {
                      "Owner is retained as ONN metadata");
   object_free(parsed_owner);
 
+  object* invalid_owner=object_from_text(
+    "UID: uid-invalid-owner Ver: 1 Owner: not-a-uid type: test",true);
+  tests_assert(invalid_owner!=0,"parses an object with an invalid Owner value");
+  tests_assert(!object_get_owner(invalid_owner),
+               "object_get_owner returns null for an invalid Owner");
+  object_free(invalid_owner);
+
   tests_assert_equal(    object_property(         n4, "UID"), "uid-4",     "object_new_from parses uid");
   tests_assert_equal_num(object_property_int32(   n4, "Ver"), 321,         "object_new_from parses version");
   tests_assert(          object_property_contains(n4, "type", "remote"),     "object_new_from parses type");
