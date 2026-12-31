@@ -1163,9 +1163,9 @@ void run_para_editor_tests(void) {
            "change-rule-%s", foreign_changeable_uid);
   object* foreign_change_rule = onn_test_get_object(
     object_property(responses, foreign_rule_key));
-  tests_assert(foreign_change_rule &&
-               object_is_owned_by(foreign_change_rule, object_get_owner(test_user)),
-               "change rule carries its requester's object owner");
+  tests_assert_equal(object_get_owner(foreign_change_rule),
+                     object_get_owner(test_user),
+                     "change rule carries its requester's object owner");
 
   object* foreign_closed_bcs = object_new_from(
     "UID: uid-bcs-foreign-closed Ver: 1 Owner: uid-other-owner Eval: eval_onr_rule type: bcs colour: 128");
