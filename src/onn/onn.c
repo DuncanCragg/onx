@@ -408,8 +408,7 @@ static object* object_from_text_internal(char* obj_text, bool need_uid_ver, bool
     else{
     if(!strcmp(key,"Sub-Of") && local_metadata) sub_of=value_new(val);
     else{
-    if(isupper((unsigned char)(*key)) && strcmp(key, "Owner"));
-    else {
+    if(!isupper((unsigned char)(*key)) || !strcmp(key, "Owner")) {
       if(!n){
         if(need_uid_ver && (!uid || !version)) FREE_BREAK_1;
         if(!uid) uid=random_uid(onn_test_uid_prefix);
@@ -618,9 +617,7 @@ static char* object_default_owner_uid(object* n) {
   if(n && n->sub_of) {
     object* parent = onn_get_from_cache(value_string(n->sub_of));
     char* parent_owner = object_get_owner(parent);
-    if(is_uid(parent_owner)) {
-      return parent_owner;
-    }
+    return is_uid(parent_owner)? parent_owner: 0;
   }
   if(onn_device_object) {
     return value_string(onn_device_object->uid);
