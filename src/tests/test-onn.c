@@ -36,6 +36,16 @@ static bool set_owner_in_transaction(object* shadow, void* context) {
   return object_property_set(shadow, "Owner", (char*)context) != OBJECT_EDIT_FAILED;
 }
 
+static bool set_owner_values_in_transaction(object* shadow, void* context) {
+  const char* values[] = { (char*)context };
+  return object_property_set_values(shadow, "Owner", values, 1) != OBJECT_EDIT_FAILED;
+}
+
+static bool copy_owner_in_transaction(object* shadow, void* context) {
+  (void)context;
+  return object_property_copy(shadow, "UID", "Owner") != OBJECT_EDIT_FAILED;
+}
+
 void test_object_set_up() {
 
   object* nr=object_new(0, 0, "random uid");
