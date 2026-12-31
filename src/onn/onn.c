@@ -610,7 +610,7 @@ char* object_get_owner(object* n) {
 }
 
 bool object_path_is_owned_by(object* o, char* path, char* owner_uid) {
-  if(!o || !path || !*path || !is_uid(owner_uid)) return false;
+  if(!is_uid(owner_uid)) return false;
   return object_pathpair_is(o, path, "Owner", owner_uid);
 }
 
