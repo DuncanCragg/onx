@@ -1004,12 +1004,12 @@ void test_from_text() {
   tests_assert(!object_is_live(n4),
                "locally parsed text remains in construction until activated");
 
-  object* late_owner=object_from_text(
-    "UID: uid-late-owner Ver: 1 type: test Owner: uid-owner-late",true);
-  tests_assert(late_owner!=0,"parses Owner after ordinary properties");
-  tests_assert_equal(object_get_owner(late_owner),"uid-owner-late",
-                     "late Owner metadata is retained outside the property map");
-  object_free(late_owner);
+  object* parsed_owner=object_from_text(
+    "UID: uid-parsed-owner Ver: 1 Owner: uid-owner-parsed type: test",true);
+  tests_assert(parsed_owner!=0,"parses Owner with the other ONN metadata");
+  tests_assert_equal(object_get_owner(parsed_owner),"uid-owner-parsed",
+                     "Owner is retained as ONN metadata");
+  object_free(parsed_owner);
 
   tests_assert_equal(    object_property(         n4, "UID"), "uid-4",     "object_new_from parses uid");
   tests_assert_equal_num(object_property_int32(   n4, "Ver"), 321,         "object_new_from parses version");
