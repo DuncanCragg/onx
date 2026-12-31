@@ -59,6 +59,16 @@ if you have to flag something that's difficult to make clear, use // .. (in .c f
 
 
 --------------
+Style
+
+Be clean, be elegant, create refactored code. If you see something that /almost/ does what
+you want but are tempted to write more specific code that fits your current need or is
+better in some way, instead make /both/ use a more general or better approach. Avoid
+one-off exceptions and follow existing patterns consistently. If a different approach is
+better, generalise it across the relevant codebase rather than introducing a special case.
+Do not make one part of the system work differently simply because it is convenient or
+expedient.
+
 --------------
 
 
