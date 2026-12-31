@@ -25,8 +25,10 @@ static bool para_edit_targets(object* o) {
 static bool para_edit_is_authorised(object* o) {
   char* target_owner = object_get_owner(o);
   char* request_owner = object_property(o, "Alerted:Owner");
-  if(is_uid(target_owner) && is_uid(request_owner) &&
-     !strcmp(target_owner, request_owner)) {
+  if(!is_uid(target_owner) || !is_uid(request_owner)) {
+    return false;
+  }
+  if(!strcmp(target_owner, request_owner)) {
     return true;
   }
   return object_property_contains(o, "type", "editable");
