@@ -213,7 +213,7 @@ bool user_can_change_path(char* path, char* marker) {
   }
   char* owner_uid = object_get_owner(onn_device_object);
   char* target_owner = object_pathpair(user(), path, "Owner");
-  if(!is_uid(owner_uid) || !is_uid(target_owner)) {
+  if(!owner_uid || !is_uid(target_owner)) {
     return false;
   }
   if(!strcmp(target_owner, owner_uid)) {
