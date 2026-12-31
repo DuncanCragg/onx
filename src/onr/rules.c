@@ -313,16 +313,11 @@ static bool scan_rule_conditions(object* target, char* rulepath) {
   if(!rule_is_applicable(target, rulepath)) return false;
 
   bool change_rule = rule_is_change_rule(target, rulepath);
-  if(change_rule) {
-    if(!change_rule_is_authorised(target, rulepath)) {
-      return false;
-    }
-    if(!has_single_metadata_match(target, rulepath, "uid-match")) {
-      return false;
-    }
-    if(!has_single_metadata_match(target, rulepath, "ver-match")) {
-      return false;
-    }
+  if(change_rule &&
+     !(change_rule_is_authorised(target, rulepath) &&
+       has_single_metadata_match(target, rulepath, "uid-match") &&
+       has_single_metadata_match(target, rulepath, "ver-match"))) {
+    return false;
   }
 
   int16_t size = object_property_size(target, rulepath);
