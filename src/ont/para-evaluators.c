@@ -25,7 +25,7 @@ static bool para_edit_targets(object* o) {
 static bool para_edit_is_authorised(object* o) {
   char* target_owner = object_get_owner(o);
   char* request_owner = object_property(o, "Alerted:Owner");
-  if(!is_uid(target_owner) || !is_uid(request_owner)) {
+  if(!target_owner || !is_uid(request_owner)) {
     return false;
   }
   if(!strcmp(target_owner, request_owner)) {
