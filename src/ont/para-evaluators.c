@@ -7,19 +7,13 @@
 #include "para-merge.h"
 
 
-static bool para_edit_targets(object* o) {
+static bool is_target_of_para_edit_request(object* o) {
   char* uid = object_property(o, "UID");
   char* target_uid = object_property(o, "Alerted:target-uid");
-  if(!uid || !target_uid || strcmp(uid, target_uid)) {
-    return false;
-  }
-  if(!object_property_contains(o, "type", "para")) {
-    return false;
-  }
-  if(!object_property_contains(o, "Alerted:type", "para")) {
-    return false;
-  }
-  return object_property_contains(o, "Alerted:type", "edit");
+  return uid && target_uid && !strcmp(uid, target_uid) &&
+         object_property_contains(o, "type", "para") &&
+         object_property_contains(o, "Alerted:type", "para") &&
+         object_property_contains(o, "Alerted:type", "edit");
 }
 
 static bool para_edit_is_authorised(object* o) {
@@ -48,7 +42,7 @@ static bool para_edit_is_authorised(object* o) {
    evaluator's transaction. */
 bool evaluate_para_requests(object* o, void* d) {
   (void)d;
-  if(!o || !para_edit_targets(o)) return true;
+  if(!o || !is_target_of_para_edit_request(o)) return true;
   if(!para_edit_is_authorised(o)) return true;
 
   /* Alerted is ONN's reference to the object that raised this evaluation.
