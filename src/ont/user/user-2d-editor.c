@@ -10,8 +10,8 @@ static bool editor_is_message(void){
 }
 
 static bool message_edit_word(const char* word, uint16_t index, bool deleting) {
-  char* local_owner = object_get_owner(onn_device_object);
-  if(!object_path_is_owned_by(user(), "viewing", local_owner)) {
+  char* user_owner = object_get_owner(user());
+  if(!object_path_is_owned_by(user(), "viewing", user_owner)) {
     return false;
   }
   if(deleting && !word) {
