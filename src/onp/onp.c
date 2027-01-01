@@ -395,7 +395,7 @@ static bool recv_object(uint16_t len, char* chansub){
 
   char* uid = object_property(n, "UID");     if(!uid){ object_free(n); return false; }
   char* dev = object_property(n, "Devices"); if(!dev){ object_free(n); return false; }
-  if(object_property_is(n, "UID", ONN_LOCAL_ROOT_UID)){        object_free(n); return false; }
+  if(!strcmp(uid, ONN_LOCAL_ROOT_UID)){                object_free(n); return false; }
 
   log_recv("ONP recv", len, chansub, n, (observe){0,0});
 
