@@ -57,7 +57,12 @@ static bool rule_is_applicable(object* target, char* rulepath) {
   bool has_target_type = false;
   for(uint16_t i = 1; i <= n; i++) {
     char* type = object_property_get_n(target, typepath, i);
-    if(!type || !strcmp(type, "rule") || !strcmp(type, "change")) continue;
+    if(!type) continue;
+    char indexed_typepath[MAX_PATH_LEN];
+    if(!snprintf_ok(indexed_typepath, sizeof(indexed_typepath),
+                    "%s:%u", typepath, (unsigned)i)) return false;
+    if(object_property_is(target, indexed_typepath, "rule") ||
+       object_property_is(target, indexed_typepath, "change")) continue;
     has_target_type = true;
     if(!object_property_contains(target, "type", type)) return false;
   }
@@ -272,8 +277,7 @@ static bool metadata_condition_matches(object* target, char* rulepath,
   if(!strcmp(metadata_key, "uid")) snprintf(metadata_key, sizeof(metadata_key), "UID");
   else metadata_key[0] = (char)toupper((unsigned char)metadata_key[0]);
 
-  char* have = object_property(target, metadata_key);
-  return have && !strcmp(have, wanted);
+  return object_property_is(target, metadata_key, wanted);
 }
 
 /* First pass: every LHS and metadata condition must match before any RHS runs. */
@@ -289,12 +293,9 @@ static bool change_rule_is_authorised(object* target, char* rulepath) {
   if(!snprintf_ok(owner_path, sizeof(owner_path), "%sOwner", rulepath)) {
     return false;
   }
-  char* request_owner = object_property(target, owner_path);
   char* target_owner = object_get_owner(target);
-  if(!is_uid(request_owner) || !target_owner) {
-    return false;
-  }
-  if(!strcmp(request_owner, target_owner)) {
+  if(!target_owner) return false;
+  if(object_property_is(target, owner_path, target_owner)) {
     return true;
   }
   return object_property_contains(target, "type", "changeable");
@@ -534,8 +535,7 @@ static void evaluate_rule(object* target, char* rulepath) {
 
 static bool alerted_rule_targets_object(object* o) {
   char* uid = object_property(o, "UID");
-  char* match = object_property(o, "Alerted:uid-match");
-  return uid && match && !strcmp(uid, match);
+  return uid && object_property_is(o, "Alerted:uid-match", uid);
 }
 
 bool evaluate_onr_rule(object* o, void* d) {
