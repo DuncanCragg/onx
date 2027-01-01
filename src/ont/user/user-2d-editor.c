@@ -24,7 +24,8 @@ static bool message_edit_word(const char* word, uint16_t index, bool deleting) {
   if(deleting){
     if(!index || index > count) return false;
     char text_path[MAX_PATH_LEN];
-    if(!snprintf_ok(text_path, sizeof(text_path), "text:%u", (unsigned)index) ||
+    if(!word || !*word ||
+       !snprintf_ok(text_path, sizeof(text_path), "text:%u", (unsigned)index) ||
        !object_pathpair_is(user(), "viewing", text_path, (char*)word)) return false;
     change_delete_this(user(), "viewing", "message", "text", index, (char*)word);
   }
