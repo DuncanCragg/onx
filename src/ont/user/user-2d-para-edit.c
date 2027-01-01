@@ -17,6 +17,8 @@ typedef enum {
   PARA_DELETE_EXPECTING_TEXT
 } para_text_operation;
 
+static bool para_pathpair_fits(const char* target_path, const char* property);
+
 static bool para_request_values_equal(object* root, char* request_path,
                                       char* property1, char* property2) {
   uint16_t left_count=object_pathpair_length(root,request_path,property1);
@@ -34,7 +36,9 @@ static bool para_sequence_from_request_path(para_sequence* sequence,
                                             object* root,
                                             char* request_path,
                                             char* property) {
-  if(!sequence || !root) return false;
+  if(!sequence || !root || !para_pathpair_fits(request_path,property)){
+    return false;
+  }
   sequence->n=object_pathpair_length(root,request_path,property);
   if(sequence->n>PARA_MERGE_MAX) return false;
   for(uint16_t i=0;i<sequence->n;i++){
@@ -183,10 +187,18 @@ static void para_mark_edit_error(object* root, char* request_path,
   (void)object_transaction_linked(root,request_path,set_para_edit_error,&update);
 }
 
+static bool para_pathpair_fits(const char* target_path, const char* property) {
+  if(!target_path || !property) return false;
+  size_t path_len = strlen(target_path);
+  size_t property_len = strlen(property);
+  return property_len + 1 < MAX_PATH_LEN &&
+         path_len < MAX_PATH_LEN - property_len - 1;
+}
+
 static bool para_sequence_from_target_path(para_sequence* sequence,
                                            object* root,
                                            char* target_path) {
-  if(!sequence || !root) return false;
+  if(!sequence || !root || !para_pathpair_fits(target_path, "text")) return false;
   sequence->n = object_pathpair_length(root, target_path, "text");
   if(sequence->n > PARA_MERGE_MAX) return false;
   for(uint16_t i = 0; i < sequence->n; i++) {
