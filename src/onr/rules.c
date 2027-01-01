@@ -217,19 +217,24 @@ static bool expects_any(object* rule, rule_key* k) {
   return lhs_count(k) == 1 && sym(rule_token(rule, k, 1), "*");
 }
 
-static bool token_matches(const char* have, const char* want) {
-  if(sym(want, "*")) return have != 0;
-  if(want && want[0] == '\\') want++;
-  return have && want && !strcmp(have, want);
+static bool token_matches(object* target, char* path, const char* want) {
+  if(!want) return false;
+  if(sym(want, "*")) return object_property(target, path) != 0;
+  if(want[0] == '\\') want++;
+  if(!*want && !object_property(target, path)) return false;
+  return object_property_is(target, path, (char*)want);
 }
 
 static bool sequence_matches_at(object* target, char* list, rule_key* k,
                                  uint16_t start) {
   uint16_t n = lhs_count(k);
   for(uint16_t i = 0; i < n; i++) {
-    char* have = object_property_get_n(target, list, start + i);
+    char path[MAX_PATH_LEN];
+    if(!snprintf_ok(path, sizeof(path), "%s:%u", list, (unsigned)(start + i))) {
+      return false;
+    }
     char* want = rule_token(target, k, i + 1);
-    if(!token_matches(have, want)) return false;
+    if(!token_matches(target, path, want)) return false;
   }
   return true;
 }
