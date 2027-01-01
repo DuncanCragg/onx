@@ -719,6 +719,12 @@ char* object_property_peek(object* n, char* path) {
   return object_property_observe(n, path, false);
 }
 
+char* object_pathpair_peek(object* n, char* path1, char* path2){
+  char pathbuf[MAX_PATH_LEN];
+  if(!object_pathpair_build(pathbuf, path1, path2)) return 0;
+  return object_property_observe(n, pathbuf, false);
+}
+
 bool object_path_is_local(object* n, char* path) {
   if(!n || !path || !*path) return false;
 
