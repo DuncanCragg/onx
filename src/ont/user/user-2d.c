@@ -211,12 +211,12 @@ bool user_can_change_path(char* path, char* marker) {
   if(!path || !*path) {
     return false;
   }
-  char* owner_uid = object_get_owner(onn_device_object);
+  char* user_owner = object_get_owner(user());
   char* target_owner = object_pathpair(user(), path, "Owner");
-  if(!owner_uid || !is_uid(target_owner)) {
+  if(!user_owner || !is_uid(target_owner)) {
     return false;
   }
-  if(!strcmp(target_owner, owner_uid)) {
+  if(!strcmp(target_owner, user_owner)) {
     return true;
   }
   if(!marker || !*marker) {
