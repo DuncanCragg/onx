@@ -215,6 +215,9 @@ char* object_pathpair(object* n, char* path1, char* path2);
 /** return property value or nothing if it's a list; don't observe any sub-objects on the path. */
 char* object_property_peek(object* n, char* path);
 
+/** As object_pathpair, without observing linked objects on the path. */
+char* object_pathpair_peek(object* n, char* path1, char* path2);
+
 /** Return whether the object referenced at path is local. This is a normal
     linked read and observes the referenced object. Returns false when path
     does not resolve to an object UID. */
