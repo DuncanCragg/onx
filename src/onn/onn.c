@@ -208,17 +208,17 @@ bool object_is_remote_device(object* o){
 
 // ----------------------------------------------------------
 
-static bool object_ensure_owner(object* n, char* operation) {
+static bool object_ensure_owner(object* n, char* operation){
   char* uid=value_string(n->uid);
   char* current_owner = object_get_owner(n);
   if(current_owner) return true;
   char* owner_uid = object_default_owner_uid(n);
-  if(!owner_uid) {
+  if(!owner_uid){
     log_write("Cannot %s: no default Owner available for object %s\n",
               operation, uid);
     return false;
   }
-  if(!object_set_owner(n, owner_uid)) {
+  if(!object_set_owner(n, owner_uid)){
     log_write("Cannot %s: failed to set Owner %s for object %s\n",
               operation, owner_uid, uid);
     return false;
@@ -226,11 +226,11 @@ static bool object_ensure_owner(object* n, char* operation) {
   return true;
 }
 
-object* object_new_from(char* obj_text) {
+object* object_new_from(char* obj_text){
   object* n=object_from_text(obj_text, false);
   if(!n) return 0;
-  if(object_is_local(n)) {
-    if(!object_ensure_owner(n, "create local object")) {
+  if(object_is_local(n)){
+    if(!object_ensure_owner(n, "create local object")){
       goto err_return;
     }
   }
@@ -239,7 +239,7 @@ object* object_new_from(char* obj_text) {
     log_write("Attempt to create an object with UID %s that already exists\n", uid);
     goto err_return;
   }
-  if(!add_to_cache_and_persist(n)) {
+  if(!add_to_cache_and_persist(n)){
     log_write("Cannot create object %s: failed to add it to the ONN cache\n", uid);
     goto err_return;
   }
@@ -285,10 +285,10 @@ object* object_new_unpublished(char* uid, char* evaluator, char* type) {
 }
 
 bool object_publish(object* n){
-  if(!n || n->published || n->transaction || n->live || list_size(n->devices)) {
+  if(!n || n->published || n->transaction || n->live || list_size(n->devices)){
     return false;
   }
-  if(!object_ensure_owner(n, "publish")) {
+  if(!object_ensure_owner(n, "publish")){
     return false;
   }
   char* uid=value_string(n->uid);
@@ -426,7 +426,7 @@ static object* object_from_text_internal(char* obj_text, bool need_uid_ver, bool
     else
     if(!strcmp(key,"Sub-Of") && local_metadata) sub_of=value_new(val);
     else
-    if(!isupper((unsigned char)(*key))) {
+    if(!isupper((unsigned char)(*key))){
       if(!n){
         if(need_uid_ver && (!uid || !version)) FREE_BREAK_1;
         if(!uid) uid=random_uid(onn_test_uid_prefix);
@@ -578,66 +578,64 @@ char* get_val(char** sp) {
   return r;
 }
 
+static bool object_set_owner(object* n, char* owner_uid){
+  if(!n || n->transaction || !is_uid(owner_uid) || !object_is_local(n)) return false;
+
+  if(n->owner) return value_is(n->owner, owner_uid);
+
+  value* owner = value_new(owner_uid);
+  if(!owner) return false;
+
+  n->owner=owner;
+  if(n->published) persistence_save(n, true);
+
+  return true;
+}
+
+char* object_get_owner(object* n){
+  char* owner_uid=value_string(n? n->owner: 0);
+  return is_uid(owner_uid)? owner_uid: 0;
+}
+
+static char* object_default_owner_uid(object* n){
+  if(n && n->sub_of){
+    object* parent = onn_get_from_cache(value_string(n->sub_of));
+    return object_get_owner(parent);
+  }
+  if(onn_device_object){
+    return value_string(onn_device_object->uid);
+  }
+  if(object_is_device_internal(n)){
+    return value_string(n->uid);
+  }
+  return 0;
+}
+
 void object_set_evaluator(object* n, char* evaluator) {
   if(!n || n->transaction) return;
   if(!value_swap_or_clear(&n->evaluator, (evaluator && *evaluator)? evaluator: 0)) return;
   if(n->published) persistence_save(n, true);
 }
 
-static bool object_set_owner(object* n, char* owner_uid) {
-  if(!n || n->transaction || !is_uid(owner_uid) || !object_is_local(n)) {
-    return false;
-  }
-  if(n->owner) {
-    return value_is(n->owner, owner_uid);
-  }
-  value* owner = value_new(owner_uid);
-  if(!owner) {
-    return false;
-  }
-  n->owner=owner;
-  if(n->published) persistence_save(n, true);
-  return true;
-}
-
-char* object_get_owner(object* n) {
-  char* owner_uid=value_string(n? n->owner: 0);
-  return is_uid(owner_uid)? owner_uid: 0;
-}
-
-static char* object_default_owner_uid(object* n) {
-  if(n && n->sub_of) {
-    object* parent = onn_get_from_cache(value_string(n->sub_of));
-    return object_get_owner(parent);
-  }
-  if(onn_device_object) {
-    return value_string(onn_device_object->uid);
-  }
-  if(object_is_device_internal(n)) {
-    return value_string(n->uid);
-  }
-  return 0;
-}
-
-bool object_set_sub_of(object* n, char* parent_uid) {
-  if(!n || n->transaction || !is_uid(parent_uid) || !object_is_local(n) || n->evaluator) {
+bool object_set_sub_of(object* n, char* parent_uid){
+  if(!n || n->transaction || !is_uid(parent_uid) || !object_is_local(n) || n->evaluator){
     return false;
   }
   object* parent = onn_get_from_cache(parent_uid);
-  if(!parent || !object_is_local(parent) || !parent->evaluator) {
+  if(!parent || !object_is_local(parent) || !parent->evaluator){
     return false;
   }
   char* parent_owner = object_get_owner(parent);
-  if(!object_set_owner(n, parent_owner)) {
+  if(!object_set_owner(n, parent_owner)){
     return false;
   }
-  if(n->sub_of) {
+  if(n->sub_of){
     return value_is(n->sub_of, parent_uid);
   }
-  if(!value_swap_or_clear(&n->sub_of, parent_uid)) {
+  if(!value_swap_or_clear(&n->sub_of, parent_uid)){
     return false;
   }
-  if(n->published) {
+  if(n->published){
     persistence_save(n, true);
   }
   return true;

@@ -99,11 +99,11 @@ bool object_is_live(object* n);
     commit or rollback. Changes to published objects queue persistence of the
     updated metadata. */
 
-/** Set or clear the local evaluator callback without queuing an evaluation. */
-void object_set_evaluator(object* n, char* evaluator);
-
 /** Read an object's immutable Owner UID, or null if it is absent or invalid. */
 char* object_get_owner(object* n);
+
+/** Set or clear the local evaluator callback without queuing an evaluation. */
+void object_set_evaluator(object* n, char* evaluator);
 
 /** Assign an immutable, persisted direct evaluator-parent relationship to a
     local helper. The helper inherits the parent's Owner; Sub-Of stays local. */
