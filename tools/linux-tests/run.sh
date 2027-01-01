@@ -42,6 +42,8 @@ cc "${CFLAGS[@]}" \
   "$ROOT/src/tests/database-storage-test.c" \
   "$ROOT/src/tests/test-chunkbuf.c" \
   "$ROOT/src/onn/onn.c" \
+  "$ROOT/src/onn/onn-obs.c" \
+  "$ROOT/src/onn/onn-txn.c" \
   "$ROOT/src/onp/logic-evaluators.c" \
   "$ROOT/src/onr/rules.c" \
   "$ROOT/src/tests/test-onn.c" \
