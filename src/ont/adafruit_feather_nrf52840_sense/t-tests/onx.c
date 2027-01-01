@@ -63,7 +63,7 @@ extern void run_database_tests();
 extern void run_chunkbuf_tests();
 
 extern void run_onn_tests();
-extern void run_evaluate_edit_rule_tests();
+extern void run_evaluate_change_rule_tests();
 
 extern void run_colour_tests();
 extern void run_actual_leds(bool run_matrix);
@@ -198,7 +198,7 @@ void run_tests() {
   run_chunkbuf_tests();
 
   run_onn_tests();
-  run_evaluate_edit_rule_tests();
+  run_evaluate_change_rule_tests();
 
   int failures=tests_assert_summary();
   if(!failures) user_io_led_set(1,0,0,1);

@@ -98,9 +98,9 @@ void startup_core0_init(){
   if(!local_root){
 
     battery=object_new(0, "eval_battery", "battery");
-    bcs    =object_new(0, "eval_bcs",     "bcs");
+    bcs    =object_new(0, "eval_bcs",     "bcs changeable");
     compass=object_new(0, "eval_compass", "compass");
-    ledmx  =object_new(0, "eval_ledmx",   "editable light");
+    ledmx  =object_new(0, "eval_ledmx",   "light changeable");
 
     batteryuid =object_property(battery, "UID");
     bcsuid     =object_property(bcs, "UID");

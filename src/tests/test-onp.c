@@ -51,8 +51,11 @@ void run_onp_obs_uid_tests(void) {
                !strncmp(first, "UID: uid-onp-basic-exchange ",
                          strlen("UID: uid-onp-basic-exchange ")),
                "OBS response identifies the requested object");
-  tests_assert(first && strstr(first, " Ver: 1 Devices:"),
-               "first UID response carries version 1 and Devices");
+  char owner_field[MAX_UID_LEN+32];
+  snprintf(owner_field, sizeof(owner_field), " Ver: 1 Owner: %s Devices:",
+           object_property(onn_device_object, "UID"));
+  tests_assert(first && strstr(first, owner_field),
+               "first UID response carries version 1, Owner and Devices");
   tests_assert(first && strstr(first, " x: 32"),
                "first UID response carries x equal to 32");
 
@@ -81,8 +84,10 @@ void run_onp_obs_uid_tests(void) {
                !strncmp(second, "UID: uid-onp-basic-exchange ",
                          strlen("UID: uid-onp-basic-exchange ")),
                "updated response identifies the same object");
-  tests_assert(second && strstr(second, " Ver: 2 Devices:"),
-               "updated UID response carries version 2 and Devices");
+  snprintf(owner_field, sizeof(owner_field), " Ver: 2 Owner: %s Devices:",
+           object_property(onn_device_object, "UID"));
+  tests_assert(second && strstr(second, owner_field),
+               "updated UID response carries version 2, Owner and Devices");
   tests_assert(second && strstr(second, " x: 33"),
                "updated UID response carries x equal to 33");
 }

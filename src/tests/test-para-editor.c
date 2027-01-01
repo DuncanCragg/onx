@@ -17,7 +17,7 @@ typedef enum {
   PARA_TEST_INSERT,
   PARA_TEST_DELETE_THIS,
   PARA_TEST_SET,
-  PARA_TEST_EDIT_INT,
+  PARA_TEST_CHANGE_INT,
   PARA_TEST_TARGET_UPDATE,
   PARA_TEST_INTENT_REALERT,
   PARA_TEST_PROPERTY_SET,
@@ -72,7 +72,7 @@ static object* para_test_local_conflict=0;
 
 static object* test_para_edit_intent_lookup(char* target_uid) {
   char path[MAX_UID_LEN + 48];
-  if(!snprintf_ok(path,sizeof(path),"responses:para-edit-intent-%s",target_uid)){
+  if(!snprintf_ok(path,sizeof(path),"responses:para-edit-%s",target_uid)){
     return 0;
   }
   char* uid=test_user? object_property(test_user,path): 0;
@@ -164,10 +164,10 @@ static bool evaluate_para_test_driver(object* shadow, void* context){
                    "paragraph edit driver links to its target");
       para_edit_set(shadow,"edit-target",action->value);
       break;
-    case PARA_TEST_EDIT_INT:
+    case PARA_TEST_CHANGE_INT:
       tests_assert(object_property_set(shadow, "edit-target", action->uid),
-                   "generic edit test links to its target");
-      edit_set_int(shadow, "edit-target", action->target_type,
+                   "generic change test links to its target");
+      change_set_int(shadow, "edit-target", action->target_type,
                    action->key, action->number);
       break;
     case PARA_TEST_TARGET_UPDATE: {
@@ -240,7 +240,7 @@ static bool evaluate_para_test_driver(object* shadow, void* context){
       (void)new_para_intent(action->uid,"the cat sat","the dog sat");
       break;
     case PARA_TEST_SETUP_LOCAL_CONFLICT: {
-      object* local=object_new(0,0,"para edit intent");
+      object* local=object_new(0,0,"para edit");
       if(!local) break;
       object_property_set(local,"target-uid",action->uid);
       object_property_set(local,"base-ver-edit","1");
@@ -250,7 +250,7 @@ static bool evaluate_para_test_driver(object* shadow, void* context){
       if(!object_set_sub_of(local,useruid) || !object_activate(local)) break;
       char key[MAX_UID_LEN+32];
       char local_uid[MAX_UID_LEN];
-      if(!snprintf_ok(key,sizeof(key),"para-edit-intent-%s",action->uid)) break;
+      if(!snprintf_ok(key,sizeof(key),"para-edit-%s",action->uid)) break;
       snprintf(local_uid,sizeof(local_uid),"%s",object_property(local,"UID"));
       para_test_response_mapping mapping={key,local_uid};
       if(object_transaction_linked(shadow,"responses",
@@ -280,7 +280,7 @@ static void set_para_test_viewing(char* uid){
 
 static void run_para_intent_age_tests(void) {
   object* target = object_new(0, 0, "para version target");
-  object* intent = object_new(0, 0, "para version intent");
+  object* intent = object_new(0, 0, "para version edit");
   tests_assert(object_property_set(target, "ver-edit", "33"),
                "version target starts at 33");
   tests_assert(object_property_set(intent, "base-ver-edit", "33"),
@@ -304,7 +304,7 @@ static void run_para_intent_age_tests(void) {
                          "an intent based on a future version is invalid");
 
   object* unversioned_target = object_new(0, 0, "unversioned para target");
-  object* unversioned_intent = object_new(0, 0, "para version intent");
+  object* unversioned_intent = object_new(0, 0, "para version edit");
   char unversioned_target_uid[MAX_UID_LEN], unversioned_intent_uid[MAX_UID_LEN];
   snprintf(unversioned_target_uid, sizeof(unversioned_target_uid), "%s",
            object_property(unversioned_target, "UID"));
@@ -496,7 +496,7 @@ static object* new_para_intent_at(char* target_uid,
                                   const char* base_version,
                                   const char* base,
                                   const char* desired) {
-  object* intent = object_new(0, 0, "para edit intent");
+  object* intent = object_new(0, 0, "para edit");
   if(!intent) return 0;
   object_property_set(intent, "target-uid", target_uid);
   object_property_set(intent, "base-ver-edit", (char*)base_version);
@@ -623,7 +623,7 @@ void run_para_editor_tests(void) {
   tests_assert(tests_has_notify(para, useruid),
                "paragraph edit and view observe their linked target through the owning user");
   char intent_key[MAX_UID_LEN + 32];
-  snprintf(intent_key, sizeof(intent_key), "para-edit-intent-%s", para_uid);
+  snprintf(intent_key, sizeof(intent_key), "para-edit-%s", para_uid);
   object* intent = onn_test_get_object(object_property(responses, intent_key));
   tests_assert(intent != 0, "paragraph edit creates a semantic intent object");
   tests_assert(tests_has_notify(responses,useruid),
@@ -633,9 +633,8 @@ void run_para_editor_tests(void) {
   tests_assert(tests_has_notify(intent, para_uid),
                "submitted paragraph intent subscribes its target");
   tests_assert(object_property_contains(intent, "type", "para") &&
-               object_property_contains(intent, "type", "edit") &&
-               object_property_contains(intent, "type", "intent"),
-               "paragraph request type is para edit intent");
+               object_property_contains(intent, "type", "edit"),
+               "paragraph request type is para edit");
   tests_assert_equal(object_property(intent, "target-uid"), para_uid,
                      "semantic request identifies its target with target-uid");
   tests_assert(!object_property(intent, "uid-match"),
@@ -727,7 +726,7 @@ void run_para_editor_tests(void) {
   run_para_test_action((para_test_action){.type=PARA_TEST_REBASE_SETUP,
     .uid=rebase_uid,.index=2,.value="wild crazy"});
   char rebase_key[MAX_UID_LEN + 32];
-  snprintf(rebase_key, sizeof(rebase_key), "para-edit-intent-%s", rebase_uid);
+  snprintf(rebase_key, sizeof(rebase_key), "para-edit-%s", rebase_uid);
   object* rebase_intent = onn_test_get_object(object_property(responses, rebase_key));
   int32_t rebase_intent_version = para_test_rebase_intent_version;
   view = para_test_view_result;
@@ -751,7 +750,7 @@ void run_para_editor_tests(void) {
   set_para_test_viewing(satisfied_uid);
   run_para_test_action((para_test_action){.type=PARA_TEST_INSERT,.uid=satisfied_uid,.index=2,.value="wild"});
   char satisfied_key[MAX_UID_LEN + 32];
-  snprintf(satisfied_key, sizeof(satisfied_key), "para-edit-intent-%s", satisfied_uid);
+  snprintf(satisfied_key, sizeof(satisfied_key), "para-edit-%s", satisfied_uid);
   object* satisfied_intent = onn_test_get_object(object_property(responses, satisfied_key));
   run_para_test_action((para_test_action){.type=PARA_TEST_TARGET_UPDATE,.uid=satisfied_uid,
     .value="the wild fat cat sat on me",.expected="2"});
@@ -1088,7 +1087,7 @@ void run_para_editor_tests(void) {
      observable. ONN must hand the intent to ONP for the owner and leave it
      pending on this device until the owner's updated paragraph comes back. */
   object* offline_para=object_new_from(
-    "UID: uid-para-offline-target Ver: 1 Devices: uid-offline-owner Eval: eval_para_editor_test type: para editable ver-edit: 1 text: cat sat mat");
+    "UID: uid-para-offline-target Ver: 1 Owner: uid-offline-owner Devices: uid-offline-owner Eval: eval_para_editor_test type: para editable ver-edit: 1 text: cat sat mat");
   tests_assert(offline_para && object_is_remote(offline_para),
                "offline paragraph fixture is a remote replica");
   if(offline_para) {
@@ -1108,69 +1107,145 @@ void run_para_editor_tests(void) {
     }
   }
 
-  /* Generic edits use target-type edit rules with mandatory ONN metadata
+  /* Generic edits use target-type change rules with mandatory ONN metadata
      compare-and-set guards. */
   char bcs_uid[MAX_UID_LEN];
-  object* bcs = object_new(0, "eval_onr_rule", "bcs editable");
+  object* bcs = object_new(0, "eval_onr_rule", "bcs changeable");
   snprintf(bcs_uid, sizeof(bcs_uid), "%s", object_property(bcs, "UID"));
   object_property_set(bcs, "colour", "128");
   char bcs_ver[MAX_UID_LEN];
   snprintf(bcs_ver, sizeof(bcs_ver), "%s", object_property(bcs, "Ver"));
   int32_t responses_version = object_property_int32(responses, "Ver");
-  run_para_test_action((para_test_action){.type=PARA_TEST_EDIT_INT,.uid=bcs_uid,
+  run_para_test_action((para_test_action){.type=PARA_TEST_CHANGE_INT,.uid=bcs_uid,
     .target_type="bcs",.key="colour",.number=111});
 
   char rule_key[MAX_UID_LEN + 24];
-  snprintf(rule_key, sizeof(rule_key), "edit-rule-%s", bcs_uid);
+  snprintf(rule_key, sizeof(rule_key), "change-rule-%s", bcs_uid);
   object* bcs_rule = onn_test_get_object(object_property(responses, rule_key));
-  tests_assert(bcs_rule != 0, "generic edit creates a rule response");
+  tests_assert(bcs_rule != 0, "generic change creates a rule response");
   tests_assert_equal_num(object_property_int32(responses, "Ver"),
                          responses_version + 1,
                          "response index creation commits once");
   tests_assert_equal_num(object_property_int32(bcs_rule, "Ver"), 2,
-                         "multi-field edit-rule request commits once");
+                         "multi-field change-rule request commits once");
   tests_assert(object_property_contains(bcs_rule, "type", "bcs") &&
-               object_property_contains(bcs_rule, "type", "edit") &&
+               object_property_contains(bcs_rule, "type", "change") &&
                object_property_contains(bcs_rule, "type", "rule"),
-               "generic BCS request type is bcs edit rule");
+               "generic BCS request type is bcs change rule");
   tests_assert_equal(object_property(bcs_rule, "uid-match"), bcs_uid,
-                     "generic edit rule matches target UID metadata");
+                     "generic change rule matches target UID metadata");
   tests_assert_equal(object_property(bcs_rule, "ver-match"), bcs_ver,
-                     "generic edit rule matches target Ver metadata");
+                     "generic change rule matches target Ver metadata");
   tests_assert_equal(object_property(bcs_rule, "onr-ping"), "1",
-                     "generic edit rule retains its ONR ping field");
+                     "generic change rule retains its ONR ping field");
   tests_assert(tests_has_notify(bcs_rule, bcs_uid),
-               "generic edit rule subscribes its target");
+               "generic change rule subscribes its target");
   tests_assert(tests_has_notify(bcs, para_test_driver_uid),
-               "generic edit target is observed through the test driver's linked path");
+               "generic change target is observed through the test driver's linked path");
   onn_loop();
   tests_assert_equal(object_property(bcs, "colour"), "111",
-                     "generic BCS edit rule applies with matching version");
+                     "generic BCS change rule applies with matching version");
+
+  object* foreign_changeable_bcs = object_new_from(
+    "UID: uid-bcs-foreign-changeable Ver: 1 Owner: uid-other-owner Eval: eval_onr_rule type: bcs changeable colour: 128");
+  tests_assert(foreign_changeable_bcs && object_activate(foreign_changeable_bcs),
+               "foreign-owned changeable BCS is hosted locally");
+  char foreign_changeable_uid[MAX_UID_LEN];
+  snprintf(foreign_changeable_uid, sizeof(foreign_changeable_uid), "%s",
+           object_property(foreign_changeable_bcs, "UID"));
+  run_para_test_action((para_test_action){ .type = PARA_TEST_CHANGE_INT,
+    .uid = foreign_changeable_uid, .target_type = "bcs", .key = "colour", .number = 111});
+  onn_loop();
+  tests_assert_equal(object_property(foreign_changeable_bcs, "colour"), "111",
+                     "a non-owner can change a changeable object");
+  char foreign_rule_key[MAX_UID_LEN + 32];
+  snprintf(foreign_rule_key, sizeof(foreign_rule_key),
+           "change-rule-%s", foreign_changeable_uid);
+  object* foreign_change_rule = onn_test_get_object(
+    object_property(responses, foreign_rule_key));
+  tests_assert_equal(object_get_owner(foreign_change_rule),
+                     object_get_owner(test_user),
+                     "change rule carries its requester's object owner");
+
+  object* foreign_closed_bcs = object_new_from(
+    "UID: uid-bcs-foreign-closed Ver: 1 Owner: uid-other-owner Eval: eval_onr_rule type: bcs colour: 128");
+  tests_assert(foreign_closed_bcs && object_activate(foreign_closed_bcs),
+               "foreign-owned non-changeable BCS is hosted locally");
+  char foreign_closed_uid[MAX_UID_LEN];
+  snprintf(foreign_closed_uid, sizeof(foreign_closed_uid), "%s",
+           object_property(foreign_closed_bcs, "UID"));
+  run_para_test_action((para_test_action){ .type = PARA_TEST_CHANGE_INT,
+    .uid = foreign_closed_uid, .target_type = "bcs", .key = "colour", .number = 111});
+  onn_loop();
+  tests_assert_equal(object_property(foreign_closed_bcs, "colour"), "128",
+                     "a non-owner cannot change an object without changeable");
+
+  object* owner_only_bcs = object_new(0, "eval_onr_rule", "bcs");
+  char owner_only_bcs_uid[MAX_UID_LEN];
+  snprintf(owner_only_bcs_uid, sizeof(owner_only_bcs_uid), "%s",
+           object_property(owner_only_bcs, "UID"));
+  object_property_set(owner_only_bcs, "colour", "128");
+  run_para_test_action((para_test_action){ .type = PARA_TEST_CHANGE_INT,
+    .uid = owner_only_bcs_uid, .target_type = "bcs", .key = "colour", .number = 111});
+  onn_loop();
+  tests_assert_equal(object_property(owner_only_bcs, "colour"), "111",
+                     "an owner can change an object without changeable");
+
+  object* owner_only_para = object_new(0, "eval_para_editor_test", "para");
+  object_property_set(owner_only_para, "ver-edit", "1");
+  object_property_set(owner_only_para, "text", "cat sat mat");
+  tests_assert(owner_only_para && object_activate(owner_only_para),
+               "owner-only paragraph is hosted locally");
+  char owner_only_para_uid[MAX_UID_LEN];
+  snprintf(owner_only_para_uid, sizeof(owner_only_para_uid), "%s",
+           object_property(owner_only_para, "UID"));
+  (void)new_para_intent(owner_only_para_uid, "cat sat mat", "cat sat mat rug");
+  tests_drain_onn();
+  tests_assert_property_values_equal(owner_only_para, "text", "cat sat mat rug",
+                     "an owner can edit a paragraph without editable");
+
+  object* foreign_editable_para = object_new_from(
+    "UID: uid-para-foreign-editable Ver: 1 Owner: uid-other-owner Eval: eval_para_editor_test type: para editable ver-edit: 1 text: cat sat mat");
+  tests_assert(foreign_editable_para && object_activate(foreign_editable_para),
+               "foreign-owned editable paragraph is hosted locally");
+  (void)new_para_intent("uid-para-foreign-editable", "cat sat mat", "cat sat mat rug");
+  tests_drain_onn();
+  tests_assert_property_values_equal(foreign_editable_para, "text", "cat sat mat rug",
+                     "a non-owner can submit a para edit to an editable paragraph");
+
+  object* foreign_closed_para = object_new_from(
+    "UID: uid-para-foreign-closed Ver: 1 Owner: uid-other-owner Eval: eval_para_editor_test type: para ver-edit: 1 text: cat sat mat");
+  tests_assert(foreign_closed_para && object_activate(foreign_closed_para),
+               "foreign-owned non-editable paragraph is hosted locally");
+  (void)new_para_intent("uid-para-foreign-closed", "cat sat mat", "cat sat mat rug");
+  tests_drain_onn();
+  tests_assert_property_values_equal(foreign_closed_para, "text", "cat sat mat",
+                     "a non-owner cannot submit a para edit to a non-editable paragraph");
 
   /* A later simple edit uses the new target Ver and therefore becomes a new
      compare-and-set request, rather than replaying the old one. */
   int32_t bcs_rule_version = object_property_int32(bcs_rule, "Ver");
-  run_para_test_action((para_test_action){.type=PARA_TEST_EDIT_INT,.uid=bcs_uid,
+  run_para_test_action((para_test_action){.type=PARA_TEST_CHANGE_INT,.uid=bcs_uid,
     .target_type="bcs",.key="colour",.number=55});
   tests_assert_equal_num(object_property_int32(bcs_rule, "Ver"),
                          bcs_rule_version + 1,
-                         "reused edit-rule request commits atomically");
+                         "reused change-rule request commits atomically");
   onn_loop();
   tests_assert_equal(object_property(bcs, "colour"), "55",
                      "a new simple edit uses the latest target version");
   tests_assert_equal(object_property(bcs_rule, "onr-ping"), "2",
-                     "a reused edit rule advances its ONR ping");
+                     "a reused change rule advances its ONR ping");
   tests_assert(tests_has_notify(bcs_rule, bcs_uid),
-               "a reused edit rule has its target subscription");
+               "a reused change rule has its target subscription");
 
-  /* A bcs edit rule matches the bcs type token even when another is-token
+  /* A bcs change rule matches the bcs type token even when another is-token
      precedes it on the target ("amazing bcs"). */
   char amazing_uid[MAX_UID_LEN];
   object* amazing_bcs = object_new(0, "eval_onr_rule", "amazing bcs");
   snprintf(amazing_uid, sizeof(amazing_uid), "%s", object_property(amazing_bcs, "UID"));
   object_property_set(amazing_bcs, "colour", "128");
 
-  object* typed_rule = object_new(0, 0, "bcs edit rule");
+  object* typed_rule = object_new(0, 0, "bcs change rule");
   char typed_rule_uid[MAX_UID_LEN];
   snprintf(typed_rule_uid, sizeof(typed_rule_uid), "%s", object_property(typed_rule, "UID"));
   object_property_set(typed_rule, "uid-match", amazing_uid);
@@ -1182,9 +1257,9 @@ void run_para_editor_tests(void) {
   onn_run_evaluators(amazing_uid, 0);
   onn_loop();
   tests_assert_equal(object_property(amazing_bcs, "colour"), "111",
-                     "bcs edit rule matches the bcs token in amazing bcs");
+                     "bcs change rule matches the bcs token in amazing bcs");
 
-  object* unguarded_rule = object_new(0, 0, "bcs edit rule");
+  object* unguarded_rule = object_new(0, 0, "bcs change rule");
   char unguarded_uid[MAX_UID_LEN];
   snprintf(unguarded_uid, sizeof(unguarded_uid), "%s", object_property(unguarded_rule, "UID"));
   object_property_set(unguarded_rule, "uid-match", amazing_uid);
@@ -1193,11 +1268,11 @@ void run_para_editor_tests(void) {
   onn_run_evaluators(amazing_uid, 0);
   onn_loop();
   tests_assert_equal(object_property(amazing_bcs, "colour"), "111",
-                     "generic edit rule without ver-match is rejected");
+                     "generic change rule without ver-match is rejected");
 
   /* A stale compare-and-set rule must not apply, even when its property LHS
      still matches. Refreshing ver-match makes the same operation applicable. */
-  object* stale_rule = object_new(0, 0, "bcs edit rule");
+  object* stale_rule = object_new(0, 0, "bcs change rule");
   char stale_rule_uid[MAX_UID_LEN];
   snprintf(stale_rule_uid, sizeof(stale_rule_uid), "%s", object_property(stale_rule, "UID"));
   object_property_set(stale_rule, "uid-match", amazing_uid);
@@ -1209,7 +1284,7 @@ void run_para_editor_tests(void) {
   onn_run_evaluators(amazing_uid, 0);
   onn_loop();
   tests_assert_equal(object_property(amazing_bcs, "colour"), "111",
-                     "stale generic edit rule is rejected by ver-match");
+                     "stale generic change rule is rejected by ver-match");
 
   snprintf(amazing_ver, sizeof(amazing_ver), "%s", object_property(amazing_bcs, "Ver"));
   run_para_test_action((para_test_action){.type=PARA_TEST_PROPERTY_SET,
@@ -1217,7 +1292,7 @@ void run_para_editor_tests(void) {
   onn_run_evaluators(amazing_uid, 0);
   onn_loop();
   tests_assert_equal(object_property(amazing_bcs, "colour"), "55",
-                     "generic edit rule applies after refreshing ver-match");
+                     "generic change rule applies after refreshing ver-match");
   /* A rule that changes paragraph text also updates ver-edit in the same
      rule RHS. Separate attached rules can still change unrelated properties. */
   char rule_para_uid[MAX_UID_LEN];
@@ -1246,11 +1321,11 @@ void run_para_editor_tests(void) {
                          rule_para_version_before+1,
                          "all ONR rule changes commit in one evaluator transaction");
 
-  /* Alerted paragraph edit rules update text and ver-edit together, with
+  /* Alerted paragraph change rules update text and ver-edit together, with
      their ONN compare-and-set guards. */
   char alerted_para_uid[MAX_UID_LEN];
   object* alerted_para = new_para("the dog sat", alerted_para_uid);
-  object* alerted_rule = object_new(0, 0, "para edit rule");
+  object* alerted_rule = object_new(0, 0, "para change rule");
   object_property_set(alerted_rule, "uid-match", alerted_para_uid);
   object_property_set(alerted_rule, "ver-match", object_property(alerted_para, "Ver"));
   object_property_set(alerted_rule, "text", "the dog => the fox");

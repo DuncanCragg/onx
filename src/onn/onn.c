@@ -57,7 +57,9 @@ static item*   nested_property_item(object* n, char* path, object* t, bool notif
 static object_edit_result object_property_edit(object* n, char* path, char* val, uint8_t mode);
 static object_edit_result nested_property_edit(object* n, char* path, uint16_t index, char* val, uint8_t mode);
 static object_edit_result property_edit(object* n, char* key, char* val, uint8_t mode);
-static bool    transaction_metadata_path(char* path);
+static bool    metadata_property_path(char* path);
+static bool    object_set_owner(object* n, char* owner_uid);
+static char*   object_default_owner_uid(object* n);
 static bool    object_mutation_allowed(object* n);
 static size_t  property_value_count(item* i);
 static bool    evaluator_owns_helper(object* target);
@@ -100,6 +102,7 @@ typedef struct object {
   // --------- on-wire props ---------
   value*      uid;
   value*      version;
+  value*      owner;
   list*       devices;
   list*       notifies;
   properties* properties;
@@ -205,17 +208,46 @@ bool object_is_remote_device(object* o){
 
 // ----------------------------------------------------------
 
+static bool object_ensure_owner(object* n, char* operation) {
+  char* uid=value_string(n->uid);
+  char* current_owner = object_get_owner(n);
+  if(current_owner) return true;
+  char* owner_uid = object_default_owner_uid(n);
+  if(!owner_uid) {
+    log_write("Cannot %s: no default Owner available for object %s\n",
+              operation, uid);
+    return false;
+  }
+  if(!object_set_owner(n, owner_uid)) {
+    log_write("Cannot %s: failed to set Owner %s for object %s\n",
+              operation, owner_uid, uid);
+    return false;
+  }
+  return true;
+}
+
 object* object_new_from(char* obj_text) {
   object* n=object_from_text(obj_text, false);
   if(!n) return 0;
+  if(object_is_local(n)) {
+    if(!object_ensure_owner(n, "create local object")) {
+      goto err_return;
+    }
+  }
   char* uid=value_string(n->uid);
   if(onn_get_from_cache(uid)){
     log_write("Attempt to create an object with UID %s that already exists\n", uid);
-    object_free(n);
-    return 0;
+    goto err_return;
   }
-  if(!add_to_cache_and_persist(n)){ object_free(n); return 0; }
+  if(!add_to_cache_and_persist(n)) {
+    log_write("Cannot create object %s: failed to add it to the ONN cache\n", uid);
+    goto err_return;
+  }
   return n;
+
+err_return:
+  object_free(n);
+  return 0;
 }
 
 static object* object_new_with_uid(value* uid, char* evaluator, char* type) {
@@ -230,6 +262,7 @@ static object* new_object(value* uid, value* version, char* evaluator, char* typ
   object* n=(object*)mem_alloc(sizeof(object));
   if(!n) return 0;
   n->transaction=0;
+  n->owner=0;
   n->live=false;
   n->published=false;
   n->sub_of=0;
@@ -252,7 +285,10 @@ object* object_new_unpublished(char* uid, char* evaluator, char* type) {
 }
 
 bool object_publish(object* n){
-  if(!n || n->published || n->transaction || n->live || list_size(n->devices)){
+  if(!n || n->published || n->transaction || n->live || list_size(n->devices)) {
+    return false;
+  }
+  if(!object_ensure_owner(n, "publish")) {
     return false;
   }
   char* uid=value_string(n->uid);
@@ -319,6 +355,7 @@ void log_syntax_fl(char* fi, int li, char* t, char* p){
 
 static object* object_from_parts(value* uid,
                                  value* version,
+                                 value* owner,
                                  char*  devices,
                                  char*  notifies,
                                  value* evaluator,
@@ -328,6 +365,7 @@ static object* object_from_parts(value* uid,
                                  value* sub_of){
 
   object* n=new_object(uid, version, 0, 0);
+  n->owner=owner;
 
   if(devices)   n->devices  = list_vals_new_from(devices);
   ;             n->notifies = list_vals_new_from(notifies);
@@ -348,6 +386,7 @@ static object* object_from_text_internal(char* obj_text, bool need_uid_ver, bool
 
   value* uid=0;
   value* version=0;
+  value* owner=0;
   char*  devices=0;
   char*  notifies=0;
   value* evaluator=0;
@@ -368,53 +407,45 @@ static object* object_from_text_internal(char* obj_text, bool need_uid_ver, bool
     val=get_val(&p); if(!val     ||     !*val) FREE_BREAK_1;
 
     if(!strcmp(key,"UID")) uid=value_new(val);
-    else{
+    else
     if(!strcmp(key,"Ver")) version=value_new(val);
-    else{
+    else
+    if(!strcmp(key,"Owner")) owner=value_new(val);
+    else
     if(!strcmp(key,"Devices") && !devices) devices=mem_strdup(val);
-    else{
+    else
     if(!strcmp(key,"Notify") && !notifies) notifies=mem_strdup(val);
-    else{
+    else
     if(!strcmp(key,"Eval")) evaluator=value_new(val);
-    else{
+    else
     if(!strcmp(key,"Cache")) cache=value_new(val);
-    else{
+    else
     if(!strcmp(key,"Persist")) persist=value_new(val);
-    else{
+    else
     if(!strcmp(key,"Timer")) timer=value_new(val);
-    else{
+    else
     if(!strcmp(key,"Sub-Of") && local_metadata) sub_of=value_new(val);
-    else{
-    if(isupper((unsigned char)(*key)));
-    else {
+    else
+    if(!isupper((unsigned char)(*key))) {
       if(!n){
         if(need_uid_ver && (!uid || !version)) FREE_BREAK_1;
         if(!uid) uid=random_uid(onn_test_uid_prefix);
-        n=object_from_parts(uid, version, devices, notifies, evaluator, cache, persist, timer, sub_of);
+        n=object_from_parts(uid, version, owner, devices, notifies, evaluator, cache, persist, timer, sub_of);
         owned=true;
       }
       if(!n){ log_write("Can't build object: %s\n", uid? value_string(uid): "no uid"); return 0; }
       if(!property_edit(n, key, val, LIST_EDIT_MODE_SET)) FREE_BREAK_1;
     }
-    }
-    }
-    }
-    }
-    }
-    }
-    }
-    }
-    }
     mem_freestr(key); key=0;
     mem_freestr(val); val=0;
   }
   if(!n && !failed && uid && (version || !need_uid_ver)){
-    n=object_from_parts(uid, version, devices, notifies, evaluator, cache, persist, timer, sub_of);
+    n=object_from_parts(uid, version, owner, devices, notifies, evaluator, cache, persist, timer, sub_of);
     owned=true;
   }
   if(n && list_size(n->devices)) n->live=true;
   if(!owned){
-    value_free(uid); value_free(version); value_free(evaluator); value_free(cache); value_free(persist); value_free(timer); value_free(sub_of);
+    value_free(uid); value_free(version); value_free(owner); value_free(evaluator); value_free(cache); value_free(persist); value_free(timer); value_free(sub_of);
   }
   mem_freestr(devices);
   mem_freestr(notifies);
@@ -473,6 +504,7 @@ object* new_shell(value* uid){
   n->uid=uid;
   n->version=value_new("0");
   n->sub_of=0;
+  n->owner=0;
   n->devices  = list_vals_new_from("shell");
   n->live=true;
   n->notifies = list_new();
@@ -484,6 +516,7 @@ void object_free(object* o) {
   if(!o) return;
   value_free(o->uid);
   value_free(o->version);
+  value_free(o->owner);
   list_free(o->devices, true);
   list_free(o->notifies, true);
   properties_free(o->properties, true);
@@ -551,15 +584,62 @@ void object_set_evaluator(object* n, char* evaluator) {
   if(n->published) persistence_save(n, true);
 }
 
-bool object_set_sub_of(object* n, char* owner_uid){
-  if(!n || n->transaction || !is_uid(owner_uid) || !object_is_local(n) || n->evaluator){
+static bool object_set_owner(object* n, char* owner_uid) {
+  if(!n || n->transaction || !is_uid(owner_uid) || !object_is_local(n)) {
     return false;
   }
-  object* owner=onn_get_from_cache(owner_uid);
-  if(!owner || !object_is_local(owner) || !owner->evaluator) return false;
-  if(n->sub_of) return value_is(n->sub_of, owner_uid);
-  if(!value_swap_or_clear(&n->sub_of, owner_uid)) return false;
-  if(n->published) persistence_save(n,true);
+  if(n->owner) {
+    return value_is(n->owner, owner_uid);
+  }
+  value* owner = value_new(owner_uid);
+  if(!owner) {
+    return false;
+  }
+  n->owner=owner;
+  if(n->published) persistence_save(n, true);
+  return true;
+}
+
+char* object_get_owner(object* n) {
+  char* owner_uid=value_string(n? n->owner: 0);
+  return is_uid(owner_uid)? owner_uid: 0;
+}
+
+static char* object_default_owner_uid(object* n) {
+  if(n && n->sub_of) {
+    object* parent = onn_get_from_cache(value_string(n->sub_of));
+    return object_get_owner(parent);
+  }
+  if(onn_device_object) {
+    return value_string(onn_device_object->uid);
+  }
+  if(object_is_device_internal(n)) {
+    return value_string(n->uid);
+  }
+  return 0;
+}
+
+bool object_set_sub_of(object* n, char* parent_uid) {
+  if(!n || n->transaction || !is_uid(parent_uid) || !object_is_local(n) || n->evaluator) {
+    return false;
+  }
+  object* parent = onn_get_from_cache(parent_uid);
+  if(!parent || !object_is_local(parent) || !parent->evaluator) {
+    return false;
+  }
+  char* parent_owner = object_get_owner(parent);
+  if(!object_set_owner(n, parent_owner)) {
+    return false;
+  }
+  if(n->sub_of) {
+    return value_is(n->sub_of, parent_uid);
+  }
+  if(!value_swap_or_clear(&n->sub_of, parent_uid)) {
+    return false;
+  }
+  if(n->published) {
+    persistence_save(n, true);
+  }
   return true;
 }
 
@@ -745,6 +825,7 @@ item* property_item(object* n, char* path, object* t, bool notify) {
   // REVISIT: why dupe these here? can't go "x:y:Alerted|Timer", or can u?
   if(!strcmp(path, "UID"))     return (item*)n->uid;
   if(!strcmp(path, "Ver"))     return (item*)n->version;
+  if(!strcmp(path, "Owner"))   return (item*)n->owner;
   if(!strcmp(path, "Timer"))   return (item*)n->timer;
   if(!strcmp(path, ""))        return (item*)n->properties;
   if(!strcmp(path, ":"))       return (item*)n->properties;
@@ -1078,14 +1159,14 @@ object_edit_result object_property_set(object* n, char* path, char* val) {
 }
 
 object_edit_result object_property_set_n(object* n, char* path, uint16_t index, char* val){
-  if(!n || !path || !*path || !index) return OBJECT_EDIT_FAILED;
+  if(!n || !path || !*path || !index || metadata_property_path(path)) {
+    return OBJECT_EDIT_FAILED;
+  }
 
   if(!object_mutation_allowed(n)){
     NOT_IN_EVAL(n, "Editing", "E!", path, val)
     return OBJECT_EDIT_FAILED;
   }
-  if(n->transaction && transaction_metadata_path(path)) return OBJECT_EDIT_FAILED;
-  if(!strcmp(path, "Timer") || !strcmp(path, "Notifying")) return OBJECT_EDIT_FAILED;
   bool del=(!val || !*val);
   uint8_t mode=del? LIST_EDIT_MODE_DELETE: LIST_EDIT_MODE_SET;
   return nested_property_edit(n, path, index, val, mode);
@@ -1116,27 +1197,24 @@ object_edit_result object_property_setwise_insert(object* n, char* path, char* v
 // ------------------------------------------------------
 
 
-/* Metadata fields have storage and side effects outside the property map.
-   A transaction is restricted to ordinary properties. */
 static bool is_metadata_key(const char* key){
   return !strcmp(key,"UID") || !strcmp(key,"Ver") ||
          !strcmp(key,"Devices") || !strcmp(key,"Notify") ||
          !strcmp(key,"Eval") || !strcmp(key,"Cache") ||
          !strcmp(key,"Persist") || !strcmp(key,"Timer") ||
-         !strcmp(key,"Notifying") || !strcmp(key,"Alerted");
+         !strcmp(key,"Notifying") || !strcmp(key,"Alerted") ||
+         !strcmp(key,"Owner");
 }
 
-static bool transaction_metadata_path(char* path){
-  if(!path || !*path) return true;
-  bool timer= !strcmp(path,"Timer");
-  bool notifying= !strcmp(path,"Notifying");
+static bool metadata_property_path(char* path){
+  if(!path || !*path) return false;
   size_t length=strlen(path)+1;
   char key[length];
   memcpy(key,path,length);
   char* colon=find_unescaped_colon(key);
   if(colon) *colon=0;
   remove_char_in_place(key,'\\');
-  return is_metadata_key(key) && !timer && !notifying;
+  return is_metadata_key(key);
 }
 
 static bool object_mutation_allowed(object* n){
@@ -1348,7 +1426,6 @@ object_edit_result object_property_edit(object* n, char* path, char* val, uint8_
     return OBJECT_EDIT_FAILED;
   }
   if(mode!=LIST_EDIT_MODE_DELETE && (!val || !*val)) return OBJECT_EDIT_FAILED;
-  if(n->transaction && transaction_metadata_path(path)) return OBJECT_EDIT_FAILED;
   if(!strcmp(path, "Timer")){
     if(!(mode==LIST_EDIT_MODE_SET || mode==LIST_EDIT_MODE_DELETE)) return OBJECT_EDIT_FAILED;
     if(n->transaction) return transaction_timer_edit(n,val,mode);
@@ -1411,6 +1488,7 @@ object_edit_result object_property_edit(object* n, char* path, char* val, uint8_
     value_free(uid);
     return OBJECT_EDIT_CHANGED;
   }
+  if(metadata_property_path(path)) return OBJECT_EDIT_FAILED;
   if(find_unescaped_colon(path)){
     return nested_property_edit(n, path, 0, val, mode);
   }
@@ -2191,10 +2269,10 @@ static bool evaluator_owns_object(object* target){
 }
 
 static bool evaluator_owns_helper(object* target){
-  object* owner=active_evaluators? active_evaluators->target: 0;
+  object* evaluator_target=active_evaluators? active_evaluators->target: 0;
   return target && object_is_local(target) && !target->evaluator &&
-         target->sub_of && owner &&
-         value_equal(owner->uid,target->sub_of);
+         target->sub_of && evaluator_target &&
+         value_equal(evaluator_target->uid,target->sub_of);
 }
 
 static bool object_transaction_allowed(object* target){
@@ -2394,6 +2472,10 @@ char* object_to_text(object* n, char* b, uint16_t s, int target) {
     ln+=snprintf(b+ln, s-ln, " Cache: %s", value_string(n->cache)); BUFCHK
   }
 
+  if(n->owner){
+    ln+=snprintf(b+ln, s-ln, " Owner: %s", value_string(n->owner)); BUFCHK
+  }
+
   if(n->persist && target!=OBJECT_TO_TEXT_NETWORK){
     ln+=snprintf(b+ln, s-ln, " Persist: %s", value_string(n->persist)); BUFCHK
   }
@@ -2565,6 +2647,11 @@ static object* onn_get_from_cache(char* uid) {
   if(!persistence_get(uid, obj_text, MAX_OBJ_TEXT_LEN)) return 0;
 
   o=object_from_text_internal(obj_text, true, true);
+  if(o && object_is_local(o) && !object_get_owner(o)) {
+    log_write("persisted local object %s has no valid Owner\n", uid);
+    object_free(o);
+    return 0;
+  }
   if(!o || !add_to_cache(o)){
     object_free(o);
     return 0;
@@ -2722,7 +2809,9 @@ static void keep_active_cb(const char* uid, void* ctx){
   log_write("keep_active: %s\n", uid);
   object* o=onn_get_from_cache((char*)uid);
   if(!o){ log_write("keep_active: could not load %s\n", uid); return; }
-  if(object_is_local_device_internal(o)) onn_device_object = o;
+  if(object_is_local_device_internal(o)) {
+    onn_device_object = o;
+  }
   set_to_notify(o->uid, 0, 0, 0);
 }
 
@@ -2958,6 +3047,7 @@ void onn_recv_object(object* n) {
 
     #define ITEM_SWAP(o,n,i) item_free(o->i); o->i = n->i; n->i = 0;
     ITEM_SWAP(o,n,version);
+    ITEM_SWAP(o,n,owner);
     ITEM_SWAP(o,n,properties);
 
     list_free(o->devices,true);

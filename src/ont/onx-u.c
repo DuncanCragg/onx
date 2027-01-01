@@ -114,11 +114,6 @@ bool evaluate_user(object* usr, void* d) {
   return evaluate_user_2d(usr, d);
 }
 
-bool evaluate_default(object* obj, void* d) {
-  log_write("evaluate_default d=%p\n", d);
-  return true;
-}
-
 void init_onx(){
 
   log_write("Starting ONX.....\n");
@@ -127,8 +122,7 @@ void init_onx(){
   magic3_io_evaluators_init();
 #endif
 
-  onn_set_evaluators("eval_default",   evaluate_onr_rule, evaluate_default, 0);
-  onn_set_evaluators("eval_editable",  evaluate_onr_rule, 0);
+  onn_set_evaluators("eval_changeable",  evaluate_onr_rule, 0);
   onn_set_evaluators("eval_clock",     evaluate_clock_sync_logic, evaluate_clock_logic, 0);
   onn_set_evaluators("eval_user",      evaluate_user, 0);
   onn_set_evaluators("eval_para",      evaluate_para_requests, evaluate_onr_rule, 0);
@@ -172,21 +166,21 @@ void init_onx(){
     touch     =object_new(0, "eval_touch",     "touch");
     motion    =object_new(0, "eval_motion",    "motion");
     button    =object_new(0, "eval_button",    "button");
-    backlight =object_new(0, "eval_backlight", "light editable");
-    bcs       =object_new(0, "eval_editable",  "bcs editable");
+    backlight =object_new(0, "eval_backlight", "light changeable");
+    bcs       =object_new(0, "eval_changeable",  "bcs changeable");
     oclock    =object_new(0, "eval_clock",     "clock event");
-    watchface =object_new(0, "eval_editable",  "watchface editable");
-    home      =object_new(0, "eval_editable",  "list editable");
-    allobjects=object_new(0, "eval_editable",  "list editable");
-    inventory =object_new(0, "eval_editable",  "list editable");
-    watch     =object_new(0, "eval_default",   "watch");
-    notes     =object_new(0, "eval_default",   "para list editable");
+    watchface =object_new(0, "eval_changeable",  "watchface");
+    home      =object_new(0, "eval_changeable",  "list");
+    allobjects=object_new(0, "eval_changeable",  "list");
+    inventory =object_new(0, "eval_changeable",  "list");
+    watch     =object_new(0, "eval_changeable", "watch");
+    notes     =object_new(0, "eval_changeable", "para list changeable");
     para1     =object_new(0, "eval_para",      "para editable");
     para2     =object_new(0, "eval_para",      "para editable");
-    chatgroup =object_new(0, "eval_editable",  "chat group editable");
-    message1  =object_new(0, "eval_editable",  "message editable");
-    message2  =object_new(0, "eval_editable",  "message editable");
-    message3  =object_new(0, "eval_editable",  "message editable");
+    chatgroup =object_new(0, "eval_changeable",  "chat group changeable");
+    message1  =object_new(0, "eval_changeable",  "message");
+    message2  =object_new(0, "eval_changeable",  "message");
+    message3  =object_new(0, "eval_changeable",  "message");
     about     =object_new(0, "eval_about",     "about");
 
     deviceuid    =object_property(onn_device_object, "UID");

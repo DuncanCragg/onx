@@ -102,11 +102,14 @@ bool object_is_live(object* n);
 /** Set or clear the local evaluator callback without queuing an evaluation. */
 void object_set_evaluator(object* n, char* evaluator);
 
-/** Assign immutable, persisted local ownership to an evaluator-less local helper.
-    Sub-Of is excluded from network serialisation. */
-bool object_set_sub_of(object* n, char* owner_uid);
+/** Read an object's immutable Owner UID, or null if it is absent or invalid. */
+char* object_get_owner(object* n);
 
-/** Return the helper's direct evaluator-owner UID, or null. */
+/** Assign an immutable, persisted direct evaluator-parent relationship to a
+    local helper. The helper inherits the parent's Owner; Sub-Of stays local. */
+bool object_set_sub_of(object* n, char* parent_uid);
+
+/** Return the helper's direct evaluator-parent object UID, or null. */
 char* object_get_sub_of(object* n);
 
 /** Set or unset the Cache: keep-active restart flag. */
@@ -172,7 +175,7 @@ object_edit_result object_property_set_values(object* n, char* path,
 
 /** Apply ordinary property edits atomically to a private shadow copy.
     The callback must mutate only the supplied shadow and return false to abort.
-    UID, Ver, Devices, Notify, Eval, Cache, Persist and Alerted are not editable.
+    UID, Ver, Devices, Notify, Eval, Cache, Persist, Alerted and Owner are not editable.
     Timer and Notifying edits are staged and applied when the transaction commits;
     subscription actions are coalesced at commit. A successful no-op does not
     commit; ordinary property changes increment Ver once and are persisted/notified

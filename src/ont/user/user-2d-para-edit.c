@@ -6,7 +6,7 @@
 #include "para-merge.h"
 
 #define EDIT_RULE_LEN 256
-#define PARA_INTENT_RETRY_MS 2000
+#define PARA_EDIT_RETRY_MS 2000
 
 typedef enum {
   PARA_SET_TEXT,
@@ -300,7 +300,7 @@ static bool para_retry_due(object* root, char* request_path,
   char* last_text = para_request_peek(root,request_path,"retry-at-ms");
   uint32_t last = last_text? (uint32_t)strtoul(last_text, 0, 10): 0;
   uint32_t now = (uint32_t)time_ms();
-  return (uint32_t)(now - last) >= PARA_INTENT_RETRY_MS;
+  return (uint32_t)(now - last) >= PARA_EDIT_RETRY_MS;
 }
 
 typedef struct {
@@ -399,8 +399,8 @@ static void submit_para_edit(object* root, char* target_path,
   if(!is_uid(target_uid)) return;
 
   char request_path[MAX_PATH_LEN];
-  if(!get_or_make_response_path(root,target_uid,"para-edit-intent-",
-                                "para edit intent",true,
+  if(!get_or_make_response_path(root,target_uid,"para-edit-",
+                                "para edit",true,
                                 request_path,sizeof(request_path))) return;
 
   bool reset = object_pathpair(root,request_path,"edit-error") != 0;
@@ -447,8 +447,8 @@ void para_text_view_maintain(char* path) {
   char* target_uid = object_property(user(),path);
   char request_path[MAX_PATH_LEN];
   if(target_uid &&
-     get_or_make_response_path(user(),target_uid,"para-edit-intent-",
-                               "para edit intent",false,
+     get_or_make_response_path(user(),target_uid,"para-edit-",
+                               "para edit",false,
                                request_path,sizeof(request_path))){
     para_reconcile_intent(target_uid,user(),path,request_path,true);
   }
@@ -492,8 +492,8 @@ void para_edit_delete_this(object* root, char* target_path,
 uint32_t para_edit_intent_version(char* target_uid) {
   if(!is_uid(target_uid)) return 0;
   char request_path[MAX_PATH_LEN];
-  if(!get_or_make_response_path(user(),target_uid,"para-edit-intent-",
-                               "para edit intent",false,
+  if(!get_or_make_response_path(user(),target_uid,"para-edit-",
+                               "para edit",false,
                                request_path,sizeof(request_path))) return 0;
   return (uint32_t)object_pathpair_int32(user(),request_path,"Ver");
 }
@@ -504,8 +504,8 @@ para_text_view* para_text_view_of(char* path) {
   char* target_uid = object_property(user(),path);
   char request_path[MAX_PATH_LEN];
   bool have_request=target_uid &&
-    get_or_make_response_path(user(),target_uid,"para-edit-intent-",
-                              "para edit intent",false,
+    get_or_make_response_path(user(),target_uid,"para-edit-",
+                              "para edit",false,
                               request_path,sizeof(request_path));
 
   bool error = have_request && object_pathpair(user(),request_path,"edit-error");
@@ -540,8 +540,8 @@ char* para_text_view_word(para_text_view* view, char* path, uint16_t index) {
     char* target_uid = object_property(user(),path);
     char request_path[MAX_PATH_LEN];
     if(!target_uid ||
-       !get_or_make_response_path(user(),target_uid,"para-edit-intent-",
-                                  "para edit intent",false,
+       !get_or_make_response_path(user(),target_uid,"para-edit-",
+                                  "para edit",false,
                                   request_path,sizeof(request_path))) return 0;
     return object_pathpair_get_n(user(),request_path,"text",index);
   }

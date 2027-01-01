@@ -79,6 +79,7 @@ typedef struct {
 
   text_metrics metrics;     // from the last measure pass
   uint32_t     metrics_key; // what that was measured against; 0 = not yet
+  bool         metrics_editable;
 
 } text_editor;
 
@@ -169,6 +170,8 @@ extern page_state page;
 extern uint8_t  fps;
 extern float    max_fps;
 
+bool user_can_change_path(char* path, char* marker);
+
 // -------------------- user-2d.c: what touching things does --------------------
 //
 // Called by the *_ev handlers. They run inside the user's evaluator (the
@@ -183,7 +186,7 @@ void act_back(void);                                                   // as the
 
 // --------------------------------------------------------
 
-bool get_or_make_response_path(object* root,
+bool get_or_make_response_path(object* user,
                                 char* target_uid,
                                 const char* prefix,
                                 const char* type,
@@ -191,24 +194,21 @@ bool get_or_make_response_path(object* root,
                                 char* path,
                                 size_t path_size);
 
-// -------------------- user-2d-edit.c --------------------
-//
-// Generic object edits: pass the root object and a linked path to the target.
-// These create typed ONR edit rules guarded by uid-match/ver-match. Reading
-// the target UID and version through the path establishes the normal observation.
-void edit_set(         object* root, char* target_path, char* target_type, char* key,                 char* val);
-void edit_set_int(     object* root, char* target_path, char* target_type, char* key,                 int   val);
-void edit_list_prepend(object* root, char* target_path, char* target_type, char* key,                 char* val);
-void edit_list_append( object* root, char* target_path, char* target_type, char* key,                 char* val);
-void edit_list_insert( object* root, char* target_path, char* target_type, char* key, uint16_t index, char* val);
-void edit_delete_at(   object* root, char* target_path, char* target_type, char* key, uint16_t index);
-void edit_delete_this( object* root, char* target_path, char* target_type, char* key, uint16_t index, char* val);
+/* Generic object changes: pass the root object and a linked path to the target.
+   These create typed ONR change rules guarded by uid-match/ver-match. Reading
+   the target UID and version through the path establishes the normal observation. */
+void change_set(         object* root, char* target_path, char* target_type, char* key,                 char* val);
+void change_set_int(     object* root, char* target_path, char* target_type, char* key,                 int   val);
+void change_list_prepend(object* root, char* target_path, char* target_type, char* key,                 char* val);
+void change_list_append( object* root, char* target_path, char* target_type, char* key,                 char* val);
+void change_list_insert( object* root, char* target_path, char* target_type, char* key, uint16_t index, char* val);
+void change_delete_at(   object* root, char* target_path, char* target_type, char* key, uint16_t index);
+void change_delete_this( object* root, char* target_path, char* target_type, char* key, uint16_t index, char* val);
 
-// ------------------- user-2d-para-edit.c ----------------------------
-//
-// Paragraph text edits use persistent semantic intent, not generic ONR rules.
-// Pass the root object and linked target path so target reads establish the
-// normal ONN observation without resolving the paragraph through the cache.
+/* Paragraph text edits use a paragraph-specific request, not generic ONR
+   change rules. Pass the root object and linked target path so target reads
+   establish the normal ONN observation without resolving the paragraph
+   through the cache. */
 void     para_edit_set(        object* root, char* target_path,                 char* val);
 void     para_edit_prepend(    object* root, char* target_path,                 char* val);
 void     para_edit_append(     object* root, char* target_path,                 char* val);

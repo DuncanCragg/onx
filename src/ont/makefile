@@ -316,7 +316,7 @@ $(TESTS_SOURCES) \
 ../tests/test-para-editor.c \
 ../tests/test-ui-state.c \
 ../tests/database-storage-test.c \
-./user/user-2d-edit.c \
+./user/user-2d-change.c \
 ./user/user-2d-para-edit.c \
 ./user/responses.c \
 ./nordic_nrf52840_dongle/t-tests/onx.c \
@@ -351,7 +351,7 @@ MAGIC3_WATCH_SOURCES = \
 ./user/user-2d-draw-small.c \
 ./user/user-2d-draw-watch.c \
 ./user/user-2d-draw.c \
-./user/user-2d-edit.c \
+./user/user-2d-change.c \
 ./user/user-2d-para-edit.c \
 ./user/user-2d-widgets.c \
 ./user/responses.c \

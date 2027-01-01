@@ -58,7 +58,8 @@ void draw_bcs(char* path, uint16_t g2d_node) {
   int16_t c_so = g2d_slider_offset_of(&page.c_slider, colour);
   int16_t s_so = g2d_slider_offset_of(&page.s_slider, softness);
 
-  if(object_pathpair_contains(user(), path, "type", "editable")){
+  bool can_change = user_can_change_path(path, "changeable");
+  if(can_change){
     g2d_slider_sync(&page.b_slider, brightness);
     g2d_slider_sync(&page.c_slider, colour);
     g2d_slider_sync(&page.s_slider, softness);
@@ -74,7 +75,7 @@ void draw_bcs(char* path, uint16_t g2d_node) {
   uint16_t b_g2d_node = g2d_node_create(container_g2d_node,
                                         BCS_LEFT_MARGIN, y,
                                         slider_width, BCS_SLIDER_HEIGHT,
-                                        bcs_ev,BCS_B,0);
+                                        can_change? bcs_ev: 0,BCS_B,0);
   g2d_node_rectangle(b_g2d_node, 0,0, g2d_node_width(b_g2d_node), BCS_SLIDER_HEIGHT, G2D_GREY_3, G2D_DEFAULT_CORNER_RADIUS);
   g2d_node_rectangle(b_g2d_node, 0,0, b_so, BCS_SLIDER_HEIGHT, G2D_BLUE, G2D_DEFAULT_CORNER_RADIUS);
   g2d_node_text(b_g2d_node, BCS_LEFT_PAD, BCS_TOP_PAD, G2D_BLACK, 2, "Brightness: %d", brightness);
@@ -84,7 +85,7 @@ void draw_bcs(char* path, uint16_t g2d_node) {
   uint16_t c_g2d_node = g2d_node_create(container_g2d_node,
                                         BCS_LEFT_MARGIN, y,
                                         slider_width, BCS_SLIDER_HEIGHT,
-                                        bcs_ev,BCS_C,0);
+                                        can_change? bcs_ev: 0,BCS_C,0);
   g2d_node_rectangle(c_g2d_node, 0,0, g2d_node_width(c_g2d_node), BCS_SLIDER_HEIGHT, G2D_GREY_3, G2D_DEFAULT_CORNER_RADIUS);
   g2d_node_rectangle(c_g2d_node, 0,0, c_so, BCS_SLIDER_HEIGHT, G2D_BLUE, G2D_DEFAULT_CORNER_RADIUS);
   g2d_node_text(c_g2d_node, BCS_LEFT_PAD, BCS_TOP_PAD, G2D_BLACK, 2, "Colour: %d", colour);
@@ -94,7 +95,7 @@ void draw_bcs(char* path, uint16_t g2d_node) {
   uint16_t s_g2d_node = g2d_node_create(container_g2d_node,
                                         BCS_LEFT_MARGIN, y,
                                         slider_width, BCS_SLIDER_HEIGHT,
-                                        bcs_ev,BCS_S,0);
+                                        can_change? bcs_ev: 0,BCS_S,0);
   g2d_node_rectangle(s_g2d_node, 0,0, g2d_node_width(s_g2d_node), BCS_SLIDER_HEIGHT, G2D_GREY_3, G2D_DEFAULT_CORNER_RADIUS);
   g2d_node_rectangle(s_g2d_node, 0,0, s_so, BCS_SLIDER_HEIGHT, G2D_BLUE, G2D_DEFAULT_CORNER_RADIUS);
   g2d_node_text(s_g2d_node, BCS_LEFT_PAD, BCS_TOP_PAD, G2D_BLACK, 2, "Softness: %d", softness);

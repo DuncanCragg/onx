@@ -40,8 +40,9 @@ static bool is_metadata_match_key(const char* key) {
 }
 
 static bool is_reserved_rule_key(const char* key) {
-  return !strcmp(key, "type")       || !strcmp(key, "when") ||
-         !strcmp(key, "Rules")    || !strcmp(key, "Rule") ||
+  return !strcmp(key, "type")       || !strcmp(key, "Owner") ||
+         !strcmp(key, "when")       || !strcmp(key, "Rules") ||
+         !strcmp(key, "Rule") ||
          is_metadata_match_key(key) || starts_with(key, "onr-");
 }
 
@@ -56,10 +57,7 @@ static bool rule_is_applicable(object* target, char* rulepath) {
   bool has_target_type = false;
   for(uint16_t i = 1; i <= n; i++) {
     char* type = object_property_get_n(target, typepath, i);
-    /* "edit" and "rule" identify this as an ONR editing request; they are
-       not target object types. The remaining type tokens are subset-matched,
-       so "bcs edit rule" applies to both "bcs" and "amazing bcs" targets. */
-    if(!type || !strcmp(type, "rule") || !strcmp(type, "edit")) continue;
+    if(!type || !strcmp(type, "rule") || !strcmp(type, "change")) continue;
     has_target_type = true;
     if(!object_property_contains(target, "type", type)) return false;
   }
@@ -279,11 +277,27 @@ static bool metadata_condition_matches(object* target, char* rulepath,
 }
 
 /* First pass: every LHS and metadata condition must match before any RHS runs. */
-static bool rule_is_edit_rule(object* target, char* rulepath) {
+static bool rule_is_change_rule(object* target, char* rulepath) {
   char typepath[MAX_PATH_LEN];
   snprintf(typepath, sizeof(typepath), "%stype", rulepath);
-  return object_property_contains(target, typepath, "edit") &&
+  return object_property_contains(target, typepath, "change") &&
          object_property_contains(target, typepath, "rule");
+}
+
+static bool change_rule_is_authorised(object* target, char* rulepath) {
+  char owner_path[MAX_PATH_LEN];
+  if(!snprintf_ok(owner_path, sizeof(owner_path), "%sOwner", rulepath)) {
+    return false;
+  }
+  char* request_owner = object_property(target, owner_path);
+  char* target_owner = object_get_owner(target);
+  if(!is_uid(request_owner) || !target_owner) {
+    return false;
+  }
+  if(!strcmp(request_owner, target_owner)) {
+    return true;
+  }
+  return object_property_contains(target, "type", "changeable");
 }
 
 static bool has_single_metadata_match(object* target, char* rulepath,
@@ -298,12 +312,13 @@ static bool scan_rule_conditions(object* target, char* rulepath) {
 
   if(!rule_is_applicable(target, rulepath)) return false;
 
-  /* Generic edit rules are compare-and-set requests. Both metadata guards are
-     mandatory; semantic response types such as "para edit intent" are handled
-     by their target evaluator and deliberately omit ver-match. */
-  if(rule_is_edit_rule(target, rulepath) &&
-     (!has_single_metadata_match(target, rulepath, "uid-match") ||
-      !has_single_metadata_match(target, rulepath, "ver-match"))) return false;
+  bool change_rule = rule_is_change_rule(target, rulepath);
+  if(change_rule &&
+     !(change_rule_is_authorised(target, rulepath) &&
+       has_single_metadata_match(target, rulepath, "uid-match") &&
+       has_single_metadata_match(target, rulepath, "ver-match"))) {
+    return false;
+  }
 
   int16_t size = object_property_size(target, rulepath);
   rule_key k;

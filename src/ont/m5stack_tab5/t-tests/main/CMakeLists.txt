@@ -36,9 +36,9 @@ idf_component_register(
     "../../../../onr/rules.c"
     "../../../../ont/para-evaluators.c"
     "../../../../ont/para-merge.c"
-    "../../../../ont/user-2d-edit.c"
-    "../../../../ont/user-2d-para-edit.c"
-    "../../../../ont/responses.c"
+    "../../../../ont/user/user-2d-change.c"
+    "../../../../ont/user/user-2d-para-edit.c"
+    "../../../../ont/user/responses.c"
 
     "../../../../tests/test-value.c"
     "../../../../tests/test-list.c"

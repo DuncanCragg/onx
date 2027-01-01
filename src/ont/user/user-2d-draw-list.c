@@ -79,11 +79,13 @@ void draw_list(char* path, uint16_t g2d_node) {
 
   // -------------------------------------------------------
 
+  bool can_change = user_can_change_path(path, "changeable");
+
   uint16_t title_g2d_node = g2d_node_create(g2d_node,
                                             0,0,
                                             g2d_node_width(g2d_node),
                                             TITLE_HEIGHT,
-                                            title_ev,0,0);
+                                            can_change? title_ev: 0,0,0);
   if(!title_g2d_node) return;
 
   g2d_node_rectangle(title_g2d_node, 0,0,
@@ -127,14 +129,16 @@ void draw_list(char* path, uint16_t g2d_node) {
 
   uint16_t y=CHILD_HEIGHT-10+20;
 
-  make_in_scroll_button(scroll_g2d_node, 10, LIST_ADD_NEW_TOP, "+");
+  if(can_change) {
+    make_in_scroll_button(scroll_g2d_node, 10, LIST_ADD_NEW_TOP, "+");
+  }
 
   for(uint16_t i=1; i<=ll; i++){
 
     if(i==page.swipe.index){
       draw_inv_swipe_feedback(scroll_g2d_node, 20,y, LIST_EL_WIDTH,CHILD_HEIGHT-10,
-                                               G2D_RED, G2D_GREEN_18,
-                                               "<-X",   "<-O");
+                                               can_change? G2D_RED: G2D_GREY_7, G2D_GREEN_18,
+                                               can_change? "<-X": "", "<-O");
     }
     uint16_t child_g2d_node = g2d_node_create(scroll_g2d_node,
                                               (i==page.swipe.index? page.swipe.offset: 0)+20,y,
@@ -148,9 +152,11 @@ void draw_list(char* path, uint16_t g2d_node) {
     }
     y+=CHILD_HEIGHT;
   }
-  make_in_scroll_button(scroll_g2d_node, y, LIST_ADD_NEW_BOT, "+");
+  if(can_change) {
+    make_in_scroll_button(scroll_g2d_node, y, LIST_ADD_NEW_BOT, "+");
+  }
 
-  if(page.editor.title){
+  if(page.editor.title && can_change){
     show_keyboard(g2d_node, g2d_node_height(g2d_node));
   }
 }

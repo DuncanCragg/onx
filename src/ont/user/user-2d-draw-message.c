@@ -28,12 +28,12 @@ void draw_message(char* path, uint16_t g2d_node){
   slidable page_view = draw_slidable_begin(path, g2d_node, true);
   text_editor* editor = &page.editor;
   uint16_t container_g2d_node = page_view.g2d_node;
-  bool editable = object_path_is_local(user(), path);
+  bool can_edit = user_can_change_path(path, 0);
 
   if(container_g2d_node){
     int16_t width = g2d_node_width(g2d_node) - 2 * MESSAGE_SIDE_MARGIN;
     int16_t height = g2d_node_height(g2d_node) - MESSAGE_TOP_MARGIN;
-    if(editable) height -= keyboard_height();
+    if(can_edit) height -= keyboard_height();
 
     if(width > 0 && height > 0){
       uint16_t text_container_g2d_node = g2d_node_create(container_g2d_node,
@@ -45,7 +45,7 @@ void draw_message(char* path, uint16_t g2d_node){
         uint32_t key = text_layout_key(width, 0);
         if(key != editor->metrics_key){
           editor->metrics = text_layout_words(path, 0, width, word_count,
-                                              G2D_BLACK, editable,
+                                              G2D_BLACK, can_edit,
                                               message_word_at, 0);
           editor->metrics_key = key;
         }
@@ -57,12 +57,12 @@ void draw_message(char* path, uint16_t g2d_node){
                                                text_word_ev, 0, 0);
         if(scroll_g2d_node){
           text_layout_words(path, scroll_g2d_node, width, word_count,
-                            G2D_BLACK, editable, message_word_at, 0);
+                            G2D_BLACK, can_edit, message_word_at, 0);
         }
       }
     }
 
-    if(editable) show_keyboard(container_g2d_node, g2d_node_height(g2d_node));
+    if(can_edit) show_keyboard(container_g2d_node, g2d_node_height(g2d_node));
   }
 
   draw_slidable_end(path, g2d_node, &page_view);

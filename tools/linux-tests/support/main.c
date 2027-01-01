@@ -17,7 +17,7 @@ void run_onp_obs_uid_tests(void);
 void run_onp_local_root_inbound_tests(void);
 void run_onp_local_root_outbound_tests(void);
 
-void run_evaluate_edit_rule_tests(void);
+void run_evaluate_change_rule_tests(void);
 void run_evaluate_onr_rule_tests(void);
 void run_para_editor_tests(void);
 
@@ -39,7 +39,7 @@ int main(void) {
   run_onp_obs_uid_tests();
   run_onp_local_root_outbound_tests();
 
-  run_evaluate_edit_rule_tests();
+  run_evaluate_change_rule_tests();
   run_evaluate_onr_rule_tests();
   run_para_editor_tests();
 

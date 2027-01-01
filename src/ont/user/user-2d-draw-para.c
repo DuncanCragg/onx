@@ -35,6 +35,7 @@ void draw_para(char* path, uint16_t g2d_node) {
 
   slidable page_view = draw_slidable_begin(path, g2d_node, true);
   text_editor* editor = &page.editor;
+  bool can_edit = user_can_change_path(path, "editable");
 
   uint16_t container_g2d_node = page_view.g2d_node;
   if(container_g2d_node){
@@ -44,7 +45,10 @@ void draw_para(char* path, uint16_t g2d_node) {
                       fps, user_in.touch_x, user_in.touch_y); // REVISIT: assumptions about "user_in"
 
   int16_t width=g2d_node_width(g2d_node) - 2 * SIDE_MARGIN;
-  int16_t height=g2d_node_height(g2d_node) - TOP_MARGIN - keyboard_height();
+  int16_t height=g2d_node_height(g2d_node) - TOP_MARGIN;
+  if(can_edit) {
+    height -= keyboard_height();
+  }
 
   if(width <= 0 || height <= 0){
     draw_slidable_end(path, g2d_node, &page_view);
@@ -62,10 +66,11 @@ void draw_para(char* path, uint16_t g2d_node) {
   uint16_t text_colour = (para_view->conflict || para_view->error)? G2D_MAGENTA:
                          (para_view->pending? PENDING_COLOUR: G2D_BLACK);
   uint32_t key = text_layout_key(width, para_edit_key(object_property(user(), "viewing")));
-  if(key != editor->metrics_key){
+  if(key != editor->metrics_key || can_edit != editor->metrics_editable){
     editor->metrics = text_layout_words(path, 0, width, para_view->n, text_colour,
-                                   true, para_word_at, para_view);
+                                   can_edit, para_word_at, para_view);
     editor->metrics_key = key;
+    editor->metrics_editable = can_edit;
   }
   text_settle_scroll(editor, editor->metrics, height);
 
@@ -75,10 +80,12 @@ void draw_para(char* path, uint16_t g2d_node) {
                                                   text_word_ev, 0, 0);
   if(scroll_g2d_node){
     text_layout_words(path, scroll_g2d_node, width, para_view->n, text_colour,
-                      true, para_word_at, para_view);
+                      can_edit, para_word_at, para_view);
   }
 
-  show_keyboard(container_g2d_node, g2d_node_height(g2d_node));
+  if(can_edit) {
+    show_keyboard(container_g2d_node, g2d_node_height(g2d_node));
+  }
 
 #define NO_SHOW_CROSSHAIRS // DO_SHOW_CROSSHAIRS
 #ifdef DO_SHOW_CROSSHAIRS
