@@ -1893,6 +1893,8 @@ void test_transactions(){
   object_property_set(peek_target,"peer",linked_peer_uid);
   tests_assert_equal(object_property_peek(peek_target,"peer:x"),"linked-value",
                      "peek reads a linked property value");
+  tests_assert_equal(object_pathpair_peek(peek_target,"peer","x"),"linked-value",
+                     "path-pair peek reads a linked property value");
   tests_assert(!tests_has_notify(linked_peer,peek_target_uid),
                "peek does not observe its linked source object");
 
