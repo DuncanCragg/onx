@@ -605,11 +605,6 @@ char* object_get_owner(object* n) {
   return is_uid(owner_uid)? owner_uid: 0;
 }
 
-bool object_path_is_owned_by(object* o, char* path, char* owner_uid) {
-  if(!is_uid(owner_uid)) return false;
-  return object_pathpair_is(o, path, "Owner", owner_uid);
-}
-
 static char* object_default_owner_uid(object* n) {
   if(n && n->sub_of) {
     object* parent = onn_get_from_cache(value_string(n->sub_of));
