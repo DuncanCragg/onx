@@ -215,27 +215,34 @@ char* object_pathpair(object* n, char* path1, char* path2);
 /** return property value or nothing if it's a list; don't observe any sub-objects on the path. */
 char* object_property_peek(object* n, char* path);
 
+/** As object_pathpair, without observing linked objects on the path. */
+char* object_pathpair_peek(object* n, char* path1, char* path2);
+
 /** Return whether the object referenced at path is local. This is a normal
     linked read and observes the referenced object. Returns false when path
     does not resolve to an object UID. */
 bool object_path_is_local(object* n, char* path);
 
-/** return whether property at path is a single value and it matches supplied string. */
+/** Comparison predicates accept full ONN paths, including nested and indexed paths.
+    For *_is and *_contains, a null or empty expected value matches an absent
+    property. Pass a non-empty expected value when absence must not match. */
+
+/** Return whether path resolves to one value equal to expected. */
 bool  object_property_is(object* n, char* path, char* expected);
 
-/** return whether property at path is a single value and it matches supplied string; two-part path list */
+/** As object_property_is, using the combined path path1:path2. */
 bool  object_pathpair_is(object* n, char* path1, char* path2, char* expected);
 
-/** return whether property at path is a single value and it matches supplied string; don't observe any sub-objects on the path. */
+/** As object_property_is, without observing linked objects on the path. */
 bool  object_property_is_peek(object* n, char* path, char* expected);
 
-/** return whether property at path is a single value or a list and supplied string found. */
+/** Return whether expected is present in the value or list at path. */
 bool  object_property_contains(object* n, char* path, char* expected);
 
-/** return whether property at path is a single value or a list and supplied string found; two-part path list */
+/** As object_property_contains, using the combined path path1:path2. */
 bool  object_pathpair_contains(object* n, char* path1, char* path2, char* expected);
 
-/** return whether property at path is a single value or a list and supplied string found; don't observe any sub-objects on the path. */
+/** As object_property_contains, without observing linked objects on the path. */
 bool  object_property_contains_peek(object* n, char* path, char* expected);
 
 /** Compare the ordered values exposed by two property paths. An unindexed

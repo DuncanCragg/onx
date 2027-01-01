@@ -260,7 +260,7 @@ static bool metadata_condition_matches(object* target, char* rulepath,
   if(!snprintf_ok(rule_value_path,sizeof(rule_value_path),"%s%s",rulepath,key)) return false;
   if(object_property_length(target, rule_value_path) != 1) return false;
   char* wanted = object_property_get_n(target, rule_value_path, 1);
-  if(!wanted) return false;
+  if(!wanted || !*wanted) return false;
 
   /* Rule keys use a lower-case metadata name plus '-match'. Map that name
      back to ONN's capitalised metadata spelling; UID is the all-caps case. */
@@ -272,8 +272,7 @@ static bool metadata_condition_matches(object* target, char* rulepath,
   if(!strcmp(metadata_key, "uid")) snprintf(metadata_key, sizeof(metadata_key), "UID");
   else metadata_key[0] = (char)toupper((unsigned char)metadata_key[0]);
 
-  char* have = object_property(target, metadata_key);
-  return have && !strcmp(have, wanted);
+  return object_property_is(target, metadata_key, wanted);
 }
 
 /* First pass: every LHS and metadata condition must match before any RHS runs. */
@@ -289,12 +288,9 @@ static bool change_rule_is_authorised(object* target, char* rulepath) {
   if(!snprintf_ok(owner_path, sizeof(owner_path), "%sOwner", rulepath)) {
     return false;
   }
-  char* request_owner = object_property(target, owner_path);
   char* target_owner = object_get_owner(target);
-  if(!is_uid(request_owner) || !target_owner) {
-    return false;
-  }
-  if(!strcmp(request_owner, target_owner)) {
+  if(!target_owner) return false;
+  if(object_property_is(target, owner_path, target_owner)) {
     return true;
   }
   return object_property_contains(target, "type", "changeable");
@@ -534,8 +530,7 @@ static void evaluate_rule(object* target, char* rulepath) {
 
 static bool alerted_rule_targets_object(object* o) {
   char* uid = object_property(o, "UID");
-  char* match = object_property(o, "Alerted:uid-match");
-  return uid && match && !strcmp(uid, match);
+  return uid && object_property_is(o, "Alerted:uid-match", uid);
 }
 
 bool evaluate_onr_rule(object* o, void* d) {

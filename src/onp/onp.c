@@ -399,7 +399,7 @@ static bool recv_object(uint16_t len, char* chansub){
 
   log_recv("ONP recv", len, chansub, n, (observe){0,0});
 
-  if(!strcmp(object_property(onn_device_object, "UID"), dev)){
+  if(object_property_is(onn_device_object, "UID", dev)){
     // log_write("Rejecting own device, UID: %s\n", dev);
     object_free(n);
     return false;

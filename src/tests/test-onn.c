@@ -1527,8 +1527,8 @@ static bool unpublished_helper_alert_seen=false;
 static bool evaluate_transaction_helper_owner(object* shadow, void* context){
   helper_transaction_request* request=(helper_transaction_request*)context;
   if(!request){
-    char* alerted=object_property(shadow,"Alerted");
-    if(alerted && !strcmp(alerted,unpublished_helper_alert_uid)){
+    if(*unpublished_helper_alert_uid &&
+       object_property_is(shadow,"Alerted",unpublished_helper_alert_uid)){
       unpublished_helper_alert_seen=true;
     }
     return true;
@@ -1893,6 +1893,8 @@ void test_transactions(){
   object_property_set(peek_target,"peer",linked_peer_uid);
   tests_assert_equal(object_property_peek(peek_target,"peer:x"),"linked-value",
                      "peek reads a linked property value");
+  tests_assert_equal(object_pathpair_peek(peek_target,"peer","x"),"linked-value",
+                     "path-pair peek reads a linked property value");
   tests_assert(!tests_has_notify(linked_peer,peek_target_uid),
                "peek does not observe its linked source object");
 
