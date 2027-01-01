@@ -171,14 +171,10 @@ bool evaluate_bcs_logic(object* bcs, void* d){
       object_property_set(bcs, "colour",   col);
       object_property_set(bcs, "softness", sof);
     }
-    bool is_a_colour = object_property_is(bcs, "abxy-colour", "a-colour");
-    bool is_b_colour = object_property_is(bcs, "abxy-colour", "b-colour");
-    bool is_x_colour = object_property_is(bcs, "abxy-colour", "x-colour");
-    bool is_y_colour = object_property_is(bcs, "abxy-colour", "y-colour");
-    if(is_a_colour) object_property_set(bcs, "abxy-colour", "b-colour");
-    if(is_b_colour) object_property_set(bcs, "abxy-colour", "x-colour");
-    if(is_x_colour) object_property_set(bcs, "abxy-colour", "y-colour");
-    if(is_y_colour) object_property_set(bcs, "abxy-colour", "a-colour");
+    if(!strcmp(abxy_colour, "a-colour")) object_property_set(bcs, "abxy-colour", "b-colour");
+    if(!strcmp(abxy_colour, "b-colour")) object_property_set(bcs, "abxy-colour", "x-colour");
+    if(!strcmp(abxy_colour, "x-colour")) object_property_set(bcs, "abxy-colour", "y-colour");
+    if(!strcmp(abxy_colour, "y-colour")) object_property_set(bcs, "abxy-colour", "a-colour");
 
     object_property_set(bcs, "Timer", STEP_TIME);
     return true;
