@@ -56,8 +56,9 @@ static void run_evaluators(object* o, void* data, value* alerted, bool timedout)
 static void start_timer_for_soonest_timeout_if_in_future(void);
 static object_edit_result object_property_edit(object* n, char* path, char* val, uint8_t mode);
 static object_edit_result nested_property_edit(object* n, char* path, uint16_t index, char* val, uint8_t mode);
+static bool metadata_property_path(char* path);
+static bool object_mutation_allowed(object* n);
 static char* to_notify_string(uint8_t type);
-static void ONN_TIMER_IRAM_ATTR just_wake_up(void*);
 static bool evaluator_owns_helper(object* target);
 static bool properties_same_order(properties* left, properties* right);
 
