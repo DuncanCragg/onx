@@ -233,6 +233,8 @@ ONX_SOURCES = \
 ../onl/log.c \
 ../onl/ipv6-stub.c \
 ../onn/onn.c \
+../onn/onn-obs.c \
+../onn/onn-txn.c \
 ../onp/logic-evaluators.c \
 ../onp/onp.c \
 ../onr/rules.c \
