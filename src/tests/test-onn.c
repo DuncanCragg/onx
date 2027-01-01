@@ -1527,8 +1527,8 @@ static bool unpublished_helper_alert_seen=false;
 static bool evaluate_transaction_helper_owner(object* shadow, void* context){
   helper_transaction_request* request=(helper_transaction_request*)context;
   if(!request){
-    char* alerted=object_property(shadow,"Alerted");
-    if(alerted && !strcmp(alerted,unpublished_helper_alert_uid)){
+    if(*unpublished_helper_alert_uid &&
+       object_property_is(shadow,"Alerted",unpublished_helper_alert_uid)){
       unpublished_helper_alert_seen=true;
     }
     return true;
