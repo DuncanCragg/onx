@@ -212,11 +212,10 @@ bool user_can_change_path(char* path, char* marker) {
     return false;
   }
   char* user_owner = object_get_owner(user());
-  char* target_owner = object_pathpair(user(), path, "Owner");
-  if(!user_owner || !is_uid(target_owner)) {
+  if(!user_owner) {
     return false;
   }
-  if(!strcmp(target_owner, user_owner)) {
+  if(object_pathpair_is(user(), path, "Owner", user_owner)) {
     return true;
   }
   if(!marker || !*marker) {
