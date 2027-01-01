@@ -17,8 +17,6 @@ typedef enum {
   PARA_DELETE_EXPECTING_TEXT
 } para_text_operation;
 
-static bool para_pathpair_fits(const char* target_path, const char* property);
-
 static bool para_request_values_equal(object* root, char* request_path,
                                       char* property1, char* property2) {
   uint16_t left_count=object_pathpair_length(root,request_path,property1);
@@ -32,25 +30,11 @@ static bool para_request_values_equal(object* root, char* request_path,
   return true;
 }
 
-static char* para_request_peek(object* root, char* request_path,
-                               char* property) {
-  if(!para_pathpair_fits(request_path,property)) return 0;
-  char path[MAX_PATH_LEN];
-  size_t request_len=strlen(request_path);
-  size_t property_len=strlen(property);
-  memcpy(path,request_path,request_len);
-  path[request_len]=':';
-  memcpy(path+request_len+1,property,property_len+1);
-  return object_property_peek(root,path);
-}
-
 static bool para_sequence_from_request_path(para_sequence* sequence,
                                             object* root,
                                             char* request_path,
                                             char* property) {
-  if(!sequence || !root || !para_pathpair_fits(request_path,property)){
-    return false;
-  }
+  if(!sequence || !root) return false;
   sequence->n=object_pathpair_length(root,request_path,property);
   if(sequence->n>PARA_MERGE_MAX) return false;
   for(uint16_t i=0;i<sequence->n;i++){
@@ -199,18 +183,10 @@ static void para_mark_edit_error(object* root, char* request_path,
   (void)object_transaction_linked(root,request_path,set_para_edit_error,&update);
 }
 
-static bool para_pathpair_fits(const char* target_path, const char* property) {
-  if(!target_path || !property) return false;
-  size_t path_len = strlen(target_path);
-  size_t property_len = strlen(property);
-  return property_len + 1 < MAX_PATH_LEN &&
-         path_len < MAX_PATH_LEN - property_len - 1;
-}
-
 static bool para_sequence_from_target_path(para_sequence* sequence,
                                            object* root,
                                            char* target_path) {
-  if(!sequence || !root || !para_pathpair_fits(target_path, "text")) return false;
+  if(!sequence || !root) return false;
   sequence->n = object_pathpair_length(root, target_path, "text");
   if(sequence->n > PARA_MERGE_MAX) return false;
   for(uint16_t i = 0; i < sequence->n; i++) {
@@ -222,7 +198,7 @@ static bool para_sequence_from_target_path(para_sequence* sequence,
 }
 
 static char* para_target_version_at_path(object* root, char* target_path) {
-  if(!root || !para_pathpair_fits(target_path, "ver-edit")) return 0;
+  if(!root) return 0;
   return object_pathpair(root, target_path, "ver-edit");
 }
 
@@ -294,10 +270,10 @@ static para_local_intent_state para_inspect_intent(
 
 static bool para_retry_due(object* root, char* request_path,
                             const char* target_version) {
-  char* previous_version = para_request_peek(root,request_path,"retry-target-ver");
+  char* previous_version = object_pathpair_peek(root,request_path,"retry-target-ver");
   if(!previous_version || strcmp(previous_version, target_version)) return true;
 
-  char* last_text = para_request_peek(root,request_path,"retry-at-ms");
+  char* last_text = object_pathpair_peek(root,request_path,"retry-at-ms");
   uint32_t last = last_text? (uint32_t)strtoul(last_text, 0, 10): 0;
   uint32_t now = (uint32_t)time_ms();
   return (uint32_t)(now - last) >= PARA_EDIT_RETRY_MS;
