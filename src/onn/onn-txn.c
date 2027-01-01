@@ -772,7 +772,7 @@ void set_to_notify(value* uid, void* data, value* alerted, uint64_t timeout){
   CRITICAL_SECTION_EXIT(cs);
 }
 
-static void remove_to_notify(char* rem_uid){
+void remove_to_notify(char* rem_uid){
 
   CRITICAL_SECTION_ENTER(cs);
 
