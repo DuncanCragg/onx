@@ -270,7 +270,7 @@ static bool metadata_condition_matches(object* target, char* rulepath,
   if(!snprintf_ok(rule_value_path,sizeof(rule_value_path),"%s%s",rulepath,key)) return false;
   if(object_property_length(target, rule_value_path) != 1) return false;
   char* wanted = object_property_get_n(target, rule_value_path, 1);
-  if(!wanted) return false;
+  if(!wanted || !*wanted) return false;
 
   /* Rule keys use a lower-case metadata name plus '-match'. Map that name
      back to ONN's capitalised metadata spelling; UID is the all-caps case. */
