@@ -489,7 +489,7 @@ observe observe_from_text(char* u){
   if(!strlen(dev)){ mem_freestr(uid); return (observe){0,0}; }
   dev=mem_strdup(dev);
 
-  if(!strcmp(object_property(onn_device_object, "UID"), dev)){
+  if(object_property_is(onn_device_object, "UID", dev)){
     mem_freestr(uid); mem_freestr(dev);
     return (observe){0,0};
   }
@@ -1298,7 +1298,7 @@ static bool property_item_matches_values(item* previous,
   for(size_t i=1; i<=count; i++){
     item* current=property_value_at(previous,i);
     if(!item_is_type(current,ITEM_VALUE) ||
-       strcmp(value_string((value*)current),values[i-1])) return false;
+       !value_is((value*)current,(char*)values[i-1])) return false;
   }
   return true;
 }
@@ -1939,7 +1939,7 @@ static void remove_to_notify(char* rem_uid){
   ; if(to_notify[n].type == TO_NOTIFY_FREE) continue;
 
     char* uid=value_string(to_notify[n].uid);
-  ; if(strcmp(uid, rem_uid)) continue;
+  ; if(!value_is((value*)to_notify[n].uid, rem_uid)) continue;
 
     log_write("removing %s %s\n", uid, to_notify_string(to_notify[n].type));
 
@@ -2896,13 +2896,12 @@ static void persistence_save(object* o, bool saving_metadata) {
 
   if(!objects_to_save || !persistence_mounted() || !o) return;
 
-  char* p=object_get_persist(o);
   int32_t every=persist_every(o);
   bool at_step=every && !(value_int32(o->version) % every);
 
   if(every && !at_step && !saving_metadata) return;
 
-  if(at_step || (p && !strcmp(p, "sync"))) persistence_write_now(o);
+  if(at_step || value_is(o->persist, "sync")) persistence_write_now(o);
   else persistence_mark_dirty(value_string(o->uid));
 }
 
@@ -2943,8 +2942,7 @@ static int persistence_write(object* o) {
   size_t len=strlen(persist_buf);
   if(len >= MAX_OBJ_TEXT_LEN-1) return DB_ERR_TOO_BIG;   // object_to_text truncates silently
 
-  char* cch=object_get_cache(o);
-  uint8_t flags=(cch && !strcmp(cch, "keep-active"))? DB_FLAG_KEEP_ACTIVE: 0;
+  uint8_t flags=value_is(o->cache, "keep-active")? DB_FLAG_KEEP_ACTIVE: 0;
 
   return database_put(ds, value_string(o->uid), (uint32_t)value_int32(o->version), flags,
                       (uint8_t*)persist_buf, (uint16_t)(len+1));
