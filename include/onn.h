@@ -164,11 +164,13 @@ object_edit_result object_property_set_list(object* n, char* path, ... /* char* 
     Finish the argument list with 0! */
 object_edit_result object_property_add_list(object* n, char* path, ... /* char* val, ..., 0 */); // REVISIT: do array trick
 
-/** Copy a property value or list to a direct destination property. */
+/** Copy the source property value or list to a direct destination property.
+    The copied item owns its own references and independent list storage. */
 object_edit_result object_property_copy(object* n, char* source_path, char* destination_path);
 
-/** Set a direct property from an array of values: zero deletes the property,
-    one value is stored as a value, and multiple values are stored as a list. */
+/** Set a direct property from an array of values. Zero values deletes the
+    property; one value is stored as a value; multiple values as a list.
+    Identical property contents succeed without changing insertion order or Ver. */
 object_edit_result object_property_set_values(object* n, char* path,
                                 const char* const values[], size_t count);
 /* ------------------------------------------------------------------------------ */

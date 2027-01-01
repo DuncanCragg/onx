@@ -26,8 +26,6 @@
 
 #include "onn-internal.h"
 
-
-// Core-private declarations.
 static char* get_key(char** p);
 static char* get_val(char** p);
 static bool add_to_cache(object* n);
@@ -218,8 +216,6 @@ object* object_new(char* uid, char* evaluator, char* type) {
   return n;
 }
 
-/* Construction is explicit and one-way. Restored and remote objects are
-   marked live by their respective publication paths below. */
 bool object_activate_with_data(object* n, void* data){
   if(!n || n->transaction || !n->published) return false;
   n->live=true;
@@ -579,16 +575,10 @@ char* object_get_persist(object* n){
 
 // ------------------------------------------------------
 
-
-// ---------------------------------------------------------------------------------
-
-
 static void run_timer(object* n){
   char* e; uint32_t tm=strtol(value_string(n->timer),&e,10);
   if(!*e) set_to_notify(n->uid, 0, 0, time_ms()+tm);
 }
-
-
 
 // ----------------------------------------------
 
@@ -605,10 +595,6 @@ void device_init() {
 }
 
 // ----------------------------------------------
-
-
-// ------------------------------------------------------
-
 
 object_edit_result property_edit(object* n, char* key, char* val, uint8_t mode){
 
@@ -711,7 +697,6 @@ object_edit_result property_edit(object* n, char* key, char* val, uint8_t mode){
         value_free(added);
         return OBJECT_EDIT_FAILED;
       }
-      /* The old value and new value are now both owned by the list. */
       return OBJECT_EDIT_CHANGED;
     }
     case ITEM_LIST: {
@@ -738,13 +723,6 @@ object_edit_result property_edit(object* n, char* key, char* val, uint8_t mode){
   }
   return OBJECT_EDIT_FAILED;
 }
-
-
-// ------------------------------------------------------
-
-
-// ------------------------------------------------------
-
 
 // ------------------------------------------------------
 
@@ -997,7 +975,6 @@ void onn_un_cache(char* uid) {
   object_free(properties_del(objects_cache, uid));
 }
 
-
 // -----------------------------------------------------------------------
 
 static properties* objects_to_save=0;
@@ -1033,7 +1010,6 @@ static void persistence_init(){
   ds = database_storage_new(onn_database_storage_sector_size, onn_database_storage_sector_count);
   if(!ds){ log_write("no database storage!\n"); return; }
 
-  /* The null backend is intentional: don't mount a zero-geometry database. */
   if(persistence_storage_is_null()) return;
 
   objects_to_save=properties_new();
@@ -1239,9 +1215,9 @@ void onn_recv_object(object* n) {
       object_free(n);
       return;
     }
-    /* Prepare both metadata merges before accepting the newer version or
-       properties. A partial allocation failure must not advance the version:
-       the sender can then retransmit the same object and we can retry cleanly. */
+    // Prepare both metadata merges before accepting the newer version or
+    // properties. A partial allocation failure must not advance the version:
+    // the sender can then retransmit the same object and we can retry cleanly
     list* merged_devices=o->devices? list_vals_copy(o->devices): list_new();
     list* merged_notifies=o->notifies? list_vals_copy(o->notifies): list_new();
     if(merged_devices) (void)list_vals_set_del(merged_devices,"shell");

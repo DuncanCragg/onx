@@ -47,7 +47,6 @@ typedef struct {
   void* data;
 } evaluator_transaction_context;
 
-
 static bool evaluator_is_running(object* o);
 static bool clear_to_notify(value* rem_uid, void* data, value* alerted, uint64_t timeout);
 static bool rem_notify(object* o, char* notifyuid);
@@ -82,8 +81,6 @@ void onn_notification_init(void){
     log_write(act " %s|%s|%s", object_property(o, "type:1"), (p), (v), uid); \
   }
 */
-
-/* Property mutation and transaction API. */
 
 #define IN_EVAL(o) \
   if(!log_to_g2d){ \
@@ -296,8 +293,6 @@ static object_edit_result transaction_timer_edit(object* n, char* val, uint8_t m
   return OBJECT_EDIT_CHANGED;
 }
 
-/* These helpers operate on one direct property key. They preserve values as
-   interned items and never serialise property contents to text and parse them again. */
 static bool direct_property_key(char* path, char* key, size_t capacity){
   if(!path || !*path || find_unescaped_colon(path)) return false;
   size_t length=strlen(path);
@@ -337,8 +332,6 @@ static object_edit_result replace_property_item(object* n, char* key, item* repl
   return OBJECT_EDIT_CHANGED;
 }
 
-/* Copy the source property value or list to a direct destination property.
-   The copied item owns its own references and independent list storage. */
 object_edit_result object_property_copy(object* n, char* source_path, char* destination_path){
   char key[MAX_PATH_LEN];
   if(!n || !source_path || !direct_property_key(destination_path,key,sizeof(key))){
@@ -357,9 +350,6 @@ object_edit_result object_property_copy(object* n, char* source_path, char* dest
   return replace_property_item(n,key,replacement);
 }
 
-/* Set a direct property from an array of values. Zero values deletes the
-   property; one value is stored as a value; multiple values as a list.
-   Identical property contents succeed without changing insertion order or Ver. */
 object_edit_result object_property_set_values(object* n, char* path,
                                               const char* const values[], size_t count){
   char key[MAX_PATH_LEN];
@@ -580,7 +570,6 @@ static object_edit_result nested_property_edit(object* n, char* path, uint16_t i
           if(list_size(l)==1){
             item* remaining=(item*)list_get_n(l,1);
             if(properties_set(n->properties, key, remaining)){
-              /* Transfer the final item out of the list into the property. */
               list_free(l, false);
             }
             else {
@@ -601,12 +590,9 @@ static object_edit_result nested_property_edit(object* n, char* path, uint16_t i
   return result;
 }
 
-object_edit_result object_property_set_list(object* n, char* path,
-                                             ... /* char* val, ..., 0 */){
+object_edit_result object_property_set_list(object* n, char* path, ... /* char* val, ..., 0 */){
   if(!n || !path || !*path) return OBJECT_EDIT_FAILED;
 
-  /* Direct properties can be replaced atomically. Preserve the indexed-path
-     behaviour of the original variadic helper. */
   if(!find_unescaped_colon(path)){
     va_list args, copy;
     va_start(args, path);
@@ -654,8 +640,7 @@ object_edit_result object_property_set_list(object* n, char* path,
   return result;
 }
 
-object_edit_result object_property_add_list(object* n, char* path,
-                                             ... /* char* val, ..., 0 */){
+object_edit_result object_property_add_list(object* n, char* path, ... /* char* val, ..., 0 */){
   object_edit_result result=OBJECT_EDIT_UNCHANGED;
   char* val;
   va_list valist;
@@ -672,8 +657,7 @@ object_edit_result object_property_add_list(object* n, char* path,
   return result;
 }
 
-object_edit_result object_property_set_fmt(object* n, char* path, char* fmt,
-                                           ... /* <any> val, ... */){
+object_edit_result object_property_set_fmt(object* n, char* path, char* fmt, ... /* <any> val, ... */){
   char valbuf[1024];
   va_list args;
   va_start(args, fmt);
@@ -743,17 +727,12 @@ void set_to_notify(value* uid, void* data, value* alerted, uint64_t timeout){
         log_write("could not retain notification values\n");
         break;
       }
-      ;            to_notify[n].uid=uid_ref; // Publish type last for thread safety.
-      if(data){    to_notify[n].details.data    = data;       to_notify[n].type=TO_NOTIFY_DATA;    }
-      else{
-      if(alerted){ to_notify[n].details.alerted = alerted_ref; to_notify[n].type=TO_NOTIFY_ALERTED; }
-      else{
-      if(timeout){ to_notify[n].details.timeout = timeout;    to_notify[n].type=TO_NOTIFY_TIMEOUT; }
-      else {
-                   to_notify[n].details.timeout=0;            to_notify[n].type=TO_NOTIFY_NONE;
-      }
-      }
-      }
+      ;            to_notify[n].uid             = uid_ref;       // publish type last for thread safety
+      if(data)   { to_notify[n].details.data    = data;        to_notify[n].type=TO_NOTIFY_DATA;    } else
+      if(alerted){ to_notify[n].details.alerted = alerted_ref; to_notify[n].type=TO_NOTIFY_ALERTED; } else
+      if(timeout){ to_notify[n].details.timeout = timeout;     to_notify[n].type=TO_NOTIFY_TIMEOUT; } else
+                 { to_notify[n].details.timeout = 0;           to_notify[n].type=TO_NOTIFY_NONE;    }
+
       if(n>highest_to_notify) highest_to_notify=n;
       break;
     }
@@ -840,10 +819,6 @@ static bool clear_to_notify(value* rem_uid, void* data, value* alerted, uint64_t
   return found;
 }
 
-/* Report only ONN notifications ready for dispatch. The public onn_loop()
-   return value also includes unrelated keep-awake requests from persistence,
-   ONP and logging, so it cannot be used to detect evaluator-queue quiescence.
-   Deadlines in the future are deliberately not considered pending work. */
 bool onn_has_pending_evaluator_work(void) {
   uint64_t curtime=time_ms();
   bool pending=false;
@@ -906,8 +881,6 @@ bool run_any_evaluators() {
           run_evaluators(o, 0, alerted, false);
         }
         else{
-          /* Remote targets are owned elsewhere. Forward the changed object
-             instead of evaluating this device's replica. */
           onp_send_object(value_string(alerted), o? value_string(list_get_n(o->devices, 1)): "all");
         }
         value_free(alerted);
@@ -996,9 +969,9 @@ void save_and_notify(object* o){
   persist_and_notify(o);
 }
 
-/* Transaction equality includes property insertion order. The ordinary
-   properties_equal() API deliberately ignores it, but ONN serialisation and
-   indexed property access preserve it. */
+// Transaction equality includes property insertion order. The ordinary
+// properties_equal() API deliberately ignores it, but ONN serialisation and
+// indexed property access preserve it.
 static bool item_same_order(item* left, item* right){
   if(!left || !right) return left==right;
   if(((item*)left)->type != ((item*)right)->type) return false;
@@ -1250,11 +1223,12 @@ object_transaction_result object_transaction(
   commit_transaction_notify_actions(n,transaction.notify_actions);
 
   value_swap(&n->version, next_version);
-  /* Subscription metadata is persisted whatever the Persist policy. Saving
-     comes after the Ver update so an immediate write is current. */
-  if(notifies_changed)     persistence_save(n,true);
-  else if(save_and_notify) persistence_save(n,false);
-  if(save_and_notify)      notify_observers(n);
+
+  if(notifies_changed) persistence_save(n,true);
+  else
+  if(save_and_notify)  persistence_save(n,false);
+
+  if(save_and_notify)  notify_observers(n);
 
   transaction_shadow_discard(&shadow);
   return OBJECT_TRANSACTION_CHANGED;
@@ -1329,8 +1303,6 @@ static bool expire_timer_transaction(object* shadow, void* context){
 }
 
 void run_evaluators(object* o, void* data, value* alerted, bool timedout){
-  /* Evaluators belong to the owning ONX. Remote replicas are data only;
-     ALERTED notifications for them are forwarded to the owner through ONP. */
   if(!o || !o->evaluator || !object_is_local(o)) return;
   if(evaluator_is_running(o)){
     IN_EVAL(o);

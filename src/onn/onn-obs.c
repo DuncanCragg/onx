@@ -78,8 +78,8 @@ bool object_path_is_local(object* n, char* path) {
 
   object* target=0;
   if(n->transaction && value_is(n->uid,uid)) {
-    /* As in nested_property_item(), stage self-observation on the shadow so
-       the transaction commit does not overwrite an update to the cached object. */
+    // as in nested_property_item(), stage self-observation on the shadow so
+    // the transaction commit does not overwrite an update to the cached object
     list_vals_set_add(n->notifies,value_string(n->uid));
     target=n;
   }
@@ -170,9 +170,9 @@ item* nested_property_item(object* n, char* path, object* t, bool notify) {
     }
     if(is_uid(uid)){
       if(t->transaction && value_is(t->uid,uid)){
-        /* Self-observation must be staged with the evaluator shadow. Updating
-           the cached object's Notify list here would be overwritten when the
-           transaction commits. */
+        // Self-observation must be staged with the evaluator shadow. Updating
+        // the cached object's Notify list here would be overwritten when the
+        // transaction commits
         if(notify2) list_vals_set_add(t->notifies,value_string(t->uid));
         return property_item(t,c,t,notify2);
       }
@@ -399,8 +399,6 @@ item* property_value_at(item* i, size_t index){
   return 0;
 }
 
-/* Compare property contents by position. An unindexed value and its :1 path
-   resolve to the same value; two absent properties also compare equal. */
 bool object_property_values_equal(object* n, char* path1, char* path2){
   if(!n || !path1 || !path2) return false;
   item* left=property_item(n,path1,n,true);
