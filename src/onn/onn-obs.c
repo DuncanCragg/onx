@@ -398,6 +398,8 @@ item* property_value_at(item* i, size_t index){
   return 0;
 }
 
+/* Compare property contents by position. An unindexed value and its :1 path
+   resolve to the same value; two absent properties also compare equal. */
 bool object_property_values_equal(object* n, char* path1, char* path2){
   if(!n || !path1 || !path2) return false;
   item* left=property_item(n,path1,n,true);

@@ -580,36 +580,6 @@ char* object_get_persist(object* n){
 // ------------------------------------------------------
 
 
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
 // ---------------------------------------------------------------------------------
 
 
@@ -637,36 +607,7 @@ void device_init() {
 // ----------------------------------------------
 
 
-
-
-
-
-
 // ------------------------------------------------------
-
-
-
-
-
-
-
-
-/* These helpers operate on one direct property key. They preserve values as
-   interned items and never serialise property contents to text and parse them again. */
-
-
-
-
-
-/* Copy the source property value or list to a direct destination property.
-   The copied item owns its own references and independent list storage. */
-
-/* Set a direct property from an array of values. Zero values deletes the
-   property; one value is stored as a value; multiple values as a list.
-   Identical property contents succeed without changing insertion order or Ver. */
-
-/* Compare property contents by position. An unindexed value and its :1 path
-   resolve to the same value; two absent properties also compare equal. */
 
 
 object_edit_result property_edit(object* n, char* key, char* val, uint8_t mode){
@@ -802,46 +743,7 @@ object_edit_result property_edit(object* n, char* key, char* val, uint8_t mode){
 // ------------------------------------------------------
 
 
-
-
 // ------------------------------------------------------
-
-
-
-
-
-
-
-
-
-/* Report only ONN notifications ready for dispatch. The public onn_loop()
-   return value also includes unrelated keep-awake requests from persistence,
-   ONP and logging, so it cannot be used to detect evaluator-queue quiescence.
-   Deadlines in the future are deliberately not considered pending work. */
-
-
-
-
-
-
-
-
-/* Transaction equality includes property insertion order. The ordinary
-   properties_equal() API deliberately ignores it, but ONN serialisation and
-   indexed property access preserve it. */
-static bool properties_same_order(properties* left, properties* right);
-
-
-
-
-
-
-
-
-
-
-
-
 
 
 // ------------------------------------------------------
@@ -1094,16 +996,6 @@ void onn_un_cache(char* uid) {
   remove_to_notify(uid);
   object_free(properties_del(objects_cache, uid));
 }
-
-
-
-
-typedef struct {
-  onn_evaluator evaluator;
-  void* data;
-} evaluator_transaction_context;
-
-
 
 
 // -----------------------------------------------------------------------

@@ -45,7 +45,7 @@ object* onn_get_from_cache(char* uid);
 object* new_shell(value* uid);
 bool add_to_cache_and_persist(object* n);
 void persistence_save(object* o, bool saving_metadata);
-void property_edit(object* n, char* key, char* val, uint8_t mode);
+object_edit_result property_edit(object* n, char* key, char* val, uint8_t mode);
 
 /* ============================================================================
    2. OBSERVATION — onn-obs.c

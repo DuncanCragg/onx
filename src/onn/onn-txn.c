@@ -42,12 +42,24 @@ static active_transaction* active_transactions=0;
 static properties* evaluators=0;
 static CRITICAL_SECTION cs;
 
+typedef struct {
+  onn_evaluator evaluator;
+  void* data;
+} evaluator_transaction_context;
+
+
 static bool evaluator_is_running(object* o);
 static bool clear_to_notify(value* rem_uid, void* data, value* alerted, uint64_t timeout);
 static bool rem_notify(object* o, char* notifyuid);
 static void show_notifies(object* o);
 static void run_evaluators(object* o, void* data, value* alerted, bool timedout);
 static void start_timer_for_soonest_timeout_if_in_future(void);
+static object_edit_result object_property_edit(object* n, char* path, char* val, uint8_t mode);
+static object_edit_result nested_property_edit(object* n, char* path, uint16_t index, char* val, uint8_t mode);
+static char* to_notify_string(uint8_t type);
+static void ONN_TIMER_IRAM_ATTR just_wake_up(void*);
+static bool evaluator_owns_helper(object* target);
+static bool properties_same_order(properties* left, properties* right);
 
 void onn_notification_init(void){
   CRITICAL_SECTION_INIT(cs);
@@ -69,6 +81,8 @@ void onn_notification_init(void){
     log_write(act " %s|%s|%s", object_property(o, "type:1"), (p), (v), uid); \
   }
 */
+
+/* Property mutation and transaction API. */
 
 #define IN_EVAL(o) \
   if(!log_to_g2d){ \
@@ -281,6 +295,8 @@ static object_edit_result transaction_timer_edit(object* n, char* val, uint8_t m
   return OBJECT_EDIT_CHANGED;
 }
 
+/* These helpers operate on one direct property key. They preserve values as
+   interned items and never serialise property contents to text and parse them again. */
 static bool direct_property_key(char* path, char* key, size_t capacity){
   if(!path || !*path || find_unescaped_colon(path)) return false;
   size_t length=strlen(path);
@@ -320,6 +336,8 @@ static object_edit_result replace_property_item(object* n, char* key, item* repl
   return OBJECT_EDIT_CHANGED;
 }
 
+/* Copy the source property value or list to a direct destination property.
+   The copied item owns its own references and independent list storage. */
 object_edit_result object_property_copy(object* n, char* source_path, char* destination_path){
   char key[MAX_PATH_LEN];
   if(!n || !source_path || !direct_property_key(destination_path,key,sizeof(key))){
@@ -338,6 +356,9 @@ object_edit_result object_property_copy(object* n, char* source_path, char* dest
   return replace_property_item(n,key,replacement);
 }
 
+/* Set a direct property from an array of values. Zero values deletes the
+   property; one value is stored as a value; multiple values as a list.
+   Identical property contents succeed without changing insertion order or Ver. */
 object_edit_result object_property_set_values(object* n, char* path,
                                               const char* const values[], size_t count){
   char key[MAX_PATH_LEN];
@@ -388,7 +409,7 @@ object_edit_result object_property_set_values(object* n, char* path,
   return replace_property_item(n,key,replacement);
 }
 
-object_edit_result object_property_edit(object* n, char* path, char* val, uint8_t mode) {
+static object_edit_result object_property_edit(object* n, char* path, char* val, uint8_t mode) {
   if(!n){
     log_write("null object passed to object_property_edit(%s %s %d)\n", path, val, mode);
     return OBJECT_EDIT_FAILED;
@@ -474,7 +495,7 @@ object_edit_result object_property_edit(object* n, char* path, char* val, uint8_
   return result;
 }
 
-object_edit_result nested_property_edit(object* n, char* path, uint16_t index, char* val, uint8_t mode){
+static object_edit_result nested_property_edit(object* n, char* path, uint16_t index, char* val, uint8_t mode){
 
   if(mode!=LIST_EDIT_MODE_DELETE && (strchr(val, ' ') || strchr(val, '\n'))){
     return OBJECT_EDIT_FAILED;
@@ -661,7 +682,7 @@ object_edit_result object_property_set_fmt(object* n, char* path, char* fmt,
   return object_property_set(n, path, valbuf);
 }
 
-char* to_notify_string(uint8_t type){
+static char* to_notify_string(uint8_t type){
   switch(type){
     case TO_NOTIFY_FREE:    return "free";
     case TO_NOTIFY_NONE:    return "none";
@@ -672,9 +693,9 @@ char* to_notify_string(uint8_t type){
   }
 }
 
-void ONN_TIMER_IRAM_ATTR just_wake_up(void*){}
+static void ONN_TIMER_IRAM_ATTR just_wake_up(void*){}
 
-void start_timer_for_soonest_timeout_if_in_future() {
+static void start_timer_for_soonest_timeout_if_in_future() {
   uint64_t soonest=0;
   for(uint16_t n=0; n<MAX_TO_NOTIFY; n++){
     if(to_notify[n].type!=TO_NOTIFY_TIMEOUT) continue;
@@ -818,6 +839,10 @@ static bool clear_to_notify(value* rem_uid, void* data, value* alerted, uint64_t
   return found;
 }
 
+/* Report only ONN notifications ready for dispatch. The public onn_loop()
+   return value also includes unrelated keep-awake requests from persistence,
+   ONP and logging, so it cannot be used to detect evaluator-queue quiescence.
+   Deadlines in the future are deliberately not considered pending work. */
 bool onn_has_pending_evaluator_work(void) {
   uint64_t curtime=time_ms();
   bool pending=false;
@@ -942,7 +967,7 @@ bool add_notify(object* o, char* notifyuid){
   return false;
 }
 
-bool rem_notify(object* o, char* notifyuid){
+static bool rem_notify(object* o, char* notifyuid){
   if(list_vals_set_del(o->notifies, notifyuid)){
     if(o->published) persistence_save(o, true);
     return true;
@@ -970,6 +995,9 @@ void save_and_notify(object* o){
   persist_and_notify(o);
 }
 
+/* Transaction equality includes property insertion order. The ordinary
+   properties_equal() API deliberately ignores it, but ONN serialisation and
+   indexed property access preserve it. */
 static bool item_same_order(item* left, item* right){
   if(!left || !right) return left==right;
   if(((item*)left)->type != ((item*)right)->type) return false;
@@ -1252,7 +1280,7 @@ object_transaction_result object_transaction_linked(
   return object_transaction(target,mutate,context);
 }
 
-void show_notifies(object* o) {
+static void show_notifies(object* o) {
   log_write("notifies of %s\n", value_string(o->uid));
   for(int i=1; i<=list_size(o->notifies); i++){
     log_write("%s ", value_string(list_get_n(o->notifies,i)));
