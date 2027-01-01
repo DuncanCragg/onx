@@ -10,14 +10,14 @@ static bool set_response_mapping(object* shadow, void* context) {
   return object_property_set(shadow, mapping->key, mapping->uid);
 }
 
-bool get_or_make_response_path(object* root,
+bool get_or_make_response_path(object* user,
                                char* target_uid,
                                const char* prefix,
                                const char* type,
                                bool create,
                                char* path,
                                size_t path_size) {
-  if(!root || !is_uid(target_uid) || !prefix || !type || !path || !path_size){
+  if(!user || !is_uid(target_uid) || !prefix || !type || !path || !path_size){
     return false;
   }
 
@@ -25,16 +25,15 @@ bool get_or_make_response_path(object* root,
   if(!snprintf_ok(key, sizeof(key), "%s%s", prefix, target_uid)) return false;
   if(!snprintf_ok(path, path_size, "responses:%s", key)) return false;
 
-  char* parent_uid = object_property(root, "UID");
-  if(!is_uid(parent_uid)) return false;
+  char* user_uid = object_property(user, "UID");
 
-  char* response_uid = object_property(root, path);
-  if(response_uid) return object_path_is_local(root, path);
+  char* response_uid = object_property(user, path);
+  if(response_uid) return object_path_is_local(user, path);
   if(!create) return false;
 
   object* response = object_new_unpublished(0, 0, (char*)type);
   if(!response) return false;
-  if(!object_set_sub_of(response, parent_uid)){
+  if(!object_set_sub_of(response, user_uid)){
     object_free(response);
     return false;
   }
@@ -58,7 +57,7 @@ bool get_or_make_response_path(object* root,
     return false;
   }
   response_mapping mapping = { key, new_response_uid };
-  if(object_transaction_linked(root, "responses", set_response_mapping, &mapping) ==
+  if(object_transaction_linked(user, "responses", set_response_mapping, &mapping) ==
      OBJECT_TRANSACTION_FAILED) return false;
   return object_activate(response);
 }
