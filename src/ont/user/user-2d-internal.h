@@ -186,7 +186,7 @@ void act_back(void);                                                   // as the
 
 // --------------------------------------------------------
 
-bool get_or_make_response_path(object* root,
+bool get_or_make_response_path(object* user,
                                 char* target_uid,
                                 const char* prefix,
                                 const char* type,
