@@ -292,7 +292,7 @@ static para_local_intent_state para_inspect_intent(
 static bool para_retry_due(object* root, char* request_path,
                             const char* target_version) {
   char version_path[MAX_PATH_LEN];
-  if(!target_version ||
+  if(!target_version || !*target_version ||
      !para_pathpair_fits(request_path,"retry-target-ver") ||
      !snprintf_ok(version_path, sizeof(version_path),
                   "%s:retry-target-ver", request_path) ||
