@@ -29,6 +29,8 @@ idf_component_register(
     "../../../../lib/tests.c"
 
     "../../../../onn/onn.c"
+    "../../../../onn/onn-obs.c"
+    "../../../../onn/onn-txn.c"
     "../../../../onp/onp.c"
     "../../../../onp/logic-evaluators.c"
     "../../../../onr/rules.c"
