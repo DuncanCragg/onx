@@ -90,6 +90,13 @@ better, generalise it across the relevant codebase rather than introducing a spe
 Do not make one part of the system work differently simply because it is convenient or
 expedient.
 
+Look to see if there's an ONN API call that does what you're about to do manually all over
+again, and look out for common manual work that can be neatly folded into an ONN API func.
+
+Don't be over-defensive on function args and return values - check whether you need to
+check nulls, etc., by following code flows. Check ONN API args most or first, and let the
+other static funcs follow from that assurance.
+
 --------------
 
 
