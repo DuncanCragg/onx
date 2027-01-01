@@ -350,8 +350,12 @@ static void sprintf_propname_from_inv_is(char* propname, uint16_t len){
   uint16_t ln=object_property_length(user(), "inventory:list:1:type");
   uint16_t s=0;
   for(uint16_t j=1; j <= ln; j++){
+    char type_path[MAX_PATH_LEN];
+    if(!snprintf_ok(type_path, sizeof(type_path),
+                    "inventory:list:1:type:%u", (unsigned)j)) break;
+    if(object_property_is(user(), type_path, "editable") ||
+       object_property_is(user(), type_path, "changeable")) continue;
     char* type=object_property_get_n(user(), "inventory:list:1:type", j);
-    if(!strcmp(type, "editable") || !strcmp(type, "changeable")) continue;
     s+=snprintf(propname+s, len-s, "%s", type);
     if(s>=len) break; // snprintf returns the untruncated length
     s+=snprintf(propname+s, len-s, "-");
