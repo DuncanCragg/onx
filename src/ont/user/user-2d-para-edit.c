@@ -21,15 +21,12 @@ static bool para_pathpair_fits(const char* target_path, const char* property);
 
 static bool para_request_values_equal(object* root, char* request_path,
                                       char* property1, char* property2) {
-  uint16_t left_count=object_pathpair_length(root,request_path,property1);
-  uint16_t right_count=object_pathpair_length(root,request_path,property2);
-  if(left_count!=right_count) return false;
-  for(uint16_t i=1;i<=left_count;i++){
-    char* left=object_pathpair_get_n(root,request_path,property1,i);
-    char* right=object_pathpair_get_n(root,request_path,property2,i);
-    if(!left || !right || strcmp(left,right)) return false;
-  }
-  return true;
+  if(!para_pathpair_fits(request_path,property1) ||
+     !para_pathpair_fits(request_path,property2)) return false;
+  char path1[MAX_PATH_LEN], path2[MAX_PATH_LEN];
+  if(!snprintf_ok(path1, sizeof(path1), "%s:%s", request_path, property1) ||
+     !snprintf_ok(path2, sizeof(path2), "%s:%s", request_path, property2)) return false;
+  return object_property_values_equal(root, path1, path2);
 }
 
 static char* para_request_peek(object* root, char* request_path,
@@ -294,8 +291,12 @@ static para_local_intent_state para_inspect_intent(
 
 static bool para_retry_due(object* root, char* request_path,
                             const char* target_version) {
-  char* previous_version = para_request_peek(root,request_path,"retry-target-ver");
-  if(!previous_version || strcmp(previous_version, target_version)) return true;
+  char version_path[MAX_PATH_LEN];
+  if(!target_version ||
+     !para_pathpair_fits(request_path,"retry-target-ver") ||
+     !snprintf_ok(version_path, sizeof(version_path),
+                  "%s:retry-target-ver", request_path) ||
+     !object_property_is_peek(root, version_path, (char*)target_version)) return true;
 
   char* last_text = para_request_peek(root,request_path,"retry-at-ms");
   uint32_t last = last_text? (uint32_t)strtoul(last_text, 0, 10): 0;
