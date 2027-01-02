@@ -1201,6 +1201,11 @@ void onn_recv_observe(observe obs){
 
 void onn_recv_object(object* n) {
   if(!n) return;
+  if(!object_get_owner(n)){
+    log_write("Rejecting remote object %s without a valid Owner\n", value_string(n->uid));
+    object_free(n);
+    return;
+  }
   n->live=true; // network-received objects are replicas, never construction drafts
   object* o=onn_get_from_cache(value_string(n->uid));
   if(!o){

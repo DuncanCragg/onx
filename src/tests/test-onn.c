@@ -832,6 +832,13 @@ void test_remote_object() {
                           "Notify: uid-observer-a uid-observer-b uid-observer-c")!=0,
                    "merges remote Notify metadata without losing existing subscribers");
       tests_drain_onn(); /* discard the deliberately inert observer notifications */
+
+      object* ownerless=object_from_text(
+        "UID: uid-merge-test Ver: 2 Devices: uid-x type: remote state: ownerless",true);
+      tests_assert(ownerless!=0,"builds a remote update without an Owner");
+      onn_recv_object(ownerless);
+      tests_assert_equal(object_property(merge_target,"Ver"),"1",
+                         "rejects a remote update without an Owner");
     }
   }
 

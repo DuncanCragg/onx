@@ -1267,8 +1267,17 @@ void run_para_editor_tests(void) {
   object_property_add(amazing_bcs, "Rules", unguarded_uid);
   onn_run_evaluators(amazing_uid, 0);
   onn_loop();
-  tests_assert_equal(object_property(amazing_bcs, "colour"), "111",
-                     "generic change rule without ver-match is rejected");
+  tests_assert_equal(object_property(amazing_bcs, "colour"), "99",
+                     "attached change rule applies without ver-match");
+
+  object* unguarded_request = object_new(0, 0, "bcs change rule");
+  object_property_set(unguarded_request, "uid-match", amazing_uid);
+  object_property_set(unguarded_request, "colour", "99 => 7");
+  tests_assert(object_property_add(unguarded_request, "Notifying", amazing_uid),
+               "unguarded change request notifies its target");
+  tests_drain_onn();
+  tests_assert_equal(object_property(amazing_bcs, "colour"), "99",
+                     "notifying change rule without ver-match is rejected");
 
   /* A stale compare-and-set rule must not apply, even when its property LHS
      still matches. Refreshing ver-match makes the same operation applicable. */
@@ -1276,14 +1285,14 @@ void run_para_editor_tests(void) {
   char stale_rule_uid[MAX_UID_LEN];
   snprintf(stale_rule_uid, sizeof(stale_rule_uid), "%s", object_property(stale_rule, "UID"));
   object_property_set(stale_rule, "uid-match", amazing_uid);
-  object_property_set(stale_rule, "colour", "111 => 55");
+  object_property_set(stale_rule, "colour", "99 => 55");
   char stale_ver[MAX_UID_LEN];
   snprintf(stale_ver, sizeof(stale_ver), "%s", object_property(amazing_bcs, "Ver"));
   object_property_set(stale_rule, "ver-match", stale_ver);
   object_property_add(amazing_bcs, "Rules", stale_rule_uid);
   onn_run_evaluators(amazing_uid, 0);
   onn_loop();
-  tests_assert_equal(object_property(amazing_bcs, "colour"), "111",
+  tests_assert_equal(object_property(amazing_bcs, "colour"), "99",
                      "stale generic change rule is rejected by ver-match");
 
   snprintf(amazing_ver, sizeof(amazing_ver), "%s", object_property(amazing_bcs, "Ver"));
