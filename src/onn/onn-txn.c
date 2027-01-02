@@ -208,11 +208,11 @@ object_edit_result object_property_set_key_index(object* n, const char* key,
   char combined[MAX_PATH_LEN], path[MAX_PATH_LEN];
   const char* property_key=key;
   if(index) {
-    int length=snprintf(combined,sizeof(combined),"%s:%u",key,(unsigned)index);
-    if(length<0 || (size_t)length>=sizeof(combined)) return OBJECT_EDIT_FAILED;
+    int length=snprintf(combined, sizeof(combined), "%s:%u", key, (unsigned)index);
+    if(length<0 || (size_t)length >= sizeof(combined)) return OBJECT_EDIT_FAILED;
     property_key=combined;
   }
-  if(!object_path_key_escape(path,sizeof(path),property_key)) return OBJECT_EDIT_FAILED;
+  if(!object_path_key_escape(path, sizeof(path), property_key)) return OBJECT_EDIT_FAILED;
   return object_property_set(n,path,val);
 }
 

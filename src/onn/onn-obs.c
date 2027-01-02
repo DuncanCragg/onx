@@ -61,7 +61,7 @@ bool object_pathpair_build(char* pathbuf, size_t path_size,
 
   size_t limit=path_size < MAX_PATH_LEN? path_size: MAX_PATH_LEN;
   const char* separator=object_path_ends_in_separator(path1)? "": ":";
-  int length=snprintf(pathbuf, limit, "%s%s%s",path1,separator,path2);
+  int length=snprintf(pathbuf, limit, "%s%s%s", path1, separator, path2);
   if(length<0 || (size_t)length >= limit) {
     pathbuf[0] = 0;
     return false;
@@ -77,7 +77,7 @@ static bool object_path_index_build_internal(char* pathbuf, size_t path_size,
 
   size_t limit=path_size < MAX_PATH_LEN? path_size: MAX_PATH_LEN;
   const char* separator=object_path_ends_in_separator(base_path)? "": ":";
-  int length=snprintf(pathbuf, limit, "%s%s%u%s",base_path,separator,
+  int length=snprintf(pathbuf, limit, "%s%s%u%s", base_path, separator,
                       (unsigned)index, linked? ":": "");
   if(length<0 || (size_t)length >= limit) {
     pathbuf[0] = 0;

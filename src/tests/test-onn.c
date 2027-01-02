@@ -602,66 +602,66 @@ bool evaluate_local_state_n3(object* n3, void* d) {
   tests_assert_equal(    object_pathpair_get_n(   n3, "n2:n1", "state", 2), "mostly",  "can see through n2 to n1 using pathpair");
 
   char built_path[MAX_PATH_LEN];
-  tests_assert(object_pathpair_build(built_path,sizeof(built_path),"Alerted:","type"),
+  tests_assert(object_pathpair_build(built_path, sizeof(built_path),"Alerted:","type"),
                "ONN builds a path pair after a trailing separator");
   tests_assert_equal(built_path,"Alerted:type",
                      "path pair builder does not duplicate a trailing separator");
-  tests_assert(object_pathpair_build(built_path,sizeof(built_path),"name\\:","child"),
+  tests_assert(object_pathpair_build(built_path, sizeof(built_path),"name\\:","child"),
                "ONN appends after an escaped trailing colon");
   tests_assert_equal(built_path,"name\\::child",
                      "path pair builder distinguishes escaped colons from separators");
-  tests_assert(object_pathpair_build(built_path,sizeof(built_path),"Rules:7","name\\:with\\:colons"),
+  tests_assert(object_pathpair_build(built_path, sizeof(built_path),"Rules:7","name\\:with\\:colons"),
                "ONN builds a path pair");
   tests_assert_equal(built_path,"Rules:7:name\\:with\\:colons",
                      "path pair builder preserves escaped key segments");
-  tests_assert(object_path_index_build(built_path,sizeof(built_path),"viewing:list",3),
+  tests_assert(object_path_index_build(built_path, sizeof(built_path),"viewing:list",3),
                "ONN appends an index to a path");
   tests_assert_equal(built_path,"viewing:list:3",
                      "indexed path builder adds an unescaped index delimiter");
-  tests_assert(object_path_index_build(built_path,sizeof(built_path),"name\\:",2),
+  tests_assert(object_path_index_build(built_path, sizeof(built_path),"name\\:",2),
                "ONN appends an index after an escaped trailing colon");
   tests_assert_equal(built_path,"name\\::2",
                      "indexed path builder preserves a literal trailing colon");
-  tests_assert(object_path_index_link_build(built_path,sizeof(built_path),"Rules",3),
+  tests_assert(object_path_index_link_build(built_path, sizeof(built_path),"Rules",3),
                "ONN builds the path to an indexed linked object");
   tests_assert_equal(built_path,"Rules:3:",
                      "indexed linked-object path ends at the object");
-  tests_assert(object_path_index_link_build(built_path,sizeof(built_path),"Rules:",3),
+  tests_assert(object_path_index_link_build(built_path, sizeof(built_path),"Rules:",3),
                "ONN builds from a path with a trailing separator");
   tests_assert_equal(built_path,"Rules:3:",
                      "indexed linked-object path does not duplicate its separator");
   char escaped_key[64];
-  tests_assert(object_path_key_escape(escaped_key,sizeof(escaped_key),"name:with:colons"),
+  tests_assert(object_path_key_escape(escaped_key, sizeof(escaped_key),"name:with:colons"),
                "ONN escapes a property key");
   tests_assert_equal(escaped_key,"name\\:with\\:colons",
                      "property key escaping prefixes every literal colon");
   tests_assert(object_property_set_key_index(n3, "items", 3, "stored")==
                OBJECT_EDIT_CHANGED,
                "ONN sets a rule property with an indexed key");
-  tests_assert_equal(object_property(n3,"items\\:3"),"stored",
+  tests_assert_equal(object_property(n3, "items\\:3"),"stored",
                      "indexed rule property remains one literal property key");
-  tests_assert_equal_num(object_property_length(n3,"items"),0,
+  tests_assert_equal_num(object_property_length(n3, "items"),0,
                          "indexed rule property does not mutate a list value");
   tests_assert(object_property_set_key_index(n3, "part:one", 2, "indexed")==
                OBJECT_EDIT_CHANGED,
                "ONN sets a rule property with a colon in its key");
-  tests_assert_equal(object_property(n3,"part\\:one\\:2"),"indexed",
+  tests_assert_equal(object_property(n3, "part\\:one\\:2"),"indexed",
                      "ONN escapes both literal and index colons");
   tests_assert(object_property_set_key_index(n3, "part:one", 0, "plain")==
                OBJECT_EDIT_CHANGED,
                "ONN sets an unindexed rule property with a colon in its key");
-  tests_assert_equal(object_property(n3,"part\\:one"),"plain",
+  tests_assert_equal(object_property(n3, "part\\:one"),"plain",
                      "unindexed rule property key is escaped as one component");
-  tests_assert(object_path_index_build(built_path,sizeof(built_path),"items",2) &&
-               object_path_key_escape(escaped_key,sizeof(escaped_key),built_path),
+  tests_assert(object_path_index_build(built_path, sizeof(built_path),"items",2) &&
+               object_path_key_escape(escaped_key, sizeof(escaped_key),built_path),
                "ONN can encode an indexed property key for an ONR rule");
   tests_assert_equal(escaped_key,"items\\:2",
                      "indexed rule key keeps its numeric suffix inside one property key");
-  tests_assert(!object_pathpair_build(built_path,4,"viewing","list"),
+  tests_assert(!object_pathpair_build(built_path, 4,"viewing","list"),
                "path pair builder rejects an undersized output buffer");
-  tests_assert(!object_path_index_build(built_path,sizeof(built_path),"items",0),
+  tests_assert(!object_path_index_build(built_path, sizeof(built_path),"items",0),
                "indexed path builder rejects index zero");
-  tests_assert(!object_path_index_link_build(built_path,sizeof(built_path),"Rules",0),
+  tests_assert(!object_path_index_link_build(built_path, sizeof(built_path),"Rules",0),
                "indexed linked-object path builder rejects index zero");
   tests_assert(!object_path_key_escape(escaped_key,4,"name:with:colons"),
                "property key escaping rejects an undersized output buffer");

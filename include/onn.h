@@ -155,7 +155,7 @@ object_edit_result object_property_setwise_insert(object* n, char* path, char* v
 /** Set a value at an index in a property. */
 object_edit_result object_property_set_n(object* n, char* path, uint16_t index, char* val);
 
-/** Set a top-level rule property whose literal key is key or key:index.
+/** Set a top-level property whose literal key is key or key:index.
     Unlike object_property_set_n(), index is part of the property key, not an
     index into a list-valued property. */
 object_edit_result object_property_set_key_index(object* n, const char* key,
