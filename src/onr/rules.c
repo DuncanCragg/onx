@@ -300,8 +300,10 @@ static bool scan_rule_conditions(object* target, char* rulepath) {
 
   if(!rule_is_applicable(target, rulepath)) return false;
 
-  if(!(rule_is_authorised(target, rulepath) &&
-       has_single_metadata_match(target, rulepath, "uid-match") &&
+  if(!rule_is_authorised(target, rulepath)) return false;
+
+  if(!strcmp(rulepath, "Alerted:") &&
+     !(has_single_metadata_match(target, rulepath, "uid-match") &&
        has_single_metadata_match(target, rulepath, "ver-match"))) {
     return false;
   }
