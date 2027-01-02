@@ -70,7 +70,7 @@ static bool update_generic_change_request(object* shadow, void* context) {
       return false;
     }
   }
-  if(object_property_set_key_index(shadow,update->key,update->index,
+  if(object_property_set_key_index(shadow, update->key, update->index,
                                    update->operation)==OBJECT_EDIT_FAILED) {
     return false;
   }
@@ -134,7 +134,7 @@ void change_set(object* root, char* target_path, char* target_type,
   if(!snprintf_ok(rule, sizeof(rule), "=> %s", escaped)) {
     return;
   }
-  submit_generic_change(root,target_path,target_type,key,0,rule);
+  submit_generic_change(root, target_path, target_type, key, 0, rule);
 }
 
 void change_set_int(object* root, char* target_path, char* target_type,
@@ -156,7 +156,7 @@ void change_list_prepend(object* root, char* target_path,
   if(!snprintf_ok(rule, sizeof(rule), "=> %s @.", escaped)) {
     return;
   }
-  submit_generic_change(root,target_path,target_type,key,0,rule);
+  submit_generic_change(root, target_path, target_type, key, 0, rule);
 }
 
 void change_list_append(object* root, char* target_path,
@@ -171,7 +171,7 @@ void change_list_append(object* root, char* target_path,
   if(!snprintf_ok(rule, sizeof(rule), "=> @. %s", escaped)) {
     return;
   }
-  submit_generic_change(root,target_path,target_type,key,0,rule);
+  submit_generic_change(root, target_path, target_type, key, 0, rule);
 }
 
 void change_list_insert(object* root, char* target_path,
@@ -186,7 +186,7 @@ void change_list_insert(object* root, char* target_path,
   if(!snprintf_ok(rule, sizeof(rule), "=> %s @.", escaped)) {
     return;
   }
-  submit_generic_change(root,target_path,target_type,key,index,rule);
+  submit_generic_change(root, target_path, target_type, key, index, rule);
 }
 
 void change_delete_at(object* root, char* target_path,
@@ -194,7 +194,7 @@ void change_delete_at(object* root, char* target_path,
   if(!root || !target_path || !target_type || !key) {
     return;
   }
-  submit_generic_change(root,target_path,target_type,key,index,"=>");
+  submit_generic_change(root, target_path, target_type, key, index, "=>");
 }
 
 void change_delete_this(object* root, char* target_path,
@@ -209,6 +209,6 @@ void change_delete_this(object* root, char* target_path,
   if(!snprintf_ok(rule, sizeof(rule), "%s =>", escaped)) {
     return;
   }
-  submit_generic_change(root,target_path,target_type,key,index,rule);
+  submit_generic_change(root, target_path, target_type, key, index, rule);
 }
 

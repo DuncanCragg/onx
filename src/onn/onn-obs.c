@@ -56,14 +56,14 @@ static bool object_path_ends_in_separator(const char* path) {
 
 bool object_pathpair_build(char* pathbuf, size_t path_size,
                            const char* path1, const char* path2) {
-  if(pathbuf && path_size) pathbuf[0]=0;
+  if(pathbuf && path_size) pathbuf[0] = 0;
   if(!pathbuf || !path_size || !path1 || !*path1 || !path2 || !*path2) return false;
 
-  size_t limit=path_size<MAX_PATH_LEN? path_size: MAX_PATH_LEN;
+  size_t limit=path_size < MAX_PATH_LEN? path_size: MAX_PATH_LEN;
   const char* separator=object_path_ends_in_separator(path1)? "": ":";
-  int length=snprintf(pathbuf,limit,"%s%s%s",path1,separator,path2);
-  if(length<0 || (size_t)length>=limit) {
-    pathbuf[0]=0;
+  int length=snprintf(pathbuf, limit, "%s%s%s",path1,separator,path2);
+  if(length<0 || (size_t)length >= limit) {
+    pathbuf[0] = 0;
     return false;
   }
   return true;
@@ -72,15 +72,15 @@ bool object_pathpair_build(char* pathbuf, size_t path_size,
 static bool object_path_index_build_internal(char* pathbuf, size_t path_size,
                                              const char* base_path,
                                              uint16_t index, bool linked) {
-  if(pathbuf && path_size) pathbuf[0]=0;
+  if(pathbuf && path_size) pathbuf[0] = 0;
   if(!pathbuf || !path_size || !base_path || !*base_path || !index) return false;
 
-  size_t limit=path_size<MAX_PATH_LEN? path_size: MAX_PATH_LEN;
+  size_t limit=path_size < MAX_PATH_LEN? path_size: MAX_PATH_LEN;
   const char* separator=object_path_ends_in_separator(base_path)? "": ":";
-  int length=snprintf(pathbuf,limit,"%s%s%u%s",base_path,separator,
-                      (unsigned)index,linked? ":": "");
-  if(length<0 || (size_t)length>=limit) {
-    pathbuf[0]=0;
+  int length=snprintf(pathbuf, limit, "%s%s%u%s",base_path,separator,
+                      (unsigned)index, linked? ":": "");
+  if(length<0 || (size_t)length >= limit) {
+    pathbuf[0] = 0;
     return false;
   }
   return true;
@@ -88,12 +88,12 @@ static bool object_path_index_build_internal(char* pathbuf, size_t path_size,
 
 bool object_path_index_build(char* pathbuf, size_t path_size,
                              const char* base_path, uint16_t index) {
-  return object_path_index_build_internal(pathbuf,path_size,base_path,index,false);
+  return object_path_index_build_internal(pathbuf, path_size, base_path, index, false);
 }
 
 bool object_path_index_link_build(char* pathbuf, size_t path_size,
                                   const char* base_path, uint16_t index) {
-  return object_path_index_build_internal(pathbuf,path_size,base_path,index,true);
+  return object_path_index_build_internal(pathbuf, path_size, base_path, index, true);
 }
 
 bool object_path_key_escape(char* escaped_key, size_t key_size,

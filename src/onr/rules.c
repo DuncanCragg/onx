@@ -48,12 +48,12 @@ static bool is_reserved_rule_key(const char* key) {
 
 static bool rule_is_applicable(object* target, char* rulepath) {
 
-  if(!object_pathpair_contains(target,rulepath,"type","rule")) return false;
+  if(!object_pathpair_contains(target, rulepath, "type", "rule")) return false;
 
-  uint16_t n = object_pathpair_length(target,rulepath,"type");
+  uint16_t n = object_pathpair_length(target, rulepath, "type");
   bool has_target_type = false;
   for(uint16_t i = 1; i <= n; i++) {
-    char* type = object_pathpair_get_n(target,rulepath,"type",i);
+    char* type = object_pathpair_get_n(target, rulepath, "type", i);
     if(!type || !strcmp(type, "rule") || !strcmp(type, "change")) continue;
     has_target_type = true;
     if(!object_property_contains(target, "type", type)) return false;
@@ -85,11 +85,11 @@ static bool parse_rule_key(object* rule, char* rulepath, uint16_t pos,
     *colon = 0;
   }
 
-  if(!object_path_key_escape(k->list,sizeof(k->list),key)) return false;
+  if(!object_path_key_escape(k->list, sizeof(k->list), key)) return false;
 
   char keyesc[RULE_KEY_LEN * 2];
-  if(!object_path_key_escape(keyesc,sizeof(keyesc),raw)) return false;
-  if(!object_pathpair_build(k->values,sizeof(k->values),rulepath,keyesc)) return false;
+  if(!object_path_key_escape(keyesc, sizeof(keyesc), raw)) return false;
+  if(!object_pathpair_build(k->values, sizeof(k->values), rulepath, keyesc)) return false;
 
   k->len = object_property_length(rule, k->values);
   k->arrow = 0;
@@ -241,8 +241,8 @@ static bool property_condition_matches(object* target, object* rule,
 
 static bool metadata_condition_matches(object* target, char* rulepath,
                                        const char* key) {
-  if(object_pathpair_length(target,rulepath,(char*)key)!=1) return false;
-  char* wanted = object_pathpair_get_n(target,rulepath,(char*)key,1);
+  if(object_pathpair_length(target, rulepath, (char*)key)!=1) return false;
+  char* wanted = object_pathpair_get_n(target, rulepath, (char*)key, 1);
   if(!wanted || !*wanted) return false;
 
   /* Rule keys use a lower-case metadata name plus '-match'. Map that name
@@ -261,7 +261,7 @@ static bool metadata_condition_matches(object* target, char* rulepath,
 static bool rule_is_authorised(object* target, char* rulepath) {
   char* target_owner = object_get_owner(target);
   if(!target_owner) return false;
-  if(object_pathpair_is(target,rulepath,"Owner",target_owner)) {
+  if(object_pathpair_is(target, rulepath, "Owner", target_owner)) {
     return true;
   }
   return object_property_contains(target, "type", "changeable");
@@ -269,7 +269,7 @@ static bool rule_is_authorised(object* target, char* rulepath) {
 
 static bool has_single_metadata_match(object* target, char* rulepath,
                                       const char* key) {
-  return object_pathpair_length(target,rulepath,(char*)key)==1;
+  return object_pathpair_length(target, rulepath, (char*)key)==1;
 }
 
 static bool scan_rule_conditions(object* target, char* rulepath) {
@@ -308,14 +308,14 @@ static bool insert_at(object* target, char* list, uint16_t at, char* token) {
   if(at > len) return object_property_add(target, list, token);
 
   char path[MAX_PATH_LEN];
-  if(!object_path_index_build(path,sizeof(path),list,at)) return false;
-  return object_property_insert(target,path,token);
+  if(!object_path_index_build(path, sizeof(path), list, at)) return false;
+  return object_property_insert(target, path, token);
 }
 
 static bool delete_at(object* target, char* list, uint16_t at) {
   char path[MAX_PATH_LEN];
-  if(!object_path_index_build(path,sizeof(path),list,at)) return false;
-  return object_property_set(target,path,0);
+  if(!object_path_index_build(path, sizeof(path), list, at)) return false;
+  return object_property_set(target, path, 0);
 }
 
 static bool replace_at(object* target, char* list, uint16_t at,
@@ -496,7 +496,7 @@ static void evaluate_rule(object* target, char* rulepath) {
 
 static bool alerted_rule_targets_object(object* o) {
   char* uid = object_property(o, "UID");
-  return uid && object_pathpair_is(o,"Alerted","uid-match",uid);
+  return uid && object_pathpair_is(o, "Alerted", "uid-match", uid);
 }
 
 bool evaluate_onr_rule(object* o, void* d) {
@@ -514,7 +514,7 @@ bool evaluate_onr_rule(object* o, void* d) {
     char* uid = object_property_get_n(o, "Rules", i);
     if(!is_uid(uid)) continue;
     char rulepath[MAX_PATH_LEN];
-    if(!object_path_index_link_build(rulepath,sizeof(rulepath),"Rules",i)) continue;
+    if(!object_path_index_link_build(rulepath, sizeof(rulepath), "Rules", i)) continue;
     evaluate_rule(o, rulepath);
   }
 
