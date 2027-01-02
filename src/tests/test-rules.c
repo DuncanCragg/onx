@@ -792,16 +792,29 @@ void run_evaluate_onr_rule_tests() {
   tests_assert_equal(object_property(splice_target,"text:9"),"right",
                      "@. keeps the right insertion after the second match");
 
-  test_property_set(splice_rule,"text","* => before @. after");
-  test_property_set(splice_target,"text","one two three");
+  rule_test_set_guards(0,0);
+  object* wildcard_rule=object_new(0,0,"onr test rule");
+  char* wildcard_rule_uid=object_property(wildcard_rule,"UID");
+  test_property_set(wildcard_rule,"text","* => before @. after");
+  object* wildcard_target=object_new(0,"eval_onr_rule","onr test");
+  char* wildcard_target_uid=object_property(wildcard_target,"UID");
+  test_property_set(wildcard_target,"text","one two three");
+  test_property_set(wildcard_target,"Rules",wildcard_rule_uid);
   rule_test_loop();
-  tests_assert_equal(object_property(splice_target,"text:1"),"before",
+  rule_test_set_guards(wildcard_rule,wildcard_target);
+  onn_run_evaluators(wildcard_target_uid,0);
+  rule_test_loop();
+  tests_assert_equal(object_property(wildcard_target,"text:1"),"before",
                      "wildcard @. inserts before the whole property");
-  tests_assert_equal(object_property(splice_target,"text:2"),"one",
+  tests_assert_equal(object_property(wildcard_target,"text:2"),"one",
                      "wildcard @. preserves the whole property");
-  tests_assert_equal(object_property(splice_target,"text:5"),"after",
+  tests_assert_equal(object_property(wildcard_target,"text:5"),"after",
                      "wildcard @. inserts after the whole property");
+  tests_assert_property_values_equal(wildcard_target,"text",
+                     "before one two three after",
+                     "wildcard @. preserves and surrounds the complete property");
 
+  rule_test_set_guards(splice_rule,splice_target);
   test_property_set(splice_rule,"text","two => @.");
   test_property_set(splice_target,"text","one two three");
   rule_test_loop();
@@ -1060,10 +1073,12 @@ void run_evaluate_onr_rule_tests() {
 
   /* Supply the missing reference and retry. Both RHS edits should now commit
      as one transaction and therefore increment Ver exactly once. */
+  rule_test_set_guards(0,0);
   test_property_set(target,"missing","resolved");
   rule_test_loop();
   int32_t before_commit=object_property_int32(target,"Ver");
 
+  object_property_set(rule,"ver-match",object_property(target,"Ver"));
   onn_run_evaluators(targetuid,0);
   rule_test_loop();
 
