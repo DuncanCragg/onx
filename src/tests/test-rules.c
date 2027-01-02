@@ -140,7 +140,7 @@ static object_edit_result test_property_insert(object* target,char* path,char* v
   return rule_test_mutate(target,path,value,RULE_TEST_INSERT);
 }
 
-static void rule_test_set_guards(object* rule,object* target){
+static void rule_test_set_alerted_guards(object* rule,object* target){
   rule_test_guard_rule=rule;
   rule_test_guard_target=target;
   if(!rule || !target) return;
@@ -173,7 +173,7 @@ void run_evaluate_change_rule_tests() {
   char* targetuid=object_property(target, "UID");
 
   object* edit=object_new(0, 0, "fruit tracker rule");
-  rule_test_set_guards(edit,target);
+  rule_test_set_alerted_guards(edit,target);
   test_property_add(edit, "Notifying", targetuid);
 
   // ----- set and append --------------
@@ -414,7 +414,7 @@ void run_evaluate_change_rule_tests() {
   snprintf(target2uid, 128, "%s", object_property(target2, "UID"));
 
   object* edit2 = object_new(0, 0, "fruit tracker rule");
-  rule_test_set_guards(edit2,target2);
+  rule_test_set_alerted_guards(edit2,target2);
   test_property_add(edit2, "Notifying", target2uid);
 
   send_edit(edit2, "fruits", "=> grapes pear plum");
@@ -589,7 +589,7 @@ void run_evaluate_change_rule_tests() {
   snprintf(target3uid, sizeof(target3uid), "%s", object_property(target3, "UID"));
 
   object* edit3 = object_new(0, 0, "fruit tracker rule");
-  rule_test_set_guards(edit3,target3);
+  rule_test_set_alerted_guards(edit3,target3);
   test_property_add(edit3, "Notifying", target3uid);
 
   send_edit(edit3, "fruits", "=> grapes pear");
@@ -614,13 +614,13 @@ void run_evaluate_change_rule_tests() {
   rule_test_loop();
 
   object* bcs_rule = object_new(0, 0, "bcs change rule");
-  rule_test_set_guards(bcs_rule,bcs_target);
+  rule_test_set_alerted_guards(bcs_rule,bcs_target);
   test_property_set(bcs_rule, "brightness", "128 => 220");
   test_property_add(bcs_rule, "Notifying", bcs_uid);
   rule_test_loop();
   tests_assert_equal(object_property(bcs_target, "brightness"), "220",
                      "bcs change rule matches a target with additional is-tags");
-  rule_test_set_guards(0,0);
+  rule_test_set_alerted_guards(0,0);
 
   test_property_remove(bcs_rule, "Notifying", bcs_uid);
   test_property_set(bcs_target, "brightness", "128");
@@ -655,34 +655,23 @@ void run_evaluate_onr_rule_tests() {
   log_write("------owner authorisation applies to list rules-----\n");
 
   object* list_target=object_new(0,"eval_onr_rule","list");
-  char list_target_uid[MAX_UID_LEN],list_target_ver[32],foreign_rule_text[MAX_OBJ_TEXT_LEN];
+  char list_target_uid[MAX_UID_LEN],foreign_rule_text[MAX_OBJ_TEXT_LEN];
   snprintf(list_target_uid,sizeof(list_target_uid),"%s",object_property(list_target,"UID"));
-  snprintf(list_target_ver,sizeof(list_target_ver),"%s",object_property(list_target,"Ver"));
   snprintf(foreign_rule_text,sizeof(foreign_rule_text),
-           "UID: uid-foreign-list-rule Ver: 1 Owner: uid-other-owner type: list rule uid-match: %s ver-match: %s injected: => unauthorised",
-           list_target_uid,list_target_ver);
+           "UID: uid-foreign-list-rule Ver: 1 Owner: uid-other-owner type: list rule injected: => unauthorised");
   object* foreign_list_rule=object_new_from(foreign_rule_text);
-  object* unversioned_list_rule=object_new(0,0,"list rule");
-  test_property_set(unversioned_list_rule,"uid-match",list_target_uid);
-  test_property_set(unversioned_list_rule,"unversioned","=> denied");
   object* owned_list_rule=object_new(0,0,"list rule");
   char* owned_list_rule_uid=object_property(owned_list_rule,"UID");
   test_property_set(owned_list_rule,"items","=> accepted");
   test_property_add(list_target,"Rules",object_property(foreign_list_rule,"UID"));
-  test_property_add(list_target,"Rules",object_property(unversioned_list_rule,"UID"));
   test_property_add(list_target,"Rules",owned_list_rule_uid);
   rule_test_loop();
-  snprintf(list_target_ver,sizeof(list_target_ver),"%s",object_property(list_target,"Ver"));
-  object_property_set(foreign_list_rule,"ver-match",list_target_ver);
-  rule_test_set_guards(owned_list_rule,list_target);
   onn_run_evaluators(list_target_uid,0);
   rule_test_loop();
   tests_assert(!object_property(list_target,"injected"),
-               "a foreign-owned list rule is rejected despite matching UID and Ver");
-  tests_assert(!object_property(list_target,"unversioned"),
-               "a list rule without ver-match is rejected");
+               "a foreign-owned list rule is rejected");
   tests_assert_equal(object_property(list_target,"items"),"accepted",
-                     "an owner-authorised list rule can still run");
+                     "an owner-authorised attached list rule needs no UID or Ver guards");
 
   object* alerted_list_target=object_new(0,"eval_onr_rule","list");
   char alerted_list_uid[MAX_UID_LEN],alerted_list_ver[32],alerted_rule_text[MAX_OBJ_TEXT_LEN];
@@ -701,6 +690,22 @@ void run_evaluate_onr_rule_tests() {
   tests_assert(!object_property(alerted_list_target,"injected"),
                "foreign-owned notifying list rule is rejected with matching UID and Ver");
 
+  object* uid_guard_target=object_new(0,"eval_onr_rule","list");
+  char uid_guard_target_uid[MAX_UID_LEN];
+  snprintf(uid_guard_target_uid,sizeof(uid_guard_target_uid),"%s",
+           object_property(uid_guard_target,"UID"));
+  object* uid_guard_rule=object_new(0,0,"list rule");
+  object_property_set(uid_guard_rule,"uid-match","uid-not-this-target");
+  object_property_set(uid_guard_rule,"ver-match",object_property(uid_guard_target,"Ver"));
+  object_property_set(uid_guard_rule,"injected","=> wrong recipient");
+  tests_assert(object_property_add(uid_guard_rule,"Notifying",uid_guard_target_uid),
+               "Alerted list rule with mismatched UID is attached to its notification");
+  tests_assert(tests_has_notify(uid_guard_rule,uid_guard_target_uid),
+               "Alerted list rule with mismatched UID has its notification");
+  rule_test_loop();
+  tests_assert(!object_property(uid_guard_target,"injected"),
+               "Alerted list rule does not run when uid-match names another object");
+
   log_write("------basic token rewrite test-----\n");
 
   object* rule=object_new(0,0,"onr test rule");
@@ -709,7 +714,6 @@ void run_evaluate_onr_rule_tests() {
   test_property_set(rule,"x","20 => 30");
 
   object* target=object_new(0,"eval_onr_rule","onr test");
-  rule_test_set_guards(rule,target);
   char* targetuid=object_property(target,"UID");
 
   test_property_set(target, "Rules", ruleuid);
@@ -751,7 +755,6 @@ void run_evaluate_onr_rule_tests() {
   test_property_set(target,"Rules",ruleuid);
   test_property_set(target,"text","a b c a b c");
   test_property_set(target,"x","20");
-  rule_test_set_guards(rule,target);
 
   onn_run_evaluators(targetuid,0);
   rule_test_loop();
@@ -776,7 +779,6 @@ void run_evaluate_onr_rule_tests() {
   test_property_set(splice_rule,"text","b => left @. right");
   object* splice_target=object_new(0,"eval_onr_rule","onr test");
   char* splice_target_uid=object_property(splice_target,"UID");
-  rule_test_set_guards(splice_rule,splice_target);
   test_property_set(splice_target,"Rules",splice_rule_uid);
   test_property_set(splice_target,"text","a b c a b c");
   onn_run_evaluators(splice_target_uid,0);
@@ -792,7 +794,6 @@ void run_evaluate_onr_rule_tests() {
   tests_assert_equal(object_property(splice_target,"text:9"),"right",
                      "@. keeps the right insertion after the second match");
 
-  rule_test_set_guards(0,0);
   object* wildcard_rule=object_new(0,0,"onr test rule");
   char* wildcard_rule_uid=object_property(wildcard_rule,"UID");
   test_property_set(wildcard_rule,"text","* => before @. after");
@@ -801,7 +802,6 @@ void run_evaluate_onr_rule_tests() {
   test_property_set(wildcard_target,"text","one two three");
   test_property_set(wildcard_target,"Rules",wildcard_rule_uid);
   rule_test_loop();
-  rule_test_set_guards(wildcard_rule,wildcard_target);
   onn_run_evaluators(wildcard_target_uid,0);
   rule_test_loop();
   tests_assert_equal(object_property(wildcard_target,"text:1"),"before",
@@ -814,7 +814,6 @@ void run_evaluate_onr_rule_tests() {
                      "before one two three after",
                      "wildcard @. preserves and surrounds the complete property");
 
-  rule_test_set_guards(splice_rule,splice_target);
   test_property_set(splice_rule,"text","two => @.");
   test_property_set(splice_target,"text","one two three");
   rule_test_loop();
@@ -830,7 +829,6 @@ void run_evaluate_onr_rule_tests() {
   test_property_set(ordered_rule,"y","=> @x");
   object* ordered_target=object_new(0,"eval_onr_rule","onr test");
   char* ordered_target_uid=object_property(ordered_target,"UID");
-  rule_test_set_guards(ordered_rule,ordered_target);
   test_property_set(ordered_target,"Rules",ordered_rule_uid);
   onn_run_evaluators(ordered_target_uid,0);
   rule_test_loop();
@@ -841,28 +839,33 @@ void run_evaluate_onr_rule_tests() {
 
   } /* ---------------- */ {
 
-  log_write("------uid-match and ver-match on attached rules-----\n");
+  log_write("------attached rule runs after target Ver changes-----\n");
 
-  object* meta_rule=object_new(0,0,"onr test rule");
-  char* meta_rule_uid=object_property(meta_rule,"UID");
-  object* meta_target=object_new(0,"eval_onr_rule","onr test");
-  char* meta_target_uid=object_property(meta_target,"UID");
-  test_property_set(meta_target,"x","20");
-  test_property_set(meta_target,"Rules",meta_rule_uid);
+  object* stable_rule=object_new(0,0,"onr test rule");
+  char* stable_rule_uid=object_property(stable_rule,"UID");
+  test_property_set(stable_rule,"x","20 => 30");
+  object* stable_target=object_new(0,"eval_onr_rule","onr test");
+  char* stable_target_uid=object_property(stable_target,"UID");
+  test_property_set(stable_target,"Rules",stable_rule_uid);
   rule_test_loop();
-  char meta_target_ver[32];
-  snprintf(meta_target_ver,sizeof(meta_target_ver),"%s",object_property(meta_target,"Ver"));
-  test_property_set(meta_rule,"uid-match",meta_target_uid);
-  object_property_set(meta_rule,"ver-match",meta_target_ver);
-  test_property_set(meta_rule,"x","20 => 30");
-  onn_run_evaluators(meta_target_uid,0);
+
+  int32_t stable_target_version=object_property_int32(stable_target,"Ver");
+  test_property_set(stable_target,"marker","one");
   rule_test_loop();
-  tests_assert_equal(object_property(meta_target,"x"),"30",
-                     "attached rule matches UID and Ver metadata");
-  test_property_set(meta_rule,"x","30 => 40");
+  test_property_set(stable_target,"marker","two");
   rule_test_loop();
-  tests_assert_equal(object_property(meta_target,"x"),"30",
-                     "attached rule cannot replay after Ver changes");
+  test_property_set(stable_target,"marker","three");
+  rule_test_loop();
+  tests_assert_equal_num(object_property_int32(stable_target,"Ver"),
+                         stable_target_version+3,
+                         "attached target Ver advances several times");
+
+  test_property_set(stable_target,"x","20");
+  rule_test_loop();
+  onn_run_evaluators(stable_target_uid,0);
+  rule_test_loop();
+  tests_assert_equal(object_property(stable_target,"x"),"30",
+                     "attached rule still runs after target Ver has changed several times");
 
   } /* ---------------- */ {
 
@@ -880,7 +883,6 @@ void run_evaluate_onr_rule_tests() {
 
   object* observer=object_new(0,"eval_onr_rule","onr test");
   char* observeruid=object_property(observer,"UID");
-  rule_test_set_guards(rule,observer);
 
   test_property_set(observer,"Rules",ruleuid);
   test_property_set(observer,"peer", peeruid);
@@ -891,7 +893,6 @@ void run_evaluate_onr_rule_tests() {
   tests_assert_equal(object_property(observer,"y"),"20",
                      "observer reads peer x=20 and sets own y to 20");
 
-  object_property_set(rule,"ver-match",object_property(observer,"Ver"));
   test_property_set(peer,"x","30");
   rule_test_loop();
 
@@ -911,7 +912,6 @@ void run_evaluate_onr_rule_tests() {
 
   object* target=object_new(0,"eval_onr_rule","onr test");
   char* targetuid=object_property(target,"UID");
-  rule_test_set_guards(rule,target);
 
   test_property_set(target,"Rules",ruleuid);
   test_property_set(target,"x","20");
@@ -943,7 +943,6 @@ void run_evaluate_onr_rule_tests() {
 
   object* target=object_new(0,"eval_onr_rule","onr test");
   char* targetuid=object_property(target,"UID");
-  rule_test_set_guards(rule,target);
 
   test_property_set(target,"Rules",ruleuid);
   test_property_set(target,"x","20");
@@ -980,7 +979,6 @@ void run_evaluate_onr_rule_tests() {
 
   object* target=object_new(0,"eval_onr_rule","onr test");
   char* targetuid=object_property(target,"UID");
-  rule_test_set_guards(rule,target);
 
   test_property_set(target,"Rules",ruleuid);
   test_property_set(target,"x","20");
@@ -1020,7 +1018,6 @@ void run_evaluate_onr_rule_tests() {
 
   object* target=object_new(0,"eval_onr_rule","onr test");
   char* targetuid=object_property(target,"UID");
-  rule_test_set_guards(rule,target);
 
   test_property_set(target,"Rules",ruleuid);
   test_property_set(target,"tmp","junk");
@@ -1055,7 +1052,6 @@ void run_evaluate_onr_rule_tests() {
 
   object* target=object_new(0,"eval_onr_rule","onr test");
   char* targetuid=object_property(target,"UID");
-  rule_test_set_guards(rule,target);
   test_property_set(target,"Rules",ruleuid);
   test_property_set(target,"first","old");
   rule_test_loop();
@@ -1073,12 +1069,10 @@ void run_evaluate_onr_rule_tests() {
 
   /* Supply the missing reference and retry. Both RHS edits should now commit
      as one transaction and therefore increment Ver exactly once. */
-  rule_test_set_guards(0,0);
   test_property_set(target,"missing","resolved");
   rule_test_loop();
   int32_t before_commit=object_property_int32(target,"Ver");
 
-  object_property_set(rule,"ver-match",object_property(target,"Ver"));
   onn_run_evaluators(targetuid,0);
   rule_test_loop();
 
