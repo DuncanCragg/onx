@@ -8,9 +8,10 @@
 #define CHANGE_RULE_LEN 256
 
 static bool change_keypath(char* out, const char* key, uint16_t index) {
+  if(!index) return object_path_key_escape(out,CHANGE_KEYPATH_LEN,key);
+
   char escaped[CHANGE_KEYPATH_LEN];
   if(!object_path_key_escape(escaped,sizeof(escaped),key)) return false;
-  if(!index) return object_path_key_escape(out,CHANGE_KEYPATH_LEN,key);
   return object_path_index_build(out,CHANGE_KEYPATH_LEN,escaped,index);
 }
 

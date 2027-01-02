@@ -212,8 +212,8 @@ object_transaction_result object_transaction_linked(object* root,
 char* object_property(object* n, char* path);
 
 /** Build path1:path2 from non-empty, already-encoded path components.
-    An unescaped trailing colon on path1 is treated as the separator. The result must fit
-    both path_size and MAX_PATH_LEN. */
+    An unescaped trailing colon on path1 is treated as the separator. The result
+    must fit both path_size and MAX_PATH_LEN. */
 bool object_pathpair_build(char* path, size_t path_size,
                            const char* path1, const char* path2);
 

@@ -626,6 +626,10 @@ bool evaluate_local_state_n3(object* n3, void* d) {
                "ONN builds the path to an indexed linked object");
   tests_assert_equal(built_path,"Rules:3:",
                      "indexed linked-object path ends at the object");
+  tests_assert(object_path_index_link_build(built_path,sizeof(built_path),"Rules:",3),
+               "ONN builds from a path with a trailing separator");
+  tests_assert_equal(built_path,"Rules:3:",
+                     "indexed linked-object path does not duplicate its separator");
   char escaped_key[64];
   tests_assert(object_path_key_escape(escaped_key,sizeof(escaped_key),"name:with:colons"),
                "ONN escapes a property key");
