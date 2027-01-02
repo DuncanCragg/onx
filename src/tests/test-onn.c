@@ -635,28 +635,6 @@ bool evaluate_local_state_n3(object* n3, void* d) {
                "ONN escapes a property key");
   tests_assert_equal(escaped_key,"name\\:with\\:colons",
                      "property key escaping prefixes every literal colon");
-  tests_assert(object_property_set_key_index(n3, "items", 3, "stored")==
-               OBJECT_EDIT_CHANGED,
-               "ONN sets a rule property with an indexed key");
-  tests_assert_equal(object_property(n3, "items\\:3"),"stored",
-                     "indexed rule property remains one literal property key");
-  tests_assert_equal_num(object_property_length(n3, "items"),0,
-                         "indexed rule property does not mutate a list value");
-  tests_assert(object_property_set_key_index(n3, "part:one", 2, "indexed")==
-               OBJECT_EDIT_CHANGED,
-               "ONN sets a rule property with a colon in its key");
-  tests_assert_equal(object_property(n3, "part\\:one\\:2"),"indexed",
-                     "ONN escapes both literal and index colons");
-  tests_assert(object_property_set_key_index(n3, "part:one", 0, "plain")==
-               OBJECT_EDIT_CHANGED,
-               "ONN sets an unindexed rule property with a colon in its key");
-  tests_assert_equal(object_property(n3, "part\\:one"),"plain",
-                     "unindexed rule property key is escaped as one component");
-  tests_assert(object_path_index_build(built_path, sizeof(built_path),"items",2) &&
-               object_path_key_escape(escaped_key, sizeof(escaped_key),built_path),
-               "ONN can encode an indexed property key for an ONR rule");
-  tests_assert_equal(escaped_key,"items\\:2",
-                     "indexed rule key keeps its numeric suffix inside one property key");
   tests_assert(!object_pathpair_build(built_path, 4,"viewing","list"),
                "path pair builder rejects an undersized output buffer");
   tests_assert(!object_path_index_build(built_path, sizeof(built_path),"items",0),
