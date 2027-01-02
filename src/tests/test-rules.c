@@ -13,6 +13,7 @@
 #include <onr.h>
 #include <ont.h>
 
+#include "test-helpers.h"
 
 // Test mutations are dispatched by an evaluator so observed objects are always
 // edited transactionally, just as production request handlers edit rule objects.
