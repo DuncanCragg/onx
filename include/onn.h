@@ -211,6 +211,29 @@ object_transaction_result object_transaction_linked(object* root,
 /** return single property value or nothing if it's a list. */
 char* object_property(object* n, char* path);
 
+/** Build path1:path2 from non-empty, already-encoded path components.
+    An unescaped trailing colon on path1 is treated as the separator. The result
+    must fit both path_size and MAX_PATH_LEN. */
+bool object_pathpair_build(char* path, size_t path_size,
+                           const char* path1, const char* path2);
+
+/** Append an unescaped list index to an already-encoded path. An unescaped
+    trailing colon is treated as the separator. Index zero is invalid. The
+    result must fit both path_size and MAX_PATH_LEN. */
+bool object_path_index_build(char* path, size_t path_size,
+                             const char* base_path, uint16_t index);
+
+/** Build the path to a linked object at an index in a list. An unescaped
+    trailing colon on base_path is treated as the separator. The result ends
+    with a colon so subsequent components address properties of that object. */
+bool object_path_index_link_build(char* path, size_t path_size,
+                                  const char* base_path, uint16_t index);
+
+/** Escape literal colons in a property key so it is safe as one ONN path
+    component. The result must fit both key_size and MAX_PATH_LEN. */
+bool object_path_key_escape(char* escaped_key, size_t key_size,
+                            const char* key);
+
 /** Path-pair variants combine non-empty path1:path2 and fail closed if
     either component is null/empty or the complete path cannot fit in
     MAX_PATH_LEN. Invalid paths return the neutral result for the return type. */
