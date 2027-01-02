@@ -201,6 +201,21 @@ object_edit_result object_property_set_n(object* n, char* path, uint16_t index, 
   return nested_property_edit(n, path, index, val, mode);
 }
 
+object_edit_result object_property_set_key_index(object* n, const char* key,
+                                                 uint16_t index, char* val) {
+  if(!key || !*key) return OBJECT_EDIT_FAILED;
+
+  char combined[MAX_PATH_LEN], path[MAX_PATH_LEN];
+  const char* property_key=key;
+  if(index) {
+    int length=snprintf(combined,sizeof(combined),"%s:%u",key,(unsigned)index);
+    if(length<0 || (size_t)length>=sizeof(combined)) return OBJECT_EDIT_FAILED;
+    property_key=combined;
+  }
+  if(!object_path_key_escape(path,sizeof(path),property_key)) return OBJECT_EDIT_FAILED;
+  return object_property_set(n,path,val);
+}
+
 object_edit_result object_property_remove(object* n, char* path, char* val){
   if(!val || !*val) return OBJECT_EDIT_FAILED;
   return object_property_edit(n, path, val, LIST_EDIT_MODE_DELETE);
