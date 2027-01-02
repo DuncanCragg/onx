@@ -4,7 +4,7 @@
 
 #include "user-2d-internal.h"
 
-#define CHANGE_KEYPATH_LEN 48
+#define CHANGE_KEY_LEN 48
 #define CHANGE_RULE_LEN 256
 
 static bool change_escape_tokens(const char* in, char* out, size_t size) {
@@ -56,7 +56,7 @@ static bool update_generic_change_request(object* shadow, void* context) {
     return false;
   }
 
-  char key[CHANGE_KEYPATH_LEN];
+  char key[CHANGE_KEY_LEN];
   for(int16_t i = object_property_size(shadow, ":"); i >= 1; i--) {
     if(!object_property_key_esc(shadow, ":", i, key, sizeof(key))) {
       continue;
@@ -106,7 +106,7 @@ static void submit_generic_change(object* root, char* target_path,
     return;
   }
 
-  char type[CHANGE_KEYPATH_LEN];
+  char type[CHANGE_KEY_LEN];
   if(!generic_change_rule_type(target_type, type, sizeof(type))) {
     return;
   }
@@ -156,7 +156,7 @@ void change_list_prepend(object* root, char* target_path,
   if(!snprintf_ok(rule, sizeof(rule), "=> %s @.", escaped)) {
     return;
   }
-  submit_generic_change(root, target_path, target_type, key, rule);
+  submit_generic_change(root,target_path,target_type,key,0,rule);
 }
 
 void change_list_append(object* root, char* target_path,
@@ -171,7 +171,7 @@ void change_list_append(object* root, char* target_path,
   if(!snprintf_ok(rule, sizeof(rule), "=> @. %s", escaped)) {
     return;
   }
-  submit_generic_change(root, target_path, target_type, key, rule);
+  submit_generic_change(root,target_path,target_type,key,0,rule);
 }
 
 void change_list_insert(object* root, char* target_path,
