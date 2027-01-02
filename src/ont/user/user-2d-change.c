@@ -159,7 +159,7 @@ void change_list_prepend(object* root, char* target_path,
   if(!snprintf_ok(rule, sizeof(rule), "=> %s @.", escaped)) {
     return;
   }
-  submit_generic_change(root, target_path, target_type, key, 0, rule);
+  submit_generic_change(root, target_path, target_type, key, rule);
 }
 
 void change_list_append(object* root, char* target_path,
@@ -174,7 +174,7 @@ void change_list_append(object* root, char* target_path,
   if(!snprintf_ok(rule, sizeof(rule), "=> @. %s", escaped)) {
     return;
   }
-  submit_generic_change(root, target_path, target_type, key, 0, rule);
+  submit_generic_change(root, target_path, target_type, key, rule);
 }
 
 void change_list_insert(object* root, char* target_path,
