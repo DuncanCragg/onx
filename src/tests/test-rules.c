@@ -652,7 +652,7 @@ void run_evaluate_onr_rule_tests() {
 
   {
 
-  log_write("------owner authorisation applies to list rules-----\\n");
+  log_write("------owner authorisation applies to list rules-----\n");
 
   object* list_target=object_new(0,"eval_onr_rule","list");
   char list_target_uid[MAX_UID_LEN],foreign_rule_text[MAX_OBJ_TEXT_LEN];
@@ -839,7 +839,7 @@ void run_evaluate_onr_rule_tests() {
 
   } /* ---------------- */ {
 
-  log_write("------attached rule runs after target Ver changes-----\\n");
+  log_write("------attached rule runs after target Ver changes-----\n");
 
   object* stable_rule=object_new(0,0,"onr test rule");
   char* stable_rule_uid=object_property(stable_rule,"UID");
