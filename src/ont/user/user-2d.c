@@ -257,7 +257,7 @@ static object* create_new_object_like_others() {
     object_property_set(r, "text", "--");
   }
   else{
-    object_set_evaluator(r, "eval_change");
+    object_set_evaluator(r, "eval_changeable");
   }
 
   if(r) object_activate(r);

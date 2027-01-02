@@ -168,6 +168,21 @@ void run_evaluate_change_rule_tests() {
   log_write("------change rule tests-----\n");
 
   onn_set_evaluators("eval_onr_rule", evaluate_onr_rule, 0);
+  onn_set_evaluators("eval_changeable", evaluate_onr_rule, 0);
+
+  object* message_target=object_new(0, "eval_changeable", "message");
+  char* message_uid=object_property(message_target, "UID");
+  object* message_rule=object_new(0, 0, "message change rule");
+  rule_test_set_alerted_guards(message_rule,message_target);
+  tests_assert(!object_property(message_target,"text"),
+               "new message starts without a text property");
+  test_property_set(message_rule,"text","=> @. mango");
+  rule_test_loop();
+  test_property_add(message_rule,"Notifying",message_uid);
+  rule_test_loop();
+  tests_assert_equal(object_property(message_target,"text"),"mango",
+                     "eval_changeable applies an empty-LHS @. edit to a new message");
+  rule_test_set_alerted_guards(0,0);
 
   object* target=object_new(0, "eval_onr_rule", "fruit tracker");
   char* targetuid=object_property(target, "UID");
@@ -256,6 +271,13 @@ void run_evaluate_change_rule_tests() {
                      "evaluate_onr_rule fruits is len 2");
   test_property_set(edit, "fruits", 0);
 
+  test_property_set(edit, "text", "=> @. banana");
+  rule_test_loop();
+  tests_assert_equal(object_property(target, "text"), "banana",
+                     "empty-LHS @. creates an absent property");
+
+  test_property_set(edit, "text", 0);
+  rule_test_loop();
   // ----- set in list -------
 
   test_property_set(edit, "fruits", "=> mango @. banana");
