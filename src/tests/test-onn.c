@@ -606,6 +606,10 @@ bool evaluate_local_state_n3(object* n3, void* d) {
                "ONN builds a path pair after a trailing separator");
   tests_assert_equal(built_path,"Alerted:type",
                      "path pair builder does not duplicate a trailing separator");
+  tests_assert(object_pathpair_build(built_path,sizeof(built_path),"name\\:","child"),
+               "ONN appends after an escaped trailing colon");
+  tests_assert_equal(built_path,"name\\::child",
+                     "path pair builder distinguishes escaped colons from separators");
   tests_assert(object_pathpair_build(built_path,sizeof(built_path),"Rules:7","name\\:with\\:colons"),
                "ONN builds a path pair");
   tests_assert_equal(built_path,"Rules:7:name\\:with\\:colons",
@@ -614,6 +618,10 @@ bool evaluate_local_state_n3(object* n3, void* d) {
                "ONN appends an index to a path");
   tests_assert_equal(built_path,"viewing:list:3",
                      "indexed path builder adds an unescaped index delimiter");
+  tests_assert(object_path_index_build(built_path,sizeof(built_path),"name\\:",2),
+               "ONN appends an index after an escaped trailing colon");
+  tests_assert_equal(built_path,"name\\::2",
+                     "indexed path builder preserves a literal trailing colon");
   tests_assert(object_path_index_link_build(built_path,sizeof(built_path),"Rules",3),
                "ONN builds the path to an indexed linked object");
   tests_assert_equal(built_path,"Rules:3:",
