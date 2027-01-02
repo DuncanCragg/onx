@@ -1308,6 +1308,11 @@ void run_para_editor_tests(void) {
   object_property_set(text_rule, "ver-edit", "1 => 2");
   object_property_add(rule_para, "Rules", object_property(text_rule, "UID"));
 
+  object_property_set(title_rule, "uid-match", rule_para_uid);
+  object_property_set(title_rule, "ver-match", object_property(rule_para, "Ver"));
+  object_property_set(text_rule, "uid-match", rule_para_uid);
+  object_property_set(text_rule, "ver-match", object_property(rule_para, "Ver"));
+
   int32_t rule_para_version_before=object_property_int32(rule_para,"Ver");
   onn_run_evaluators(rule_para_uid, 0);
   tests_drain_onn();
@@ -1350,10 +1355,13 @@ void run_para_editor_tests(void) {
   object_property_set(reference_rule,"y","=> @peer:x");
   object_property_set(reference_para,"peer",peer_uid);
   object_property_add(reference_para,"Rules",reference_rule_uid);
+  object_property_set(reference_rule,"uid-match",reference_para_uid);
+  object_property_set(reference_rule,"ver-match",object_property(reference_para,"Ver"));
   onn_run_evaluators(reference_para_uid,0);
   tests_drain_onn();
   tests_assert_equal(object_property(reference_para,"y"),"20",
                      "paragraph rule resolves a linked RHS reference");
+  object_property_set(reference_rule,"ver-match",object_property(reference_para,"Ver"));
   run_para_test_action((para_test_action){.type=PARA_TEST_PROPERTY_SET,
     .uid=peer_uid,.key="x",.value="30"});
   tests_drain_onn();
@@ -1384,6 +1392,8 @@ void run_para_editor_tests(void) {
   object_property_set(failed_rule,"source-copy","=> @peer:x");
   object_property_set(failed_rule,"failure","=> @missing");
   object_property_add(failed_rule_para,"Rules",object_property(failed_rule,"UID"));
+  object_property_set(failed_rule,"uid-match",failed_rule_para_uid);
+  object_property_set(failed_rule,"ver-match",object_property(failed_rule_para,"Ver"));
   onn_run_evaluators(failed_rule_para_uid,0);
   tests_drain_onn();
   tests_assert_property_values_equal(failed_rule_para,"text","the cat sat",

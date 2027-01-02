@@ -275,15 +275,7 @@ static bool metadata_condition_matches(object* target, char* rulepath,
   return object_property_is(target, metadata_key, wanted);
 }
 
-/* First pass: every LHS and metadata condition must match before any RHS runs. */
-static bool rule_is_change_rule(object* target, char* rulepath) {
-  char typepath[MAX_PATH_LEN];
-  snprintf(typepath, sizeof(typepath), "%stype", rulepath);
-  return object_property_contains(target, typepath, "change") &&
-         object_property_contains(target, typepath, "rule");
-}
-
-static bool change_rule_is_authorised(object* target, char* rulepath) {
+static bool rule_is_authorised(object* target, char* rulepath) {
   char owner_path[MAX_PATH_LEN];
   if(!snprintf_ok(owner_path, sizeof(owner_path), "%sOwner", rulepath)) {
     return false;
@@ -308,9 +300,7 @@ static bool scan_rule_conditions(object* target, char* rulepath) {
 
   if(!rule_is_applicable(target, rulepath)) return false;
 
-  bool change_rule = rule_is_change_rule(target, rulepath);
-  if(change_rule &&
-     !(change_rule_is_authorised(target, rulepath) &&
+  if(!(rule_is_authorised(target, rulepath) &&
        has_single_metadata_match(target, rulepath, "uid-match") &&
        has_single_metadata_match(target, rulepath, "ver-match"))) {
     return false;
