@@ -256,6 +256,14 @@ void run_evaluate_change_rule_tests() {
                      "evaluate_onr_rule fruits is len 2");
   test_property_set(edit, "fruits", 0);
 
+  test_property_set(edit, "text", "=> @. banana");
+  rule_test_loop();
+  tests_assert_equal(object_property(target, "text"), "banana",
+                     "empty-LHS @. creates an absent property");
+
+  test_property_set(edit, "text", 0);
+  rule_test_loop();
+
   // ----- set in list -------
 
   test_property_set(edit, "fruits", "=> mango @. banana");
