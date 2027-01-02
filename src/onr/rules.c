@@ -407,6 +407,11 @@ static bool apply_unindexed_rule_key(object* target, object* rule,
           if(!object_property_add(target, k->list, rhs->values[i])) return false;
       return true;
     }
+    if(!object_property_length(target, k->list)) {
+      for(uint16_t i = 0; i < rhs->count; i++)
+        if(!object_property_add(target, k->list, rhs->values[i])) return false;
+      return true;
+    }
     /* No LHS: @. means insert preceding values before the current list and
        following values after it. */
     for(uint16_t i = rhs->before; i > 0; i--)
