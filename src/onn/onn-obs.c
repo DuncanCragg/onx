@@ -53,27 +53,43 @@ bool object_pathpair_build(char* pathbuf, size_t path_size,
   if(pathbuf && path_size) pathbuf[0]=0;
   if(!pathbuf || !path_size || !path1 || !*path1 || !path2 || !*path2) return false;
 
-  char combined[MAX_PATH_LEN];
+  size_t limit=path_size<MAX_PATH_LEN? path_size: MAX_PATH_LEN;
   size_t path1_len=strlen(path1);
   const char* separator=path1[path1_len-1]==':'? "": ":";
-  int length=snprintf(combined,sizeof(combined),"%s%s%s",path1,separator,path2);
-  if(length<0 || (size_t)length>=sizeof(combined) ||
-     (size_t)length>=path_size) return false;
-  memcpy(pathbuf,combined,(size_t)length+1);
+  int length=snprintf(pathbuf,limit,"%s%s%s",path1,separator,path2);
+  if(length<0 || (size_t)length>=limit) {
+    pathbuf[0]=0;
+    return false;
+  }
+  return true;
+}
+
+static bool object_path_index_build_internal(char* pathbuf, size_t path_size,
+                                             const char* base_path,
+                                             uint16_t index, bool linked) {
+  if(pathbuf && path_size) pathbuf[0]=0;
+  if(!pathbuf || !path_size || !base_path || !*base_path || !index) return false;
+
+  size_t limit=path_size<MAX_PATH_LEN? path_size: MAX_PATH_LEN;
+  size_t base_len=strlen(base_path);
+  const char* separator=base_path[base_len-1]==':'? "": ":";
+  int length=snprintf(pathbuf,limit,"%s%s%u%s",base_path,separator,
+                      (unsigned)index,linked? ":": "");
+  if(length<0 || (size_t)length>=limit) {
+    pathbuf[0]=0;
+    return false;
+  }
   return true;
 }
 
 bool object_path_index_build(char* pathbuf, size_t path_size,
                              const char* base_path, uint16_t index) {
-  if(pathbuf && path_size) pathbuf[0]=0;
-  if(!pathbuf || !path_size || !base_path || !*base_path || !index) return false;
+  return object_path_index_build_internal(pathbuf,path_size,base_path,index,false);
+}
 
-  char indexed[MAX_PATH_LEN];
-  int length=snprintf(indexed,sizeof(indexed),"%s:%u",base_path,(unsigned)index);
-  if(length<0 || (size_t)length>=sizeof(indexed) ||
-     (size_t)length>=path_size) return false;
-  memcpy(pathbuf,indexed,(size_t)length+1);
-  return true;
+bool object_path_index_link_build(char* pathbuf, size_t path_size,
+                                  const char* base_path, uint16_t index) {
+  return object_path_index_build_internal(pathbuf,path_size,base_path,index,true);
 }
 
 bool object_path_key_escape(char* escaped_key, size_t key_size,

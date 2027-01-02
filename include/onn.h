@@ -222,6 +222,11 @@ bool object_pathpair_build(char* path, size_t path_size,
 bool object_path_index_build(char* path, size_t path_size,
                              const char* base_path, uint16_t index);
 
+/** Build the path to a linked object at an index in a list. The result ends
+    with a colon so subsequent components address properties of that object. */
+bool object_path_index_link_build(char* path, size_t path_size,
+                                  const char* base_path, uint16_t index);
+
 /** Escape literal colons in a property key so it is safe as one ONN path
     component. The result must fit both key_size and MAX_PATH_LEN. */
 bool object_path_key_escape(char* escaped_key, size_t key_size,

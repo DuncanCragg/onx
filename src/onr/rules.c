@@ -514,7 +514,7 @@ bool evaluate_onr_rule(object* o, void* d) {
     char* uid = object_property_get_n(o, "Rules", i);
     if(!is_uid(uid)) continue;
     char rulepath[MAX_PATH_LEN];
-    if(!object_path_index_build(rulepath,sizeof(rulepath),"Rules",i)) continue;
+    if(!object_path_index_link_build(rulepath,sizeof(rulepath),"Rules",i)) continue;
     evaluate_rule(o, rulepath);
   }
 
