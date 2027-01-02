@@ -23,7 +23,7 @@ bool get_or_make_response_path(object* user,
 
   char key[MAX_UID_LEN + 32];
   if(!snprintf_ok(key, sizeof(key), "%s%s", prefix, target_uid)) return false;
-  if(!snprintf_ok(path, path_size, "responses:%s", key)) return false;
+  if(!object_pathpair_build(path,path_size,"responses",key)) return false;
 
   char* user_uid = object_property(user, "UID");
 

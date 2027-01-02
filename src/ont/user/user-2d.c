@@ -396,9 +396,9 @@ void act_drop_index(uint16_t index){
     if(into_uid){
       char into_path[MAX_PATH_LEN];
       bool path_ok = page.links.num?
-        snprintf_ok(into_path, sizeof(into_path), "viewing:%s",
-                    page.links.types[index-1]):
-        snprintf_ok(into_path, sizeof(into_path), "viewing:list:%u", index);
+        object_pathpair_build(into_path,sizeof(into_path),"viewing",
+                              page.links.types[index-1]):
+        object_path_index_build(into_path,sizeof(into_path),"viewing:list",index);
 
       bool can_change = false;
       if(path_ok) {

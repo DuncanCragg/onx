@@ -8,8 +8,11 @@
 #define CHANGE_RULE_LEN 256
 
 static bool change_keypath(char* out, const char* key, uint16_t index) {
-  return index? snprintf_ok(out, CHANGE_KEYPATH_LEN, "%s\\:%u", key, index):
-                snprintf_ok(out, CHANGE_KEYPATH_LEN, "%s", key);
+  if(!index) return object_path_key_escape(out,CHANGE_KEYPATH_LEN,key);
+
+  char indexed[CHANGE_KEYPATH_LEN];
+  return object_path_index_build(indexed,sizeof(indexed),key,index) &&
+         object_path_key_escape(out,CHANGE_KEYPATH_LEN,indexed);
 }
 
 static bool change_escape_tokens(const char* in, char* out, size_t size) {

@@ -48,15 +48,61 @@ char* object_property(object* n, char* path) {
   return object_property_observe(n, path, true);
 }
 
-static bool object_pathpair_build(char* pathbuf, char* path1, char* path2) {
-  if(!pathbuf || !path1 || !*path1 || !path2 || !*path2) return false;
-  int length = snprintf(pathbuf, MAX_PATH_LEN, "%s:%s", path1, path2);
-  return length >= 0 && (size_t)length < MAX_PATH_LEN;
+bool object_pathpair_build(char* pathbuf, size_t path_size,
+                           const char* path1, const char* path2) {
+  if(pathbuf && path_size) pathbuf[0]=0;
+  if(!pathbuf || !path_size || !path1 || !*path1 || !path2 || !*path2) return false;
+
+  char combined[MAX_PATH_LEN];
+  size_t path1_len=strlen(path1);
+  const char* separator=path1[path1_len-1]==':'? "": ":";
+  int length=snprintf(combined,sizeof(combined),"%s%s%s",path1,separator,path2);
+  if(length<0 || (size_t)length>=sizeof(combined) ||
+     (size_t)length>=path_size) return false;
+  memcpy(pathbuf,combined,(size_t)length+1);
+  return true;
+}
+
+bool object_path_index_build(char* pathbuf, size_t path_size,
+                             const char* base_path, uint16_t index) {
+  if(pathbuf && path_size) pathbuf[0]=0;
+  if(!pathbuf || !path_size || !base_path || !*base_path || !index) return false;
+
+  char indexed[MAX_PATH_LEN];
+  int length=snprintf(indexed,sizeof(indexed),"%s:%u",base_path,(unsigned)index);
+  if(length<0 || (size_t)length>=sizeof(indexed) ||
+     (size_t)length>=path_size) return false;
+  memcpy(pathbuf,indexed,(size_t)length+1);
+  return true;
+}
+
+bool object_path_key_escape(char* escaped_key, size_t key_size,
+                            const char* key) {
+  if(escaped_key && key_size) escaped_key[0]=0;
+  if(!escaped_key || !key_size || !key || !*key) return false;
+
+  size_t used=0;
+  for(size_t i=0;key[i];i++) {
+    if(key[i]==':') {
+      if(used+1>=key_size || used+1>=MAX_PATH_LEN) {
+        escaped_key[0]=0;
+        return false;
+      }
+      escaped_key[used++]='\\';
+    }
+    if(used+1>=key_size || used+1>=MAX_PATH_LEN) {
+      escaped_key[0]=0;
+      return false;
+    }
+    escaped_key[used++]=key[i];
+  }
+  escaped_key[used]=0;
+  return true;
 }
 
 char* object_pathpair(object* n, char* path1, char* path2){
   char pathbuf[MAX_PATH_LEN];
-  if(!object_pathpair_build(pathbuf, path1, path2)) return 0;
+  if(!object_pathpair_build(pathbuf, sizeof(pathbuf), path1, path2)) return 0;
   return object_property_observe(n, pathbuf, true);
 }
 
@@ -66,7 +112,7 @@ char* object_property_peek(object* n, char* path) {
 
 char* object_pathpair_peek(object* n, char* path1, char* path2){
   char pathbuf[MAX_PATH_LEN];
-  if(!object_pathpair_build(pathbuf, path1, path2)) return 0;
+  if(!object_pathpair_build(pathbuf, sizeof(pathbuf), path1, path2)) return 0;
   return object_property_observe(n, pathbuf, false);
 }
 
@@ -222,7 +268,7 @@ int32_t object_property_int32(object* n, char* path){
 
 int32_t object_pathpair_int32(object* n, char* path1, char* path2){
   char pathbuf[MAX_PATH_LEN];
-  if(!object_pathpair_build(pathbuf, path1, path2)) return 0;
+  if(!object_pathpair_build(pathbuf, sizeof(pathbuf), path1, path2)) return 0;
   return object_property_int32(n, pathbuf);
 }
 
@@ -239,7 +285,7 @@ uint16_t object_property_length(object* n, char* path) {
 
 uint16_t object_pathpair_length(object* n, char* path1, char* path2){
   char pathbuf[MAX_PATH_LEN];
-  if(!object_pathpair_build(pathbuf, path1, path2)) return 0;
+  if(!object_pathpair_build(pathbuf, sizeof(pathbuf), path1, path2)) return 0;
   return object_property_length(n, pathbuf);
 }
 
@@ -258,7 +304,7 @@ char* object_property_get_n(object* n, char* path, uint16_t index) {
 
 char* object_pathpair_get_n(object* n, char* path1, char* path2, uint16_t index){
   char pathbuf[MAX_PATH_LEN];
-  if(!object_pathpair_build(pathbuf, path1, path2)) return 0;
+  if(!object_pathpair_build(pathbuf, sizeof(pathbuf), path1, path2)) return 0;
   return object_property_get_n(n, pathbuf, index);
 }
 
@@ -303,11 +349,10 @@ char* object_property_key_esc(object* n, char* path, uint16_t index,
 
   char* key=object_property_key(n, path, index);
   if(!key){
-    *keyesc=0;
+    if(keyesc && len) keyesc[0]=0;
     return 0;
   }
-  mem_strncpy(keyesc, key, len);
-  return prefix_char_in_place(keyesc, '\\', ':');
+  return object_path_key_escape(keyesc,len,key)? keyesc: 0;
 }
 
 char* object_property_val(object* n, char* path, uint16_t index) {
@@ -350,7 +395,7 @@ bool object_property_is_peek(object* n, char* path, char* expected) {
 
 bool object_pathpair_is(object* n, char* path1, char* path2, char* expected){
   char pathbuf[MAX_PATH_LEN];
-  if(!object_pathpair_build(pathbuf, path1, path2)) return false;
+  if(!object_pathpair_build(pathbuf, sizeof(pathbuf), path1, path2)) return false;
   return object_property_is_observe(n, pathbuf, expected, true);
 }
 
@@ -379,7 +424,7 @@ bool object_property_contains(object* n, char* path, char* expected) {
 
 bool object_pathpair_contains(object* n, char* path1, char* path2, char* expected){
   char pathbuf[MAX_PATH_LEN];
-  if(!object_pathpair_build(pathbuf, path1, path2)) return false;
+  if(!object_pathpair_build(pathbuf, sizeof(pathbuf), path1, path2)) return false;
   return object_property_contains_observe(n, pathbuf, expected, true);
 }
 
